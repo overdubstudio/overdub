@@ -424,7 +424,7 @@ it. <code>sheet.set</code>'s capo is the paper's: it doesn't change the song's k
 { type: 'sheet.set', patch: { capo? (0-11), time? ([n, d]), notes? } }   <span class="c">// null deletes a key; { clear: true } the sheet</span>
 { type: 'sheet.section.add', section: { name, lines?: [{ text }] }, index?, ref? }   <span class="c">// sheet.section.set { section, patch: { name } } / .remove { section }</span>
 { type: 'sheet.line.add', section, line: { text }, index?, ref? }   <span class="c">// sheet.line.set { section, line, patch: { text } } / .remove { section, line }</span>
-{ type: 'room.set', patch: { place?, rig?, tuning?, finish?, master?, mic?, tracks?, takes?, managed? } }   <span class="c">// whole values; null deletes</span>
+{ type: 'room.set', patch: { place?, rig?, tuning?, finish?, master?, mic?, tracks?, takes?, managed?, source?, voice? } }   <span class="c">// whole values; null deletes</span>
 { type: 'room.part.set', section, patch: { feel?, busy?, loud?, reps?, oneSide?, drop?, sheet?, learned? } }   <span class="c">// merged; { section, remove: true }</span></code></pre></div>
 <p>A sheet section is found by id or name and a line by id (<code>get_project</code> with <code>detail: &quot;full&quot;</code> lists them); a line is
 200 characters at most. <code>room.set</code> and <code>room.part.set</code> change the room's memory, not the sound: the band's clips

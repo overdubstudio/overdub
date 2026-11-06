@@ -2,8 +2,8 @@
 // voice-plans.js; the takes stream's hooks in takes.js; docs/ARCHITECTURE.md "The guitar room"). Run by
 // tools/liveroom-test.js (ONLY=voice), whose header says what a checks module exports.
 //   muted Chromium, a two-channel fake (a voice on input 1, a guitar's plucks on input 2: an interface's mic and
-//   instrument inputs): the front room with the room's voice on (the contract's state put in by hand: a Voice track on
-//   input 1 with role voice, the guitars on input 2, room.voice 'with'); the input splits by itself (1 to Voice, never
+//   instrument inputs): the front room, and Singing: Yes pressed on the stage (the setup's step: a Voice track on input
+//   1 with role voice, the guitars on input 2, room.voice 'with'); the input splits by itself (1 to Voice, never
 //   through the speakers; 2 to Guitar L, the input's lead); the voice's meter by the mic moves; V films, R records one
 //   take onto both tracks in one step by you, lined up, the guitar's the take and its voice in the review; Keep keeps
 //   both; a second take kept, ↑ picks take 1 and its voice with it; the other side (D) is the guitar alone, Voice as it
@@ -36,25 +36,24 @@ function sung(seconds) {
   return voice(notes, { bpm: 92, seed: 23, peak: -14, tail: 0.5 }).buf;
 }
 
-// the contract's state, by hand: the setup's plan (another stream's) does this as one step at the door
-const SING = async () => {
+// the front room, then "Singing: Yes, with the guitar" pressed on the stage (front.js, acoustic.js planAcousticVoice):
+// one step by you puts in the Voice track on input 1 and the guitars on input 2
+const FRONT = async () => {
   const o = window.overdub, st = o.store;
   const A = await import('/app/src/core/liveroom/guitar/acoustic.js');
   if (o.liveRoom.isOpen()) o.liveRoom.close();
   const pl = A.planAcousticRoom(st.get(), {});
   st.dispatch(pl.ops, { by: 'you', label: pl.label, reason: pl.reason });
-  const tr = st.get().room.tracks;
-  const a = st.dispatch([
-    { type: 'track.add', ref: 'v', track: { name: 'Voice', kind: 'audio', input: { device: 'default', channel: 1 } } },
-    ...[tr.guitarL, tr.guitarR].map((id) => ({ type: 'track.set', track: id, patch: { input: { device: 'default', channel: 2 } } })),
-  ], { by: 'you', label: 'The voice' });
-  st.dispatch([{ type: 'room.set', patch: { tracks: { ...st.get().room.tracks, voice: a.created.v } } }], { by: 'you' });
-  // (room.set takes voice once the setup's branch is in; until then, the song as one that carries it is loaded)
-  if (!st.dispatch([{ type: 'room.set', patch: { voice: 'with' } }], { by: 'you' }).ok) st.load({ ...st.get(), room: { ...st.get().room, voice: 'with' } }, { keepHistory: true });
   o.liveRoom.open({ screen: 'guitar' });
   window.__vsaid = [];
   o.liveRoom.on('say', (e) => window.__vsaid.push(e.text));
-  return { voice: a.created.v, guitarL: tr.guitarL, guitarR: tr.guitarR, room: st.get().room.voice };
+};
+const SING = () => {
+  const o = window.overdub, st = o.store, h = st.history.length;
+  const r = o.liveRoom.press('front:voice:with');
+  const p = st.get(), tr = p.room.tracks || {}, input = (id) => p.tracks.find((t) => t.id === id)?.input?.channel;
+  const last = st.history.at(-1);
+  return { ok: !!r?.ok, error: r?.error || null, voice: tr.voice, guitarL: tr.guitarL, guitarR: tr.guitarR, room: p.room.voice, inputs: [input(tr.voice), input(tr.guitarL), input(tr.guitarR)], steps: st.history.length - h, by: last?.by, label: last?.label };
 };
 
 export async function run(T, ctx) {
@@ -88,9 +87,11 @@ export async function run(T, ctx) {
     await page.waitForTimeout(150);
   }
   try {
-    const set = await E(SING);
+    await E(FRONT);
     await waitFor(() => window.overdub.ui.state.liveRoom.screen === 'guitar' && !!document.querySelector('.gr')?.__gr?.parts?.takes, null, 15000).catch(() => {});
-    T.ok(set.room === 'with' && !!set.voice, `the front room with the voice on (room.voice ${set.room}): a Voice track on input 1, the guitars on input 2`);
+    const set = await E(SING);
+    T.ok(set.ok && set.room === 'with' && !!set.voice && set.inputs.join() === '1,2,2' && set.steps === 1 && set.by === 'you',
+      `Singing: Yes pressed on the stage: room.voice ${set.room}, a Voice track on input ${set.inputs[0]}, the guitars on ${set.inputs[1]} and ${set.inputs[2]}, one step by ${set.by} (“${set.label}”)${set.error ? ` (${set.error})` : ''}`);
     await E(async () => {
       const o = window.overdub;
       await o.engine.start?.();
@@ -174,8 +175,10 @@ export async function run(T, ctx) {
     const st6 = await state(), tossed = (await said()).filter((t) => /^Tossed/.test(t)).at(-1) || '';
     T.ok(st5.voice.length === 3 && JSON.stringify([st6.voice, st6.guitar]) === before && /its voice/.test(tossed), `a third take, tossed: the guitar's and the voice's both out, the song as it was (“${tossed}”)`);
 
-    // the voice off: the input goes back to one channel
-    await E(() => { const st = window.overdub.store; if (!st.dispatch([{ type: 'room.set', patch: { voice: 'none' } }], { by: 'you' }).ok) st.load({ ...st.get(), room: { ...st.get().room, voice: 'none' } }, { keepHistory: true }); });
+    // the voice off: the input goes back to one channel (the setup refuses it once there's a take, so the room's field
+    // by hand, as the control room would)
+    const off = await E(() => window.overdub.store.dispatch([{ type: 'room.set', patch: { voice: 'none' } }], { by: 'you' }).ok);
+    T.ok(off, 'room.set takes voice: none');
     await waitFor(() => !window.overdub.input.audio.state.split && window.overdub.input.audio.state.open, null, 15000).catch(() => {});
     const st7 = await state(), hidden = await E(() => document.querySelector('.gr-v-meter')?.hidden);
     T.ok(!st7.split && hidden === true, `the voice off: the input is one channel again (${st7.channel}), the voice's meter gone`);

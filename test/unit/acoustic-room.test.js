@@ -18,7 +18,11 @@ import {
   ACOUSTIC_PINS_BY_METER,
   ACOUSTIC_EQ,
   acousticPins,
+  ACOUSTIC_PANS,
+  planAcousticSource,
+  planAcousticVoice,
 } from '../../app/src/core/liveroom/guitar/acoustic.js';
+import { voiceOn, splitFor } from '../../app/src/ui/liveroom/guitar/voice-plans.js';
 import { isGuitarRoom } from '../../app/src/core/liveroom/guitar/setup.js';
 import { rigOf } from '../../app/src/core/liveroom/guitar/rig.js';
 import { GUIDE, GUIDE_ID, grooveOfBeat, jamOps, beatOps } from '../../app/src/core/liveroom/guitar/beats.js';
@@ -367,5 +371,60 @@ describe('the count-in in the front room', () => {
     assert.equal(countPulse(club.get()), 1, 'nothing electric moves');
     assert.equal(countSticks(club.get()), 3);
     assert.equal(countPulse(createProject({ meter: [6, 8] })), 1, 'no room: the studio’s count');
+  });
+});
+describe('the front room’s setup, all of it together', () => {
+  test('a song in 3/4 with a take walks in with the 3/4 cards, and keeps its meter', () => {
+    const store = createStore(createProject());
+    const r = store.dispatch(
+      [
+        { type: 'project.set', patch: { meter: [3, 4] } },
+        { type: 'asset.add', asset: { id: 'a_w001', kind: 'audio', name: 'g', sr: 48000, channels: 1, duration: 4 } },
+        { type: 'track.add', ref: 't', track: { name: 'Take', kind: 'audio' } },
+        { type: 'clip.add', track: '$t', clip: { kind: 'audio', asset: 'a_w001', start: 0, length: 6 } },
+      ],
+      { by: 'you' },
+    );
+    assert.ok(r.ok, r.error);
+    const plan = planAcousticRoom(store.get(), {});
+    assert.ok(store.dispatch(plan.ops, { by: 'you' }).ok);
+    const p = store.get();
+    assert.deepEqual(p.meter, [3, 4]);
+    assert.deepEqual(
+      p.room.pins.map((x) => x.id),
+      ACOUSTIC_PINS_BY_METER['3/4'].map((x) => x.id),
+    );
+  });
+  test('the pans, the cards, the pickup and the voice: each its own step, and each undone exactly', () => {
+    const store = room();
+    const tr = store.get().room.tracks;
+    const pan = (id) => store.get().tracks.find((t) => t.id === id).pan;
+    assert.equal(pan(tr.guitarR), ACOUSTIC_PANS.guitarR);
+    const meter = planMeter(store.get(), '6/8');
+    assert.ok(meter.cards);
+    assert.ok(store.dispatch(meter.ops, { by: 'you' }).ok);
+    const src = planAcousticSource(store.get(), 'pickup');
+    assert.ok(store.dispatch(src.ops, { by: 'you' }).ok);
+    const bare = (q) => JSON.stringify({ ...q, meta: null });
+    const before = bare(store.get());
+    const voice = planAcousticVoice(store.get(), 'with');
+    assert.ok(store.dispatch(voice.ops, { by: 'you' }).ok);
+    const p = store.get();
+    assert.equal(p.room.voice, 'with');
+    assert.equal(p.room.source, 'pickup');
+    assert.deepEqual(
+      p.room.pins.map((x) => x.id),
+      ACOUSTIC_PINS_BY_METER['6/8'].map((x) => x.id),
+    );
+    assert.equal(pan(tr.guitarR), ACOUSTIC_PANS.guitarR, 'the pickup keeps the double’s pan');
+    assert.equal(p.room.managed[tr.guitarR].pan, ACOUSTIC_PANS.guitarR);
+    // (the voice builder's keeper reads what the setup wrote: on, and the split's tracks)
+    assert.ok(voiceOn(p));
+    assert.deepEqual(splitFor(p, tr.guitarL), {
+      1: { track: p.room.tracks.voice, mic: true, monitor: false },
+      2: { track: tr.guitarL, lead: true },
+    });
+    store.undo();
+    assert.equal(bare(store.get()), before);
   });
 });

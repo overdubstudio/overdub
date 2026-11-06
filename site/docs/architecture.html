@@ -63,7 +63,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 173 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 177 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -213,7 +213,9 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          kit(state | null) (the drummer drives the kit's hits) and redraw(); R.gr.room holds where
                          the mics sit on the grille
                          drummer.js [drummer], start.js [start], takes.js [takes] (takes-*.js, parts-*.js: the
-                         recording view, the review, the part line and its plans), tape.js [tape]
+                         recording view, the review, the part line and its plans), tape.js [tape]; beside the frame,
+                         film.js (the camera) and voice.js (singing with the guitar: the input split to Voice and
+                         the guitar, the voice's meter; voice-plans.js its pure part)
   app/src/core/liveroom/guitar/ the guitar room's pure part: setup.js (the club's setup and stack, GUITAR_DB), rig.js
                          (the rig on both guitars and its plans), beats.js (the riser's beats and cards) [guitar room]
                          community.js (From the community in the Browser: previews, Try and its prompt)  [shelf]
@@ -774,12 +776,12 @@ the child, so the samples are its own: this stops a kernel rewriting the report,
 const engine = createEngine(store);
 await engine.start();                 <span class="c">// from a user gesture: AudioContext, worklets, the graph for the project</span>
 engine.ctx                            <span class="c">// the AudioContext</span>
-engine.play(fromBeat?, { countIn: { beats, preroll = true } }?) ; engine.stop({ live }?) ; engine.seek(beat) ; engine.toggle()
+engine.play(fromBeat?, { countIn: { beats, preroll = true, voice, hits, pulse } }?) ; engine.stop({ live }?) ; engine.seek(beat) ; engine.toggle()
 engine.playing ; engine.beat          <span class="c">// transport state; beat is the audible position (for the playhead), &lt; 0 in a count-in</span>
 engine.starting                       <span class="c">// a play() waiting (the engine starting, a renew): stop() or silence() cancels it</span>
 engine.gen                            <span class="c">// counts transport starts (play, seek); a loop wrap is the same run</span>
 engine.gridBeat                       <span class="c">// the same moment unwrapped: it doesn't jump back at a loop wrap (null stopped)</span>
-engine.counting                       <span class="c">// { from, until, beats, preroll, time } while a count-in is heard, else null</span>
+engine.counting                       <span class="c">// { from, until, beats, preroll, pulse, time } while a count-in is heard, else null</span>
 engine.beatAt(perfMs)                 <span class="c">// the audible song beat at a performance.now() time (pass event.timeStamp)</span>
 engine.click = { on, whileRecording, level }   <span class="c">// assign any of them; reads back a copy. level: dB, -60..+6</span>
 engine.metronome = true | false       <span class="c">// = engine.click.on (kept)</span>
@@ -1754,7 +1756,9 @@ channel the device doesn't have is silence, never input 1. Monitoring plays thro
 (the armed audio track, else the selected one, else the song's first), unless <code>audio.monitorVia(trackId)</code> names
 one: the live room's stage names the guitar its next take goes on (Guitar L, Guitar R for the other side, the Lead
 for the blues bar's solo) while it's up and lets go (<code>null</code>)
-through the glass, so an older audio track ahead of the room's never takes the guitar dry. A <code>devicechange</code> emits <code>app.input</code> <code>'devices'</code> and ui
+through the glass, so an older audio track ahead of the room's never takes the guitar dry. A split (open's <code>split</code>:
+two channels to two tracks, the kitchen table's and the guitar room's voice) monitors each channel through its own
+track (a mic channel can be kept out); its <code>lead</code> channel is the input's own (level, tune, samples, tap). A <code>devicechange</code> emits <code>app.input</code> <code>'devices'</code> and ui
 <code>'input:devices'</code> (the Inspector and Sketch re-read the list without a reload).</p></li>
 <li><p><strong>The live path</strong> (<code>input/livepath.js</code>, <code>docs/research/AMP-PATH.md</code>): the input, its monitoring and the chain it
 plays through, owned by <code>audioin.js</code> and checked by <code>app.input.path</code>. Its rules are pure and unit-tested
@@ -1814,7 +1818,9 @@ under them; a take called off (the recorder's <code>'cancel'</code>) or one with
 is guessed from the audio clock (the recorder's <code>t0</code>, the audio clock's second that sample came in at, less the clock
 when filming began), then found by ear: the film's sound decoded at the recording's rate, the loudness envelopes
 correlated at 1 kHz over the guess ± 0.75 s, then the raw samples ± 3 ms round that. A match scores 0..1; at 0.5 or
-over, <code>sync: 'heard'</code>, else the clock's guess stands (<code>'clock'</code>; <code>'none'</code> for a film without its sound).</li>
+over, <code>sync: 'heard'</code>, else the clock's guess stands (<code>'clock'</code>; <code>'none'</code> for a film without its sound). A split
+take's film hears the input's lead channel, so each of its recordings is tried and the best heard places it (they
+share their frames).</li>
 <li><strong>The films</strong> (<code>video/footage.js</code>): IndexedDB <code>overdub-video</code> (a storage name, forever), one record a take
 <code>{ id: 'tk_…', assets, blob, mime, width, height, fps, seconds, at, sync, score, camera, made, song }</code>, found by any
 of its recordings (a split take's channels share one film); in memory where IndexedDB is refused. A take undone or
@@ -1823,7 +1829,8 @@ tossed keeps its film, as its recording is kept.</li>
 track not muted or soloed out) whose recording was filmed, over its body (and its tail until the next take on the
 track begins), where its film has picture; film second = <code>at + clip.offset + (song second - the clip's start)</code>. The
 segments run back to back from 0: <code>'none'</code> (a card), <code>'one'</code>, <code>'split'</code> (two side by side in track order) or
-<code>'grid'</code> (three or four). The split for a double is a first cut's choice, not settled (AJ: &quot;decide later&quot;).</li>
+<code>'grid'</code> (three or four). The split for a double is a first cut's choice, not settled (AJ: &quot;decide later&quot;). One
+film at one moment behind two clips (a split take: the guitar room's voice and guitar, filmed once) is one shot.</li>
 <li><strong>The first cut</strong> (<code>video/render.js</code>): the mix (<code>engine.render({ sr: 48000, tail: 2 })</code>, as Export mix makes it)
 played into a MediaRecorder beside a canvas (1280 × 720, 30 fps) that draws each segment's films, each held to the
 mix by its playback rate and seeked when it's over a quarter second out. Real time: as long as the song, with the
@@ -2228,7 +2235,11 @@ little wet; Echo Reef off) and no amp or cab, then Slide Rule (<code>ACOUSTIC_EQ
 −2.5 dB at 250 Hz, a shelf over 8 kHz), at <code>ACOUSTIC_DB</code> (+4.7: a strum peaking at −9 dBFS reads −17.1 LUFS, the
 kitchen's <code>TAKE_LEVEL</code>, rendered in Chromium); the Drums on Rusty Brushes at <code>DRUMS_DB</code> (−3.3: the 3/4 guide 8 LU
 under that guitar, 5.3 in 4/4, 6.4 in 6/8), no bass, the Bare finish, no <code>rig</code> id, and <code>ACOUSTIC_PINS</code> (the guide,
-Eighths, Boom-chick, Rim, Two-feel). The streams read the place only where it shows: the stage draws the front room's
+Eighths, Boom-chick, Rim, Two-feel). <code>ACOUSTIC_PINS_BY_METER</code> holds the riser's cards in each meter the plate offers:
+4/4 those, 3/4 the guide, Brush waltz, Jazz waltz and Kick on one (pins <code>p6</code>-<code>p8</code>), 6/8 the guide, Ballad, Shuffle
+and Sparse (<code>p9</code>-<code>p11</code>); the others are house beats in their own meter (<code>guides.js</code> <code>FRONT_BEATS</code>, ids
+<code>front/&lt;slug&gt;</code>, written for the brushes; <code>beats.js</code> <code>grooveOfBeat</code> looks there before the library, so the book, its
+counts and <code>find_grooves</code> don't hold them), measured 3 to 7 LU under their meter's guide. The streams read the place only where it shows: the stage draws the front room's
 pixels (<code>room-pixels.js</code> <code>drawStage({ place })</code>) and, with no amp in the chain, the spot (<code>drawSpot</code>: a guitar on its
 stand, a stool, a mic on a boom) where the stack stands, its box the camera's <code>head</code> and <code>cab</code>, the input meter on
 the wall over it; the kit's head says HUSH (<code>drummer-kit.js</code> <code>look</code>); the header and the talkback's context name the
@@ -2256,6 +2267,34 @@ so one slap doesn't), <code>planLevel</code> (the fader <code>db + (peak − you
 and says what to do with the interface's gain), one step by you. Checks: <code>test/unit/front-setup.test.js</code>,
 <code>tools/liveroom/checks-front.js</code> (ONLY=front: the levels in Chromium, a strum at −14 and −5 dBFS landing within 1 LU
 of the take level at the faders it sets).</li>
+<li><strong>Singing with it</strong> (<code>voice.js</code>, beside the frame like <code>film.js</code>, at <code>R.voice</code>; <code>voice-plans.js</code> its pure part): with
+the room's voice on (<code>room.voice</code> <code>'with'</code>, the Voice track <code>room.tracks.voice</code> on input 1, the guitars on input 2),
+the input is held split (<code>input/audioin.js</code> open's <code>split</code>: 1 to Voice as a mic, <code>monitor: false</code>, never through the
+speakers; 2 to the side a take records, else Guitar L, <code>lead: true</code>, so the meter, the tuner, the tape and the film's
+sound read the guitar), re-split between takes when it isn't and before each count (<code>R.voice.arm(track)</code>), and let
+go to one channel when the voice goes off or the room closes. The recorder makes a take on each channel in one
+step; the deck reports the armed track's as the take (<code>deck.js</code>; it's kept when any channel has a bar), so the
+guitar's is the part's take and the part line counts it once. Its voice is paired by the recording's id (a split's
+recordings are named as one: <code>sameRecording</code>) and follows it in every op the takes stream makes on it
+(<code>withVoice</code>: mute, <code>clip.trim</code>, tail), so Keep, Toss (the one step undone), ↑ ↓ and the review's handles move both.
+The other side (D) is the guitar alone: what its split put on Voice goes back out in the take's step (<code>dropVoice</code>,
+the step's own inverse ops for Voice), so the voice sung with the left take stays the part's.
+The review draws the voice in a lane under the take (<code>gr.take.voice</code>), the recording view the voice's level under
+the guitar's, and the stage a VOICE meter over the spot's mic stand (<code>audio.levels()</code>, channel 1). Claude's context
+says each take has its voice (<code>voiceWords</code>). Checks: <code>test/unit/acoustic-voice.test.js</code>,
+<code>tools/liveroom/checks-voice.js</code> (ONLY=voice: a two-channel fake, one take on both tracks, keep, pick, toss, the
+film filed under both and cut as one shot).</li>
+<li><strong>The front room's doubles</strong> (AJ, 2026-11-05): the guitar room's other side (<code>takes.js</code> <code>press('side')</code>, <code>D</code> or the
+part line's button: the same part again on Guitar R, the same count-in and drums, Guitar L playing under it, measured
+against it by <code>tight.js</code> <code>measurePair</code>, whose <code>bpb</code> option names bars in the song's meter) is called the double here.
+After a kept take on Guitar L the talkback offers it (<code>takes-lines.js</code> <code>gtake.double</code>: &quot;Double it on Guitar R
+(D)?&quot;); kept, <code>gtake.doubled</code> says where the pair sits. The pair is <code>ACOUSTIC_PANS</code> (L70 and R70, measured: two
+strummed takes through the board read 0.7 LU over one take centred, correlation 0.73, the side 8.1 dB under the mid;
+hard pans read −0.01): <code>acousticSetup</code> puts Guitar R there, and <code>double.js</code>'s pan lane mirrors Guitar R's pan as the
+place set it (<code>room.managed</code>, never the fader you moved; 1, hard, in the club and in a song that doesn't say), so
+Guitar L goes to L70 once a part has both sides and stays centred in a part with one. The cut (<code>video/cut.js</code>) shows
+a doubled part as a split, Guitar L then Guitar R. Checks: <code>test/unit/acoustic-doubles.test.js</code>,
+<code>tools/liveroom/checks-doubles.js</code> (ONLY=doubles).</li>
 <li><strong>The meter</strong> (<code>core/liveroom/guitar/guides.js</code>, <code>beats-grid.js</code> <code>planMeter</code>): the drummer's plate has the meter
 (its button, <code>⇧T</code>, action <code>meter</code> | <code>meter:&lt;n&gt;/&lt;d&gt;</code>): 4/4, 3/4 and 6/8 in turn, <code>project.set { meter }</code> by you,
 refused once the song has a part or a take. <code>GUIDE_ID</code> is the guide in the song's meter: <code>GUIDE</code> in 4/4, else
@@ -2263,7 +2302,13 @@ refused once the song has a part or a take. <code>GUIDE_ID</code> is the guide i
 eighths, kick on the 1, snare on the 4), so the riser's Guide card follows too. A groove in another meter than the
 song's (the library's are 4/4) is played a bar of the song at a time from the top of its own bar, cut at the bar
 line (<code>beats.js</code> <code>notesOf</code>), so a 1 is always a 1. Parts, bar lines, the count-in (three sticks in 3/4) and the
-takes read <code>beatsPerBar(p.meter)</code> already; 6/8 counts three quarter-note sticks, not two dotted quarters.</li>
+takes read <code>beatsPerBar(p.meter)</code> already. In the front room <code>planMeter</code> also puts the new meter's cards on the riser
+(a <code>room.set { pins, beat? }</code> after the <code>project.set</code>, one step, one undo; the riser's beat on a card goes to the card
+in its place, else the guide), while the riser is one of <code>ACOUSTIC_PINS_BY_METER</code>'s sets as written; a riser you
+changed keeps its cards. Its count-in in 6/8 is two dotted-quarter sticks a bar: <code>guides.js</code> <code>countPulse(p)</code> (1.5
+there, 1 everywhere else, the electric places included) goes to the deck's <code>countIn({ pulse })</code> and the engine's
+count-in <code>pulse</code>, which puts the count's sticks that far apart from each bar line (its <code>hits</code> and <code>sounded</code> then
+count sticks); the kit's head counts 1 2 with them. The click past the count is on the beats, as ever.</li>
 <li><strong>The drummer</strong> (<code>drummer.js</code> with <code>drummer-jam.js</code>, <code>-kit.js</code>, <code>-book.js</code>; <code>core/liveroom/guitar/beats.js</code> and
 <code>beats-grid.js</code>): the riser's plate and cards, the kit, and the book in the kit's zoom. A card picked is
 <code>room.set { beat: 'pin:&lt;id&gt;' }</code> by you (a run of picks one step); with the part line up and a part selected, that

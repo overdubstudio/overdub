@@ -20,8 +20,10 @@
 //   DRUMS_DB                       the brushes' fader, measured: the guide sits under the guitar (below)
 //   ACOUSTIC_PANS                  the double's pans, L70 and R70: Guitar R's from the setup, Guitar L's once a part
 //                                  has both sides (measured, below; tools/liveroom/checks-doubles.js)
-//   ACOUSTIC_PINS                  the riser's cards: the guide, then four soft grooves from the library (4/4: in 3/4
-//                                  or 6/8 a card plays the top of each of its bars, beats.js)
+//   ACOUSTIC_PINS                  the riser's cards in 4/4: the guide, then four soft grooves from the library
+//   ACOUSTIC_PINS_BY_METER, acousticPins(meter)   the cards in each meter the plate offers (3/4 and 6/8: the guide,
+//                                  then the front room's own house beats, guides.js); planAcousticRoom puts in the
+//                                  song's meter's, and the plate's meter button swaps them (beats-grid.js planMeter)
 //   acousticSetup({ tuning, stack }) -> a setup (core/liveroom/places.js setupOf's shape) for planPlace
 //   planAcousticRoom(p, { tuning, stack }) -> { ops, label: 'Into the front room', reason: 'room:place' }
 //   isAcousticRoom(p) -> bool      the song's room is the front room
@@ -173,7 +175,9 @@ export function planAcousticRoom(p, { tuning = null, stack = null } = {}) {
   const room = roomOf(p);
   const extra = {};
   if (!room?.beat) extra.beat = GUIDE_ID;
-  if (!Array.isArray(room?.pins) || !room.pins.length) extra.pins = ACOUSTIC_PINS.map((x) => ({ ...x }));
+  // (the riser's cards in the meter the song will have: the setup's 4/4 unless a take holds the song's own)
+  const meterSet = plan.ops.find((o) => o.type === 'project.set' && Array.isArray(o.patch?.meter))?.patch.meter;
+  if (!Array.isArray(room?.pins) || !room.pins.length) extra.pins = (acousticPins(meterSet || p.meter) || ACOUSTIC_PINS).map((x) => ({ ...x }));
   if (!room?.stack) extra.stack = stack?.id ? { id: stack.id, ...(stack.name ? { name: stack.name } : {}) } : { id: FRONT_ROOM.id, name: FRONT_ROOM.name };
   if (Object.keys(extra).length) ops.push({ type: 'room.set', patch: extra });
   return { ops, label: 'Into the front room', reason: 'room:place' };
@@ -323,7 +327,9 @@ export function planAcousticVoice(p, voice) {
     }
     setInputs(2);
     ops.push({ type: 'room.set', patch: { voice: 'with', tracks: roles, managed } });
-    return { ops, label, reason, say: `Singing: your voice on input 1, the mic, the guitar on input 2. A Voice track with a low cut, a gentle squeeze and a touch of plate, at ${fmtDb(VOICE_DB)}.` };
+    // (a mic'd guitar with a vocal mic takes two mic inputs: on a Scarlett Solo input 2 is the instrument jack only)
+    const mic = sourceOf(p) === 'mic' ? ', its mic on a mic input of its own' : '';
+    return { ops, label, reason, say: `Singing: your voice on input 1, the mic, the guitar on input 2${mic}. A Voice track with a low cut, a gentle squeeze and a touch of plate, at ${fmtDb(VOICE_DB)}.` };
   }
   delete roles.voice;
   if (vt) delete managed[vt.id];

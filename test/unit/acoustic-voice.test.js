@@ -7,7 +7,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { createProject } from '../../app/src/core/project.js';
 import { createStore } from '../../app/src/core/store.js';
-import { planAcousticRoom } from '../../app/src/core/liveroom/guitar/acoustic.js';
+import { planAcousticRoom, planAcousticVoice } from '../../app/src/core/liveroom/guitar/acoustic.js';
 import { planTake } from '../../app/src/input/recorder.js';
 import { partLine, planNewPart, planPick, planTakeIn, takesIn } from '../../app/src/ui/liveroom/guitar/parts-plans.js';
 import {
@@ -25,33 +25,35 @@ import {
 } from '../../app/src/ui/liveroom/guitar/voice-plans.js';
 import '../../app/src/devices/builtin/index.js';
 
-// The contract's state, put in by hand (the setup's own plan, planAcousticVoice, is the setup's): a Voice track on
-// input 1 with role voice, the guitars on input 2, and room.voice 'with'. Where room.set doesn't take voice yet, the
-// song is loaded as one that carries it (a room's unknown keys are kept)
+// The contract's state, by the setup's own step (core/liveroom/guitar/acoustic.js planAcousticVoice, "Singing: Yes"):
+// a Voice track on input 1 with role voice, the guitars on input 2, and room.voice 'with', one step by you
+// (a song with a take already refuses that step, so there the same state goes in by hand: a voice turned on later, in
+// the control room)
 function sing(store) {
+  const pl = planAcousticVoice(store.get(), 'with');
+  const tr = store.get().room.tracks;
+  const ops = pl.error
+    ? [
+        {
+          type: 'track.add',
+          ref: 'voice',
+          track: { name: 'Voice', kind: 'audio', input: { device: 'default', channel: VOICE_CH } },
+        },
+        ...[tr.guitarL, tr.guitarR]
+          .filter(Boolean)
+          .map((id) => ({ type: 'track.set', track: id, patch: { input: { device: 'default', channel: GUITAR_CH } } })),
+        { type: 'room.set', patch: { voice: 'with', tracks: { ...tr, voice: '$voice' } } },
+      ]
+    : pl.ops;
+  assert.ok(ops.length, pl.error);
+  const r = store.dispatch(ops, { by: 'you', label: pl.label, reason: pl.reason });
+  assert.ok(r.ok, r.error);
   const p = store.get(),
-    tr = p.room.tracks;
-  const a = store.dispatch(
-    [
-      {
-        type: 'track.add',
-        ref: 'v',
-        track: { name: 'Voice', kind: 'audio', input: { device: 'default', channel: VOICE_CH } },
-      },
-      ...[tr.guitarL, tr.guitarR]
-        .filter(Boolean)
-        .map((id) => ({ type: 'track.set', track: id, patch: { input: { device: 'default', channel: GUITAR_CH } } })),
-    ],
-    { by: 'you', label: 'The voice' },
-  );
-  assert.ok(a.ok, a.error);
-  const voice = a.created.v;
-  assert.ok(
-    store.dispatch([{ type: 'room.set', patch: { tracks: { ...store.get().room.tracks, voice } } }], { by: 'you' }).ok,
-  );
-  const r = store.dispatch([{ type: 'room.set', patch: { voice: 'with' } }], { by: 'you' });
-  if (!r.ok) store.load({ ...store.get(), room: { ...store.get().room, voice: 'with' } }, { keepHistory: true });
-  assert.equal(store.get().room.voice, 'with');
+    voice = p.room.tracks.voice;
+  assert.equal(p.room.voice, 'with');
+  assert.equal(p.tracks.find((t) => t.id === voice)?.input?.channel, VOICE_CH);
+  for (const id of [p.room.tracks.guitarL, p.room.tracks.guitarR].filter(Boolean))
+    assert.equal(p.tracks.find((t) => t.id === id)?.input?.channel, GUITAR_CH);
   return voice;
 }
 function front() {

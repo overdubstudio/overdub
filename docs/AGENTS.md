@@ -425,7 +425,7 @@ the room's own, and `get_project` shows them as one line each:
 { type: 'sheet.set', patch: { capo? (0-11), time? ([n, d]), notes? } }   // null deletes a key; { clear: true } the sheet
 { type: 'sheet.section.add', section: { name, lines?: [{ text }] }, index?, ref? }   // sheet.section.set { section, patch: { name } } / .remove { section }
 { type: 'sheet.line.add', section, line: { text }, index?, ref? }   // sheet.line.set { section, line, patch: { text } } / .remove { section, line }
-{ type: 'room.set', patch: { place?, rig?, tuning?, finish?, master?, mic?, tracks?, takes?, managed? } }   // whole values; null deletes
+{ type: 'room.set', patch: { place?, rig?, tuning?, finish?, master?, mic?, tracks?, takes?, managed?, source?, voice? } }   // whole values; null deletes
 { type: 'room.part.set', section, patch: { feel?, busy?, loud?, reps?, oneSide?, drop?, sheet?, learned? } }   // merged; { section, remove: true }
 ```
 

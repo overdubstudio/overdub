@@ -11,6 +11,12 @@
 // insert, drag, delete, play from, Home; ./parts-plans.js). It sets R.run ('count', 'take', 'play', 'idle') and moves the
 // monitor to the side it records (gr.monitorSide, read by the room's monitorVia resolver), back to Guitar L when the take's in or tossed.
 //
+// Singing with it (the room's voice on, ./voice.js): the input is split before the count (R.voice.arm), the recorder
+// makes a take on Voice with each guitar take in the same step, and the guitar's is the take (the part line counts it
+// once; the review, ↑ ↓, the handles are its), its voice following it in every op that moves it (R.voice.follow:
+// mute, trim, tail), so Keep keeps both and Toss (an undo of the one step) tosses both. gr.take.voice is its voice clip.
+// The other side is the guitar alone (R.voice.drop: what the split put on Voice goes back out in the take's step).
+//
 // One step by you per take: the recorder's commit (the take, its asset) with the part joined to it (a new part's
 // section and room.part.set, its tail; the drummer's beatOps for a new part; the sides' pans for the other side), and
 // every handle moved and take picked in review joined to it too, so ⌘Z (or Toss) takes the whole take back out and
@@ -133,6 +139,8 @@ export function mount(R) {
     if (last && last.id === txn) { if (label) last.label = label; if (reason) last.reason = reason; }
   }
   const txnId = (t) => (typeof t === 'string' ? t : t?.id || null);
+  // (the voice sung over a guitar take follows it: its mute, trim and tail, in the same step; ./voice.js)
+  const follow = (ops) => (R.voice?.follow ? R.voice.follow(ops) : ops);
 
   /* ------------------------------------------------------------------------------------------- playing back */
   function playFrom(beat, { until = null } = {}) {
@@ -205,6 +213,11 @@ export function mount(R) {
     if (a && !a.state?.open) { try { await (a.openBest ? a.openBest({ role: 'instrument', capture: true }) : a.ensureOpen?.()); } catch { /* said below */ } }
     if (P !== pass) return;
     if (!a?.state?.open) { done(pass); monitorHome(); tell('gtake.input'); return; }
+    // the voice on: the input split for this take, the mic to Voice and the guitar to this side (./voice.js)
+    if (R.voice?.on?.()) {
+      try { await R.voice.arm(pass.track); } catch (e) { console.error('takes: the voice', e); }
+      if (P !== pass) return;
+    }
     const drummer = R.parts.drummer;
     const loud = pass.countOn && !(drummer && drummer.countsAloud === true);
     // the drums under the take where the song has none (a new part past the end): the drummer's, told before the count
@@ -294,10 +307,14 @@ export function mount(R) {
       else if (r?.error) R.say(r.error);
       return;
     }
+    // (the other side is the guitar alone: what the split put on Voice goes back out, in the take's step)
+    if (pass.side === 'R' && R.voice?.drop) {
+      try { const d = R.voice.drop(c.txn); if (d.length) { const j = store.dispatch(d, { by: 'you', join: c.txn }); if (!j.ok) console.error('takes: the other side’s voice', j.error); } } catch (e) { console.error('takes: the other side’s voice', e); }
+    }
     const plan = PP.planTakeIn(store.get(), { track: c.track, clip: c.clip, from: pass.from, section: pass.section, name: pass.name });
     if (plan.error) { console.error('takes: the take’s part', plan.error); monitorHome(); return; }
     if (plan.ops.length) {
-      const j = store.dispatch(plan.ops, { by: 'you', join: c.txn, label: plan.label, reason: plan.reason });
+      const j = store.dispatch(follow(plan.ops), { by: 'you', join: c.txn, label: plan.label, reason: plan.reason });
       if (!j.ok) console.error('takes: the take’s part', j.error);
     } else relabel(c.txn, plan.label, plan.reason);
     if (plan.isNew) {
@@ -309,19 +326,21 @@ export function mount(R) {
     relabel(c.txn, plan.label, plan.reason);
     L.card = plan.section;
     const clip = clipNow(c.track, c.clip);
-    gr.take = { section: plan.section, side: pass.side, track: c.track, clip: c.clip, txn: c.txn, isNew: plan.isNew, take: plan.take, recEnd: clip ? clip.start + clip.length : null, landed: performance.now(), hear: null, pairWords: null };
+    // (the voice recorded with it, when the room's voice is on: the same take, its voice clip)
+    const voice = R.voice?.partner?.(c.track, c.clip) || null;
+    gr.take = { section: plan.section, side: pass.side, track: c.track, clip: c.clip, txn: c.txn, isNew: plan.isNew, take: plan.take, recEnd: clip ? clip.start + clip.length : null, landed: performance.now(), hear: null, pairWords: null, voice };
     R.drawer(false);
     R.overlay('review');
     review.render();
-    R.emit('takes:landed', { section: plan.section, side: pass.side, track: c.track, clip: c.clip, txn: c.txn, isNew: plan.isNew, take: plan.take });
+    R.emit('takes:landed', { section: plan.section, side: pass.side, track: c.track, clip: c.clip, txn: c.txn, isNew: plan.isNew, take: plan.take, voice });
     const sec = sectionOf(plan.section);
     const ln = lineNow(), nx = ln.parts[ln.parts.findIndex((x) => x.id === plan.section) + 1] || null;
     const bpb = ln.bpb;
     const ring = clip && sec ? Math.max(0, clip.start + clip.length - (sec.start + sec.length)) / bpb : 0;
     if (pass.side === 'R') pair(gr.take);
-    else if (plan.isNew) tell('gtake.newin', { part: sec?.name || plan.label, bars: sec ? sec.bars : 1, ring });
-    else if (clip && sec && clip.start + clip.length < sec.start + sec.length - 1e-3) tell('gtake.short', { take: plan.take, stopped: Math.max(1, Math.floor((clip.start + clip.length - sec.start) / bpb) + 1), bars: sec.bars });
-    else tell('gtake.in', { take: plan.take, bars: sec?.bars || 1, ring, next: nx?.name || null });
+    else if (plan.isNew) tell('gtake.newin', { part: sec?.name || plan.label, bars: sec ? sec.bars : 1, ring, voice: !!voice });
+    else if (clip && sec && clip.start + clip.length < sec.start + sec.length - 1e-3) tell('gtake.short', { take: plan.take, stopped: Math.max(1, Math.floor((clip.start + clip.length - sec.start) / bpb) + 1), bars: sec.bars, voice: !!voice });
+    else tell('gtake.in', { take: plan.take, bars: sec?.bars || 1, ring, next: nx?.name || null, voice: !!voice });
     hear();
   }
   // the other side is in: how tightly it sits on the left, bar by bar (core/liveroom/tight.js measurePair, the tight-pair
@@ -405,7 +424,7 @@ export function mount(R) {
     dirty = true;
     if (!u.ok) { R.say('That take is under later changes now, so it stays. ⌘Z takes them back first.'); return { ok: false, error: u.error }; }
     if (T.isNew) L.card = lineNow().parts.at(-1)?.id || 'new';
-    if (!quiet) tell('gtake.tossed', { take: T.take, tape: tapeKept() });
+    if (!quiet) tell('gtake.tossed', { take: T.take, tape: tapeKept(), voice: !!T.voice });
     return { ok: true };
   }
   function trim(which, beat, { free = false } = {}) {
@@ -413,7 +432,7 @@ export function mount(R) {
     if (!T) return { ok: false };
     const op = { type: 'clip.trim', track: T.track, clip: T.clip, [which === 'in' ? 'start' : 'end']: beat };
     if (!free) op.snap = 'beat';
-    const r = store.dispatch([op], { by: 'you', join: T.txn });
+    const r = store.dispatch(follow([op]), { by: 'you', join: T.txn });
     if (!r.ok) { R.say(String(r.error || 'That trim didn’t go through.')); review.render(); return r; }
     if (which === 'out') {
       const c = clipNow(T.track, T.clip), sec = sectionOf(T.section);
@@ -427,7 +446,7 @@ export function mount(R) {
     if (!T || !T.isNew) return { ok: false };
     const pl = PP.planPartEnd(store.get(), { section: T.section, track: T.track, clip: T.clip, bars });
     if (!pl.ops.length) { review.render(); return { ok: true }; }
-    const r = store.dispatch(pl.ops, { by: 'you', join: T.txn });
+    const r = store.dispatch(follow(pl.ops), { by: 'you', join: T.txn });
     if (!r.ok) { R.say(String(r.error)); return r; }
     try { const b = beatOps(store.get(), { section: T.section }); if (b?.ops?.length) store.dispatch(b.ops, { by: 'you', join: T.txn }); } catch (e) { console.error('takes: the part’s drums', e); }
     const sec = sectionOf(T.section);
@@ -447,7 +466,7 @@ export function mount(R) {
       else if (pl.edge) tell('gtake.edge', { part: sec?.name || 'That part', take: pl.take });
       return { ok: false, error: 'No other take that way.' };
     }
-    const r = store.dispatch(pl.ops, { by: 'you', label: pl.label, reason: pl.reason, ...(T ? { join: T.txn } : {}) });
+    const r = store.dispatch(follow(pl.ops), { by: 'you', label: pl.label, reason: pl.reason, ...(T ? { join: T.txn } : {}) });
     if (!r.ok) return r;
     tell('gtake.pick', { part: sec?.name || 'It', take: pl.take });
     if (T) review.render();

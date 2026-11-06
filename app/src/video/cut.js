@@ -13,7 +13,9 @@
 //     segments: [{ from, to, layout, shots: [shot id] }]   back to back from 0 to `seconds`; layout 'none' (nothing
 //               filmed plays there: a card), 'one', 'split' (two, side by side in track order), 'grid' (three or four;
 //               past four, the first four by track order). The layout is a first cut's: the split for a double is
-//               provisional (AJ, 2026-11-05: "decide later")
+//               provisional (AJ, 2026-11-05: "decide later"). One film at one moment is one shot: two clips playing
+//               the same footage at the same footage second (a split take: the guitar room's voice and guitar, one
+//               performance filmed once) show it once, the first by track order
 //     sections: [{ name, from, to, bar }]   the song's sections in seconds, for cutting on them
 
 import { beatToSec, beatsPerBar } from '../core/music.js';
@@ -55,7 +57,12 @@ export function cutOf(p, footageOf, { from = 0, to = null } = {}) {
   for (let i = 0; i + 1 < ts.length; i++) {
     const a = ts[i], b = ts[i + 1];
     if (b - a < 1e-4) continue;
-    const on = shots.filter((s) => s.from <= a + 1e-6 && s.to >= b - 1e-6).sort((x, y) => x.order - y.order || x.from - y.from).slice(0, 4);
+    // (the same film at the same moment, behind two clips: one performance, one shot)
+    const at = (s) => s.src + (a - s.from), kept = [];
+    for (const s of shots.filter((x) => x.from <= a + 1e-6 && x.to >= b - 1e-6).sort((x, y) => x.order - y.order || x.from - y.from)) {
+      if (!kept.some((k) => k.footage === s.footage && Math.abs(at(k) - at(s)) < 1 / 60)) kept.push(s);
+    }
+    const on = kept.slice(0, 4);
     const ids = on.map((s) => s.id), layout = layoutOf(on.length);
     const last = segments[segments.length - 1];
     if (last && last.layout === layout && last.shots.join() === ids.join()) last.to = r4(b);

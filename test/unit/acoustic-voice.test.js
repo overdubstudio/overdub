@@ -1,0 +1,246 @@
+// Singing with the guitar in the front room (app/src/ui/liveroom/guitar/voice-plans.js): with the room's voice on
+// (room.voice 'with', the Voice track on input 1, the guitars on input 2), a take is recorded on both at once
+// (input/audioin.js open's split, the recorder's take on each channel) and the room treats the two as one take: the
+// guitar's is the part's take, its voice following it when it's picked, trimmed or given its tail, and Toss (the one
+// step undone) takes both out.
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { createProject } from '../../app/src/core/project.js';
+import { createStore } from '../../app/src/core/store.js';
+import { planAcousticRoom } from '../../app/src/core/liveroom/guitar/acoustic.js';
+import { planTake } from '../../app/src/input/recorder.js';
+import { partLine, planNewPart, planPick, planTakeIn, takesIn } from '../../app/src/ui/liveroom/guitar/parts-plans.js';
+import {
+  VOICE_CH,
+  GUITAR_CH,
+  voiceOn,
+  voiceTrack,
+  splitFor,
+  splitIs,
+  sameRecording,
+  partnersOf,
+  withVoice,
+  dropVoice,
+  voiceWords,
+} from '../../app/src/ui/liveroom/guitar/voice-plans.js';
+import '../../app/src/devices/builtin/index.js';
+
+// The contract's state, put in by hand (the setup's own plan, planAcousticVoice, is the setup's): a Voice track on
+// input 1 with role voice, the guitars on input 2, and room.voice 'with'. Where room.set doesn't take voice yet, the
+// song is loaded as one that carries it (a room's unknown keys are kept)
+function sing(store) {
+  const p = store.get(),
+    tr = p.room.tracks;
+  const a = store.dispatch(
+    [
+      {
+        type: 'track.add',
+        ref: 'v',
+        track: { name: 'Voice', kind: 'audio', input: { device: 'default', channel: VOICE_CH } },
+      },
+      ...[tr.guitarL, tr.guitarR]
+        .filter(Boolean)
+        .map((id) => ({ type: 'track.set', track: id, patch: { input: { device: 'default', channel: GUITAR_CH } } })),
+    ],
+    { by: 'you', label: 'The voice' },
+  );
+  assert.ok(a.ok, a.error);
+  const voice = a.created.v;
+  assert.ok(
+    store.dispatch([{ type: 'room.set', patch: { tracks: { ...store.get().room.tracks, voice } } }], { by: 'you' }).ok,
+  );
+  const r = store.dispatch([{ type: 'room.set', patch: { voice: 'with' } }], { by: 'you' });
+  if (!r.ok) store.load({ ...store.get(), room: { ...store.get().room, voice: 'with' } }, { keepHistory: true });
+  assert.equal(store.get().room.voice, 'with');
+  return voice;
+}
+function front() {
+  const store = createStore(createProject());
+  const pl = planAcousticRoom(store.get(), {});
+  assert.ok(store.dispatch(pl.ops, { by: 'you' }).ok);
+  return store;
+}
+// a split take as the recorder commits it: one step, a take on Voice (input 1, the lowest channel's id) and one on the
+// guitar (input 2, that id and b), lined up
+function splitTake(store, { stamp, start, length, section = null, name = null, side = 'L' }) {
+  const p = store.get(),
+    v = voiceTrack(p),
+    g = p.room.tracks[side === 'R' ? 'guitarR' : 'guitarL'];
+  const assets = [`a_${stamp}`, `a_${stamp}b`];
+  const plan = planTake(p, {
+    id: `tk_${stamp}`,
+    parts: [v, g].map((track, k) => ({
+      track,
+      kind: 'audio',
+      mode: 'take',
+      passes: [{ n: 0, audio: { asset: assets[k], offset: 0.03, start, length } }],
+    })),
+  });
+  const ops = [
+    ...assets.map((id) => ({
+      type: 'asset.add',
+      asset: { id, kind: 'audio', name: id, sr: 48000, channels: 1, duration: 10 },
+    })),
+    ...plan.ops,
+  ];
+  const r = store.dispatch(ops, { by: 'you', label: plan.label });
+  assert.ok(r.ok, r.error);
+  const clip = store
+    .get()
+    .tracks.find((t) => t.id === g)
+    .clips.find((c) => c.asset === assets[1] && !c.mute);
+  // the other side: the guitar alone, what the split put on Voice back out in the same step
+  if (side === 'R') {
+    const d = dropVoice(store.get(), store.history.at(-1));
+    if (d.length) assert.ok(store.dispatch(d, { by: 'you', join: r.txn.id }).ok);
+  }
+  // the takes stream's part, joined to it (with the voice following)
+  const pt = planTakeIn(store.get(), { track: g, clip: clip.id, from: start, section, name });
+  if (pt.ops.length) assert.ok(store.dispatch(withVoice(store.get(), pt.ops), { by: 'you', join: r.txn.id }).ok);
+  return { txn: r.txn.id, clip: clip.id, guitar: g, voice: v, section: pt.section };
+}
+const clipsOn = (store, track) => store.get().tracks.find((t) => t.id === track).clips;
+
+describe('the contract', () => {
+  test('voice off by default: no split, the guitar on whichever channel moves', () => {
+    const store = front();
+    assert.equal(voiceOn(store.get()), false);
+    assert.equal(splitFor(store.get(), store.get().room.tracks.guitarL), null);
+    assert.equal(voiceWords(store.get()), '');
+  });
+  test('voice with: the split is the mic on 1 to Voice (never monitored), the guitar on 2, its lead', () => {
+    const store = front();
+    const v = sing(store),
+      g = store.get().room.tracks.guitarL;
+    assert.ok(voiceOn(store.get()));
+    const sp = splitFor(store.get(), g);
+    assert.deepEqual(sp, { 1: { track: v, mic: true, monitor: false }, 2: { track: g, lead: true } });
+    assert.ok(splitIs({ 1: v, 2: g }, sp));
+    assert.ok(!splitIs({ 1: v, 2: store.get().room.tracks.guitarR }, sp));
+    assert.ok(!splitIs(null, sp));
+    assert.equal(splitFor(store.get(), v), null);
+  });
+  test('sameRecording: a split take’s recordings are named as one', () => {
+    assert.ok(sameRecording('a_k3x9q2a1', 'a_k3x9q2a1b'));
+    assert.ok(sameRecording('a_k3x9q2a1c', 'a_k3x9q2a1'));
+    assert.ok(!sameRecording('a_k3x9q2a1', 'a_k3x9q2a1'));
+    assert.ok(!sameRecording('a_k3x9q2a1', 'a_k3x9q2a2b'));
+    assert.ok(!sameRecording('a_k3x9q2a1', 'a_k3x9q2a1z'));
+    assert.ok(!sameRecording(null, 'a_x'));
+  });
+});
+
+describe('one take, the voice with it', () => {
+  test('a new part: the guitar’s take is the part’s, once on the part line; its voice lined up, its tail too', () => {
+    const store = front();
+    sing(store);
+    const t = splitTake(store, { stamp: 'aa01', start: 0, length: 18.5 });
+    const ln = partLine(store.get()),
+      part = ln.parts[0];
+    assert.equal(ln.parts.length, 1);
+    assert.equal(part.length, 16);
+    assert.equal(takesIn(store.get(), { section: part.id, side: 'L' }).length, 1);
+    const [vc] = partnersOf(store.get(), { track: t.guitar, clip: t.clip });
+    const gc = clipsOn(store, t.guitar).find((c) => c.id === t.clip);
+    assert.ok(vc, 'the voice sung over it');
+    assert.deepEqual([vc.start, vc.length, vc.offset, vc.tail], [gc.start, gc.length, gc.offset, gc.tail]);
+    assert.equal(gc.tail, 2.5);
+    assert.match(voiceWords(store.get()), /Verse 1 of 1/);
+  });
+  test('Toss: the one step undone takes both out', () => {
+    const store = front();
+    sing(store);
+    const t0 = splitTake(store, { stamp: 'bb01', start: 0, length: 16 });
+    const sec = t0.section;
+    const t = splitTake(store, { stamp: 'bb02', start: 0, length: 16, section: sec });
+    assert.equal(clipsOn(store, t.voice).length, 2);
+    assert.ok(store.undo({ id: t.txn, redo: false }).ok);
+    assert.deepEqual(
+      clipsOn(store, t.voice).map((c) => [c.asset, !!c.mute]),
+      [['a_bb01', false]],
+    );
+    assert.deepEqual(
+      clipsOn(store, t.guitar).map((c) => [c.asset, !!c.mute]),
+      [['a_bb01b', false]],
+    );
+  });
+  test('↑ ↓: the take picked plays with its voice, the other goes quiet with its own', () => {
+    const store = front();
+    sing(store);
+    const t1 = splitTake(store, { stamp: 'cc01', start: 0, length: 16 });
+    const t2 = splitTake(store, { stamp: 'cc02', start: 0, length: 16, section: t1.section });
+    const playing = () =>
+      [t2.guitar, t2.voice].map((id) =>
+        clipsOn(store, id)
+          .filter((c) => !c.mute)
+          .map((c) => c.asset)
+          .join(),
+      );
+    assert.deepEqual(playing(), ['a_cc02b', 'a_cc02']);
+    const pl = planPick(store.get(), { section: t1.section, side: 'L', dir: -1 });
+    const ops = withVoice(store.get(), pl.ops);
+    assert.ok(ops.length > pl.ops.length && ops.slice(pl.ops.length).every((o) => o.track === t2.voice));
+    assert.ok(store.dispatch(ops, { by: 'you' }).ok);
+    assert.deepEqual(playing(), ['a_cc01b', 'a_cc01']);
+    // a take recorded with the voice off has none: picking it quiets the voice of the take it replaces
+    const store2 = front();
+    const g = store2.get().room.tracks.guitarL;
+    const solo = planTake(store2.get(), {
+      id: 'tk_dd00',
+      parts: [
+        {
+          track: g,
+          kind: 'audio',
+          mode: 'take',
+          passes: [{ n: 0, audio: { asset: 'a_dd00', offset: 0, start: 0, length: 16 } }],
+        },
+      ],
+    });
+    assert.ok(
+      store2.dispatch([
+        { type: 'asset.add', asset: { id: 'a_dd00', kind: 'audio', name: 'g', sr: 48000, channels: 1, duration: 9 } },
+        ...solo.ops,
+      ]).ok,
+    );
+    const pt = planNewPart(store2.get(), { at: 0, bars: 4 });
+    assert.ok(store2.dispatch(pt.ops).ok);
+    sing(store2);
+    const t3 = splitTake(store2, { stamp: 'dd01', start: 0, length: 16, section: pt.section });
+    const back = withVoice(store2.get(), planPick(store2.get(), { section: pt.section, side: 'L', dir: -1 }).ops);
+    assert.ok(store2.dispatch(back, { by: 'you' }).ok);
+    assert.deepEqual(
+      clipsOn(store2, t3.voice).map((c) => !!c.mute),
+      [true],
+    );
+  });
+  test('a trim of the take trims its voice; an op on Voice, or on a take without one, adds nothing', () => {
+    const store = front();
+    sing(store);
+    const t = splitTake(store, { stamp: 'ee01', start: 0, length: 18 });
+    const op = { type: 'clip.trim', track: t.guitar, clip: t.clip, end: 16, snap: 'beat' };
+    const ops = withVoice(store.get(), [op]);
+    assert.equal(ops.length, 2);
+    assert.ok(store.dispatch(ops, { by: 'you' }).ok);
+    const gc = clipsOn(store, t.guitar).find((c) => c.id === t.clip),
+      [vc] = partnersOf(store.get(), { track: t.guitar, clip: t.clip });
+    assert.deepEqual([vc.start, vc.length, vc.offset], [gc.start, gc.length, gc.offset]);
+    const onVoice = [{ type: 'clip.set', track: t.voice, clip: vc.id, patch: { mute: true } }];
+    assert.equal(withVoice(store.get(), onVoice), onVoice);
+    assert.equal(withVoice(front().get(), [op]).length, 1);
+  });
+  test('the other side is the guitar alone: the voice sung with the left take stays, and Toss leaves it as it was', () => {
+    const store = front();
+    sing(store);
+    const l = splitTake(store, { stamp: 'ff01', start: 0, length: 16 });
+    const before = JSON.stringify(clipsOn(store, l.voice));
+    const assets = Object.keys(store.get().assets);
+    const r = splitTake(store, { stamp: 'ff02', start: 0, length: 16, section: l.section, side: 'R' });
+    assert.equal(JSON.stringify(clipsOn(store, l.voice)), before);
+    assert.ok(!('a_ff02' in store.get().assets) && 'a_ff02b' in store.get().assets);
+    assert.equal(clipsOn(store, r.guitar).length, 1);
+    assert.ok(store.undo({ id: r.txn, redo: false }).ok);
+    assert.equal(JSON.stringify(clipsOn(store, l.voice)), before);
+    assert.deepEqual(Object.keys(store.get().assets), assets);
+    assert.equal(clipsOn(store, r.guitar).length, 0);
+  });
+});

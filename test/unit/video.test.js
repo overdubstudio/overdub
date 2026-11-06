@@ -164,3 +164,34 @@ test('cutOf: a tail gives way to the next take on its track', () => {
   assert.equal(c.shots.find((s) => s.id === 'c_l2').to, 16); // body end (32 beats), not the tail's 36
   assert.equal(c.shots.find((s) => s.id === 'c_l3').from, 16);
 });
+
+test('cutOf: a split take (the voice and the guitar, filmed once) is one shot, not a split of the same film', () => {
+  const p = song();
+  // a Voice track whose take was recorded with Guitar L's verse: the same film, lined up (the recorder's split)
+  p.tracks.push({
+    id: 't_v',
+    name: 'Voice',
+    kind: 'audio',
+    clips: [{ id: 'c_v1', kind: 'audio', start: 0, length: 16, asset: 'a_l1b', offset: 0.5 }],
+  });
+  const foot = { ...FOOT, a_l1b: FOOT.a_l1 };
+  const by = (a) => foot[a] || null;
+  p.tracks[1].mute = true; // (Guitar R out: the verse is the one performance)
+  const c = cutOf(p, by);
+  assert.deepEqual(c.shots.map((s) => s.id).sort(), ['c_l1', 'c_l2', 'c_v1']); // both clips are shots
+  assert.deepEqual(
+    c.segments.map((s) => [s.from, s.to, s.layout, s.shots.join('+')]),
+    [
+      [0, 8, 'one', 'c_l1'],
+      [8, 18, 'one', 'c_l2'],
+    ],
+  );
+  // the guitar's take muted (another one picked), its voice still plays: the film shows once, as the voice's
+  p.tracks[0].clips[0].mute = true;
+  assert.deepEqual(cutOf(p, by).segments[0].shots, ['c_v1']);
+  // the same film at another moment is a shot of its own
+  p.tracks[0].clips[0].mute = false;
+  p.tracks.at(-1).clips[0].offset = 2.5;
+  const two = cutOf(p, by).segments[0];
+  assert.deepEqual([two.layout, two.shots.join('+')], ['split', 'c_l1+c_v1']);
+});

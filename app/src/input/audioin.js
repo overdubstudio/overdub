@@ -56,7 +56,9 @@
 //                  monitor, mic } per channel) records two channels to two tracks at once: one stream, a pick per
 //                  channel, the capture two channels wide (the recorder makes a take on each), monitoring per channel
 //                  through each track's strip (monitor: false keeps a channel out of it), and the feedback guard on a
-//                  mic channel (mic: true) whatever the device is, an interface too
+//                  mic channel (mic: true) whatever the device is, an interface too. lead: true on a channel makes it
+//                  the input's own (level, tune, samples, tap and state.channel read it: the guitar room's guitar on
+//                  input 2 while the mic on input 1 records the voice); without one, the lowest channel
 //   audio.tune({ lo, hi }?) -> { hz, midi, p, cents, stable, conf } | null   lo/hi: the instrument's range in Hz (default
 //                  38-1400); cents only once the note has settled (stable), else null
 //   audio.samples() -> { buf, sr } | null   the picked input's latest window, as it is now (the analyser's: 4096 samples
@@ -64,7 +66,7 @@
 //                  started's tuner and meter read it in a frame (input/tuner.js, input/level.js, ui/gauges/). The
 //                  buffer is reused: read it before the next call
 //   audio.listen(fn({ f, d: [Float32Array] })) -> off    raw blocks with their audio-clock frame (hum, beatbox, latency)
-//   audio.tap(node) -> off   the picked input (a split's first channel) also into `node`, an AudioNode on audio.ctx,
+//   audio.tap(node) -> off   the picked input (a split's lead channel) also into `node`, an AudioNode on audio.ctx,
 //                  through every reopen and channel change until off (the rolling tape, input/tape.js; the path's
 //                  check); recording, monitoring and the capture don't change
 //   audio.monitor(on?)   by hand: live through the monitored track's inserts; with no audio track it stays on and waits
@@ -361,10 +363,12 @@ export function createAudioIn(app, input) {
       const pick = c.createGain(); pick.channelCount = channel === 'stereo' ? 2 : 1; pick.channelCountMode = 'explicit'; pick.channelInterpretation = 'speakers';
       let sp = null, picks = null;
       if (parts) {
-        // a pick per channel, each with its own analyser (its meter and its feedback guard); the first is the input's
+        // a pick per channel, each with its own analyser (its meter and its feedback guard); the lead is the input's
+        // (the one marked lead, else the first)
+        const li = Math.max(0, parts.findIndex((x) => x.lead));
         sp = c.createChannelSplitter(Math.max(2, n, ...parts.map((x) => x.ch))); src.connect(sp);
         picks = parts.map((x, i) => {
-          const g = i === 0 ? pick : c.createGain();
+          const g = i === li ? pick : c.createGain();
           g.channelCount = 1; g.channelCountMode = 'explicit'; g.channelInterpretation = 'speakers';
           sp.connect(g, x.ch - 1);
           const a = c.createAnalyser(); a.fftSize = winFor(c.sampleRate); g.connect(a);
@@ -375,13 +379,14 @@ export function createAudioIn(app, input) {
         // (a splitter as wide as the channel asked for: a channel the device doesn't have is silence, not channel 1)
         sp = c.createChannelSplitter(Math.max(2, n, ch)); src.connect(sp); sp.connect(pick, ch - 1);
       }
-      const an = picks ? picks[0].an : c.createAnalyser();
+      const lead = picks ? picks.find((x) => x.pick === pick) || picks[0] : null;
+      const an = lead ? lead.an : c.createAnalyser();
       if (!picks) { an.fftSize = winFor(c.sampleRate); pick.connect(an); }
       const r = (rig = { stream, src, pick, an, track, sp, picks, lv: null, buf: new Float32Array(an.fftSize), peak: 0, clipAt: 0 });
       // (this stream's own end: a stale stream's ended can't close the input open now)
       if (track) track.addEventListener('ended', () => { if (rig === r) wentAway(); });
       const processed = !!(st.echoCancellation || st.noiseSuppression || st.autoGainControl);
-      Object.assign(state, { open: true, deviceId: rid || (isAlias(used) ? '' : used), realId: rid, asked: rid || (isAlias(used) ? '' : used), forTrack, label, channel: picks ? String(picks[0].ch) : String(channel), channels: n, settings: st, processed, role: role || '', error: '', sr: c.sampleRate, firstFrame: null, split: picks ? Object.fromEntries(picks.map((x) => [String(x.ch), x.track])) : null });
+      Object.assign(state, { open: true, deviceId: rid || (isAlias(used) ? '' : used), realId: rid, asked: rid || (isAlias(used) ? '' : used), forTrack, label, channel: lead ? String(lead.ch) : String(channel), channels: n, settings: st, processed, role: role || '', error: '', sr: c.sampleRate, firstFrame: null, split: picks ? Object.fromEntries(picks.map((x) => [String(x.ch), x.track])) : null });
       if (!forTrack && !picks) { picker = { deviceId: state.deviceId, channel: String(channel) }; persist(); }
       lost = null;
       // Monitoring for this input. A decision made by hand (or by the feedback guard) for this device stands; so does
@@ -852,14 +857,14 @@ export function createAudioIn(app, input) {
     if (rig.stopGuards) { rig.stopGuards(); rig.stopGuards = null; }
     for (const x of rig.picks) fadeOut(x, false);
   }
-  // split's channels: [{ ch, track, monitor, mic }] from { 1: track | { track, monitor, mic }, ... }, or null
+  // split's channels: [{ ch, track, monitor, mic, lead }] from { 1: track | { track, monitor, mic, lead }, ... }, or null
   function splitOf(split) {
     if (!split || typeof split !== 'object') return null;
     const out = [];
     for (const [k, v] of Object.entries(split)) {
       const ch = parseInt(k, 10), o = v && typeof v === 'object' ? v : { track: v };
       if (!(ch >= 1 && ch <= 32) || !o.track) continue;
-      out.push({ ch, track: String(o.track), monitor: o.monitor !== false, mic: !!o.mic });
+      out.push({ ch, track: String(o.track), monitor: o.monitor !== false, mic: !!o.mic, lead: !!o.lead });
     }
     out.sort((a, b) => a.ch - b.ch);
     return out.length >= 2 ? out : null;

@@ -9,7 +9,8 @@
 //     pass = { side, name, n (the take's number on its side), from (the part's 1, beats), bars (the part's, or null for a
 //       new one), count (the count's beats, 0 for none), bpb, prev (the part before, or null), countOn }
 //     frame(pass): from the shell's loop: the count's numeral or the bar, and the strip (the input's level, read now,
-//       laid on the grid where the transport is: what you play, where you play it; the part's end marked)
+//       laid on the grid where the transport is: what you play, where you play it; the part's end marked; with the
+//       room's voice on, the voice's level under it, dimmer: R.voice.peak())
 
 import { h } from '../../dom.js';
 
@@ -80,9 +81,10 @@ export function createRecView(R) {
       ? [h('span', `Bar ${n} `), h('span.grt-past', `· ${past} past the end, still recording`)]
       : P.bars ? [h('span', `Bar ${n} `), h('span.grt-of', `of ${P.bars}`)] : [h('span', `Bar ${Math.max(1, n)}`)]));
     // the strip: the input's level where the transport is
-    let pk = 0;
+    let pk = 0, vk = null;
     try { pk = R.deck.level()?.peak || 0; } catch { pk = 0; }
-    if (lastBeat == null || b > lastBeat + 1e-6) { cols.push([b, pk]); lastBeat = b; if (cols.length > 6000) cols.splice(0, cols.length - 6000); }
+    try { vk = R.voice?.peak?.() ?? null; } catch { vk = null; }
+    if (lastBeat == null || b > lastBeat + 1e-6) { cols.push([b, pk, vk]); lastBeat = b; if (cols.length > 6000) cols.splice(0, cols.length - 6000); }
     draw(P, b);
   }
   function draw(P, b) {
@@ -107,15 +109,28 @@ export function createRecView(R) {
       g.fillStyle = C('--text-3', '#9a8f7c'); g.font = `${11 * d}px ${C('--font-mono', 'monospace')}`; g.textBaseline = 'top';
       g.fillText('the part’s end', X(P.bars) + 5 * d, 2 * d);
     }
-    g.fillStyle = C('--text', '#f4ead6');
-    const mid = hh / 2, amp = hh / 2 - 4 * d;
+    // the guitar, and under it the voice when it's recorded too (a lane a third as tall, dimmer, named)
+    const sung = cols.some((x) => x[2] != null);
+    const gh = sung ? hh * 0.66 : hh, mid = gh / 2, amp = gh / 2 - 4 * d;
+    const vmid = gh + (hh - gh) / 2, vamp = (hh - gh) / 2 - 2 * d;
     let lastX = -1;
-    for (const [bb, pk] of cols) {
+    for (const [bb, pk, vk] of cols) {
       const x = Math.round(X((bb - P.from) / P.bpb));
       if (x < 0 || x === lastX) continue;
       lastX = x;
       const v = Math.max(1, Math.sqrt(Math.min(1, pk)) * amp);
+      g.fillStyle = C('--text', '#f4ead6');
       g.fillRect(x, Math.round(mid - v), Math.max(1, 2 * d - 1), Math.round(v * 2));
+      if (sung && vk != null) {
+        const w2 = Math.max(1, Math.sqrt(Math.min(1, vk)) * vamp);
+        g.fillStyle = C('--text-3', '#9a8f7c');
+        g.fillRect(x, Math.round(vmid - w2), Math.max(1, 2 * d - 1), Math.round(w2 * 2));
+      }
+    }
+    if (sung) {
+      g.fillStyle = C('--text-3', '#9a8f7c'); g.font = `${11 * d}px ${C('--font-mono', 'monospace')}`; g.textBaseline = 'middle';
+      // (at the right end: the take fills the strip from the left)
+      g.textAlign = 'right'; g.fillText('voice', w - 5 * d, vmid); g.textAlign = 'left';
     }
     // (where the take is now: red stays the record light's alone, by the words above)
     g.fillStyle = C('--accent', '#d9f36a');

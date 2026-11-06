@@ -63,6 +63,8 @@
 //                                'rig' (Rig: the chain changed), 'press' ({ id, ok }), and any a stream adds (named
 //                                '<stream>:<what>': 'takes:landed', 'drummer:jam', 'tape:grab')
 //   R.parts = { room, shop, drummer, start, takes, tape }   each stream's API once mounted (null before)
+//   R.voice              singing with the guitar (./voice.js; added beside the frozen R): the input split to Voice and
+//                        the guitar while the room's voice is on, the voice's meter by the mic, a take's voice following it
 //
 // A stream's module: export function mount(R) -> { press?(id) -> { ok, error? } | false, back?() -> bool, frame?(now),
 //   unmount?(), ...its API }. press: the actions it owns (OWNER below); false for one it doesn't know. back: Esc,
@@ -110,6 +112,7 @@ import * as start from './start.js';
 import * as takes from './takes.js';
 import * as tape from './tape.js';
 import { mountFilm } from './film.js';
+import { mountVoice } from './voice.js';
 
 export const ORDER = ['room', 'shop', 'drummer', 'start', 'takes', 'tape'];
 const MODULES = { room, shop, drummer, start, takes, tape };
@@ -301,6 +304,8 @@ function mountGuitar(el, ctx) {
   };
   // (R on the screen's element too: the checks and a console reach the room through it)
   root.__gr = R;
+  // the voice (./voice.js): before the streams, so a take finds R.voice
+  try { R.voice = mountVoice(R); } catch (e) { console.error('guitar room: the voice', e); R.voice = null; }
   for (const name of ORDER) {
     try {
       const v = MODULES[name].mount(R) || {};
@@ -332,10 +337,12 @@ function mountGuitar(el, ctx) {
         if (!v?.frame) continue;
         try { v.frame(now); } catch (e) { console.error('guitar room frame', name, e); v.frame = null; }
       }
+      R.voice?.frame(now);
     },
     unmount() {
       offKeys();
       try { film?.unmount(); } catch (e) { console.error('guitar room unmount: the camera', e); }
+      try { R.voice?.unmount(); } catch (e) { console.error('guitar room unmount: the voice', e); }
       for (const name of [...ORDER].reverse()) { try { views[name]?.unmount?.(); } catch (e) { console.error('guitar room unmount', name, e); } }
       offCam(); offRig(); rig.dispose(); camera.dispose();
       try { app.input?.audio?.monitorVia?.(null); } catch { /* fine */ }

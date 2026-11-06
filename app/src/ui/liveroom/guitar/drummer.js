@@ -46,6 +46,7 @@ import { RISER_MAX, miniOf, stepped, riserOf, shortName, nextPinId, planTempo, t
 import { REGIONS } from './layout.js';
 import { CSS } from './drummer-style.js';
 import { LINES } from '../../../core/liveroom/lines/drummer.js';
+import { countPulse, countSticks } from '../../../core/liveroom/guitar/guides.js';
 import { createJam } from './drummer-jam.js';
 import { createKit, hitsAt } from './drummer-kit.js';
 import { createBook } from './drummer-book.js';
@@ -273,16 +274,17 @@ export function mount(R) {
     return { ok: true };
   }
   // the meter: the plate's button goes round 4/4, 3/4, 6/8 (beats-grid.js planMeter), one step by you; the guide is the
-  // meter's own from the next bar it plays (a jam playing takes it up at its next chunk)
+  // meter's own from the next bar it plays (a jam playing takes it up at its next chunk). In the front room the riser's
+  // cards are the meter's in the same step, and a jam on the room's beat follows it to the card in its place
   function meter(to = 'next') {
     if (R.busy()) return fail('The meter changes once the take is in.');
-    const p = song(), pl = planMeter(p, to);
+    const p = song(), pl = planMeter(p, to), was = roomBeat();
     if (pl.error) { R.say(pl.error, { by: 'overdub' }); return fail(pl.error); }
     if (!pl.ops.length) return { ok: true };
     const r = dispatch(pl.ops, { label: pl.label, reason: 'room:meter' });
     if (!r.ok) return fail(r.error);
-    if (jam.state.on) jam.swap(jam.state.beat);
-    line('drummer.meter', { meter: meterName(song().meter), sticks: bpb() });
+    if (jam.state.on) jam.swap(!R.gr.jam.audition && jam.state.beat === was ? roomBeat() : jam.state.beat);
+    line('drummer.meter', { meter: meterName(song().meter), sticks: countSticks(song()), cards: !!pl.cards });
     drawCards(true);
     return { ok: true };
   }
@@ -420,7 +422,7 @@ export function mount(R) {
     // (the takes stream's call: the count is the deck's already, one count, never two)
     if (counted) { R.emit('drummer:jam', { on: true, beat: b, kind: 'take' }); return { ok: true, from: f }; }
     let r;
-    try { r = await R.deck.countIn({ from: f, bars: n, voice: 'sticks', at: when }); } catch (e) { r = { ok: false, error: String(e?.message || e) }; }
+    try { r = await R.deck.countIn({ from: f, bars: n, voice: 'sticks', at: when, pulse: countPulse(p) }); } catch (e) { r = { ok: false, error: String(e?.message || e) }; }
     if (!r?.ok) { jam.stop(); sync(); return r || fail('The count didn’t start.'); }
     R.emit('drummer:jam', { on: true, beat: b, kind: 'take' });
     return r;
@@ -457,8 +459,9 @@ export function mount(R) {
     const k = e?.counting || null;
     let count = null, tapA = 0;
     if (k && beat != null) {
-      const i = Math.floor(beat - k.from + 1e-6);
-      if (i >= 0 && i < k.beats) { count = (i % B) + 1; tapA = Math.max(0, 1 - ((beat - Math.floor(beat)) * spb) / 0.18); }
+      // (the count's sticks: one a beat, or a dotted quarter apart in the front room's 6/8, two a bar: engine pulse)
+      const pu = k.pulse > 0 ? k.pulse : 1, u = (beat - k.from) / pu, i = Math.floor(u + 1e-6), per = Math.max(1, Math.round(B / pu));
+      if (i >= 0 && i * pu < k.beats - 1e-6) { count = (i % per) + 1; tapA = Math.max(0, 1 - ((u - i) * pu * spb) / 0.18); }
     }
     // (Getting started's Timing: the drummer clicks the sticks with its eight clicks, R.gr.sticks, the start stream's)
     if (count == null && R.gr.sticks?.count) { count = R.gr.sticks.count; tapA = R.gr.sticks.tap || 0; }

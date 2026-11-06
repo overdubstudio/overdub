@@ -70,6 +70,7 @@ import { createReview } from './takes-review.js';
 import { measurePair } from '../../../core/liveroom/tight.js';
 import { planPans } from '../../../core/liveroom/double.js';
 import { beatOps, jamOps, beatOf, grooveOfBeat } from '../../../core/liveroom/guitar/beats.js';
+import { countPulse } from '../../../core/liveroom/guitar/guides.js';
 
 const EPS = 1e-6;
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -238,7 +239,7 @@ export function mount(R) {
     } catch (e) { console.error('takes: the drums under the take', e); }
     let cnt, tk;
     try {
-      cnt = R.deck.countIn({ from: pass.from, bars: pass.preBars, voice: loud ? 'sticks' : 'none', preroll: true });
+      cnt = R.deck.countIn({ from: pass.from, bars: pass.preBars, voice: loud ? 'sticks' : 'none', preroll: true, pulse: countPulse(store.get()) });
       tk = R.deck.take({ track: pass.track, from: pass.from, tailFrom: pass.tailFrom });
     } catch (e) { failed(pass, e); return; }
     Promise.resolve(cnt).then((c) => {

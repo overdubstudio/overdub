@@ -11,13 +11,15 @@
 //
 // One deck per page: createDeck(app) again gives the same one (a check imports this module and asks for it).
 //
-//   countIn({ from = 0, bars, voice = 'sticks', hits, at, preroll = true }) -> { ok, from, beats, startT, downbeat }
+//   countIn({ from = 0, bars, voice = 'sticks', hits, at, preroll = true, pulse = 1 }) -> { ok, from, beats, startT, downbeat }
 //       the transport from `from`, counted in: `bars` bars (default: one, two at 160 BPM and up) of `voice` ('sticks',
 //       'click' or 'none': the pre-roll is the count), only the count's beats in `hits` sounding (from 0; the
 //       basement's [0, 2, 4, 5, 6, 7]); at: the audio-clock time of the count's first beat (default: as soon as the
 //       engine can). With preroll the song plays under the count (the bars before `from`: the last part, its fill).
 //       A sampled kit still coming in holds the count (state.kit says how far along) for up to 30 s; one that can't
-//       come in lets it go (state.kit 'missing': the stage says the drummer's on another kit).
+//       come in lets it go (state.kit 'missing': the stage says the drummer's on another kit). pulse (an addition):
+//       the sticks that many beats apart from each bar line (1.5: the front room's 6/8, two dotted quarters a bar;
+//       core/liveroom/guitar/guides.js countPulse), the engine's count-in pulse.
 //   take({ track, from, punch, tail, lead, join, tailFrom }) -> { ok, take, from }   records onto `track` from `from` (the count's
 //       downbeat: countIn first, or take counts in by itself with the defaults); punch { from, to }: the take ends
 //       itself at `to` and keeps only that range, the band playing `tail` beats on after it (default a bar), then the
@@ -137,7 +139,7 @@ export function createDeck(app) {
     return ok;
   }
 
-  async function countIn({ from = 0, bars = null, voice = 'sticks', hits = null, at = null, preroll = true } = {}) {
+  async function countIn({ from = 0, bars = null, voice = 'sticks', hits = null, at = null, preroll = true, pulse = 1 } = {}) {
     const e = engine();
     if (!e) return { ok: false, error: 'No engine here.' };
     if (state.run !== 'idle' || pending) return { ok: false, error: 'The deck is already rolling.' };
@@ -150,7 +152,7 @@ export function createDeck(app) {
     const job = (async () => {
       await waitKit();
       if (my !== countGen || state.run !== 'count') return { ok: false, error: 'stopped' };
-      const opts = n > 0 ? { countIn: { beats: n * bpb, preroll: preroll !== false, voice, hits: Array.isArray(hits) ? hits : null } } : {};
+      const opts = n > 0 ? { countIn: { beats: n * bpb, preroll: preroll !== false, voice, hits: Array.isArray(hits) ? hits : null, ...(+pulse > 0 && +pulse !== 1 ? { pulse: +pulse } : {}) } } : {};
       if (Number.isFinite(+at) && at != null) opts.at = +at;
       try { await e.play(f, opts); } catch (err) { setRun('idle'); return { ok: false, error: String(err?.message || err) }; }
       const k = n > 0 ? e.lastCount : null;

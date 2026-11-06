@@ -63,7 +63,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 170 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 171 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -2162,10 +2162,10 @@ song keeps its own copy, the track's inserts, and edits on the stage are <code>i
 </ul>
 <h3 id="the-guitar-room-uiliveroomguitar-coreliveroomguitar"><a class="h-link" href="#the-guitar-room-uiliveroomguitar-coreliveroomguitar">The guitar room (<code>ui/liveroom/guitar/</code>, <code>core/liveroom/guitar/</code>)</a></h3>
 <p>The metal club, rebuilt for the guitarist (<code>docs/research/GUITAR-ROOM.md</code>; the blueprint is the second mock,
-<code>design/mock/guitar-room-2/</code>). It is the live room's screen <code>guitar</code>: the door offers the club and the control room
-(<code>ui/liveroom/door.js</code> <code>OFFERED</code>; the basement, the blues bar and the kitchen are held, their code kept and
-<code>press('place:&lt;id&gt;')</code> still opening one), and a song whose room is the metal club opens on it (<code>homeOf</code> in
-<code>ui/liveroom/index.js</code>). The screen is the stage seen from the front, every physical thing a real control at a usable
+<code>design/mock/guitar-room-2/</code>), and the front room, its acoustic place. It is the live room's screen <code>guitar</code>: the door
+offers the club, the front room and the control room (<code>ui/liveroom/door.js</code> <code>OFFERED</code>; the basement, the blues bar and
+the kitchen are held, their code kept and <code>press('place:&lt;id&gt;')</code> still opening one), and a song whose room is the metal
+club or the front room opens on it (<code>homeOf</code> in <code>ui/liveroom/index.js</code>). The screen is the stage seen from the front, every physical thing a real control at a usable
 size, a camera to go closer, and the shop through a door. Six streams build it on one frame, <code>ui/liveroom/guitar/index.js</code>,
 which draws nothing itself:</p>
 <ul>
@@ -2190,8 +2190,8 @@ through the door (a fade, WALK 600 ms). The world is 1440 × 804 units at 4 px a
 <code>tape</code>, <code>library</code>, <code>shop</code>, <code>stage</code>, <code>any</code>), installed first in the group 'Live room'. Letters and digits stay in a
 text field; arrows go to a focused slider or list, Enter to a focused button; Space is the transport's everywhere
 but a text field (the shell's rule). On the stage: R record, D side, Enter play, Home, ⌫ remove a part, N / ⇧N a
-part after / before, ⌥← ⌥→ move it, ← → tempo (⇧ by 10), T tap, [ ] the beat, ⇧K the count-in, 1–8 stomp, H C K B U
-the head, the cab, the kit, the board, the tuner, G the tape, S the shop, L the riffs, ⇧L the library, / talk, V
+part after / before, ⌥← ⌥→ move it, ← → tempo (⇧ by 10), T tap, ⇧T the meter, [ ] the beat, ⇧K the count-in, 1–8
+stomp, H C K B U the head, the cab, the kit, the board, the tuner, G the tape, S the shop, L the riffs, ⇧L the library, / talk, V
 the camera (the frame's <code>film.js</code>: &quot;The camera and the music video&quot;, below);
 ⌘G through the glass. ⌘S stays the studio's.</li>
 <li><strong>The state</strong> is <code>ui.state.liveRoom.gr</code> (<code>state.js</code>: <code>world</code>, <code>cam</code>, <code>trail</code>, <code>overlay</code>, <code>drawer</code>, <code>slot</code>, <code>tuner</code>,
@@ -2220,6 +2220,27 @@ camera stays) and <code>tryout-head</code>, <code>tryout-cab</code> from the dra
 <code>room.part.set</code>. The club's setup (<code>core/liveroom/guitar/setup.js</code> <code>planGuitarRoom</code>) is one step: both guitars on
 the club's stack (<code>CLUB_STACK</code>: Snapper gate, Mantis boost, the Kraken head into a 4×12, a delay and a plate off) at
 <code>GUITAR_DB</code> (+3.3 dB, measured against the old Half Stack), the drummer, no bass, the guide beat and five cards.</li>
+<li><strong>The front room</strong> (<code>core/liveroom/guitar/acoustic.js</code>; AJ, 2026-11-05: acoustic in 3/4 with the webcam): place
+<code>'acoustic'</code> (model.js <code>PLACE_IDS</code>, named &quot;the front room&quot;, the kitchen's finishes), the same frame with its own
+setup. <code>planAcousticRoom</code> is one step by you through <code>planPlace</code> with <code>acousticSetup()</code>: 92 BPM in 4/4, Guitar L and
+R on <code>FRONT_ROOM</code> (<code>house.acoustic.front</code>: Pearl Press, a gentle compressor half dry; Lobster Plate, short and a
+little wet; Echo Reef off) and no amp or cab, then Slide Rule (<code>ACOUSTIC_EQ</code>: a 12 dB low cut at 80 Hz on band 1,
+−2.5 dB at 250 Hz, a shelf over 8 kHz), at <code>ACOUSTIC_DB</code> (+4.7: a strum peaking at −9 dBFS reads −17.1 LUFS, the
+kitchen's <code>TAKE_LEVEL</code>, rendered in Chromium); the Drums on Rusty Brushes at <code>DRUMS_DB</code> (−3.3: the 3/4 guide 8 LU
+under that guitar, 5.3 in 4/4, 6.4 in 6/8), no bass, the Bare finish, no <code>rig</code> id, and <code>ACOUSTIC_PINS</code> (the guide,
+Eighths, Boom-chick, Rim, Two-feel). The streams read the place only where it shows: the stage draws the front room's
+pixels (<code>room-pixels.js</code> <code>drawStage({ place })</code>) and, with no amp in the chain, the spot (<code>drawSpot</code>: a guitar on its
+stand, a stool, a mic on a boom) where the stack stands, its box the camera's <code>head</code> and <code>cab</code>, the input meter on
+the wall over it; the kit's head says HUSH (<code>drummer-kit.js</code> <code>look</code>); the header and the talkback's context name the
+place. Checks: <code>test/unit/acoustic-room.test.js</code>, <code>tools/liveroom/checks-acoustic.js</code> (ONLY=acoustic).</li>
+<li><strong>The meter</strong> (<code>core/liveroom/guitar/guides.js</code>, <code>beats-grid.js</code> <code>planMeter</code>): the drummer's plate has the meter
+(its button, <code>⇧T</code>, action <code>meter</code> | <code>meter:&lt;n&gt;/&lt;d&gt;</code>): 4/4, 3/4 and 6/8 in turn, <code>project.set { meter }</code> by you,
+refused once the song has a part or a take. <code>GUIDE_ID</code> is the guide in the song's meter: <code>GUIDE</code> in 4/4, else
+<code>guideFor(meter)</code> (3/4 a waltz: hat on every beat, kick on the 1, a light snare on 2 and 3; 6/8: hats on the
+eighths, kick on the 1, snare on the 4), so the riser's Guide card follows too. A groove in another meter than the
+song's (the library's are 4/4) is played a bar of the song at a time from the top of its own bar, cut at the bar
+line (<code>beats.js</code> <code>notesOf</code>), so a 1 is always a 1. Parts, bar lines, the count-in (three sticks in 3/4) and the
+takes read <code>beatsPerBar(p.meter)</code> already; 6/8 counts three quarter-note sticks, not two dotted quarters.</li>
 <li><strong>The drummer</strong> (<code>drummer.js</code> with <code>drummer-jam.js</code>, <code>-kit.js</code>, <code>-book.js</code>; <code>core/liveroom/guitar/beats.js</code> and
 <code>beats-grid.js</code>): the riser's plate and cards, the kit, and the book in the kit's zoom. A card picked is
 <code>room.set { beat: 'pin:&lt;id&gt;' }</code> by you (a run of picks one step); with the part line up and a part selected, that

@@ -88,9 +88,9 @@ export function createTalk(R, { tray = null } = {}) {
     const sel = (v?.parts || []).find((c) => c.id === card);
     const kept = tray ? tray.rows().slice(0, 5).map((r) => `${r.name} (${Math.round(r.bars * 4) / 4} bars at ${Math.round(r.tempo)})`) : [];
     return [
-      'The human is in the live room\'s guitar room (the metal club) with a guitar in their hands, reading your reply in the talkback strip: answer in a sentence or two.',
+      `The human is in the live room's guitar room (${room?.place === 'acoustic' ? 'the front room: an acoustic guitar on a mic, no amp, the drummer on brushes' : 'the metal club'}) with a guitar in their hands, reading your reply in the talkback strip: answer in a sentence or two.`,
       `They're at: ${R.gr.world === 'shop' ? 'the shop' : `the stage${R.gr.cam && R.gr.cam !== 'stage' ? `, close on the ${R.gr.cam}` : ''}`}.`,
-      `Tempo ${p.tempo}, ${TUNINGS[room?.tuning]?.name || 'standard tuning'}; the drummer's beat: ${room?.beat || 'the guide beat'}.`,
+      `Tempo ${p.tempo} in ${(p.meter || [4, 4]).join('/')}, ${TUNINGS[room?.tuning]?.name || 'standard tuning'}; the drummer's beat: ${room?.beat || 'the guide beat'}.`,
       rig ? `Their rig, the same on ${rig.tracks.join(' and ')}: ${rig.slots.map((s) => `${name(s.device)}${s.on ? '' : ' (off)'}`).join(' → ')}${room?.stack?.name ? ` (the stack "${room.stack.name}")` : ''}.` : 'No rig on the guitars yet.',
       parts.length ? `The part line: ${parts.join('; ')}.${sel ? ` Selected: ${sel.name}.` : ''}` : 'The part line is empty.',
       kept.length ? `Riffs they kept off the tape this session: ${kept.join(', ')}.` : '',

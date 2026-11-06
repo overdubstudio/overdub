@@ -20,8 +20,10 @@ export const LINES = {
   'door.slate.basement': { text: ({ bpm = 172 } = {}) => `ELECTRIC · ${bpm} · ONE AMP, TOO LOUD` },
   'door.slate.bluesbar': { text: ({ bpm = 96 } = {}) => `ELECTRIC · ${bpm} · A SHUFFLE` },
   'door.slate.kitchen': { text: () => 'ACOUSTIC AND VOICE · YOUR TEMPO' },
+  'door.slate.acoustic': { text: ({ bpm = 92 } = {}) => `ACOUSTIC · ${bpm} · A STOOL, A MIC AND BRUSHES` },
   'door.card.metal': { text: () => 'Tight and heavy. Your stack, a drummer, and the tape rolling.' },
   'door.card.basement': { text: () => 'Fast and loud, under somebody’s house.' },
   'door.card.bluesbar': { text: () => 'A small amp on a chair, twelve bars at a time.' },
   'door.card.kitchen': { text: () => 'A sheet of paper and the laptop’s mic. For a song with words.' },
+  'door.card.acoustic': { text: () => 'Quiet and close. Your guitar, no amp, a drummer on brushes, and the tape rolling.' },
 };

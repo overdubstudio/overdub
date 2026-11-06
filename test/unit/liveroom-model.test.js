@@ -30,7 +30,8 @@ const sections = [{ id: 's_verse' }, { id: 's_chorus' }];
 
 describe('the ids are forever', () => {
   test("places, rigs, finishes, feels and roles are exactly the spec's", () => {
-    assert.deepEqual(PLACE_IDS, ['metal', 'basement', 'bluesbar', 'kitchen']);
+    // (the front room, 'acoustic', added 2026-11-05: the guitar room's acoustic place; the first four are as they were)
+    assert.deepEqual(PLACE_IDS, ['metal', 'basement', 'bluesbar', 'kitchen', 'acoustic']);
     assert.deepEqual(RIG_IDS, ['modern', 'djent', 'thrash', 'hardrock', 'crunch', 'edge']);
     assert.deepEqual([...new Set(Object.values(FINISHES).flat())].sort(), [
       'bar',

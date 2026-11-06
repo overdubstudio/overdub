@@ -1,7 +1,9 @@
 // The guitar room [ui; the guitar room's foundation, frozen] (docs/research/GUITAR-ROOM.md; the blueprint is the second
 // mock, design/mock/guitar-room-2/, with the first, design/mock/guitar-room/, for the takes, the tape and Claude;
 // docs/ARCHITECTURE.md "The guitar room"). The live room's screen 'guitar' (./../screens.js): the metal club, rebuilt
-// for the guitarist. The screen IS the stage seen from the front, everything physical a real control at a usable size,
+// for the guitarist, and the front room (room.place 'acoustic': core/liveroom/guitar/acoustic.js), the same frame with a
+// quiet setup: no amp, a soft board, the drummer on brushes. The streams read the place where it shows (the stage's
+// look and its spot where the stack would stand, the kit's head, the header's line); everything else is the same room. The screen IS the stage seen from the front, everything physical a real control at a usable size,
 // a camera to go closer, the shop through a door. It adds itself to the registry when it's imported.
 //
 // This module is where the guitar room's six streams meet, and it draws nothing of its own but the frame they draw in:
@@ -82,7 +84,7 @@
 //   shop     'shop:wall', 'shop:case', 'shop:head', 'shop:cab', 'cat:prev', 'cat:next', 'save' (Save to rack: a button; ⌘S stays the studio's),
 //            'rack' (the rack of saved stacks)
 //   drummer  'drummer' (the jam on or off), 'tempo:<±n>', 'tap', 'beat:prev', 'beat:next', 'beat:<n>' (a card),
-//            'countin' (⇧K)
+//            'countin' (⇧K), 'meter' | 'meter:<n>/<d>' (⇧T: 4/4, 3/4, 6/8)
 //   start    'gs' (Getting started, again), 'gs:next', 'gs:skip', 'tuner' (U: the tuner pedal)
 //   takes    'record', 'again', 'stop', 'keep', 'toss', 'side', 'hear', 'home', 'play', 'take:up', 'take:down',
 //            'card:<section id>' | 'card:prev' | 'card:next', 'part:new', 'part:before', 'part:remove', 'part:left',
@@ -98,6 +100,7 @@ import { REGIONS, SHOP_REGIONS, STAGE, SHOP } from './layout.js';
 import { installKeys } from './keys.js';
 import { createRigBinding } from './bind.js';
 import { rigTracks } from '../../../core/liveroom/guitar/rig.js';
+import { NAMES } from '../../../core/liveroom/model.js';
 import { gprefs } from './prefs.js';
 import { CSS } from './style.js';
 import * as room from './stage.js';
@@ -116,7 +119,7 @@ export const BACK = ['takes', 'tape', 'start', 'shop', 'drummer', 'room'];
 export const OWNER = {
   stomp: 'room', slot: 'room', 'pedal:add': 'room',
   'shop:wall': 'shop', 'shop:case': 'shop', 'shop:head': 'shop', 'shop:cab': 'shop', 'cat:prev': 'shop', 'cat:next': 'shop', save: 'shop', rack: 'shop',
-  drummer: 'drummer', tempo: 'drummer', tap: 'drummer', beat: 'drummer', countin: 'drummer',
+  drummer: 'drummer', tempo: 'drummer', tap: 'drummer', beat: 'drummer', countin: 'drummer', meter: 'drummer',
   gs: 'start', 'gs:next': 'start', 'gs:skip': 'start', tuner: 'start',
   record: 'takes', again: 'takes', stop: 'takes', keep: 'takes', toss: 'takes', side: 'takes', hear: 'takes', home: 'takes', play: 'takes', take: 'takes', card: 'takes', part: 'takes',
   tape: 'tape', 'riff:keep': 'tape', snap: 'tape', riffs: 'tape', library: 'tape', talk: 'tape',
@@ -320,7 +323,8 @@ function mountGuitar(el, ctx) {
     where() {
       // (the camera's 'gs' target is Getting started's, ./start.js: the header reads it as that)
       const cam = gr.world === 'shop' ? 'The shop' : gr.cam === 'stage' ? 'The stage' : `The stage · ${{ head: 'the head', cab: 'the cab', kit: 'the drummer’s book', board: 'the board', tuner: 'the tuner', tape: 'the tape machine', gs: 'Getting started' }[gr.cam] || gr.cam}`;
-      return `The metal club · ${cam}`;
+      const place = NAMES.place[store.get()?.room?.place] || NAMES.place.metal;
+      return `${place[0].toUpperCase()}${place.slice(1)} · ${cam}`;
     },
     frame(now) {
       for (const name of ORDER) {

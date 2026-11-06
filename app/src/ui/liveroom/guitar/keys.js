@@ -110,6 +110,7 @@ export const KEYS = Object.freeze([
   L('ArrowLeft', 'shift', ['stage'], 'tempo:-10', 'Slower by 10 BPM'),
   L('ArrowRight', 'shift', ['stage'], 'tempo:+10', 'Faster by 10 BPM'),
   L('KeyT', null, ['stage'], 'tap', 'Tap the tempo', G),
+  L('KeyT', 'shift', ['stage'], 'meter', 'The meter: 4/4, 3/4 or 6/8 (before the first part)', G),
   L('BracketLeft', null, ['stage'], 'beat:prev', 'The riser’s beat card before', G),
   L('BracketRight', null, ['stage'], 'beat:next', 'The riser’s beat card after', G),
   L('KeyK', 'shift', ['stage', 'shop'], 'countin', 'The count-in into each take: on or off', G),

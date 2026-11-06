@@ -40,10 +40,16 @@
 //       edit), one room.set; the riser's beat on a card that went goes to that card's groove in the same op
 // Fixed by the drummer stream (a body, not a signature): grooveOfBeat on an edited card gives its hits whole ({ p, t,
 // d, v, mark, div, row }), so realize plays them; the song keeps them as { t, row, v }.
+// The meter (bodies, not signatures; AJ in 3/4, 2026-11-05): the guide is the song's meter's (./guides.js guideFor: a
+// waltz in 3/4, two pulses of three in 6/8; GUIDE itself in 4/4), wherever GUIDE_ID is played or drawn; and a groove
+// in another meter than the song's (the library's are all 4/4) is played a bar of the song at a time, from the top of
+// its own bar, cut at the song's bar line (a 4/4 groove in 3/4 plays its first three beats, then starts its next bar
+// on the 1), so the 1 is always the 1.
 
 import { parseGrooves, getGroove, pieceOf, realize, MARKS } from '../../grooves.js';
 import { beatsPerBar } from '../../music.js';
 import { roomOf, partOf } from '../model.js';
+import { guideFor } from './guides.js';
 
 export const GUIDE_ID = 'house/guide';
 export const GUIDE_TEXT = [
@@ -68,6 +74,9 @@ export const DEFAULT_PINS = Object.freeze([
   Object.freeze({ id: 'p5', groove: 'modernmetal/half-time-china-breakdown', name: 'Half-time' }),
 ]);
 
+// the guide in the song's meter (GUIDE in 4/4)
+const guideOf = (p) => guideFor(p?.meter) || GUIDE;
+
 export const BEAT_RE = /^(pin:[A-Za-z0-9_-]{1,32}|[a-z0-9][a-z0-9-]{0,31}\/[a-z0-9][a-z0-9-]{0,63})$/;
 
 export function beatOf(p, section = null) {
@@ -79,7 +88,7 @@ export function beatOf(p, section = null) {
 
 export function grooveOfBeat(p, beat) {
   if (typeof beat !== 'string') return null;
-  if (beat === GUIDE_ID) return GUIDE;
+  if (beat === GUIDE_ID) return guideOf(p);
   if (beat.startsWith('pin:')) {
     const pin = (roomOf(p)?.pins || []).find((x) => x && x.id === beat.slice(4));
     if (!pin) return null;
@@ -135,7 +144,20 @@ function notesOf(p, g, { length, offset = 0, seed }) {
   // (a library groove plays by the live room's house rules; the guide and an edited card aren't in the library, which
   // those rules look a groove up in: they play as written, held under full as the rules hold the rest)
   const lib = (() => { try { return getGroove(g.id) === g; } catch { return false; } })();
-  try { out = realize(g, { tempo: +p.tempo || 120, seed, length, offset: g.length > EPS ? offset % g.length : 0, ...(lib ? { rules: 'band' } : {}) }); } catch { out = []; }
+  const tempo = +p.tempo || 120, rules = lib ? { rules: 'band' } : {};
+  const B = beatsPerBar(p?.meter || [4, 4]), Bg = beatsPerBar(g.meter || [4, 4]);
+  if (Math.abs(B - Bg) < EPS) {
+    try { out = realize(g, { tempo, seed, length, offset: g.length > EPS ? offset % g.length : 0, ...rules }); } catch { out = []; }
+  } else {
+    // (another meter: each of the song's bars plays the top of one of the groove's bars, in turn, cut at the bar line)
+    const gBars = Math.max(1, Math.round(g.length / Bg)), first = Math.round(offset / B), each = Math.min(B, Bg);
+    for (let k = 0; k * B < length - EPS; k++) {
+      const at = k * B, span = Math.min(each, length - at), gb = (first + k) % gBars;
+      let bar = [];
+      try { bar = realize(g, { tempo, seed: `${seed}:${k}`, length: span, offset: gb * Bg, ...rules }); } catch { bar = []; }
+      for (const n of bar) out.push({ ...n, t: r4(n.t + at) });
+    }
+  }
   if (!lib) out = out.map((n) => ({ ...n, v: n.v > 0.4 + EPS ? Math.min(0.95, n.v) : n.v }));
   // (the guide plays as written, at no touch: measured, it then sits with the club's verse beat, where at the touch it
   // read 2 LU under it; a guide you can't hear over a guitar isn't one. tools/liveroom/checks-drummer.js holds it there)
@@ -184,7 +206,7 @@ export function beatOps(p, { section, beat = null, seed = null } = /** @type {an
 export function jamOps(p, { beat = null, from, bars, start = null } = /** @type {any} */ ({})) {
   const t = drumsOf(p);
   const b = typeof beat === 'string' && BEAT_RE.test(beat) ? beat : beatOf(p);
-  const g = grooveOfBeat(p, b) || GUIDE;
+  const g = grooveOfBeat(p, b) || guideOf(p);
   const bpb = beatsPerBar(p?.meter || [4, 4]);
   const n = Math.max(1, Math.min(64, Math.round(+bars || 1)));
   const f = Math.max(0, +from || 0), s0 = Number.isFinite(+start) && start != null ? +start : f;

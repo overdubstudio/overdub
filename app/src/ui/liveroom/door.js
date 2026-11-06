@@ -1,4 +1,4 @@
-// The door [ui; stream F] (docs/research/LIVE-ROOM-MODE.md §2.1, §3.1, §3.2): Where are we playing? Four places, each
+// The door [ui; stream F] (docs/research/LIVE-ROOM-MODE.md §2.1, §3.1, §3.2): Where are we playing? The places, each
 // a still crop of its room (ui/liveroom/pixels drawCrop) with its kick head, a slate and a line; 1-4 to pick, Enter on
 // the focused card, or a tap. Under them the quiet ways out: the control room's own door (a blank song, ui/start.js
 // doorOf draws it there) and a song the house made (Boiler Room, playing, in the control room). It adds the 'door'
@@ -19,6 +19,9 @@ import { screens } from './screens.js';
 import { drawCrop } from './pixels/index.js';
 import { planPlace } from '../../core/liveroom/plans.js';
 import { planGuitarRoom, guitarSetup } from '../../core/liveroom/guitar/setup.js';
+import { planAcousticRoom, acousticSetup } from '../../core/liveroom/guitar/acoustic.js';
+import { GUIDE } from '../../core/liveroom/guitar/beats.js';
+import { drawStage, drawSpot, shifted, SPOT } from './guitar/room-pixels.js';
 import { setupOf, placeOf, PLACES } from '../../core/liveroom/places.js';
 import { PLAYERS } from '../../core/liveroom/kitchen-plans.js';
 import { bandFor } from '../../core/liveroom/band.js';
@@ -30,18 +33,24 @@ import { prefetchKit } from '../kitload.js';
 
 export const PREVIEW_LUFS = -18;
 const say = (id, vars) => LINES[id].text(vars || {});
-const ORDER = ['metal', 'basement', 'bluesbar', 'kitchen'];
+const ORDER = ['metal', 'basement', 'bluesbar', 'kitchen', 'acoustic'];
 // The places the door offers (the guitar room, docs/research/GUITAR-ROOM.md §1: the metal club, rebuilt for the
-// guitarist, and the control room). The others are held: their code stays and press('place:<id>') still opens one, but
-// no card shows until each is rebuilt the same way.
-export const OFFERED = ['metal'];
+// guitarist; the front room, the guitar room's acoustic place, core/liveroom/guitar/acoustic.js; and the control room).
+// The others are held: their code stays and press('place:<id>') still opens one, but no card shows until each is
+// rebuilt the same way.
+export const OFFERED = ['metal', 'acoustic'];
+// the places that are the guitar room's (its screen, ./guitar/), and each one's setup and plan
+const GUITAR = {
+  metal: { plan: (p) => planGuitarRoom(p, { tuning: null }), setup: () => guitarSetup() },
+  acoustic: { plan: (p) => planAcousticRoom(p, { tuning: null }), setup: () => acousticSetup() },
+};
 const ELECTRIC = new Set(['metal', 'basement', 'bluesbar']);
-const KICK = { metal: 'VOID', basement: 'SUMP PUMP', bluesbar: 'LAST CALL', kitchen: 'COOLER' };
+const KICK = { metal: 'VOID', basement: 'SUMP PUMP', bluesbar: 'LAST CALL', kitchen: 'COOLER', acoustic: 'HUSH' };
 const CROP = { w: 128, h: 72 };
 const HOUSE = { id: 'boiler-room', title: 'Boiler Room' };
 const phone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
 const title = (place) => { const n = NAMES.place[place] || place; return n[0].toUpperCase() + n.slice(1); };
-const tempoOf = (place) => { try { return Math.round(setupOf(place).tempo) || placeOf(place).prefer; } catch { return placeOf(place).prefer; } };
+const tempoOf = (place) => { if (GUITAR[place] && place !== 'metal') return GUITAR[place].setup().tempo; try { return Math.round(setupOf(place).tempo) || placeOf(place).prefer; } catch { return placeOf(place).prefer; } };
 
 /* ------------------------------------------------------------------------------------------------ the preview */
 // A track of the place's setup by its role (core/liveroom/places.js setupOf): its instrument, its chain, its fader.
@@ -62,6 +71,15 @@ const track = (id, name, t, notes, length) => ({
 // One bar of the place's band, as a song of its own (the door never touches the one you're on).
 export function previewSong(place) {
   const bpb = 4;
+  if (place === 'acoustic') {
+    // a bar of the guide on brushes, through the front room's finish
+    const S = acousticSetup(), drums = setupTrack(S, 'drums');
+    const p = createProject({ id: 'p_door_acoustic', title: title(place), tempo: S.tempo, meter: [4, 4] });
+    const notes = (GUIDE?.hits || []).map((x) => ({ t: x.t, p: x.p, d: 0.25, v: Math.min(0.95, x.v) }));
+    p.tracks = drums ? [track('t_door_drums', 'Drums', drums, notes, bpb)] : [];
+    p.master = { gain: 0, inserts: fx(S.master || []) };
+    return cleanProject(p);
+  }
   if (place === 'kitchen') {
     const tempo = 84;
     const notes = [{ t: 0, p: 36, d: 0.25, v: 0.9 }, { t: 1, p: 38, d: 0.25, v: 0.75 }, { t: 2, p: 36, d: 0.25, v: 0.85 }, { t: 2.5, p: 36, d: 0.25, v: 0.6 }, { t: 3, p: 38, d: 0.25, v: 0.78 }];
@@ -87,6 +105,14 @@ export function previewSong(place) {
   const master = Array.isArray(setup?.master) ? setup.master.filter((x) => x && x.device) : [];
   if (master.length) p.master = { gain: 0, inserts: fx(master) };
   return cleanProject(p);
+}
+
+// The front room's crop: its own room (the guitar room's pixels, ./guitar/room-pixels.js), the spot where the stack would
+// stand: the guitar on its stand, the stool and the mic, under the bulbs
+function frontCrop(g) {
+  const ox = -2, oy = -64;
+  drawStage(shifted(g, ox, oy), { place: 'acoustic' });
+  drawSpot(shifted(g, ox + SPOT.x, oy + SPOT.y));
 }
 
 // renders cached per place for the page: { buf, gain } (gain linear, to PREVIEW_LUFS)
@@ -155,6 +181,7 @@ const CSS = `
 .lrd-small { margin: 0; font-size: 13px; color: var(--text-3); }
 @media (max-width: 1100px) { .lrd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lrd-cards[data-n="1"] { grid-template-columns: minmax(0, 440px); justify-content: center; }
+.lrd-cards[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 400px)); justify-content: center; }
 @media (max-width: 640px) { .lrd-cards { grid-template-columns: 1fr; } .lrd-num { display: none; } .lrd-card { padding: 12px; } }
 `;
 
@@ -186,7 +213,7 @@ screens.add({
       const p = store.get();
       let plan = null;
       // (the metal club is the guitar room now: its own setup, ./guitar/; the held places as they were)
-      try { plan = place === 'metal' ? planGuitarRoom(p, { tuning: null }) : planPlace(p, { place, tuning: null }); } catch (e) {
+      try { plan = GUITAR[place] ? GUITAR[place].plan(p) : planPlace(p, { place, tuning: null }); } catch (e) {
         // (the place's plan failed: the door stays, and says so, rather than opening a stage with no room)
         console.error('overdub: planPlace', place, e);
         picking = false;
@@ -200,10 +227,10 @@ screens.add({
       try { ctx.prefs.set({ place }); } catch { /* storage: fine */ }
       // (Rusty Sticks is 24 MB: it starts coming now, while you plug in)
       try {
-        const setup = place === 'kitchen' ? null : place === 'metal' ? guitarSetup() : setupOf(place);
+        const setup = place === 'kitchen' ? null : GUITAR[place] ? GUITAR[place].setup() : setupOf(place);
         for (const t of setup?.tracks || []) { const id = t?.instrument?.device || t?.device; const def = id && app.devices?.getDevice?.(id); if (def) prefetchKit(def).catch(() => {}); }
       } catch { /* the stage loads it */ }
-      app.liveRoom.open({ screen: place === 'kitchen' ? 'kitchen' : place === 'metal' && screens.has('guitar') ? 'guitar' : 'stage' });
+      app.liveRoom.open({ screen: place === 'kitchen' ? 'kitchen' : GUITAR[place] && screens.has('guitar') ? 'guitar' : 'stage' });
       return true;
     }
     // the control room's own door: a blank song there (the arranger draws ui/start.js doorOf on it)
@@ -227,7 +254,7 @@ screens.add({
     if (shelfKey) shelfKey.hidden = true;
     const cards = order.map((place, i) => {
       const crop = h('canvas.lrd-crop', { width: CROP.w, height: CROP.h, 'aria-hidden': 'true' });
-      try { const g = crop.getContext('2d'); if (g) { g.imageSmoothingEnabled = false; drawCrop(g, place, CROP); } } catch (e) { console.warn('overdub: the door’s crop', place, e); }
+      try { const g = crop.getContext('2d'); if (g) { g.imageSmoothingEnabled = false; if (place === 'acoustic') frontCrop(g); else drawCrop(g, place, CROP); } } catch (e) { console.warn('overdub: the door’s crop', place, e); }
       const iface = ELECTRIC.has(place) && phone() ? h('span.lrd-iface', say('door.phone.iface')) : null;
       const slate = say(`door.slate.${place}`, { bpm: tempoOf(place) });
       const card = h('button.lrd-card', {

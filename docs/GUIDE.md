@@ -62,7 +62,8 @@ rig on it is the song's. Everything in it is the same song, signed the same way:
 takes stay in this browser.
 
 **Where are we playing?** The door offers the metal club (VOID: an electric at 132 BPM, one stack and a big kit),
-and the control room for anyone without a guitar. `1` walks in.
+the front room (HUSH: an acoustic at 92 BPM, no amp, a drummer on brushes), and the control room for anyone without a
+guitar. `1` walks into the club, `2` into the front room.
 
 ### The stage
 
@@ -90,10 +91,21 @@ goes into the first pedal's jack, and the meter on the head wants your hardest s
 their sticks eight times and you strum on each, so takes land on the beat), **Your sound** (keep the club's stack, or
 go through the door), and a short tour. `Esc` pauses it; the button carries on where you left it.
 
+### The front room
+
+The same room as the club, for an acoustic guitar on a mic or its pickup: takes, the part line, the tape, the talkback
+and the camera all work the same way. Where the club's stack stands there's a stool, a mic on a stand and the input
+meter on the wall; there's no amp, so the guitar goes through the board (a soft compressor and a short plate, a delay
+off) and Slide Rule's low cut, and plays back clean. It's set for a guitar whose hardest strum peaks around −9 dBFS on
+the meter. The drummer plays brushes. `S` still goes through to the shop if you want an amp after all.
+
 ### The drummer
 
 `Space` starts the drummer and stops them: a plain guide beat by default, played where the song has no drums of its
-own, never kept. The beat cards on the riser are this song's few (`[` `]` or a click picks one); `K` opens the book,
+own, never kept. The plate's **4/4** button (or `⇧T`) sets the meter, before the first part: 3/4 makes the guide a
+waltz (the kick on the 1, the hat on every beat) and the count-in three sticks, 6/8 puts the kick on the 1 and the
+snare on the 4. The cards on the riser are grooves in 4/4; in another meter each plays the top of its bar and starts
+again on the 1. The beat cards on the riser are this song's few (`[` `]` or a click picks one); `K` opens the book,
 every groove the drummer knows, where you edit the cards on the riser, pin a new one or play one now. `←` `→` move
 the tempo (`⇧` for ten) until there's a take, and `T` taps it. Nothing else plays unless you ask: no bass, no fills.
 

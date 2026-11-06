@@ -138,7 +138,7 @@ export function readWavBytes(u8) {
 export async function run(T, ctx) {
   // 1. the previews, by the canonical renderer
   if (ctx.levels) {
-    for (const place of ['metal', 'basement', 'bluesbar', 'kitchen']) {
+    for (const place of ['metal', 'basement', 'bluesbar', 'kitchen', 'acoustic']) {
       const p = previewSong(place);
       let L = -Infinity, err = '';
       try { const r = renderSong(p, { from: 0, to: 4, sr: SR, tail: 1.2 }); L = lufs({ sampleRate: r.sr, channels: r.channels }); } catch (e) { err = e.message; }
@@ -180,8 +180,9 @@ async function frontDoor(T, ctx) {
       for (let i = 3; i < px.length; i += 4) if (px[i]) lit++;
       return { place: c.dataset.place, name: c.querySelector('.lrd-name')?.textContent, slate: c.querySelector('.lrd-slate')?.textContent, line: c.querySelector('.lrd-line')?.textContent, kick: c.querySelector('.lrd-kick')?.textContent, lit, w: cv.width, h: cv.height };
     }));
-    // (the guitar room: the door offers the metal club and the control room; the other places are held, door.js OFFERED)
-    T.ok(cards.map((c) => c.place).join() === 'metal', `the metal club alone, the other places held: ${cards.map((c) => c.place).join(', ')}`);
+    // (the guitar room: the door offers the metal club, the front room and the control room; the other places are held,
+    // door.js OFFERED)
+    T.ok(cards.map((c) => c.place).join() === 'metal,acoustic', `the metal club and the front room, the other places held: ${cards.map((c) => c.place).join(', ')}`);
     T.ok(cards.every((c) => c.lit > c.w * c.h * 0.5), `each card draws its room’s crop (${cards.map((c) => `${c.place} ${c.lit}/${c.w * c.h}`).join(', ')})`);
     T.ok(cards[0].slate === 'ELECTRIC · 132 · ONE STACK AND A BIG KIT' && cards[0].kick === 'VOID' && /the tape rolling/.test(cards[0].line), `the card’s slate, kick head and line (“${cards[0].slate}”, ${cards.map((c) => c.kick).join(', ')})`);
     const quiet = await s.E(() => [...document.querySelectorAll('.lrd-quiet button, .lrd-quiet p')].filter((x) => !x.hidden).map((x) => x.textContent));
@@ -283,7 +284,7 @@ async function frontDoor(T, ctx) {
     await s.E(() => window.overdub.liveRoom.open({ screen: 'door' }));
     await until(s, () => !!document.querySelector('.lrd-card'));
     const ph = await s.E(() => ({ order: [...document.querySelectorAll('.lrd-card')].map((c) => c.dataset.place), iface: [...document.querySelectorAll('.lrd-iface')].filter((x) => !x.hidden).length, wide: document.documentElement.scrollWidth - innerWidth, small: [...document.querySelectorAll('.lr *')].filter((x) => x.childElementCount === 0 && x.textContent.trim() && x.checkVisibility?.() && parseFloat(getComputedStyle(x).fontSize) < 12).length }));
-    T.ok(ph.order.join() === 'metal' && ph.iface === 1, `on a phone the club's card (${ph.order.join(', ')}) says it needs an interface (${ph.iface})`);
+    T.ok(ph.order.join() === 'metal,acoustic' && ph.iface === 1, `on a phone the club's card (${ph.order.join(', ')}) says it needs an interface, the front room's doesn't (${ph.iface})`);
     T.ok(ph.wide <= 0 && ph.small === 0, `the door on a phone: no sideways scroll (${ph.wide} px over), no text under 12 px (${ph.small})`);
     await s.shot('liveroom-door-phone');
     T.ok(!s.errors.length, `no page errors at the door${s.errors.length ? ': ' + s.errors.slice(0, 2).join(' | ') : ''}`);

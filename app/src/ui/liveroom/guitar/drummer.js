@@ -5,7 +5,8 @@
 // What's on the riser (R.el.stage.riser, world units: core/liveroom/guitar/layout.js REGIONS.kit and .riser):
 //   - the kit, in its own pixels (./drummer-kit.js): the hits move it, the sticks count you in;
 //   - the drummer's plate: DRUMMER (Space: the jam on and off), the tempo (← →, ⇧ for tens; T taps it), the bar the
-//     drummer's on, the beat's name;
+//     drummer's on, the beat's name, the meter (⇧T, or its button: 4/4, 3/4, 6/8, project.set { meter } by you, until
+//     the first part or take; the guide follows it, core/liveroom/guitar/guides.js);
 //   - the beat cards (the song's room.pins, the riser holds RISER_MAX): a click, [ ], picks one (room.set { beat } by
 //     you; with the part line up and a part selected, that part's drums too: beats.js beatOps, the same step);
 //   - the book's ribbon (K, or the kit): the camera to the kit and the book (./drummer-book.js) in R.panel('kit').
@@ -17,7 +18,7 @@
 // Frozen:
 //   mount(R) -> view = {
 //     press(id) -> { ok, error? } | false     'drummer', 'tempo:<±n>', 'tap', 'beat:prev', 'beat:next', 'beat:<n>',
-//                                             'countin'
+//                                             'countin', and (added) 'meter' (the next of 4/4, 3/4, 6/8) or 'meter:<n>/<d>'
 //     back() -> bool                          Esc: nothing of the drummer's (the camera steps back out of the book; Space
 //                                             stops the jam, Esc never does)
 //     frame(now), unmount()
@@ -41,7 +42,7 @@ import { h, css } from '../../dom.js';
 import { beatsPerBar } from '../../../core/music.js';
 import { roomOf } from '../../../core/liveroom/model.js';
 import { BEAT_RE, GUIDE_ID, beatOf, beatOps, grooveOfBeat, pinOps } from '../../../core/liveroom/guitar/beats.js';
-import { RISER_MAX, miniOf, stepped, riserOf, shortName, nextPinId, planTempo, tapTempo, STEPS } from '../../../core/liveroom/guitar/beats-grid.js';
+import { RISER_MAX, miniOf, stepped, riserOf, shortName, nextPinId, planTempo, tapTempo, planMeter, meterName, STEPS } from '../../../core/liveroom/guitar/beats-grid.js';
 import { REGIONS } from './layout.js';
 import { CSS } from './drummer-style.js';
 import { LINES } from '../../../core/liveroom/lines/drummer.js';
@@ -50,7 +51,10 @@ import { createKit, hitsAt } from './drummer-kit.js';
 import { createBook } from './drummer-book.js';
 
 const EPS = 1e-6;
-const MINE = /^(drummer|tap|countin|tempo:[+-]?\d{1,3}|beat:(prev|next|[1-9]))$/;
+const MINE = /^(drummer|tap|countin|meter|meter:\d{1,2}\/\d{1,2}|tempo:[+-]?\d{1,3}|beat:(prev|next|[1-9]))$/;
+// the kit as each place has it (./drummer-kit.js look): the club's VOID on a double kick; the front room's HUSH, one
+// kick, in wood
+const KIT_LOOK = { acoustic: { name: 'HUSH', double: false, palette: 'bluesbar' } };
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const reduced = () => { try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; } catch { return false; } };
 
@@ -76,19 +80,21 @@ export function mount(R) {
   const said = (id) => { const k = `drummer:${id}`; if (R.gr.said[k]) return true; R.gr.said[k] = true; return false; };
 
   /* ------------------------------------------------------------------------------------------- the kit and the riser */
-  const kitV = createKit(layer);
+  const kitV = createKit(layer, { look: () => KIT_LOOK[roomOf(song())?.place] || undefined });
   const RZ = REGIONS.riser;
   const at = (el, x, y, w, hh) => { Object.assign(el.style, { position: 'absolute', left: x + 'px', top: y + 'px', ...(w ? { width: w + 'px' } : {}), ...(hh ? { height: hh + 'px' } : {}) }); return el; };
   const bpmEl = h('b', '');
   const barEl = h('span.grd-bar', 'BAR –');
   const beatEl = h('span.grd-beat', '');
   const tapEl = h('button.grd-tap', { type: 'button', 'aria-label': 'Tap the tempo (T)', onclick: () => R.press('tap') }, 'TAP', h('kbd', 'T'));
+  const meterEl = h('b', '4/4');
+  const meterBtn = h('button.grd-tap.grd-meter', { type: 'button', 'aria-label': 'The meter: 4/4, 3/4 or 6/8 (Shift T)', title: 'The meter: 4/4, 3/4 or 6/8 (⇧T), before the first part', onclick: () => R.press('meter') }, meterEl);
   const plate = at(h('div.grd-plate', { role: 'group', 'aria-label': 'The drummer' },
     // (Space's press, so it stops a take or the song as the key does; in a take's review, where Space hears the take,
     // the drummer's own)
     h('button.grd-go', { type: 'button', 'aria-label': 'The drummer: start or stop (Space)', onclick: () => R.press(R.gr.overlay === 'review' ? 'drummer' : 'space') }, h('i'), 'DRUMMER', h('kbd', 'Space')),
     h('div.grd-tempo', h('button', { type: 'button', 'aria-label': 'Slower (←)', onclick: () => R.press('tempo:-1') }, '←'), bpmEl, h('button', { type: 'button', 'aria-label': 'Faster (→)', onclick: () => R.press('tempo:+1') }, '→'), h('small', 'BPM'), barEl),
-    h('div.grd-low', beatEl, tapEl)), RZ.x + 8, RZ.y + 8, 176, 84);
+    h('div.grd-low', beatEl, meterBtn, tapEl)), RZ.x + 8, RZ.y + 8, 176, 84);
   const cardsEl = h('div.grd-cards');
   const ribbon = at(h('button.grd-ribbon', { type: 'button', 'aria-label': 'The drummer’s book (K)', onclick: () => R.press('cam:kit') }, 'The book', h('kbd', 'K')), RZ.x + RZ.w - 100, RZ.y - 28);
   layer.append(plate, cardsEl, ribbon);
@@ -264,6 +270,20 @@ export function mount(R) {
     if (!r.ok) return fail(r.error);
     clearTimeout(tempoSay);
     tempoSay = setTimeout(() => line('drummer.tap', { bpm: Math.round(+song().tempo || 120) }), 450);
+    return { ok: true };
+  }
+  // the meter: the plate's button goes round 4/4, 3/4, 6/8 (beats-grid.js planMeter), one step by you; the guide is the
+  // meter's own from the next bar it plays (a jam playing takes it up at its next chunk)
+  function meter(to = 'next') {
+    if (R.busy()) return fail('The meter changes once the take is in.');
+    const p = song(), pl = planMeter(p, to);
+    if (pl.error) { R.say(pl.error, { by: 'overdub' }); return fail(pl.error); }
+    if (!pl.ops.length) return { ok: true };
+    const r = dispatch(pl.ops, { label: pl.label, reason: 'room:meter' });
+    if (!r.ok) return fail(r.error);
+    if (jam.state.on) jam.swap(jam.state.beat);
+    line('drummer.meter', { meter: meterName(song().meter), sticks: bpb() });
+    drawCards(true);
     return { ok: true };
   }
   function countInPref() {
@@ -454,6 +474,8 @@ export function mount(R) {
     const nm = longName(jam.state.on ? jam.state.beat : jamBeat());
     const beatT = R.gr.jam.audition && jam.state.on ? `From the book: ${nm}` : nm;
     if (beatEl.textContent !== beatT) beatEl.textContent = beatT;
+    const mT = meterName(p.meter);
+    if (meterEl.textContent !== mT) meterEl.textContent = mT;
     tapEl.dataset.hit = performance.now() - tapFlash < 120 ? '1' : '';
     drawCards();
     book.frame();
@@ -465,6 +487,8 @@ export function mount(R) {
       if (id === 'drummer') return toggle();
       if (id === 'tap') return tap();
       if (id === 'countin') return countInPref();
+      if (id === 'meter') return meter('next');
+      if (id.startsWith('meter:')) return meter(id.slice(6));
       const t = /^tempo:([+-]?\d{1,3})$/.exec(id);
       if (t) return tempo(Number(t[1]));
       if (id === 'beat:prev') return cycle(-1);

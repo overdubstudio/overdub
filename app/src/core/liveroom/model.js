@@ -37,19 +37,20 @@ import { validMeter } from '../music.js';
 
 const deep = (x) => Object.freeze(Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Object.freeze(v)])));
 
-// Places: the three electric rooms and the kitchen table.
-export const PLACE_IDS = Object.freeze(['metal', 'basement', 'bluesbar', 'kitchen']);
+// Places: the three electric rooms, the kitchen table, and the front room (the guitar room's acoustic place,
+// core/liveroom/guitar/acoustic.js).
+export const PLACE_IDS = Object.freeze(['metal', 'basement', 'bluesbar', 'kitchen', 'acoustic']);
 // The amp's settings (core/liveroom/places.js RIGS).
 export const RIG_IDS = Object.freeze(['modern', 'djent', 'thrash', 'hardrock', 'crunch', 'edge']);
 // Each place's finishes, in the order the room offers them.
-export const FINISHES = deep({ metal: ['tight', 'loud', 'room'], basement: ['raw', 'loud', 'room'], bluesbar: ['bar', 'close', 'loud'], kitchen: ['bare', 'warm', 'close'] });
+export const FINISHES = deep({ metal: ['tight', 'loud', 'room'], basement: ['raw', 'loud', 'room'], bluesbar: ['bar', 'close', 'loud'], kitchen: ['bare', 'warm', 'close'], acoustic: ['bare', 'warm', 'close'] });
 // The drummer's feels (§4.4, §5, §6): the words behind the menu's names.
 export const FEEL_IDS = Object.freeze(['chugs', 'gallop', 'threes', 'open', 'china', 'halftime', 'stops', 'toms', 'build', 'blast', 'dbeat', 'straight', 'skank', 'floortoms', 'shuffle', 'double', 'ride', 'slow', 'eighths', 'pushpull', 'boomchick', 'train']);
 // The tracks a room names by what they do (room.tracks: role -> track id).
 export const ROLES = Object.freeze(['guitarL', 'guitarR', 'guitar', 'lead', 'drums', 'bass', 'heard', 'bassYours', 'take', 'voice', 'kguitar', 'shaker', 'cajon', 'kbass', 'strings', 'chords']);
 
 export const NAMES = deep({
-  place: { metal: 'the metal club', basement: 'the basement', bluesbar: 'the blues bar', kitchen: 'the kitchen table' },
+  place: { metal: 'the metal club', basement: 'the basement', bluesbar: 'the blues bar', kitchen: 'the kitchen table', acoustic: 'the front room' },
   feel: {
     chugs: 'Your chugs', gallop: 'Gallop', threes: 'In threes', open: 'Open', china: 'On the china', halftime: 'Half time', stops: 'Stops', toms: 'Toms', build: 'Build',
     blast: 'Blast', dbeat: 'D-beat', straight: 'Straight', skank: 'Skank', floortoms: 'Floor toms', shuffle: 'Shuffle', double: 'Double', ride: 'Ride', slow: 'Slow',

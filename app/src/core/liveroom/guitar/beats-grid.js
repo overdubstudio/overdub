@@ -26,9 +26,14 @@
 //                                    played at the tempo they were played at)
 //   tapTempo(times) -> bpm | null    four taps or more (ms), steady within 8 %, to a whole BPM in TEMPO
 //   hasTakes(p) -> bool              any audio clip on the song's tracks
+//   METERS = [[4, 4], [3, 4], [6, 8]]   the meters the drummer's plate offers, in the order a press goes round them
+//   planMeter(p, meter) -> { ops, label, meter, error? }   project.set { meter } (refused once the song has a part or
+//                                    a take: their bars were laid out in the meter they have; the guide follows the
+//                                    meter by itself, beats.js); meter: [n, d], 'n/d', or 'next' (the one after this)
+//   meterName(meter) -> '3/4'
 
 import { library, PART_LABEL } from '../../grooves.js';
-import { beatsPerBar } from '../../music.js';
+import { beatsPerBar, validMeter } from '../../music.js';
 import { roomOf } from '../model.js';
 import { DEFAULT_PINS, grooveOfBeat } from './beats.js';
 
@@ -136,4 +141,19 @@ export function tapTempo(times) {
   const m = iv.reduce((a, b) => a + b, 0) / iv.length;
   if (!(m > 0) || iv.some((x) => Math.abs(x - m) / m > 0.08)) return null;
   return Math.max(TEMPO.lo, Math.min(TEMPO.hi, Math.round(60000 / m)));
+}
+
+export const METERS = Object.freeze([Object.freeze([4, 4]), Object.freeze([3, 4]), Object.freeze([6, 8])]);
+export const meterName = (m) => (validMeter(m) ? `${m[0]}/${m[1]}` : '4/4');
+export function planMeter(p, meter) {
+  const now = validMeter(p?.meter) ? p.meter : [4, 4];
+  const i = METERS.findIndex((m) => m[0] === now[0] && m[1] === now[1]);
+  const to = meter === 'next' ? METERS[(i + 1) % METERS.length]
+    : typeof meter === 'string' ? meter.split('/').map(Number) : meter;
+  const out = (ops, extra = {}) => ({ ops, label: ops.length ? `Meter ${meterName(to)}` : '', meter: ops.length ? [...to] : now, ...extra });
+  if (!validMeter(to)) return out([], { error: 'That isn’t a meter.' });
+  if (to[0] === now[0] && to[1] === now[1]) return out([]);
+  if (hasTakes(p)) return out([], { error: 'The meter’s set once there’s a take.' });
+  if ((p?.sections || []).length) return out([], { error: 'The meter’s set before the first part.' });
+  return out([{ type: 'project.set', patch: { meter: [to[0], to[1]] } }]);
 }

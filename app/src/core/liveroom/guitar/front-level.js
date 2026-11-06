@@ -6,42 +6,55 @@
 //
 // The guitars' faders were measured from a strum at a known peak (core/liveroom/guitar/acoustic.js SOURCES[source]
 // { db, peak }: at db, a strum peaking at peak reads the kitchen's take level, −17 LUFS, after the chain; the board's
-// compressor only touches the loudest strums, so a guitar played x dB hotter reads x dB louder). So the fader that puts
-// your playing there is db + (peak − your peak); the voice's the same from VOICE_DB and VOICE_PEAK (3 LU over).
-// tools/liveroom/checks-front.js renders a strum at −14 and −5 dBFS through the chain at the faders this sets and
-// measures each landing within 1 LU of the take level.
+// compressor only touches the loudest strums, so a mic'd guitar played x dB hotter reads about x dB louder; the
+// pickup's firmer squeeze and the voice's hold a hotter one down, SOURCES[source].slope and VOICE_SLOPE, LU a dB,
+// measured). So the fader that puts your playing there is db + slope × (peak − your peak); the voice's the same from
+// VOICE_DB, VOICE_PEAK and VOICE_SLOPE (3 LU over). The
+// peak read here and the one they were measured at are the same measure: the loudest of your playing (one slap or a
+// knock on the body left out), which on the calibration's own fakes, as an analyser hands them over (60 frames a
+// second, each the last 2048 samples' peak), reads within 0.6 dB of the fake's true peak in any eight seconds of it
+// (mic'd −9.0 to −9.6, pickup −9.0 to −9.4, the sung line −9.0; tools/liveroom/checks-front.js reads them again).
+// tools/liveroom/checks-front.js plays a strum (mic'd and on the pickup) and a sung line at −14 and −5 dBFS into
+// readPlaying, sets the faders from that reading with planLevel, renders each through the chain and measures it
+// landing within 1 LU of where the house wants it (the take level; the voice VOICE_OVER over it).
 //
 //   LISTEN_MS                       how long the room listens (8 s)
-//   readPlaying(frames) -> [{ ch, peak, top, clipped, heard }]   frames: [{ t (ms), db: [each channel's peak this
-//       frame, dBFS] }]. Per channel: top, the highest peak; peak, your strum's (each second's highest, the third
-//       highest of eight: one slap or a knock on the body doesn't set it); clipped, a peak at full scale; heard, top
-//       over −50
+//   readPlaying(frames) -> [{ ch, peak, top, clipped, heard, seconds }]   frames: [{ t (ms), db: [each channel's peak
+//       this frame, dBFS] }]. Per channel: top, the highest peak; seconds, how many seconds had your playing in them
+//       (a second whose peak is over −50 and within 24 dB of top); peak, your strum's: the loudest of those seconds'
+//       peaks, but one that stands more than SLAP dB over their median (a slap, a knock on the body) gives way to the
+//       next (null when no second had you in it); clipped, a peak at full scale; heard, top over −50
 //   planLevel(p, { guitar, voice }) -> { ops, label: 'The level from your playing', reason: 'room:level', say, error?,
 //       moves: { guitar?: dB, voice?: dB } }   guitar, voice: a channel's reading with its input number { ch, peak,
-//       clipped, heard } (voice: only when the room's voice is 'with'). The faders (both guitars, the Voice) set where
-//       the reading puts them, at most MAX_MOVE from where the house measured them, and room.managed with them. A
-//       channel that clipped, came in too quiet to set from, or was silent moves nothing: say says what to do with
-//       the interface's gain instead. say is the talkback's line ("Your strum peaks at −14 dB. The guitars come up
-//       2.1 dB.")
-//   MAX_MOVE (12 dB), QUIET (−30 dBFS), CLIP_DB (−0.1 dBFS)
+//       clipped, heard, seconds } (voice: only when the room's voice is 'with'). The faders (both guitars, the Voice)
+//       set where the reading puts them, at most MAX_MOVE from where the house measured them, and room.managed with
+//       them. A channel that clipped, came in for under MIN_SECONDS of the eight (play or sing right through), came in
+//       too quiet to set from, or was silent moves nothing: say says what to do instead (the interface's gain at most
+//       MAX_TURN). say is the talkback's line ("Your strum peaks at −14 dB. The guitars come up 2.1 dB.")
+//   MAX_MOVE (12 dB), QUIET (−30 dBFS), CLIP_DB (−0.1 dBFS), SLAP (6 dB), MIN_SECONDS (3), MAX_TURN (30 dB)
 
 import { roomOf } from '../model.js';
 import { rigTracks } from './rig.js';
-import { SOURCES, VOICE_DB, VOICE_PEAK, isAcousticRoom, sourceOf, voiceOf } from './acoustic.js';
+import { SOURCES, VOICE_DB, VOICE_PEAK, VOICE_SLOPE, isAcousticRoom, sourceOf, voiceOf } from './acoustic.js';
 
 export const LISTEN_MS = 8000;
 export const MAX_MOVE = 12;
 export const QUIET = -30;
 export const CLIP_DB = -0.1;
+export const SLAP = 6;
+export const MIN_SECONDS = 3;
+export const MAX_TURN = 30;
 const HEARD = -50;
+// (a second has your playing in it when it's this close to the loudest: a noisy preamp's hiss between strums isn't you)
+const PLAYED = 24;
 
 const isObj = (/** @type {any} */ x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const r1 = (/** @type {number} */ x) => Math.round(x * 10) / 10;
 const clamp = (/** @type {number} */ x, /** @type {number} */ lo, /** @type {number} */ hi) => Math.max(lo, Math.min(hi, x));
 const minus = (/** @type {number} */ x) => `${x < 0 ? '−' : ''}${Math.abs(x)}`;
 const dbWord = (/** @type {number} */ x) => `${minus(Math.round(x))} dB`;
-// (how far to turn the knob, rounded to 3 dB, as input/level.js says it)
-const turnBy = (/** @type {number} */ d) => Math.max(3, Math.round(Math.abs(d) / 3) * 3);
+// (how far to turn the knob, rounded to 3 dB, as input/level.js says it, and never past what an interface's knob has)
+const turnBy = (/** @type {number} */ d) => Math.min(MAX_TURN, Math.max(3, Math.round(Math.abs(d) / 3) * 3));
 
 /** @param {{ t: number, db: number[] }[]} frames */
 export function readPlaying(frames) {
@@ -59,9 +72,12 @@ export function readPlaying(frames) {
       const k = Math.floor((f.t - t0) / 1000);
       secs.set(k, Math.max(secs.get(k) ?? -Infinity, v));
     }
-    const each = [...secs.values()].sort((a, b) => b - a);
-    const peak = each[Math.min(each.length - 1, Math.floor(each.length / 4))];
-    out.push({ ch: c + 1, peak: r1(peak), top: r1(top), clipped: top >= CLIP_DB, heard: top > HEARD });
+    // the seconds with you in them, loudest first; a slap standing over the rest gives way to the next
+    const floor = Math.max(HEARD, top - PLAYED);
+    const each = [...secs.values()].filter((v) => v > floor).sort((a, b) => b - a);
+    const med = each.length ? each[Math.floor(each.length / 2)] : -Infinity;
+    const peak = each.find((v) => v <= med + SLAP) ?? null;
+    out.push({ ch: c + 1, peak: peak == null ? null : r1(peak), top: r1(top), clipped: top >= CLIP_DB, heard: top > HEARD, seconds: each.length });
   }
   return out;
 }
@@ -86,7 +102,7 @@ export function planLevel(p, { guitar = null, voice = null } = {}) {
   const moves = {};
   const heard = [], told = [];
   // one channel: where its faders go, or what to do with the interface's gain
-  const one = (/** @type {any} */ r, /** @type {string[]} */ ids, /** @type {number} */ db, /** @type {number} */ ref, /** @type {'guitar' | 'voice'} */ who) => {
+  const one = (/** @type {any} */ r, /** @type {string[]} */ ids, /** @type {number} */ db, /** @type {number} */ ref, /** @type {number} */ slope, /** @type {'guitar' | 'voice'} */ who) => {
     const what = who === 'guitar' ? 'strum' : 'voice', input = r?.ch ? `input ${r.ch}` : 'that input';
     // (told: the whole line when nothing else was heard, and a clause for the end of one that was)
     if (!r || !r.heard) {
@@ -96,22 +112,30 @@ export function planLevel(p, { guitar = null, voice = null } = {}) {
       return;
     }
     if (r.clipped) { told.push({ line: `Your ${what} hit full scale on ${input}. Turn its gain down on the interface, about 6 dB, then play again.`, clause: `your ${what} hit full scale: turn ${input} down about 6 dB` }); return; }
+    // (playing for a second or two of the eight: too little to set from, whatever its peak; say so, move nothing)
+    if ((Number.isFinite(r.seconds) && r.seconds < MIN_SECONDS) || r.peak == null || !Number.isFinite(r.peak)) {
+      const n = Number.isFinite(r.seconds) ? r.seconds : 0, secs = `${n === 1 ? 'one second' : `${n} seconds`} of the eight`;
+      told.push(who === 'guitar'
+        ? { line: `Your strum came in for ${secs}: too little to set from. Play right through while it listens, then try again.`, clause: `your strum came in for ${secs}: play right through` }
+        : { line: `Your voice came in for ${secs}: too little to set from. Sing right through while it listens, then try again.`, clause: `your voice came in for ${secs}: sing right through` });
+      return;
+    }
     if (r.peak < QUIET) {
       const up = turnBy(-12 - r.peak);
       told.push({ line: `Your ${what} peaks at ${dbWord(r.peak)}: too quiet to set from. Turn ${input} up on the interface, about ${up} dB, then play again.`, clause: `your ${what} is too quiet to set from: turn ${input} up about ${up} dB` });
       return;
     }
-    const want = clamp(db + (ref - r.peak), db - MAX_MOVE, db + MAX_MOVE);
+    const free = db + slope * (ref - r.peak), want = clamp(free, db - MAX_MOVE, db + MAX_MOVE);
     const target = r1(want), now = trackOf(ids[0])?.gain ?? db;
     moves[who] = r1(target - now);
     for (const id of ids) {
       if (trackOf(id)?.gain !== target) ops.push({ type: 'track.set', track: id, patch: { gain: target } });
       managed[id] = { ...(isObj(managed[id]) ? managed[id] : {}), gain: target };
     }
-    heard.push({ who, peak: r.peak, move: moves[who], capped: Math.abs(db + (ref - r.peak) - want) > 0.05, input, hot: r.peak > -3 });
+    heard.push({ who, peak: r.peak, move: moves[who], capped: Math.abs(free - want) > 0.05, input, hot: r.peak > -3 });
   };
-  if (guitars.length) one(guitar, guitars, S.db, S.peak, 'guitar');
-  if (vt) one(voice, [vt.id], VOICE_DB, VOICE_PEAK, 'voice');
+  if (guitars.length) one(guitar, guitars, S.db, S.peak, S.slope ?? 1, 'guitar');
+  if (vt) one(voice, [vt.id], VOICE_DB, VOICE_PEAK, VOICE_SLOPE, 'voice');
   if (!heard.length) return none(told[0]?.line || 'There’s nothing in this room to set.');
   if (ops.length) ops.push({ type: 'room.set', patch: { managed } });
   // the line: what came in, then what moved

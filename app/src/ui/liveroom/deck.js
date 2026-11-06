@@ -20,7 +20,7 @@
 //       come in lets it go (state.kit 'missing': the stage says the drummer's on another kit). pulse (an addition):
 //       the sticks that many beats apart from each bar line (1.5: the front room's 6/8, two dotted quarters a bar;
 //       core/liveroom/guitar/guides.js countPulse), the engine's count-in pulse.
-//   take({ track, from, punch, tail, lead, join, tailFrom }) -> { ok, take, from }   records onto `track` from `from` (the count's
+//   take({ track, from, punch, tail, lead, join, tailFrom, anyChannel }) -> { ok, take, from }   records onto `track` from `from` (the count's
 //       downbeat: countIn first, or take counts in by itself with the defaults); punch { from, to }: the take ends
 //       itself at `to` and keeps only that range, the band playing `tail` beats on after it (default a bar), then the
 //       transport stops; tail without a punch: what stop({ at: 'bar' }) records past its line (default a bar, the
@@ -38,8 +38,10 @@
 //       rule). The recorder runs on `tail` past the line and the take goes in then: one step by you, its txn in the
 //       result so the stage joins the part's ops to it. A take with less than a bar over -42 dBFS goes back out (its
 //       step undone): { empty, line: 'take.short' } (a punch: less than half its length, when that's under a bar). With
-//       the input split (input/audioin.js open's split), `take` is the one on the armed track and `takes` has every
-//       channel's, all in the one step; it's kept when any channel has a bar. quietLead: the whole bars at its head under -50 dBFS (the first
+//       the input split (input/audioin.js open's split), `takes` has every channel's, all in the one step, and `take`
+//       is the first channel's, which alone decides (the kitchen table's rule); anyChannel (an addition: the front
+//       room singing with it) makes `take` the armed track's, kept when any channel has a bar (core/liveroom/
+//       split-take.js). quietLead: the whole bars at its head under -50 dBFS (the first
 //       part drops them, §3.6). 'now' stops at once (Esc); keep: 'capture' puts nothing in the song, the pass kept in
 //       Capture ({ kept, line: 'take.esc' }). During the count either one stops it: { cancelled }.
 //   keepAfterAll() -> the take, as stop's   ⇧R: the pass stopped with keep: 'capture' put in the song after all, at
@@ -57,6 +59,7 @@
 
 import { beatsPerBar } from '../../core/music.js';
 import { roomOf } from '../../core/liveroom/model.js';
+import { splitTake } from '../../core/liveroom/split-take.js';
 import { instReady, kitHashes } from '../kitload.js';
 import { dataProgress, peekData } from '../../kernel/data.js';
 
@@ -165,7 +168,7 @@ export function createDeck(app) {
     try { return await job; } finally { if (pending === job) pending = null; }
   }
 
-  async function take({ track = null, from = null, punch = null, tail = null, lead = null, join = null, tailFrom = null } = {}) {
+  async function take({ track = null, from = null, punch = null, tail = null, lead = null, join = null, tailFrom = null, anyChannel = false } = {}) {
     const r = rec(), e = engine();
     if (!r || !e) return { ok: false, error: 'No recorder here.' };
     if (armed || r.state !== 'idle') return { ok: false, error: 'A take is already going.' };
@@ -177,7 +180,7 @@ export function createDeck(app) {
     else if (!e.playing) { const c = await countIn({ from: Number.isFinite(+punch?.from) ? +punch.from : from ?? 0 }); if (!c.ok) return c; }
     const f = Number.isFinite(+punch?.from) ? +punch.from : Number.isFinite(+from) && from != null ? +from : state.from ?? 0;
     const to = Number.isFinite(+punch?.to) ? +punch.to : null;
-    armed = { track: t.id, from: f, punch: to != null ? { from: f, to } : null, tail: Number.isFinite(+tail) && tail != null ? Math.max(0, +tail) : bpb, id: null };
+    armed = { track: t.id, from: f, punch: to != null ? { from: f, to } : null, tail: Number.isFinite(+tail) && tail != null ? Math.max(0, +tail) : bpb, id: null, any: !!anyChannel };
     state.track = t.id; state.from = f; state.punch = armed.punch; state.stopping = null;
     const ld = Number.isFinite(+lead) && lead != null ? Math.max(0, +lead) : f > EPS ? 0.03 : 0;
     let res = null;
@@ -202,8 +205,9 @@ export function createDeck(app) {
       return out;
     }
     if (!res.ok) { setRun('idle'); return res; }
-    // (a split take is a take on each channel's track: the one it was armed on is the take, the others go in with it)
-    const tk = (a && res.takes?.find((x) => x.track === a.track)) || res.takes?.[0] || null;
+    // (a split take is a take on each channel's track: which is the take, and which decide it's kept, core/liveroom/
+    // split-take.js: the first channel's alone, the kitchen's rule; anyChannel, the armed track's and any channel's)
+    const { take: tk, judge } = splitTake(res.takes, a?.track, { any: !!a?.any });
     if (res.empty || !tk) {
       setRun('idle');
       const out = { ok: true, empty: true, why: res.nothing || 'nothing', line: 'take.short' };
@@ -239,9 +243,9 @@ export function createDeck(app) {
     let over = read.over;
     // under a bar over -42 dBFS: not kept (its step undone, nothing left in History). A punch is held to half its
     // length when that's less: a one-bar punch (Bar 5 again) is a bar long, so a bar of it would need no rest at all.
-    // A split take is kept when any of its channels has it (a bar sung over a guitar left quiet is a take)
+    // A split take armed with anyChannel is kept when any of its channels has it (a bar sung over a guitar left quiet)
     const need = a?.punch ? Math.min(bpb * spb, ((a.punch.to - a.punch.from) * spb) / 2) : bpb * spb;
-    for (const x of res.takes || []) { if (over >= need - 1e-3) break; if (x !== tk) over = Math.max(over, (await readOf(x)).over); }
+    for (const x of judge) { if (over >= need - 1e-3) break; if (x !== tk) over = Math.max(over, (await readOf(x)).over); }
     if (over < need - 1e-3) {
       try { if (res.txn) store().undo({ id: res.txn, redo: false }); } catch (err) { console.error('deck: taking the take back out', err); }
       setRun('idle');

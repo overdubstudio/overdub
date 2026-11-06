@@ -44,6 +44,11 @@
 //   countPulse(p) -> beats              the sticks' spacing: 1.5 in the front room in n/8 with n a multiple of 3 (6/8,
 //                                       9/8, 12/8), else 1 (every beat: 4/4, 3/4, and every electric place as it was)
 //   countSticks(p) -> n                 the sticks a bar of the count has (6/8 in the front room: 2; 3/4: 3; 4/4: 4)
+//   countAt(beat, { from, beats, pulse }, bpb) -> { n, i, u } | null   the count's numeral at a beat, one a stick: n
+//                                       (1 to the sticks a bar), i the stick's index from the count's start, u the
+//                                       position in sticks; null before the count or after it. The drummer's plate and
+//                                       the recording view's big numeral both count with it, so the screen says what
+//                                       the sticks play (6/8: 1 2, never a 3 with no stick under it)
 
 import { parseGrooves } from '../../grooves.js';
 import { validMeter, beatsPerBar } from '../../music.js';
@@ -149,4 +154,11 @@ export function countPulse(p) {
 }
 export function countSticks(p) {
   return Math.max(1, Math.round(beatsPerBar(validMeter(p?.meter) ? p.meter : [4, 4]) / countPulse(p)));
+}
+export function countAt(beat, k, bpb) {
+  if (!Number.isFinite(beat) || !k || !Number.isFinite(k.from) || !(k.beats > 0)) return null;
+  const pu = k.pulse > 0 ? k.pulse : 1, u = (beat - k.from) / pu, i = Math.floor(u + 1e-6);
+  if (i < 0 || i * pu >= k.beats - 1e-6) return null;
+  const per = Math.max(1, Math.round((bpb > 0 ? bpb : 4) / pu));
+  return { n: (i % per) + 1, i, u };
 }

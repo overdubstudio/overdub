@@ -231,13 +231,25 @@ export const VOICE_CHAIN = Object.freeze([
 // Chromium: -19.1 LUFS at 0 dB, so at this fader it reads -14.0 (peak -4.2 dBTP), VOICE_OVER over the guitars' take
 // level, where a voice sits over its own guitar. tools/liveroom/checks-front.js measures it again.
 export const VOICE_DB = 5.1;
+// (the sung line's true peak; the level check, front-level.js readPlaying, reads eight seconds of it, anywhere in it,
+// at −9.0: the same measure, so the fader it sets from your singing is this one's)
 export const VOICE_PEAK = -9;
+// How far the voice's loudness follows its peak, LU a dB, measured: Squeeze Box (−22 dB, 2.5:1) holds a hotter line
+// down, so a voice 5 dB quieter comes out about 2.3 LU quieter, not 5. The same line at −14 and −5 dBFS, the fader
+// moved the whole difference, read −11.3 (2.7 LU over where it should) and −16.3 (2.3 under); so 0.45, and the fader
+// the level check sets is VOICE_DB + VOICE_SLOPE × (VOICE_PEAK − your peak). checks-front.js renders both again.
+export const VOICE_SLOPE = 0.45;
 // where the voice sits over the guitar, LU (over the kitchen's take level, where the guitars land)
 export const VOICE_OVER = 3;
 
+// (peak: the calibration strum's true peak. The level check, front-level.js readPlaying, reads eight seconds of each,
+// anywhere in it, as the analyser hands them over: mic'd −9.0 to −9.6, the pickup −9.0 to −9.4, the same measure.
+// slope: how far the guitar's loudness follows its peak, LU a dB, measured with the fader moved the whole difference:
+// mic'd, at −14 and −5 dBFS it read −17.0 and −17.2 (1.0); the pickup's firmer squeeze, −16.2 and −17.3 (0.88). The
+// fader the level check sets is db + slope × (peak − your peak); tools/liveroom/checks-front.js renders it again)
 export const SOURCES = Object.freeze({
-  mic: Object.freeze({ stack: FRONT_ROOM, eq: ACOUSTIC_EQ, db: ACOUSTIC_DB, peak: -9, lowCut: ACOUSTIC_EQ.b1_freq }),
-  pickup: Object.freeze({ stack: PICKUP_ROOM, eq: PICKUP_EQ, db: PICKUP_DB, peak: -9, lowCut: PICKUP_EQ.b1_freq }),
+  mic: Object.freeze({ stack: FRONT_ROOM, eq: ACOUSTIC_EQ, db: ACOUSTIC_DB, peak: -9, slope: 1, lowCut: ACOUSTIC_EQ.b1_freq }),
+  pickup: Object.freeze({ stack: PICKUP_ROOM, eq: PICKUP_EQ, db: PICKUP_DB, peak: -9, slope: 0.88, lowCut: PICKUP_EQ.b1_freq }),
 });
 export const VOICES = Object.freeze(['none', 'with']);
 
@@ -268,7 +280,8 @@ export function planAcousticSource(p, source) {
   if (!SOURCES[source]) return nope(label, reason, 'The guitar is mic’d or plugged in: "mic" or "pickup".');
   const room = roomOf(p);
   if (sourceOf(p) === source) return { ops: [], label, reason, say: '' };
-  if (hasTake(p)) return nope(label, reason, 'The guitar’s source is set once there’s a take.');
+  // (what happened and why: it stays as the take was recorded)
+  if (hasTake(p)) return nope(label, reason, `The guitar stays ${sourceOf(p) === 'pickup' ? 'on the pickup' : 'mic’d'}: there’s a take, recorded that way.`);
   const S = SOURCES[source], other = SOURCES[source === 'pickup' ? 'mic' : 'pickup'];
   const tracks = rigTracks(p);
   if (!tracks.length) return nope(label, reason, 'There’s no guitar in this room.');
@@ -307,7 +320,7 @@ export function planAcousticVoice(p, voice) {
   const onInput = (ch) => guitars.every((id) => { const i = trackOf(p, id)?.input; return isObj(i) && i.device === 'default' && i.channel === ch; });
   if (voiceOf(p) === voice && (voice === 'with') === !!vt && onInput(voice === 'with' ? 2 : 1)) return { ops: [], label, reason, say: '' };
   // (the takes were recorded on the inputs they were: a Voice track with a take on it, or a guitar's, stays as it is)
-  if (hasTake(p)) return nope(label, reason, 'Singing is set once there’s a take.');
+  if (hasTake(p)) return nope(label, reason, `Singing stays ${voiceOf(p) === 'with' ? 'on' : 'off'}: there’s a take, recorded that way.`);
   const ops = [];
   const setInputs = (ch) => {
     for (const id of guitars) {

@@ -199,7 +199,7 @@ export function mount(R) {
     const i = sec ? ln.parts.indexOf(sec) : ln.parts.length;
     const P0 = {
       gen: ++gen, side, section: sec?.id || null, name: sec ? sec.name : ln.next, n: (sec ? PP.takesIn(store.get(), { section: sec.id, side }).length : 0) + 1,
-      from, tailFrom: sec ? sec.start + sec.length : null, bars: sec ? sec.bars : null, count: countOn ? bars * bpb : 0, preBars: bars,
+      from, tailFrom: sec ? sec.start + sec.length : null, bars: sec ? sec.bars : null, count: countOn ? bars * bpb : 0, preBars: bars, pulse: countPulse(store.get()),
       bpb, bpm, prev: ln.parts[i - 1]?.name || null, countOn, front: front(), track, preview: null, landed: false, stopping: false, tossing: false, started: false, idleAt: null,
     };
     P = P0;
@@ -244,7 +244,7 @@ export function mount(R) {
     let cnt, tk;
     try {
       cnt = R.deck.countIn({ from: pass.from, bars: pass.preBars, voice: loud ? 'sticks' : 'none', preroll: true, pulse: countPulse(store.get()) });
-      tk = R.deck.take({ track: pass.track, from: pass.from, tailFrom: pass.tailFrom });
+      tk = R.deck.take({ track: pass.track, from: pass.from, tailFrom: pass.tailFrom, anyChannel: true });
     } catch (e) { failed(pass, e); return; }
     Promise.resolve(cnt).then((c) => {
       if (P !== pass) return;

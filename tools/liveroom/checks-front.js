@@ -3,14 +3,18 @@
 // tools/liveroom-test.js (ONLY=front), whose header says what a checks module exports.
 //   Node: each answer is one step by you and undoes exactly (the pickup's board, Slide Rule whole and the faders; the
 //     Voice track on input 1 and the guitars on input 2, and back); refused once there's a take, or while the voice has
-//     one; a loaded song keeps both fields; the level from your playing reads each second's peak, sets the faders (one
-//     step, capped at 12 dB) and says what to do with the gain when it's too quiet, clipped or silent; the tuner's low
+//     one (saying it stays as recorded); a loaded song keeps both fields; the level from your playing reads the
+//     calibration fakes (eight seconds of each, as the analyser hands them over) within 1 dB of the true peak the faders
+//     were measured at, leaves a slap out, sets the faders (one step, capped at 12 dB), says what to do with the gain
+//     when it's too quiet (at most 30 dB), clipped or silent, and to play right through when only one or two of the
+//     eight seconds had you in them; the tuner's low
 //     cut stays the front room's; Getting started's front room words say what's there (no amp, no head or cab stops);
 //     every word here keeps the room's copy rules
 //   LEVELS (muted Chromium: the pedals are graph devices): a pickup strum (fake.js piezo) at a −9 dBFS peak through the
 //     pickup board at PICKUP_DB reads the take level (−17 LUFS, within 1 LU); a sung line at −9 through the Voice's
-//     chain at VOICE_DB sits VOICE_OVER over it (within 1 LU); a strum played softer (−14) or hotter (−5), mic'd or on
-//     the pickup, lands within 1 LU of the take level at the fader planLevel sets from its peak
+//     chain at VOICE_DB sits VOICE_OVER over it (within 1 LU); end to end, a strum played softer (−14) or hotter (−5),
+//     mic'd or on the pickup, lands within 1 LU of the take level, and a sung line VOICE_OVER over it, at the fader
+//     planLevel sets from readPlaying's reading of its first eight seconds
 //   muted Chromium (a stereo fake: a sung line on input 1, a pickup strum on input 2): the door's walk-in brings the
 //     setup up (Mic'd and No already picked); P and Y are one step each by you; L listens eight seconds and sets the
 //     faders, one step, saying the peaks; Enter closes it, O on the stage opens it, the header says Pickup · singing;
@@ -45,6 +49,19 @@ const PHRASES = [
   { at: 9, vowel: 'o', notes: [[0, 62, 1], [1, 64, 1], [2, 62, 1], [3, 59, 2], [5, 57, 1.5]] },
   { at: 18, vowel: 'a', notes: [[0, 64, 1], [1, 67, 1], [2, 69, 2], [4, 67, 1.5]] },
 ];
+// the level check's frames, as input/audioin.js levels() hands them to ui/liveroom/guitar/front.js: 60 a second, each
+// the peak of the analyser's last 2048 samples, dBFS; `ms` of them from `start` seconds into the fake
+function framesOf(buf, { start = 0, ms = 8000 } = {}) {
+  const out = [];
+  for (let t = 0; t < ms; t += 1000 / 60) {
+    const end = Math.round((start + t / 1000) * SR);
+    let m = 0;
+    for (let i = Math.max(0, end - 2048); i < Math.min(buf.length, end); i++) m = Math.max(m, Math.abs(buf[i]));
+    out.push({ t, db: [20 * Math.log10(m + 1e-12)] });
+  }
+  return out;
+}
+const truePeak = (b) => { let m = 0; for (const v of b) m = Math.max(m, Math.abs(v)); return 20 * Math.log10(m); };
 function sung(peak) {
   const spb = 60 / 92;
   return mix(PHRASES.map((ph, i) => ({ buf: voice(ph.notes, { bpm: 92, seed: 31 + i, vowel: ph.vowel, peak: -12, tail: 0.3 }).buf, at: ph.at * spb })), { peak, length: Math.round((24 * spb + 1) * SR) });
@@ -116,8 +133,32 @@ export async function run(T, ctx) {
     const pl = Lv.planLevel(store.get(), { guitar: reads[1], voice: reads[0] });
     const r = step(store, pl), p = store.get();
     const gl = p.tracks.find((t) => t.id === p.room.tracks.guitarL), vt = p.tracks.find((t) => t.id === p.room.tracks.voice);
-    T.ok(reads[1].peak === -14 && reads[1].top === -4 && reads[0].peak === -12 && r.ok && Math.abs(gl.gain - (A.ACOUSTIC_DB + 5)) < 0.05 && Math.abs(vt.gain - (A.VOICE_DB + (A.VOICE_PEAK + 12))) < 0.05 && /^Your strum peaks at −14 dB, your voice at −12\. The guitars come up 5\.0 dB, the voice up \d\.\d dB\.$/.test(pl.say),
+    T.ok(reads[1].peak === -14 && reads[1].top === -4 && reads[0].peak === -12 && r.ok && Math.abs(gl.gain - (A.ACOUSTIC_DB + 5)) < 0.05 && Math.abs(vt.gain - Math.round((A.VOICE_DB + A.VOICE_SLOPE * (A.VOICE_PEAK + 12)) * 10) / 10) < 0.05 && /^Your strum peaks at −14 dB, your voice at −12\. The guitars come up 5\.0 dB, the voice up \d\.\d dB\.$/.test(pl.say),
       `the level from your playing: each second's peak (one slap at ${reads[1].top} doesn't set it: ${reads[1].peak}), one step by you, "${pl.say}"`);
+    // the same measure as the faders were set from: each calibration fake at a −9 dBFS true peak, eight seconds of it
+    // from anywhere in it, reads within 1 dB of −9 (a reading 2 dB low puts the take 2 LU hot)
+    const cal = [];
+    for (const [k, b] of [['mic', micStrum(-9)], ['pickup', pickupStrum(-9)], ['voice', sung(-9)]]) {
+      const reads = [0, 2, 4, 6, 8].map((start) => Lv.readPlaying(framesOf(b, { start }))[0].peak);
+      cal.push({ k, ref: k === 'voice' ? A.VOICE_PEAK : A.SOURCES[k].peak, tp: truePeak(b), lo: Math.min(...reads), hi: Math.max(...reads) });
+    }
+    T.ok(cal.every((x) => Math.abs(x.tp - x.ref) < 0.05 && x.lo >= x.ref - 1 && x.hi <= x.ref + 0.05),
+      `the level check reads the measure the faders were set at: ${cal.map((x) => `${x.k} ${f1(x.lo)} to ${f1(x.hi)} dB for a true ${f1(x.tp)}`).join(', ')} (the reference ${cal.map((x) => x.ref).join(', ')})`);
+    // played for a second or two of the eight: never 'too quiet' from a silent second; three seconds is enough
+    const sparse = [1, 2, 3].map((n) => {
+      const fr = [];
+      for (let i = 0; i < 480; i++) fr.push({ t: i * 16.7, db: [i * 16.7 < n * 1000 ? -12 : -70] });
+      const r = Lv.readPlaying(fr)[0];
+      const st = front();
+      step(st, A.planAcousticVoice(st.get(), 'with'));
+      return { n, r, g: Lv.planLevel(front().get(), { guitar: { ...r, ch: 2 } }), v: Lv.planLevel(st.get(), { guitar: { ch: 2, peak: -9, top: -9, heard: true, seconds: 8 }, voice: r }) };
+    });
+    const [s1, s2, s3] = sparse;
+    T.ok([s1, s2].every((x) => x.r.peak === -12 && x.r.seconds === x.n && !x.g.ops.length && /came in for .* of the eight: too little to set from\. Play right through/.test(x.g.say) && !/too quiet|interface/.test(x.g.say) && x.v.moves.voice === undefined && /your voice came in for .*: sing right through\.$/.test(x.v.say))
+      && s3.g.ops.length > 0 && Math.abs(s3.g.moves.guitar - 3) < 0.05,
+      `playing for part of the eight seconds: one or two say so and move nothing ("${s2.g.say}"; with the voice, "${s2.v.say}"); three set it (${s3.r.peak} dB, the guitars ${s3.g.moves.guitar > 0 ? 'up' : 'down'} ${s3.g.moves.guitar} dB)`);
+    const faint = Lv.planLevel(front().get(), { guitar: { ch: 2, peak: -49, top: -49, heard: true, seconds: 8 } });
+    T.ok(new RegExp(`about ${Lv.MAX_TURN} dB`).test(faint.say), `a faint input asks for at most ${Lv.MAX_TURN} dB on the interface's knob ("${faint.say}")`);
     const one = (peak, extra = {}) => Lv.planLevel(front().get(), { guitar: { ch: 2, peak, top: peak, heard: true, clipped: false, ...extra } });
     const quiet = one(-36), clip = one(-1, { clipped: true, top: 0 }), none = one(-90, { heard: false }), capped = one(-25);
     T.ok(!quiet.ops.length && /too quiet/.test(quiet.say) && /up on the interface/.test(quiet.say) && !clip.ops.length && /full scale/.test(clip.say) && /down on the interface/.test(clip.say) && !none.ops.length && /Nothing came in on input 2/.test(none.say)
@@ -152,6 +193,11 @@ export async function run(T, ctx) {
     for (const source of ['mic', 'pickup']) for (const v of ['none', 'with']) words.push([`inputs.${source}.${v}`, A.inputsWords({ source, voice: v })]);
     for (const pk of [-40, -25, -14, -2]) words.push([`level.${pk}`, Lv.planLevel(s0.get(), { guitar: { ch: 2, peak: pk, top: pk, heard: true }, voice: { ch: 1, peak: pk + 2, top: pk + 2, heard: true } }).say]);
     words.push(['level.clip', Lv.planLevel(s0.get(), { guitar: { ch: 2, peak: -1, top: 0, heard: true, clipped: true } }).say]);
+    words.push(['level.sparse', Lv.planLevel(s0.get(), { guitar: { ch: 2, peak: -12, top: -12, heard: true, seconds: 2 }, voice: { ch: 1, peak: -12, top: -12, heard: true, seconds: 1 } }).say]);
+    // the refusals once there's a take: what happened and why
+    const s1 = front();
+    s1.dispatch([{ type: 'asset.add', asset: { id: 'a_w', name: 'w', sr: 48000, duration: 2, channels: 1 } }, { type: 'clip.add', track: s1.get().room.tracks.guitarL, clip: { kind: 'audio', start: 0, length: 3, asset: 'a_w' } }], { by: 'you' });
+    words.push(['refused.source', A.planAcousticSource(s1.get(), 'pickup').error], ['refused.voice', A.planAcousticVoice(s1.get(), 'with').error]);
     for (const w of plan.allWords()) if (/^(FRONT|front|W\.(plugFront|soundMoreFront))/.test(w.id)) words.push([w.id, w.text]);
     const bad = [];
     for (const [id, text] of words) {
@@ -166,7 +212,9 @@ export async function run(T, ctx) {
   if (ctx.levels && ctx.pages) {
     const s = await openRoom('/app/?room', { name: 'front-levels' });
     try {
-      const bufs = { mic9: micStrum(-9), pick9: pickupStrum(-9), sung9: sung(-9), mic14: micStrum(-14), mic5: micStrum(-5), pick14: pickupStrum(-14), pick5: pickupStrum(-5) };
+      const bufs = { mic9: micStrum(-9), pick9: pickupStrum(-9), sung9: sung(-9), mic14: micStrum(-14), mic5: micStrum(-5), pick14: pickupStrum(-14), pick5: pickupStrum(-5), sung14: sung(-14), sung5: sung(-5) };
+      // what the level check hears of each: its first eight seconds, as the analyser hands them over (readPlaying)
+      const heard = Object.fromEntries(Object.entries(bufs).map(([k, b]) => [k, Lv.readPlaying(framesOf(b))[0]]));
       const peakOf = (b) => { let m = 0; for (const v of b) m = Math.max(m, Math.abs(v)); return 20 * Math.log10(m); };
       // (each fake into the page's assets on its own, as base64: a page can't take them all as one JSON array)
       for (const [k, b] of Object.entries(bufs)) {
@@ -176,7 +224,7 @@ export async function run(T, ctx) {
           await window.overdub.engine.assets.put(`a_front_${k}`, { sr: 48000, channels: [new Float32Array(u8.buffer)] });
         }, { k, b64: Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString('base64') });
       }
-      const lv = await s.E(async ({ bufs }) => {
+      const lv = await s.E(async ({ bufs, heard }) => {
         const o = window.overdub;
         const { createProject } = await import('/app/src/core/project.js');
         const { createStore } = await import('/app/src/core/store.js');
@@ -185,33 +233,37 @@ export async function run(T, ctx) {
         const M = await import('/app/src/audio/measure.js');
         const { renderProject } = await import('/app/src/engine/render.js');
         const len = 24;
-        // one take through the room: the source, the voice, and (peak) the faders the level check sets from it
-        async function through(k, { source = 'mic', sing = false, level = null } = {}) {
+        // one take through the room: the source, the voice, and (read) the faders the level check sets from what it
+        // heard of it, readPlaying's own reading, end to end
+        async function through(k, { source = 'mic', sing = false, read = null } = {}) {
           const st = createStore(createProject({ tempo: 92 }));
           st.dispatch(A.planAcousticRoom(st.get(), {}).ops, { by: 'you' });
           st.dispatch([{ type: 'project.set', patch: { meter: [3, 4] } }], { by: 'you' });
           if (source !== 'mic') st.dispatch(A.planAcousticSource(st.get(), source).ops, { by: 'you' });
           if (sing) st.dispatch(A.planAcousticVoice(st.get(), 'with').ops, { by: 'you' });
-          if (level != null) { const pl = Lv.planLevel(st.get(), { guitar: { ch: 1, peak: level, top: level, heard: true, clipped: false } }); st.dispatch(pl.ops, { by: 'you' }); }
+          if (read) { const pl = Lv.planLevel(st.get(), sing ? { voice: { ...read, ch: 1 } } : { guitar: { ...read, ch: 1 } }); st.dispatch(pl.ops, { by: 'you' }); }
           const p0 = st.get(), id = sing ? p0.room.tracks.voice : p0.room.tracks.guitarL;
           st.dispatch([{ type: 'asset.add', asset: { id: `a_front_${k}`, name: k, sr: 48000, duration: bufs[k].n / 48000, channels: 1 } }, { type: 'clip.add', track: id, clip: { kind: 'audio', start: 0, length: len, asset: `a_front_${k}`, name: 'Take 1' } }], { by: 'you' });
           const p = JSON.parse(JSON.stringify(st.get()));
           p.master.inserts = []; p.master.clip = 'clean';
           const m = M.measure(await renderProject(p, { from: 0, to: len, tracks: [id], sr: 48000, tail: 0.5, assets: o.engine.assets }));
-          return { lufs: m.lufs, tp: m.truePeak ?? m.peak, gain: st.get().tracks.find((t) => t.id === id).gain };
+          return { lufs: m.lufs, tp: m.truePeak ?? m.peak, gain: st.get().tracks.find((t) => t.id === id).gain, read: read?.peak ?? null };
         }
         const out = {};
         out.mic = await through('mic9');
         out.pickup = await through('pick9', { source: 'pickup' });
         out.voice = await through('sung9', { sing: true });
-        for (const [k, source, peak] of [['mic14', 'mic', bufs.mic14.peak], ['mic5', 'mic', bufs.mic5.peak], ['pick14', 'pickup', bufs.pick14.peak], ['pick5', 'pickup', bufs.pick5.peak]]) out[k] = await through(k, { source, level: peak });
+        for (const [k, source] of [['mic14', 'mic'], ['mic5', 'mic'], ['pick14', 'pickup'], ['pick5', 'pickup']]) out[k] = await through(k, { source, read: heard[k] });
+        for (const k of ['sung14', 'sung5']) out[k] = await through(k, { sing: true, read: heard[k] });
         return out;
-      }, { bufs: Object.fromEntries(Object.entries(bufs).map(([k, b]) => [k, { n: b.length, peak: Math.round(peakOf(b) * 10) / 10 }])) });
+      }, { bufs: Object.fromEntries(Object.entries(bufs).map(([k, b]) => [k, { n: b.length, peak: Math.round(peakOf(b) * 10) / 10 }])), heard });
       T.ok(Math.abs(lv.mic.lufs - TAKE_LEVEL) <= 1, `mic'd, as it was: a strum peaking at −9 dBFS at ${A.ACOUSTIC_DB} dB reads ${f1(lv.mic.lufs)} LUFS (${TAKE_LEVEL})`);
       T.ok(Math.abs(lv.pickup.lufs - TAKE_LEVEL) <= 1 && lv.pickup.tp < -1, `the pickup's fader is measured: a pickup strum peaking at −9 dBFS through the pickup board at ${A.PICKUP_DB} dB reads ${f1(lv.pickup.lufs)} LUFS (${TAKE_LEVEL}), ${f1(lv.pickup.tp)} dBTP`);
       T.ok(Math.abs(lv.voice.lufs - (TAKE_LEVEL + A.VOICE_OVER)) <= 1 && lv.voice.tp < -1, `the voice's fader is measured: a sung line peaking at −9 dBFS through its chain at ${A.VOICE_DB} dB reads ${f1(lv.voice.lufs)} LUFS, ${f1(lv.voice.lufs - TAKE_LEVEL)} LU over the guitar (${A.VOICE_OVER}), ${f1(lv.voice.tp)} dBTP`);
       const lands = ['mic14', 'mic5', 'pick14', 'pick5'].map((k) => [k, lv[k]]);
-      T.ok(lands.every(([, x]) => Math.abs(x.lufs - TAKE_LEVEL) <= 1), `the level from your playing lands each at the take level: ${lands.map(([k, x]) => `${k} at ${f1(x.gain)} dB reads ${f1(x.lufs)}`).join(', ')} LUFS`);
+      T.ok(lands.every(([, x]) => Math.abs(x.lufs - TAKE_LEVEL) <= 1), `the level from your playing, end to end (eight seconds of each into readPlaying, planLevel's faders, rendered): each lands at the take level: ${lands.map(([k, x]) => `${k} read ${f1(x.read)}, at ${f1(x.gain)} dB reads ${f1(x.lufs)}`).join(', ')} LUFS`);
+      const sungs = ['sung14', 'sung5'].map((k) => [k, lv[k]]);
+      T.ok(sungs.every(([, x]) => Math.abs(x.lufs - (TAKE_LEVEL + A.VOICE_OVER)) <= 1), `the voice from your singing, end to end: each lands ${A.VOICE_OVER} LU over the take level: ${sungs.map(([k, x]) => `${k} read ${f1(x.read)}, at ${f1(x.gain)} dB reads ${f1(x.lufs)} (${f1(x.lufs - TAKE_LEVEL)} over)`).join(', ')}`);
       T.ok(!s.errors.length, `the front room's level renders: no page errors${s.errors.length ? ': ' + s.errors.slice(0, 2).join(' | ') : ''}`);
     } finally { await s.close(); }
   } else T.note('LEVELS=0 or PAGES=0: the front room’s setup level renders skipped');
@@ -279,8 +331,8 @@ export async function run(T, ctx) {
     });
     const w3 = await said();
     const A2 = A;
-    T.ok(lv.last === 'The level from your playing' && lv.by === 'you' && lv.gl === lv.gr && Math.abs(lv.gl - (A2.PICKUP_DB + 5)) <= 1 && lv.vt >= A2.VOICE_DB && lv.vt <= A2.VOICE_DB + 6 && /^Your strum peaks at −1[345] dB, your voice at −1\d\./.test(w3) && /LISTENING/.test(mid.btn || ''),
-      `L listens eight seconds ("${mid.btn}") and sets the faders, one step by you: the guitars ${f1(lv.gl)} dB, the voice ${f1(lv.vt)}; "${w3}"`);
+    T.ok(lv.last === 'The level from your playing' && lv.by === 'you' && lv.gl === lv.gr && Math.abs(lv.gl - (A2.PICKUP_DB + A2.SOURCES.pickup.slope * 5)) <= 1 && Math.abs(lv.vt - (A2.VOICE_DB + A2.VOICE_SLOPE * (A2.VOICE_PEAK + 12))) <= 1 && /^Your strum peaks at −1[345] dB, your voice at −1[123]\./.test(w3) && /LISTENING/.test(mid.btn || ''),
+      `L listens eight seconds ("${mid.btn}") and sets the faders, one step by you: the guitars ${f1(lv.gl)} dB (a −14 strum: ${f1(A2.PICKUP_DB + A2.SOURCES.pickup.slope * 5)}), the voice ${f1(lv.vt)} (a −12 line: ${f1(A2.VOICE_DB + A2.VOICE_SLOPE * (A2.VOICE_PEAK + 12))}); "${w3}"`);
 
     // Enter closes it; O on the stage opens it; the header and the meter
     await press(page, 'Enter');
@@ -347,7 +399,7 @@ export async function run(T, ctx) {
     const n1 = (await history(page)).length;
     await shot('locked');
     await press(page, 'Escape');
-    T.ok(n1 === n0 && locked.source === 'mic' && locked.voice === 'with' && /source is set once there’s a take/.test(w4) && /Singing is set once there’s a take/.test(w5) && /There’s a take/.test(locked.text),
+    T.ok(n1 === n0 && locked.source === 'mic' && locked.voice === 'with' && w4 === 'The guitar stays mic’d: there’s a take, recorded that way.' && w5 === 'Singing stays on: there’s a take, recorded that way.' && /There’s a take/.test(locked.text),
       `with a take, P and N are refused and nothing moves ("${w4}" / "${w5}")`);
     await E(() => window.overdub.liveRoom.close());
     await page.waitForTimeout(200);

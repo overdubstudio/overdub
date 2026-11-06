@@ -65,6 +65,7 @@ overdub/
                          planRig puts a rig's chain on each guitar for its side, rigNow names what's on),
                          band.js (the drummer and bass learning a part), read.js + read-worker.js (reading a take),
                          double.js + tight.js (the other side, and how tight it is), kitchen.js + kitchen-plans.js,
+                         split-take.js (which of a split take is the take, and what keeps it),
                          tape.js + tape-worker.js + align.js (the work tape, its chords lined up), sheet.js +
                          sheet-text.js (the paper's words and chords), label.js (the tape box), lines/ (everything
                          the house says in the talkback, by id)                                       [room]
@@ -2417,19 +2418,24 @@ which draws nothing itself:
   `front`), up by itself on the door's walk-in (`ui.state.liveRoom.walkIn`) when Getting started has been done, and
   Getting started's Plug in in the front room (`start-plan.js` `frontPlugAsk`, `frontSoundSays`, `tourOf`: no amp or cab
   stops, the spot instead). **The level from your playing** (`core/liveroom/guitar/front-level.js`): eight seconds of
-  `audio.levels()` (each channel's peak, every frame), `readPlaying` (each second's highest; the third of eight sets it,
-  so one slap doesn't), `planLevel` (the fader `db + (peak − yours)` from the source's measured pair, the voice's from
-  `VOICE_DB`/`VOICE_PEAK`, at most `MAX_MOVE` 12 dB from it; too quiet under −30 dBFS, clipped or silent moves nothing
-  and says what to do with the interface's gain), one step by you. Checks: `test/unit/front-setup.test.js`,
-  `tools/liveroom/checks-front.js` (ONLY=front: the levels in Chromium, a strum at −14 and −5 dBFS landing within 1 LU
-  of the take level at the faders it sets).
+  `audio.levels()` (each channel's peak, every frame), `readPlaying` (each second's highest, over the seconds with you
+  in them; the loudest, unless it stands more than `SLAP` 6 dB over their median, so a slap doesn't set it: the same
+  measure as the faders' calibration peak, within 0.6 dB on the calibration fakes), `planLevel` (the fader
+  `db + slope × (peak − yours)` from the source's measured `SOURCES[source]` { db, peak, slope }, the voice's from
+  `VOICE_DB`/`VOICE_PEAK`/`VOICE_SLOPE`: the slope is how far the chain's loudness follows the peak, measured; at most
+  `MAX_MOVE` 12 dB from it; too quiet under −30 dBFS (the gain turned at most `MAX_TURN` 30 dB), clipped, silent, or
+  in fewer than `MIN_SECONDS` 3 of the eight moves nothing and says what to do), one step by you. Checks:
+  `test/unit/front-setup.test.js`, `tools/liveroom/checks-front.js` (ONLY=front: end to end in Chromium, a strum mic'd
+  and on the pickup and a sung line at −14 and −5 dBFS, eight seconds of each into `readPlaying`, landing within 1 LU
+  of where the house wants it at the faders `planLevel` sets).
 - **Singing with it** (`voice.js`, beside the frame like `film.js`, at `R.voice`; `voice-plans.js` its pure part): with
   the room's voice on (`room.voice` `'with'`, the Voice track `room.tracks.voice` on input 1, the guitars on input 2),
   the input is held split (`input/audioin.js` open's `split`: 1 to Voice as a mic, `monitor: false`, never through the
   speakers; 2 to the side a take records, else Guitar L, `lead: true`, so the meter, the tuner, the tape and the film's
   sound read the guitar), re-split between takes when it isn't and before each count (`R.voice.arm(track)`), and let
   go to one channel when the voice goes off or the room closes. The recorder makes a take on each channel in one
-  step; the deck reports the armed track's as the take (`deck.js`; it's kept when any channel has a bar), so the
+  step; the deck, asked with `anyChannel` (`deck.take`; `core/liveroom/split-take.js`), reports the armed track's as
+  the take, kept when any channel has a bar (the kitchen table's split keeps its rule: the first channel's), so the
   guitar's is the part's take and the part line counts it once. Its voice is paired by the recording's id (a split's
   recordings are named as one: `sameRecording`) and follows it in every op the takes stream makes on it
   (`withVoice`: mute, `clip.trim`, tail), so Keep, Toss (the one step undone), ↑ ↓ and the review's handles move both.
@@ -2464,7 +2470,8 @@ which draws nothing itself:
   changed keeps its cards. Its count-in in 6/8 is two dotted-quarter sticks a bar: `guides.js` `countPulse(p)` (1.5
   there, 1 everywhere else, the electric places included) goes to the deck's `countIn({ pulse })` and the engine's
   count-in `pulse`, which puts the count's sticks that far apart from each bar line (its `hits` and `sounded` then
-  count sticks); the kit's head counts 1 2 with them. The click past the count is on the beats, as ever.
+  count sticks); the kit's head and the recording view's big numeral count 1 2 with them (`countAt(beat, count, bpb)`:
+  one numeral a stick, from the engine's `counting`). The click past the count is on the beats, as ever.
 - **The drummer** (`drummer.js` with `drummer-jam.js`, `-kit.js`, `-book.js`; `core/liveroom/guitar/beats.js` and
   `beats-grid.js`): the riser's plate and cards, the kit, and the book in the kit's zoom. A card picked is
   `room.set { beat: 'pin:<id>' }` by you (a run of picks one step); with the part line up and a part selected, that

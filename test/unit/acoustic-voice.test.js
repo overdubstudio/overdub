@@ -23,6 +23,7 @@ import {
   dropVoice,
   voiceWords,
 } from '../../app/src/ui/liveroom/guitar/voice-plans.js';
+import { splitTake as whichTake } from '../../app/src/core/liveroom/split-take.js';
 import '../../app/src/devices/builtin/index.js';
 
 // The contract's state, by the setup's own step (core/liveroom/guitar/acoustic.js planAcousticVoice, "Singing: Yes"):
@@ -244,5 +245,35 @@ describe('one take, the voice with it', () => {
     assert.equal(JSON.stringify(clipsOn(store, l.voice)), before);
     assert.deepEqual(Object.keys(store.get().assets), assets);
     assert.equal(clipsOn(store, r.guitar).length, 0);
+  });
+});
+
+describe('which of a split take is the take (core/liveroom/split-take.js)', () => {
+  // the recorder lists the first channel's first: the Voice, input 1
+  const takes = [
+    { track: 'voice', clip: 'v' },
+    { track: 'guitar', clip: 'g' },
+  ];
+  test('the front room (anyChannel): the guitar’s is the take, and any channel’s bar keeps it', () => {
+    const r = whichTake(takes, 'guitar', { any: true });
+    assert.equal(r.take.clip, 'g');
+    assert.deepEqual(
+      r.judge.map((x) => x.clip),
+      ['g', 'v'],
+    );
+  });
+  test('the kitchen table (left out): the first channel’s is the take and alone decides, as it always was', () => {
+    const r = whichTake(takes, 'guitar');
+    assert.equal(r.take.clip, 'v');
+    assert.deepEqual(
+      r.judge.map((x) => x.clip),
+      ['v'],
+    );
+  });
+  test('one channel, an armed track not among them, nothing', () => {
+    assert.equal(whichTake([takes[1]], 'guitar', { any: true }).take.clip, 'g');
+    assert.equal(whichTake(takes, 'other', { any: true }).take.clip, 'v');
+    assert.deepEqual(whichTake(null, 'guitar', { any: true }), { take: null, judge: [] });
+    assert.deepEqual(whichTake([], 'guitar'), { take: null, judge: [] });
   });
 });

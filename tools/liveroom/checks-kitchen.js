@@ -20,6 +20,8 @@
 //      both channels move, one mic is the default; picked, a take is two takes lined up on Voice and Guitar in one step
 //      by you; Again asks Both, or just the voice?, and just the voice is a pass on Voice alone over the guitar from the
 //      take before. If Chromium's fake capture gives one channel, the page part is skipped and said (the plans in Node).
+//      A guitar-only pass on two inputs keeps the kitchen's rule (Node, core/liveroom/split-take.js): the Voice's take
+//      decides, so nothing sung is under a bar; the kitchen never asks the deck for the front room's anyChannel.
 //      One source on both channels (the same strums on 1 and 2) moves both and the option still needs a pickup
 import { parseSheet, formatSheet, soundingKey, sheetChords, setWords, pasteOps } from '../../app/src/core/liveroom/sheet-text.js';
 import { readTape, alignChords, timeWords } from '../../app/src/core/liveroom/tape.js';
@@ -35,6 +37,8 @@ import { checkTargets } from '../../app/src/audio/targets.js';
 import { strum, voice, mix, rng, SR } from './fake.js';
 import { mapBeat, mapSec } from '../../app/src/core/music.js';
 import { openRoom, history } from './harness.js';
+import { splitTake } from '../../app/src/core/liveroom/split-take.js';
+import fs from 'node:fs';
 
 export const name = 'kitchen';
 export const pages = true;
@@ -359,6 +363,13 @@ export async function run(T, ctx) {
     const p = st.get(), R = p.room, tr = (id) => p.tracks.find((t) => t.id === id);
     T.ok(one.mic === 'one' && one.tracks.take && R.mic === 'two' && tr(R.tracks.voice)?.input?.channel === 1 && tr(R.tracks.kguitar)?.input?.channel === 2 && tr(R.tracks.voice).name === 'Voice' && tr(R.tracks.kguitar).name === 'Guitar',
       `two inputs: one mic is the default (${one.mic}); picked, Voice on input ${tr(R.tracks.voice)?.input?.channel} and Guitar on input ${tr(R.tracks.kguitar)?.input?.channel}`);
+    // a guitar-only pass on two inputs, nothing sung: the kitchen's rule is the first channel's (the Voice), so it's
+    // under a bar and goes back out (take.short), as it always was; the front room's anyChannel is the guitar room's alone
+    const takes = [{ track: R.tracks.voice, clip: 'cv' }, { track: R.tracks.kguitar, clip: 'cg' }];
+    const kit = splitTake(takes, R.tracks.kguitar), front = splitTake(takes, R.tracks.kguitar, { any: true });
+    const src = fs.readFileSync(new URL('../../app/src/ui/liveroom/kitchen.js', import.meta.url), 'utf8');
+    T.ok(kit.take?.clip === 'cv' && kit.judge.map((x) => x.clip).join() === 'cv' && front.take?.clip === 'cg' && front.judge.map((x) => x.clip).join() === 'cg,cv' && !/anyChannel/.test(src),
+      `two inputs, a guitar-only pass: the kitchen's take is the Voice's and only it decides (${kit.judge.map((x) => x.clip).join()}), so nothing sung is under a bar; the kitchen never asks the deck for anyChannel (the front room's: ${front.take?.clip}, judged by ${front.judge.map((x) => x.clip).join(', ')})`);
   }
 
   if (!ctx.pages) { T.note('the flow: skipped (PAGES=0)'); return; }

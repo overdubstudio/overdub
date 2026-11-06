@@ -34,6 +34,7 @@ import {
   frontBeat,
   countPulse,
   countSticks,
+  countAt,
 } from '../../app/src/core/liveroom/guitar/guides.js';
 import { planPlace } from '../../app/src/core/liveroom/plans.js';
 import { planMeter, METERS, meterName, rowsOf, riserOf } from '../../app/src/core/liveroom/guitar/beats-grid.js';
@@ -371,6 +372,36 @@ describe('the count-in in the front room', () => {
     assert.equal(countPulse(club.get()), 1, 'nothing electric moves');
     assert.equal(countSticks(club.get()), 3);
     assert.equal(countPulse(createProject({ meter: [6, 8] })), 1, 'no room: the studio’s count');
+  });
+  test('the count’s numeral is one a stick: 6/8 says 1 2 a bar, never a 3, and nothing outside the count', () => {
+    const at = (k, bpb, step = 0.5) => {
+      const out = [];
+      for (let b = k.from - 0.5; b < k.from + k.beats + 0.5; b += step) out.push(countAt(b, k, bpb)?.n ?? '-');
+      return out.join('');
+    };
+    // a bar of 6/8 (3 beats), its sticks at 0 and 1.5: the numeral changes with them
+    assert.equal(at({ from: 0, beats: 3, pulse: 1.5 }, 3), '-111222-');
+    // two bars of it
+    assert.deepEqual(
+      [0, 1.5, 3, 4.5, 6].map((b) => countAt(b, { from: 0, beats: 6, pulse: 1.5 }, 3)?.n ?? null),
+      [1, 2, 1, 2, null],
+    );
+    // 3/4 and 4/4: a beat apart, as before
+    assert.deepEqual(
+      [0, 1, 2, 3].map((b) => countAt(b, { from: 0, beats: 3, pulse: 1 }, 3)?.n ?? null),
+      [1, 2, 3, null],
+    );
+    assert.deepEqual(
+      [4, 5, 6, 7].map((b) => countAt(b, { from: 4, beats: 4 }, 4)?.n),
+      [1, 2, 3, 4],
+    );
+    assert.equal(
+      countAt(1, { from: 0, beats: 3, pulse: 1.5 }, 3)?.n,
+      1,
+      'beat 1 of a 6/8 count: still the first stick',
+    );
+    assert.equal(countAt(-0.1, { from: 0, beats: 3, pulse: 1.5 }, 3), null);
+    assert.equal(countAt(0, null, 3), null);
   });
 });
 describe('the front room’s setup, all of it together', () => {

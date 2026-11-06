@@ -24,9 +24,16 @@ import {
   ACOUSTIC_EQ,
   VOICE_DB,
   VOICE_PEAK,
+  VOICE_SLOPE,
   VOICE_CHAIN,
 } from '../../app/src/core/liveroom/guitar/acoustic.js';
-import { readPlaying, planLevel, MAX_MOVE } from '../../app/src/core/liveroom/guitar/front-level.js';
+import {
+  readPlaying,
+  planLevel,
+  MAX_MOVE,
+  MAX_TURN,
+  MIN_SECONDS,
+} from '../../app/src/core/liveroom/guitar/front-level.js';
 import { rigOf } from '../../app/src/core/liveroom/guitar/rig.js';
 import { planGuitarRoom } from '../../app/src/core/liveroom/guitar/setup.js';
 import { tourOf, TOUR, shotOf, frontSoundSays, frontPlugAsk } from '../../app/src/ui/liveroom/guitar/start-plan.js';
@@ -132,7 +139,7 @@ describe('Your guitar: Mic’d or Pickup', () => {
     assert.ok(planAcousticSource(store.get(), 'nylon').error);
     take(store, 'guitarL');
     const r = planAcousticSource(store.get(), 'pickup');
-    assert.match(r.error, /set once there’s a take/);
+    assert.equal(r.error, 'The guitar stays mic’d: there’s a take, recorded that way.');
     assert.equal(r.ops.length, 0);
     const club = createStore(createProject());
     club.dispatch(planGuitarRoom(club.get(), {}).ops, { by: 'you' });
@@ -182,7 +189,7 @@ describe('Singing: No or Yes, with the guitar', () => {
     assert.equal(planAcousticVoice(store.get(), 'none').ops.length, 0);
     step(store, planAcousticVoice(store.get(), 'with'));
     take(store, 'voice');
-    assert.match(planAcousticVoice(store.get(), 'none').error, /set once there’s a take/);
+    assert.equal(planAcousticVoice(store.get(), 'none').error, 'Singing stays on: there’s a take, recorded that way.');
     assert.equal(cleanProject(JSON.parse(JSON.stringify(store.get()))).room.voice, 'with');
   });
   test('where things plug in, in a line', () => {
@@ -216,6 +223,26 @@ describe('the level from your playing', () => {
     assert.equal(r[1].clipped, false);
     assert.equal(r[2].clipped, true);
     assert.deepEqual(readPlaying([]), []);
+    assert.equal(r[1].seconds, 8, 'eight seconds, each with the strum in it');
+  });
+  test('readPlaying: the loudest of your playing, as the faders were measured; two slaps don’t set it either', () => {
+    // a steady strum whose loudest moment is −9: the peak is −9, not a second further down the list
+    const steady = readPlaying(frames((i) => [i === 300 ? -9 : -10.5 - (i % 3) * 0.5]));
+    assert.equal(steady[0].peak, -9);
+    const slaps = readPlaying(frames((i) => [i === 100 ? -2 : i === 330 ? -3 : -14 - (i % 4)]));
+    assert.equal(slaps[0].peak, -14);
+    assert.equal(slaps[0].top, -2);
+  });
+  test('readPlaying: only the seconds you played count (a late start, rests); hiss between isn’t you', () => {
+    for (const n of [1, 2, 3, 5]) {
+      const r = readPlaying(frames((i) => [i * 16.7 < n * 1000 ? -12 : -70]))[0];
+      assert.equal(r.top, -12);
+      assert.equal(r.seconds, n);
+      assert.equal(r.peak, -12, `${n} s played: the peak is the playing’s, never a silent second’s`);
+    }
+    const hiss = readPlaying(frames((i) => [i * 16.7 < 4000 ? -12 : -45]))[0];
+    assert.equal(hiss.seconds, 4);
+    assert.equal(hiss.peak, -12);
   });
   test('planLevel: the faders from the peak, one step, the line says it', () => {
     const store = room();
@@ -237,11 +264,12 @@ describe('the level from your playing', () => {
       guitar: { ch: 2, peak: -6, heard: true },
       voice: { ch: 1, peak: -15, heard: true },
     });
-    assert.equal(pl.moves.guitar, -3);
-    assert.equal(pl.moves.voice, VOICE_PEAK + 15);
+    // (the pickup's and the voice's squeeze hold a hotter one down: the move is the measured slope of the difference)
+    assert.equal(pl.moves.guitar, -2.6);
+    assert.equal(pl.moves.voice, Math.round(VOICE_SLOPE * (VOICE_PEAK + 15) * 10) / 10);
     assert.equal(
       pl.say,
-      'Your strum peaks at −6 dB, your voice at −15. The guitars come down 3.0 dB, the voice up 6.0 dB.',
+      'Your strum peaks at −6 dB, your voice at −15. The guitars come down 2.6 dB, the voice up 2.7 dB.',
     );
     const voiceOnly = planLevel(store.get(), {
       guitar: { ch: 2, peak: -90, heard: false },
@@ -249,7 +277,7 @@ describe('the level from your playing', () => {
     });
     assert.match(
       voiceOnly.say,
-      /^Your voice peaks at −12 dB\. The voice comes up 3\.0 dB; nothing came in from the guitar on input 2\.$/,
+      /^Your voice peaks at −12 dB\. The voice comes up 1\.4 dB; nothing came in from the guitar on input 2\.$/,
     );
   });
   test('too quiet, clipped, silent: the interface’s gain, and nothing moves; a big move is capped', () => {
@@ -263,6 +291,31 @@ describe('the level from your playing', () => {
       assert.equal(pl.ops.length, 0);
       assert.match(pl.say, /interface|cable/);
     }
+    // played for under MIN_SECONDS of the eight: say so and move nothing, never 'too quiet'
+    for (const n of [1, 2]) {
+      const r = readPlaying(frames((i) => [-80, i * 16.7 < n * 1000 ? -12 : -70]))[1];
+      assert.ok(n < MIN_SECONDS);
+      const pl = planLevel(store.get(), { guitar: r });
+      assert.equal(pl.ops.length, 0);
+      assert.equal(
+        pl.say,
+        `Your strum came in for ${n === 1 ? 'one second' : `${n} seconds`} of the eight: too little to set from. Play right through while it listens, then try again.`,
+      );
+      assert.doesNotMatch(pl.say, /too quiet|interface/);
+    }
+    const three = planLevel(store.get(), { guitar: readPlaying(frames((i) => [-80, i * 16.7 < 3000 ? -12 : -70]))[1] });
+    assert.equal(three.moves.guitar, 3);
+    const sv = room();
+    step(sv, planAcousticVoice(sv.get(), 'with'));
+    const late = planLevel(sv.get(), {
+      guitar: { ch: 2, peak: -12, heard: true, seconds: 8 },
+      voice: { ch: 1, peak: -12, top: -12, heard: true, seconds: 2 },
+    });
+    assert.match(late.say, /; your voice came in for 2 seconds of the eight: sing right through\.$/);
+    assert.equal(late.moves.voice, undefined);
+    // the knob's turn is never past what an interface has
+    const faint = planLevel(store.get(), { guitar: { ch: 2, peak: -49, top: -49, heard: true, seconds: 8 } });
+    assert.match(faint.say, new RegExp(`about ${MAX_TURN} dB`));
     const capped = planLevel(store.get(), { guitar: { ch: 2, peak: -26, heard: true } });
     assert.equal(capped.moves.guitar, MAX_MOVE);
     assert.match(capped.say, /as far as they go; turn input 2 up on the interface too\.$/);

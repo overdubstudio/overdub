@@ -46,7 +46,7 @@ import { RISER_MAX, miniOf, stepped, riserOf, shortName, nextPinId, planTempo, t
 import { REGIONS } from './layout.js';
 import { CSS } from './drummer-style.js';
 import { LINES } from '../../../core/liveroom/lines/drummer.js';
-import { countPulse, countSticks } from '../../../core/liveroom/guitar/guides.js';
+import { countAt, countPulse, countSticks } from '../../../core/liveroom/guitar/guides.js';
 import { createJam } from './drummer-jam.js';
 import { createKit, hitsAt } from './drummer-kit.js';
 import { createBook } from './drummer-book.js';
@@ -460,8 +460,8 @@ export function mount(R) {
     let count = null, tapA = 0;
     if (k && beat != null) {
       // (the count's sticks: one a beat, or a dotted quarter apart in the front room's 6/8, two a bar: engine pulse)
-      const pu = k.pulse > 0 ? k.pulse : 1, u = (beat - k.from) / pu, i = Math.floor(u + 1e-6), per = Math.max(1, Math.round(B / pu));
-      if (i >= 0 && i * pu < k.beats - 1e-6) { count = (i % per) + 1; tapA = Math.max(0, 1 - ((u - i) * pu * spb) / 0.18); }
+      const c = countAt(beat, k, B);
+      if (c) { count = c.n; tapA = Math.max(0, 1 - ((c.u - c.i) * (k.pulse > 0 ? k.pulse : 1) * spb) / 0.18); }
     }
     // (Getting started's Timing: the drummer clicks the sticks with its eight clicks, R.gr.sticks, the start stream's)
     if (count == null && R.gr.sticks?.count) { count = R.gr.sticks.count; tapA = R.gr.sticks.tap || 0; }

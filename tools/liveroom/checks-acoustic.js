@@ -12,7 +12,8 @@
 //     are a kernel): the cards of 3/4 and 6/8 read 3 to 7 LU under their meter's guide
 //   muted Chromium: the door offers the front room (2 picks it: one step by you, the guitar room comes up, its header
 //     says so); the stage draws the spot and the meter with no amp, and the board's three pedals; ⇧T twice is 6/8
-//     with the 6/8 cards on the riser, the drummer counts in two sticks a bar a dotted quarter apart, and two undos
+//     with the 6/8 cards on the riser, the drummer counts in two sticks a bar a dotted quarter apart, the recording
+//     view's big numeral counting 1 2 with them (never a 2 or a 3 with no stick under it), and two undos
 //     put 4/4 and its cards back; ⇧T sets 3/4 (one step by you, the plate says 3/4, the 3/4 cards); the drummer's jam plays the waltz (the kick on each bar's 1); V turns the
 //     camera on, R records a new part counted in with three sticks, Space stops it: the take lands on Guitar L, its
 //     part whole bars of 3/4 with the waltz under it, the take filmed and filed; no page errors. Screenshots
@@ -255,6 +256,33 @@ export async function run(T, ctx) {
     });
     T.ok(six.meter === '6/8' && six.plate === '6/8' && six.cards.join() === A.ACOUSTIC_PINS_BY_METER['6/8'].map((x) => x.name).join() && six.ok && six.pulse === 1.5 && six.beats === 3 && six.sticks?.join() === '0,1' && six.gaps?.join() === '1.5',
       `⇧T twice: 6/8 (${six.labels?.join(', ')}), the riser ${six.cards?.join(', ')}; the drummer counts a bar in with ${six.sticks?.length} sticks, ${six.gaps?.join()} beats apart${six.error ? ` (${six.error})` : ''}`);
+    // the recording view's big numeral in 6/8: one a stick (1 at beat 0, 2 at 1.5), the same as the sticks and the
+    // plate, never a 2 at beat 1 or a 3 at beat 2; with the engine's count and from the pass's own pulse alike
+    const recCount = await E(async () => {
+      const { createRecView } = await import('/app/src/ui/liveroom/guitar/takes-rec.js');
+      const { countPulse } = await import('/app/src/core/liveroom/guitar/guides.js');
+      const pulse = countPulse(window.overdub.store.get());
+      const eng = { playing: true, beat: 0, counting: null };
+      const over = document.createElement('div');
+      over.hidden = true;
+      document.body.append(over);
+      const R = { el: { over }, app: { engine: eng }, L: { run: 'count' }, press: () => {}, deck: { level: () => ({ peak: 0 }) } };
+      const v = createRecView(R);
+      const P = { side: 'L', name: 'Verse', n: 1, from: 3, bars: null, count: 3, bpb: 3, prev: null, countOn: true, front: true, pulse };
+      const walk = (counting) => {
+        v.show(P);
+        const seen = [];
+        for (let b = 0; b < 3; b += 0.5) { eng.beat = b; eng.counting = counting; v.frame(P); seen.push(`${b}:${over.querySelector('.grt-rec-count')?.textContent}`); }
+        v.hide();
+        return seen.join(' ');
+      };
+      const out = { pulse, engine: walk({ from: 0, until: 3, beats: 3, pulse }), pass: walk(null) };
+      over.remove();
+      return out;
+    });
+    const sixWant = '0:1 0.5:1 1:1 1.5:2 2:2 2.5:2';
+    T.ok(recCount.pulse === 1.5 && recCount.engine === sixWant && recCount.pass === sixWant,
+      `the recording view counts 6/8 in with the sticks, one numeral a dotted quarter: ${recCount.engine} (the engine's count), ${recCount.pass} (the pass's pulse)`);
     await E(() => { window.overdub.store.undo(); window.overdub.store.undo(); });
     await page.waitForTimeout(150);
     const back = await E(() => ({ meter: window.overdub.store.get().meter?.join('/'), cards: [...document.querySelectorAll('.grd-card b')].map((x) => x.textContent) }));

@@ -63,7 +63,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 177 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 178 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -127,6 +127,7 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          planRig puts a rig's chain on each guitar for its side, rigNow names what's on),
                          band.js (the drummer and bass learning a part), read.js + read-worker.js (reading a take),
                          double.js + tight.js (the other side, and how tight it is), kitchen.js + kitchen-plans.js,
+                         split-take.js (which of a split take is the take, and what keeps it),
                          tape.js + tape-worker.js + align.js (the work tape, its chords lined up), sheet.js +
                          sheet-text.js (the paper's words and chords), label.js (the tape box), lines/ (everything
                          the house says in the talkback, by id)                                       [room]
@@ -2261,19 +2262,24 @@ is <code>ui/liveroom/guitar/front.js</code> (the frame's, like <code>film.js</co
 <code>front</code>), up by itself on the door's walk-in (<code>ui.state.liveRoom.walkIn</code>) when Getting started has been done, and
 Getting started's Plug in in the front room (<code>start-plan.js</code> <code>frontPlugAsk</code>, <code>frontSoundSays</code>, <code>tourOf</code>: no amp or cab
 stops, the spot instead). <strong>The level from your playing</strong> (<code>core/liveroom/guitar/front-level.js</code>): eight seconds of
-<code>audio.levels()</code> (each channel's peak, every frame), <code>readPlaying</code> (each second's highest; the third of eight sets it,
-so one slap doesn't), <code>planLevel</code> (the fader <code>db + (peak − yours)</code> from the source's measured pair, the voice's from
-<code>VOICE_DB</code>/<code>VOICE_PEAK</code>, at most <code>MAX_MOVE</code> 12 dB from it; too quiet under −30 dBFS, clipped or silent moves nothing
-and says what to do with the interface's gain), one step by you. Checks: <code>test/unit/front-setup.test.js</code>,
-<code>tools/liveroom/checks-front.js</code> (ONLY=front: the levels in Chromium, a strum at −14 and −5 dBFS landing within 1 LU
-of the take level at the faders it sets).</li>
+<code>audio.levels()</code> (each channel's peak, every frame), <code>readPlaying</code> (each second's highest, over the seconds with you
+in them; the loudest, unless it stands more than <code>SLAP</code> 6 dB over their median, so a slap doesn't set it: the same
+measure as the faders' calibration peak, within 0.6 dB on the calibration fakes), <code>planLevel</code> (the fader
+<code>db + slope × (peak − yours)</code> from the source's measured <code>SOURCES[source]</code> { db, peak, slope }, the voice's from
+<code>VOICE_DB</code>/<code>VOICE_PEAK</code>/<code>VOICE_SLOPE</code>: the slope is how far the chain's loudness follows the peak, measured; at most
+<code>MAX_MOVE</code> 12 dB from it; too quiet under −30 dBFS (the gain turned at most <code>MAX_TURN</code> 30 dB), clipped, silent, or
+in fewer than <code>MIN_SECONDS</code> 3 of the eight moves nothing and says what to do), one step by you. Checks:
+<code>test/unit/front-setup.test.js</code>, <code>tools/liveroom/checks-front.js</code> (ONLY=front: end to end in Chromium, a strum mic'd
+and on the pickup and a sung line at −14 and −5 dBFS, eight seconds of each into <code>readPlaying</code>, landing within 1 LU
+of where the house wants it at the faders <code>planLevel</code> sets).</li>
 <li><strong>Singing with it</strong> (<code>voice.js</code>, beside the frame like <code>film.js</code>, at <code>R.voice</code>; <code>voice-plans.js</code> its pure part): with
 the room's voice on (<code>room.voice</code> <code>'with'</code>, the Voice track <code>room.tracks.voice</code> on input 1, the guitars on input 2),
 the input is held split (<code>input/audioin.js</code> open's <code>split</code>: 1 to Voice as a mic, <code>monitor: false</code>, never through the
 speakers; 2 to the side a take records, else Guitar L, <code>lead: true</code>, so the meter, the tuner, the tape and the film's
 sound read the guitar), re-split between takes when it isn't and before each count (<code>R.voice.arm(track)</code>), and let
 go to one channel when the voice goes off or the room closes. The recorder makes a take on each channel in one
-step; the deck reports the armed track's as the take (<code>deck.js</code>; it's kept when any channel has a bar), so the
+step; the deck, asked with <code>anyChannel</code> (<code>deck.take</code>; <code>core/liveroom/split-take.js</code>), reports the armed track's as
+the take, kept when any channel has a bar (the kitchen table's split keeps its rule: the first channel's), so the
 guitar's is the part's take and the part line counts it once. Its voice is paired by the recording's id (a split's
 recordings are named as one: <code>sameRecording</code>) and follows it in every op the takes stream makes on it
 (<code>withVoice</code>: mute, <code>clip.trim</code>, tail), so Keep, Toss (the one step undone), ↑ ↓ and the review's handles move both.
@@ -2308,7 +2314,8 @@ in its place, else the guide), while the riser is one of <code>ACOUSTIC_PINS_BY_
 changed keeps its cards. Its count-in in 6/8 is two dotted-quarter sticks a bar: <code>guides.js</code> <code>countPulse(p)</code> (1.5
 there, 1 everywhere else, the electric places included) goes to the deck's <code>countIn({ pulse })</code> and the engine's
 count-in <code>pulse</code>, which puts the count's sticks that far apart from each bar line (its <code>hits</code> and <code>sounded</code> then
-count sticks); the kit's head counts 1 2 with them. The click past the count is on the beats, as ever.</li>
+count sticks); the kit's head and the recording view's big numeral count 1 2 with them (<code>countAt(beat, count, bpb)</code>:
+one numeral a stick, from the engine's <code>counting</code>). The click past the count is on the beats, as ever.</li>
 <li><strong>The drummer</strong> (<code>drummer.js</code> with <code>drummer-jam.js</code>, <code>-kit.js</code>, <code>-book.js</code>; <code>core/liveroom/guitar/beats.js</code> and
 <code>beats-grid.js</code>): the riser's plate and cards, the kit, and the book in the kit's zoom. A card picked is
 <code>room.set { beat: 'pin:&lt;id&gt;' }</code> by you (a run of picks one step); with the part line up and a part selected, that

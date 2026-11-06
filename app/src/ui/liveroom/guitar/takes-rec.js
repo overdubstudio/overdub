@@ -8,11 +8,12 @@
 //   createRecView(R) -> { show(pass), hide(), frame(pass), shown() }
 //     pass = { side, name, n (the take's number on its side), from (the part's 1, beats), bars (the part's, or null for a
 //       new one), count (the count's beats, 0 for none), bpb, prev (the part before, or null), countOn, front (the front
-//       room: the other side is called the double) }
+//       room: the other side is called the double), pulse (the count's sticks apart, beats: guides.js countPulse) }
 //     frame(pass): from the shell's loop: the count's numeral or the bar, and the strip (the input's level, read now,
 //       laid on the grid where the transport is: what you play, where you play it; the part's end marked; with the
 //       room's voice on, the voice's level under it, dimmer: R.voice.peak())
 
+import { countAt } from '../../../core/liveroom/guitar/guides.js';
 import { h } from '../../dom.js';
 
 export function createRecView(R) {
@@ -73,8 +74,10 @@ export function createRecView(R) {
     }
     if (ph === 'count') {
       if (!e?.playing || !P.count) { count.textContent = ''; return; }
-      const k = Math.floor(b - (P.from - P.count) + 1e-6);
-      count.textContent = k >= 0 && k < P.count ? String((k % P.bpb) + 1) : '';
+      // (one numeral a stick, as the sticks are played: the engine's count when it has one, its pulse 1.5 in the front
+      // room's 6/8 (two a bar), else the pass's own count at its pulse; the drummer's plate counts the same way)
+      const c = countAt(b, e.counting || { from: P.from - P.count, beats: P.count, pulse: P.pulse || 1 }, P.bpb);
+      count.textContent = c ? String(c.n) : '';
       return;
     }
     const n = Math.floor((b - P.from) / P.bpb + 1e-6) + 1;

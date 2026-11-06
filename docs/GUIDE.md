@@ -116,9 +116,11 @@ through, Getting started asks them on its Plug in.
 
 **Set the faders from your playing** (`L` in the setup, the **LEVEL** button at the end of the input meter, or the
 button on Getting started's Plug in): play the way you will for the take, and sing if you're singing, for eight
-seconds. The room reads how hard you played, each input on its own, and sets the faders so the take lands where the
-house wants it, in one step: "Your strum peaks at −14 dB. The guitars come up 5.0 dB." It moves them 12 dB at most;
-if you came in too quiet or clipped, it tells you which way to turn the interface's gain instead, and moves nothing.
+seconds. The room reads how hard you played, each input on its own (the loudest of it, a slap on the body left out),
+and sets the faders so the take lands where the house wants it, within about half a dB of loudness, the voice 3 dB over
+the guitar, in one step: "Your strum peaks at −14 dB. The guitars come up 5.0 dB." It moves them 12 dB at most; if
+you came in too quiet or clipped, it tells you which way to turn the interface's gain instead, and moves nothing. Play
+(and sing) right through the eight seconds: if only a second or two had you in them, it says so and moves nothing.
 Picking a tuning on the tuner keeps the front room's low cut.
 
 **Singing with it.** With the voice on (a guitar with a pickup in the interface's instrument input, input 2, and a
@@ -143,7 +145,8 @@ own, never kept. The plate's **4/4** button (or `⇧T`) sets the meter, before t
 waltz (the kick on the 1, the hat on every beat) and the count-in three sticks, 6/8 puts the kick on the 1 and the
 snare on the 4. In the front room the cards on the riser change with the meter: in 3/4 a brush waltz, a jazz waltz
 and a kick on one; in 6/8 a ballad, a shuffle and a sparse one; in 4/4 the cards it opened with. The count-in in 6/8
-there is two sticks a bar, a dotted quarter apart. If you've changed the riser's cards, they stay. `⌘Z` takes the
+there is two sticks a bar, a dotted quarter apart, and the numbers on the kick and on the recording screen count 1 2
+with them. If you've changed the riser's cards, they stay. `⌘Z` takes the
 meter and its cards back together. Anywhere else the cards are grooves in 4/4; in another meter each plays the
 top of its bar and starts again on the 1. The beat cards on the riser are this song's few (`[` `]` or a click picks one); `K` opens the book,
 every groove the drummer knows, where you edit the cards on the riser, pin a new one or play one now. `←` `→` move

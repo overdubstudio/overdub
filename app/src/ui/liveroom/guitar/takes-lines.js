@@ -11,7 +11,9 @@
 // Vars: part (the part's name as the song has it), take (its number on its side), bars, ring (bars that rang past),
 // next (the part after, or null), stopped (the bar the stop came in, 1 is the part's first), n (how many), side ('L' |
 // 'R'), where ('before Chorus' | 'after Verse' | ''), tape (the rolling tape kept it: true | false), secs (the song's
-// length in seconds), voice (the take has its voice with it, the room's voice on: true | false).
+// length in seconds), voice (the take has its voice with it, the room's voice on: true | false), front (the front room,
+// core/liveroom/guitar/acoustic.js: the other side is the double, the same part again on Guitar R), doubled (the part
+// has its double already), wide (the pair's pans, 0 to 100, as the inspector shows them: L70 and R70).
 
 const num = (x) => { const v = Math.round((Number(x) || 0) * 10) / 10; return Number.isInteger(v) ? String(v) : v.toFixed(1); };
 const bars = (x) => `${num(x)} bar${Math.abs((Number(x) || 0) - 1) < 0.05 ? '' : 's'}`;
@@ -32,18 +34,28 @@ export const LINES = {
   'gtake.newin': { text: ({ part, bars: b, ring, voice }) => `${part} is in${voice ? ', the voice with it' : ''}: ${bars(b)}${ring > 0.05 ? `, and ${bars(ring)} rang past it` : ''}. Keep it?` },
   'gtake.kept': { text: ({ part, n }) => `Kept: ${part} has ${takes(n)}${n > 1 ? ', and ↑ ↓ picks the one that plays' : ''}. D for the other side.` },
   'gtake.keptR': { text: ({ part }) => `Kept. Both sides of ${part}, wide.` },
+  // the front room: a kept take on Guitar L and the offer of its double (one press: D, or the part line's button), or
+  // that the double it has stays; then the double kept, and where the pair sits
+  'gtake.double': {
+    text: ({ part, n, doubled }) => (doubled
+      ? `Kept: ${part} has ${takes(n)} on Guitar L${n > 1 ? ', and ↑ ↓ picks the one that plays' : ''}. Its double on Guitar R stays.`
+      : `Kept: ${part} has ${takes(n)} on Guitar L${n > 1 ? ', and ↑ ↓ picks the one that plays' : ''}. Double it on Guitar R (D)?`),
+  },
+  'gtake.doubled': { text: ({ part, wide }) => { const w = Math.round(Number(wide) || 0); return `Kept. ${part} is doubled, panned L${w} and R${w}.`; } },
   // the other side landed: how tightly it sits on your left (core/liveroom/tight.js measurePair's verdict and figures:
   // ms the median or the worst bar's, bar the one that drifts or wanders from, dir 'early' | 'late'); verdict null when
   // there was too little to measure. Review is up, so the question is the review's (Keep it?), never a punch-in the
   // guitar room doesn't have
   'gtake.pair': {
-    text: ({ verdict, ms, bar, dir }) => {
+    text: ({ verdict, ms, bar, dir, front }) => {
       const m = Math.max(1, Math.round(Math.abs(Number(ms) || 0)));
-      if (verdict === 'tight') return `The other side is in: within ${m} ms of your left all the way. Keep it?`;
-      if (verdict === 'fine') return `The other side is in: within ${m} ms of your left. Keep it?`;
-      if (verdict === 'bar') return `The other side is in: bar ${bar} runs ${dir === 'early' ? 'early' : 'late'} against your left, about ${Math.max(5, Math.round(m / 5) * 5)} ms. Keep it, or R for again?`;
-      if (verdict === 'loose') return `The other side is in: it wanders off your left from bar ${bar || 1}. Keep it, or R for again?`;
-      return 'The other side is in. Keep it?';
+      // (the front room says the double, and Guitar L for your left)
+      const it = front ? 'The double' : 'The other side', left = front ? 'Guitar L' : 'your left';
+      if (verdict === 'tight') return `${it} is in: within ${m} ms of ${left} all the way. Keep it?`;
+      if (verdict === 'fine') return `${it} is in: within ${m} ms of ${left}. Keep it?`;
+      if (verdict === 'bar') return `${it} is in: bar ${bar} runs ${dir === 'early' ? 'early' : 'late'} against ${left}, about ${Math.max(5, Math.round(m / 5) * 5)} ms. Keep it, or R for again?`;
+      if (verdict === 'loose') return `${it} is in: it wanders off ${left} from bar ${bar || 1}. Keep it, or R for again?`;
+      return `${it} is in. Keep it?`;
     },
   },
   'gtake.tossed': { text: ({ take, tape, voice }) => `Tossed take ${take}${voice ? ' and its voice' : ''}. It’s gone from the song${tape ? '; the tape still has it' : ''}.` },
@@ -52,7 +64,7 @@ export const LINES = {
   'gtake.edge': { text: ({ part, take }) => `${part}: take ${take} is already the ${take === 1 ? 'first' : 'last'}.` },
   'gtake.trim': { text: ({ ring }) => (ring > 0.05 ? `The ring runs ${bars(ring)} past the part now.` : 'The take ends with the part now.') },
   'gtake.partlen': { text: ({ part, bars: b }) => `${part} is ${bars(b)} now.` },
-  'gtake.side': { text: () => 'Play a part on the left first; the other side plays against it.' },
+  'gtake.side': { text: ({ front }) => (front ? 'Keep a take on Guitar L first; the double plays against it.' : 'Play a part on the left first; the other side plays against it.') },
   'gtake.busy': { text: () => 'A take is running. Space stops it.' },
   // the voice (./voice.js): a one-channel input has nothing to split
   'gtake.voice.one': { text: () => 'The voice needs a second input: the mic on 1, the guitar on 2. Takes are the guitar alone until then.' },

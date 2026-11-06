@@ -7,7 +7,8 @@
 // What it owns: the recording view (R.el.over, ./takes-rec.js), the count-in into a part, recording on the deck
 // (R.deck.take({ tailFrom }): what rings past the part is its tail, core/project.js clipTail), take review
 // (R.sheet('review'), ./takes-review.js: the clip's in and out handles, clip.trim; Keep / Toss / Again; ↑↓ the takes),
-// the other side on the same rig and both together, hear-back, and the part line (R.el.drawer.parts, ./parts-line.js:
+// the other side on the same rig and both together (the front room's double: offered after a kept left take, called
+// the double, the pair at ACOUSTIC_PANS, core/liveroom/guitar/acoustic.js), hear-back, and the part line (R.el.drawer.parts, ./parts-line.js:
 // insert, drag, delete, play from, Home; ./parts-plans.js). It sets R.run ('count', 'take', 'play', 'idle') and moves the
 // monitor to the side it records (gr.monitorSide, read by the room's monitorVia resolver), back to Guitar L when the take's in or tossed.
 //
@@ -69,6 +70,7 @@ import { createRecView } from './takes-rec.js';
 import { createReview } from './takes-review.js';
 import { measurePair } from '../../../core/liveroom/tight.js';
 import { planPans } from '../../../core/liveroom/double.js';
+import { isAcousticRoom } from '../../../core/liveroom/guitar/acoustic.js';
 import { beatOps, jamOps, beatOf, grooveOfBeat } from '../../../core/liveroom/guitar/beats.js';
 import { countPulse } from '../../../core/liveroom/guitar/guides.js';
 
@@ -83,6 +85,8 @@ export function mount(R) {
   const { store, L, gr, app } = R;
   const eng = () => app.engine || null;
   const tell = (id, vars) => sayLine(R, id, vars);
+  // (the front room: the other side is the double, said so, and the pair sits wide, not hard: core/liveroom/double.js)
+  const front = () => isAcousticRoom(store.get());
   const offs = [];
   const err = (e, fallback = 'That didn’t go through.') => ({ ok: false, error: String(e?.message || e?.error || e || fallback) });
   const tapeKept = () => { try { return !!app.input?.tape?.state?.rolling; } catch { return false; } };
@@ -185,7 +189,7 @@ export function mount(R) {
     const p = store.get(), ln = PP.partLine(p);
     const tgt = target === undefined ? L.card : target;
     const sec = tgt && tgt !== 'new' ? ln.parts.find((x) => x.id === tgt) || null : null;
-    if (side === 'R' && (!sec || !sec.takes.L.length)) { tell('gtake.side'); return { ok: false, error: 'Play the part on the left first.' }; }
+    if (side === 'R' && (!sec || !sec.takes.L.length)) { tell('gtake.side', { front: front() }); return { ok: false, error: 'Play the part on the left first.' }; }
     const track = ln.roles[side === 'R' ? 'guitarR' : 'guitarL'];
     if (!track) return { ok: false, error: 'There’s no guitar track in this room.' };
     const bpb = ln.bpb, bpm = ln.tempo || 120;
@@ -196,7 +200,7 @@ export function mount(R) {
     const P0 = {
       gen: ++gen, side, section: sec?.id || null, name: sec ? sec.name : ln.next, n: (sec ? PP.takesIn(store.get(), { section: sec.id, side }).length : 0) + 1,
       from, tailFrom: sec ? sec.start + sec.length : null, bars: sec ? sec.bars : null, count: countOn ? bars * bpb : 0, preBars: bars,
-      bpb, bpm, prev: ln.parts[i - 1]?.name || null, countOn, track, preview: null, landed: false, stopping: false, tossing: false, started: false, idleAt: null,
+      bpb, bpm, prev: ln.parts[i - 1]?.name || null, countOn, front: front(), track, preview: null, landed: false, stopping: false, tossing: false, started: false, idleAt: null,
     };
     P = P0;
     try { R.parts.drummer?.stop?.(); } catch (e) { console.error('takes: the drummer', e); }
@@ -364,21 +368,24 @@ export function mount(R) {
         const [a, b] = [await di(left), await di(right)];
         if (gr.take !== T) return;
         if (a && b && a.sr === b.sr) {
-          const m = measurePair(a.di, b.di, { sr: a.sr, tempo: store.get().tempo, start: 0, bars: Math.round(sec.length / lineNow().bpb), grid: 4, place: 'metal' });
+          // (bars in the song's meter: the front room's 3/4 counts them in threes)
+          const bpb = lineNow().bpb, fr = front();
+          const m = measurePair(a.di, b.di, { sr: a.sr, tempo: store.get().tempo, start: 0, bars: Math.round(sec.length / bpb), grid: 4, place: fr ? 'acoustic' : 'metal', bpb });
           if (gr.take !== T) return;
           if (m?.verdict) {
             const ms = m.verdict === 'bar' ? m.worst?.ms ?? m.median : m.median;
-            tell('gtake.pair', { verdict: m.verdict, ms, bar: m.verdict === 'bar' ? m.worst?.bar : m.from, dir: m.worst?.dir });
+            tell('gtake.pair', { verdict: m.verdict, ms, bar: m.verdict === 'bar' ? m.worst?.bar : m.from, dir: m.worst?.dir, front: fr });
             said = true;
             const mm = Math.round(Math.abs(m.median ?? 0));
-            T.pairWords = m.verdict === 'bar' && m.worst ? `Bar ${m.worst.bar} runs ${m.worst.dir === 'early' ? 'early' : 'late'} against your left, about ${Math.max(5, Math.round(Math.abs(m.worst.ms) / 5) * 5)} ms.`
-              : m.verdict === 'loose' ? `It wanders off your left from bar ${m.from || 1}.` : `Within ${Math.max(1, mm)} ms of your left take, on the median.`;
+            const left = fr ? 'Guitar L' : 'your left', leftTake = fr ? 'Guitar L' : 'your left take';
+            T.pairWords = m.verdict === 'bar' && m.worst ? `Bar ${m.worst.bar} runs ${m.worst.dir === 'early' ? 'early' : 'late'} against ${left}, about ${Math.max(5, Math.round(Math.abs(m.worst.ms) / 5) * 5)} ms.`
+              : m.verdict === 'loose' ? `It wanders off ${left} from bar ${m.from || 1}.` : `Within ${Math.max(1, mm)} ms of ${leftTake}, on the median.`;
             review.render();
           }
         }
       }
     } catch (e) { console.error('takes: measuring the pair', e); }
-    if (!said && gr.take === T) tell('gtake.pair', { verdict: null });
+    if (!said && gr.take === T) tell('gtake.pair', { verdict: null, front: front() });
   }
   // hear what you just played: the part from its 1 to the take's out, once (any press stops it)
   function hear() {
@@ -408,11 +415,19 @@ export function mount(R) {
     const sec = sectionOf(T.section);
     if (!sec) return { ok: true };
     if (T.side === 'R') {
-      tell('gtake.keptR', { part: sec.name });
+      // (the front room says where the pair sits: Guitar R's pan, L its mirror, as the inspector shows them)
+      const Rt = store.get().tracks.find((t) => t.id === T.track);
+      if (front()) tell('gtake.doubled', { part: sec.name, wide: Math.round(Math.abs(Rt?.pan ?? 1) * 100) });
+      else tell('gtake.keptR', { part: sec.name });
       // both sides, wide: the part from its 1 to the end of its ring
       const c = clipNow(T.track, T.clip);
       playFrom(sec.start, { until: Math.max(sec.start + sec.length, c ? c.start + c.length : 0) + 0.25 });
-    } else tell('gtake.kept', { part: sec.name, n: PP.takesIn(store.get(), { section: sec.id, side: 'L' }).length });
+    } else {
+      const n = PP.takesIn(store.get(), { section: sec.id, side: 'L' }).length;
+      // (the front room offers the double, one press: D, or the part line's button; a part doubled already keeps it)
+      if (front()) tell('gtake.double', { part: sec.name, n, doubled: PP.takesIn(store.get(), { section: sec.id, side: 'R' }).length > 0 });
+      else tell('gtake.kept', { part: sec.name, n });
+    }
     return { ok: true };
   }
   function tossTake({ quiet = false } = {}) {
@@ -707,7 +722,7 @@ export function mount(R) {
       const beats = {};
       for (const c of ln.parts) beats[c.id] = beatName(p, c.id);
       const sel = selected();
-      if (!line.dragging()) line.render({ line: ln, sel: L.card, beats, song: p, canOther: !!(sel && sel.takes.L.length && !P && !gr.take) });
+      if (!line.dragging()) line.render({ line: ln, sel: L.card, beats, song: p, canOther: !!(sel && sel.takes.L.length && !P && !gr.take), other: isAcousticRoom(p) ? 'Double it on Guitar R' : null });
       if (gr.take && !review.dragging()) review.render();
       const sm = summary(), key = JSON.stringify(sm);
       if (key !== lastSummary) { lastSummary = key; R.emit('takes:parts', sm); }

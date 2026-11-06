@@ -2440,6 +2440,17 @@ which draws nothing itself:
   says each take has its voice (`voiceWords`). Checks: `test/unit/acoustic-voice.test.js`,
   `tools/liveroom/checks-voice.js` (ONLY=voice: a two-channel fake, one take on both tracks, keep, pick, toss, the
   film filed under both and cut as one shot).
+- **The front room's doubles** (AJ, 2026-11-05): the guitar room's other side (`takes.js` `press('side')`, `D` or the
+  part line's button: the same part again on Guitar R, the same count-in and drums, Guitar L playing under it, measured
+  against it by `tight.js` `measurePair`, whose `bpb` option names bars in the song's meter) is called the double here.
+  After a kept take on Guitar L the talkback offers it (`takes-lines.js` `gtake.double`: "Double it on Guitar R
+  (D)?"); kept, `gtake.doubled` says where the pair sits. The pair is `ACOUSTIC_PANS` (L70 and R70, measured: two
+  strummed takes through the board read 0.7 LU over one take centred, correlation 0.73, the side 8.1 dB under the mid;
+  hard pans read −0.01): `acousticSetup` puts Guitar R there, and `double.js`'s pan lane mirrors Guitar R's pan as the
+  place set it (`room.managed`, never the fader you moved; 1, hard, in the club and in a song that doesn't say), so
+  Guitar L goes to L70 once a part has both sides and stays centred in a part with one. The cut (`video/cut.js`) shows
+  a doubled part as a split, Guitar L then Guitar R. Checks: `test/unit/acoustic-doubles.test.js`,
+  `tools/liveroom/checks-doubles.js` (ONLY=doubles).
 - **The meter** (`core/liveroom/guitar/guides.js`, `beats-grid.js` `planMeter`): the drummer's plate has the meter
   (its button, `⇧T`, action `meter` | `meter:<n>/<d>`): 4/4, 3/4 and 6/8 in turn, `project.set { meter }` by you,
   refused once the song has a part or a take. `GUIDE_ID` is the guide in the song's meter: `GUIDE` in 4/4, else

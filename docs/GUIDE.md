@@ -130,6 +130,12 @@ handles trim both, `↑` `↓` pick both, Keep keeps both and Toss tosses both. 
 the voice from your first take stays. With the camera on, the take is one film, and the music video shows it once. On
 an input with only one channel, takes are the guitar alone, and the room says so.
 
+Doubles: keep a take on Guitar L and the talkback asks "Double it on Guitar R (D)?". `D`, or **Double it on Guitar R**
+on the part line, records the same part again on Guitar R with the same count-in, the drums under it and Guitar L
+playing back; the talkback says how close it sits to Guitar L. Keep it and the pair plays panned L70 and R70, wide but
+not hard; a part with one take plays in the middle. With the camera on both takes are filmed, and the music video shows
+them side by side.
+
 ### The drummer
 
 `Space` starts the drummer and stops them: a plain guide beat by default, played where the song has no drums of its

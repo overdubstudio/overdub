@@ -21,6 +21,7 @@
 //       what joins a landed take's step: for a new part (no section), its section and room.part.set, its length by
 //       newPartLength, and the take's tail (clip.set { tail }: what rang past the part); for an existing part, nothing
 //       (the recorder set its tail from tailFrom) but the label. label "Verse take 2" / "Verse, the other side (take 2)"
+//       (the front room's: "Verse, the double (take 2)")
 //   planPartEnd(p, { section, track, clip, bars }) -> { ops, label, reason, length, ring }   a new part's end moved to
 //       `bars` bars (the review's part-end handle): section.set length and the take's tail recomputed (its clip keeps its
 //       length: what's past the part is its ring)
@@ -123,7 +124,7 @@ export function planTakeIn(p, { track = null, clip = null, from = 0, section = n
   }
   // which take of the part this is, on its side (counting the one that landed)
   const n = takesIn(p, { section: sid, side, sec: { start, length } }).length || 1;
-  const label = side === 'R' ? `${nm}, the other side${n > 1 ? ` (take ${n})` : ''}` : `${nm} take ${n}`;
+  const label = side === 'R' ? `${nm}, ${p?.room?.place === 'acoustic' ? 'the double' : 'the other side'}${n > 1 ? ` (take ${n})` : ''}` : `${nm} take ${n}`;
   return { ops, label, reason: `room:take:${sid}`, section: sid, start, length, ring, isNew: !existing, take: n, side };
 }
 

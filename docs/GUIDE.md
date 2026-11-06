@@ -121,6 +121,15 @@ house wants it, in one step: "Your strum peaks at −14 dB. The guitars come up 
 if you came in too quiet or clipped, it tells you which way to turn the interface's gain instead, and moves nothing.
 Picking a tuning on the tuner keeps the front room's low cut.
 
+**Singing with it.** With the voice on (a guitar with a pickup in the interface's instrument input, input 2, and a
+vocal mic in input 1), every take records both at once: the guitar on its track, your voice on Voice. A small
+**VOICE** meter sits over the mic stand. Your voice isn't played through the speakers as you sing (you hear yourself
+in the room, or in headphones through the interface's direct monitor); the guitar plays through the board as always.
+A take and its voice are one take: the part line counts it once, the review shows the voice under the guitar, the
+handles trim both, `↑` `↓` pick both, Keep keeps both and Toss tosses both. The other side (`D`) is the guitar alone:
+the voice from your first take stays. With the camera on, the take is one film, and the music video shows it once. On
+an input with only one channel, takes are the guitar alone, and the room says so.
+
 ### The drummer
 
 `Space` starts the drummer and stops them: a plain guide beat by default, played where the song has no drums of its

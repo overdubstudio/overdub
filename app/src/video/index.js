@@ -55,7 +55,9 @@ export default function (app) {
     const ac = new AbortController();
     busy = ac;
     const mins = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-    ui.toast(`Rendering the video: ${c.shots.length} filmed ${c.shots.length === 1 ? 'take' : 'takes'}, ${mins(c.seconds)}. It plays through once, so keep this tab in front.`, { ms: 6000 });
+    // (a take is its film: a split take's voice and guitar are one)
+    const films = new Set(c.shots.map((s) => s.footage)).size;
+    ui.toast(`Rendering the video: ${films} filmed ${films === 1 ? 'take' : 'takes'}, ${mins(c.seconds)}. It plays through once, so keep this tab in front.`, { ms: 6000 });
     try {
       const r = await render({ signal: ac.signal });
       if (!r || r.error) { if (r?.error) ui.toast(r.error, { kind: 'info' }); return null; }

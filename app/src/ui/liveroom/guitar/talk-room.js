@@ -14,7 +14,8 @@
 //     talk.isOpen() -> bool
 //     talk.send(text) -> Promise<{ ok, error? }>   ask Claude (as Enter in the field does)
 //     talk.who() -> { here, inApp, provider, outside: [name] }   who's on the other side of the glass
-//     talk.context() -> string        what Claude is told about the room with an ask
+//     talk.context() -> string        what Claude is told about the room with an ask (with the room's voice on, that
+//                                     each take has its voice with it, and how many of each part's do)
 //     talk.frame(now), talk.dispose()
 // State: R.gr.talk = { open }.
 
@@ -24,6 +25,7 @@ import { roomOf } from '../../../core/liveroom/model.js';
 import { sourceOf, voiceOf } from '../../../core/liveroom/guitar/acoustic.js';
 import { TUNINGS } from '../../../core/fretboard.js';
 import { TAPE_LINES as T_ } from './tape-lines.js';
+import { voiceWords } from './voice-plans.js';
 
 const kbd = (k) => h('kbd', k);
 export const IDEAS = ['Give me a beat that’s more thrash.', 'Tighten my tone up.', 'Name these parts.', 'Take the tempo to 140.'];
@@ -103,6 +105,8 @@ export function createTalk(R, { tray = null } = {}) {
       `Tempo ${p.tempo} in ${(p.meter || [4, 4]).join('/')}, ${TUNINGS[room?.tuning]?.name || 'standard tuning'}; the drummer's beat: ${room?.beat || 'the guide beat'}.`,
       rig ? `Their rig, the same on ${rig.tracks.join(' and ')}: ${rig.slots.map((s) => `${name(s.device)}${s.on ? '' : ' (off)'}`).join(' → ')}${room?.stack?.name ? ` (the stack "${room.stack.name}")` : ''}.` : 'No rig on the guitars yet.',
       parts.length ? `The part line: ${parts.join('; ')}.${sel ? ` Selected: ${sel.name}.` : ''}` : 'The part line is empty.',
+      // (singing with it: each guitar take has its voice take on the Voice track, one take; ./voice-plans.js)
+      voiceWords(p),
       kept.length ? `Riffs they kept off the tape this session: ${kept.join(', ')}.` : '',
       'Change the song only through your tools (each change is signed as you and one ⌘Z for them). Never record, play or press anything for them, and never add parts they didn\'t ask for.',
     ].filter(Boolean).join('\n');

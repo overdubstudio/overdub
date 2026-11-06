@@ -6,7 +6,10 @@
 // In sync, heard: the film's own sound is the picked input itself (audio.tap into the film's soundtrack: the signal
 // the recorder keeps), so where the recording sits in the film is found by ear (video/align.js), to the sample, round
 // the audio clock's guess (the recording's first sample, the recorder's t0, less the clock when filming began). When
-// it can't be heard (a silent take, an input that wasn't open), the clock's guess stands and sync says 'clock'.
+// it can't be heard (a silent take, an input that wasn't open), the clock's guess stands and sync says 'clock'. A
+// split take (two channels, two recordings: the guitar room's voice and guitar) is one film filed under both; its
+// sound is the input's lead channel, so each recording is tried against it and the one heard best places the film
+// (they share their frames: where one is, both are).
 //
 //   camera = app.input.camera
 //   camera.state  { supported, on, open, deviceId, label, error, recording (a take is being filmed: its id or ''),
@@ -144,13 +147,19 @@ export function createCamera(app, input) {
     return rec;
   }
 
-  // where the recording is in the film, by ear (video/align.js), round the clocks' guess
+  // where the recording is in the film, by ear (video/align.js), round the clocks' guess: each of a split take's
+  // recordings tried, the best heard kept
   async function measure(rec) {
-    const buf = await app.engine?.assets?.get(rec.assets[0]);
-    if (!buf) return null;
-    const sr = buf.sampleRate;
+    const bufs = [];
+    for (const id of rec.assets || []) { const b = await app.engine?.assets?.get(id); if (b && (!bufs.length || b.sampleRate === bufs[0].sampleRate)) bufs.push(b); }
+    if (!bufs.length) return null;
+    const sr = bufs[0].sampleRate;
     const dec = await new OfflineAudioContext(1, 1, sr).decodeAudioData(await rec.blob.arrayBuffer());
-    const r = align(buf.getChannelData(0), dec.getChannelData(0), sr, { guess: rec.at });
+    let r = null;
+    for (const buf of bufs) {
+      const x = align(buf.getChannelData(0), dec.getChannelData(0), sr, { guess: rec.at });
+      if (!r || (x.heard && !r.heard) || (!!x.heard === !!r.heard && x.score > r.score)) r = x;
+    }
     // (the film's length as decoded is truer than the wall clock's)
     const seconds = Math.round(Math.max(rec.seconds, dec.duration) * 1000) / 1000;
     const got = await footage.update(rec.id, r.heard ? { at: Math.round(r.at * 1e5) / 1e5, sync: 'heard', score: r.score, seconds } : { score: r.score, seconds });

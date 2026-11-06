@@ -151,7 +151,9 @@ overdub/
                          kit(state | null) (the drummer drives the kit's hits) and redraw(); R.gr.room holds where
                          the mics sit on the grille
                          drummer.js [drummer], start.js [start], takes.js [takes] (takes-*.js, parts-*.js: the
-                         recording view, the review, the part line and its plans), tape.js [tape]
+                         recording view, the review, the part line and its plans), tape.js [tape]; beside the frame,
+                         film.js (the camera) and voice.js (singing with the guitar: the input split to Voice and
+                         the guitar, the voice's meter; voice-plans.js its pure part)
   app/src/core/liveroom/guitar/ the guitar room's pure part: setup.js (the club's setup and stack, GUITAR_DB), rig.js
                          (the rig on both guitars and its plans), beats.js (the riser's beats and cards) [guitar room]
                          community.js (From the community in the Browser: previews, Try and its prompt)  [shelf]
@@ -1881,7 +1883,9 @@ shared classes built on them (`.btn`, `.tog`, `.ledger`, `.sheet-head`, `.by`, �
   (the armed audio track, else the selected one, else the song's first), unless `audio.monitorVia(trackId)` names
   one: the live room's stage names the guitar its next take goes on (Guitar L, Guitar R for the other side, the Lead
   for the blues bar's solo) while it's up and lets go (`null`)
-  through the glass, so an older audio track ahead of the room's never takes the guitar dry. A `devicechange` emits `app.input` `'devices'` and ui
+  through the glass, so an older audio track ahead of the room's never takes the guitar dry. A split (open's `split`:
+  two channels to two tracks, the kitchen table's and the guitar room's voice) monitors each channel through its own
+  track (a mic channel can be kept out); its `lead` channel is the input's own (level, tune, samples, tap). A `devicechange` emits `app.input` `'devices'` and ui
   `'input:devices'` (the Inspector and Sketch re-read the list without a reload).
 - **The live path** (`input/livepath.js`, `docs/research/AMP-PATH.md`): the input, its monitoring and the chain it
   plays through, owned by `audioin.js` and checked by `app.input.path`. Its rules are pure and unit-tested
@@ -1940,7 +1944,9 @@ format change, and a film never travels in a song file, a share link, the song z
   is guessed from the audio clock (the recorder's `t0`, the audio clock's second that sample came in at, less the clock
   when filming began), then found by ear: the film's sound decoded at the recording's rate, the loudness envelopes
   correlated at 1 kHz over the guess ± 0.75 s, then the raw samples ± 3 ms round that. A match scores 0..1; at 0.5 or
-  over, `sync: 'heard'`, else the clock's guess stands (`'clock'`; `'none'` for a film without its sound).
+  over, `sync: 'heard'`, else the clock's guess stands (`'clock'`; `'none'` for a film without its sound). A split
+  take's film hears the input's lead channel, so each of its recordings is tried and the best heard places it (they
+  share their frames).
 - **The films** (`video/footage.js`): IndexedDB `overdub-video` (a storage name, forever), one record a take
   `{ id: 'tk_…', assets, blob, mime, width, height, fps, seconds, at, sync, score, camera, made, song }`, found by any
   of its recordings (a split take's channels share one film); in memory where IndexedDB is refused. A take undone or
@@ -1949,7 +1955,8 @@ format change, and a film never travels in a song file, a share link, the song z
   track not muted or soloed out) whose recording was filmed, over its body (and its tail until the next take on the
   track begins), where its film has picture; film second = `at + clip.offset + (song second - the clip's start)`. The
   segments run back to back from 0: `'none'` (a card), `'one'`, `'split'` (two side by side in track order) or
-  `'grid'` (three or four). The split for a double is a first cut's choice, not settled (AJ: "decide later").
+  `'grid'` (three or four). The split for a double is a first cut's choice, not settled (AJ: "decide later"). One
+  film at one moment behind two clips (a split take: the guitar room's voice and guitar, filmed once) is one shot.
 - **The first cut** (`video/render.js`): the mix (`engine.render({ sr: 48000, tail: 2 })`, as Export mix makes it)
   played into a MediaRecorder beside a canvas (1280 × 720, 30 fps) that draws each segment's films, each held to the
   mix by its playback rate and seeked when it's over a quarter second out. Real time: as long as the song, with the
@@ -2412,6 +2419,23 @@ which draws nothing itself:
   and says what to do with the interface's gain), one step by you. Checks: `test/unit/front-setup.test.js`,
   `tools/liveroom/checks-front.js` (ONLY=front: the levels in Chromium, a strum at −14 and −5 dBFS landing within 1 LU
   of the take level at the faders it sets).
+- **Singing with it** (`voice.js`, beside the frame like `film.js`, at `R.voice`; `voice-plans.js` its pure part): with
+  the room's voice on (`room.voice` `'with'`, the Voice track `room.tracks.voice` on input 1, the guitars on input 2),
+  the input is held split (`input/audioin.js` open's `split`: 1 to Voice as a mic, `monitor: false`, never through the
+  speakers; 2 to the side a take records, else Guitar L, `lead: true`, so the meter, the tuner, the tape and the film's
+  sound read the guitar), re-split between takes when it isn't and before each count (`R.voice.arm(track)`), and let
+  go to one channel when the voice goes off or the room closes. The recorder makes a take on each channel in one
+  step; the deck reports the armed track's as the take (`deck.js`; it's kept when any channel has a bar), so the
+  guitar's is the part's take and the part line counts it once. Its voice is paired by the recording's id (a split's
+  recordings are named as one: `sameRecording`) and follows it in every op the takes stream makes on it
+  (`withVoice`: mute, `clip.trim`, tail), so Keep, Toss (the one step undone), ↑ ↓ and the review's handles move both.
+  The other side (D) is the guitar alone: what its split put on Voice goes back out in the take's step (`dropVoice`,
+  the step's own inverse ops for Voice), so the voice sung with the left take stays the part's.
+  The review draws the voice in a lane under the take (`gr.take.voice`), the recording view the voice's level under
+  the guitar's, and the stage a VOICE meter over the spot's mic stand (`audio.levels()`, channel 1). Claude's context
+  says each take has its voice (`voiceWords`). Checks: `test/unit/acoustic-voice.test.js`,
+  `tools/liveroom/checks-voice.js` (ONLY=voice: a two-channel fake, one take on both tracks, keep, pick, toss, the
+  film filed under both and cut as one shot).
 - **The meter** (`core/liveroom/guitar/guides.js`, `beats-grid.js` `planMeter`): the drummer's plate has the meter
   (its button, `⇧T`, action `meter` | `meter:<n>/<d>`): 4/4, 3/4 and 6/8 in turn, `project.set { meter }` by you,
   refused once the song has a part or a take. `GUIDE_ID` is the guide in the song's meter: `GUIDE` in 4/4, else

@@ -35,7 +35,9 @@
 //       deck.stopBeat(beat, { from, bpb }) -> beat, when the stage sets it, decides instead (the blues bar's chorus
 //       rule). The recorder runs on `tail` past the line and the take goes in then: one step by you, its txn in the
 //       result so the stage joins the part's ops to it. A take with less than a bar over -42 dBFS goes back out (its
-//       step undone): { empty, line: 'take.short' } (a punch: less than half its length, when that's under a bar). quietLead: the whole bars at its head under -50 dBFS (the first
+//       step undone): { empty, line: 'take.short' } (a punch: less than half its length, when that's under a bar). With
+//       the input split (input/audioin.js open's split), `take` is the one on the armed track and `takes` has every
+//       channel's, all in the one step; it's kept when any channel has a bar. quietLead: the whole bars at its head under -50 dBFS (the first
 //       part drops them, §3.6). 'now' stops at once (Esc); keep: 'capture' puts nothing in the song, the pass kept in
 //       Capture ({ kept, line: 'take.esc' }). During the count either one stops it: { cancelled }.
 //   keepAfterAll() -> the take, as stop's   ⇧R: the pass stopped with keep: 'capture' put in the song after all, at
@@ -198,7 +200,8 @@ export function createDeck(app) {
       return out;
     }
     if (!res.ok) { setRun('idle'); return res; }
-    const tk = res.takes?.[0] || null;
+    // (a split take is a take on each channel's track: the one it was armed on is the take, the others go in with it)
+    const tk = (a && res.takes?.find((x) => x.track === a.track)) || res.takes?.[0] || null;
     if (res.empty || !tk) {
       setRun('idle');
       const out = { ok: true, empty: true, why: res.nothing || 'nothing', line: 'take.short' };
@@ -207,29 +210,36 @@ export function createDeck(app) {
     }
     const bpb = bpbNow(), spb = spbNow();
     const from = a?.from ?? Math.max(0, Math.round(tk.start / bpb) * bpb), to = Number.isFinite(res.end) ? res.end : tk.start + tk.length;
-    // the take's peaks, bar by bar over the part, and how long it was over KEEP
-    let bars = [], over = 0;
-    try {
-      const buf = await engine().assets.get(tk.asset);
-      const d = buf?.getChannelData ? buf.getChannelData(0) : buf?.channels?.[0], sr = buf?.sampleRate || buf?.sr || 48000;
-      if (d) {
-        const at = (beat) => Math.round(((tk.offset || 0) + (beat - tk.start) * spb) * sr);
-        for (let b = from; b < to - EPS; b += bpb) {
-          const i0 = Math.max(0, at(b)), i1 = Math.min(d.length, at(Math.min(b + bpb, to)));
-          let pk = 0; for (let i = i0; i < i1; i++) { const v = Math.abs(d[i]); if (v > pk) pk = v; }
-          bars.push(Math.round(20 * Math.log10(pk + 1e-9) * 10) / 10);
+    // a take's peaks, bar by bar over the part, and how long it was over KEEP
+    async function readOf(x) {
+      const out = { bars: [], over: 0 };
+      try {
+        const buf = await engine().assets.get(x.asset);
+        const d = buf?.getChannelData ? buf.getChannelData(0) : buf?.channels?.[0], sr = buf?.sampleRate || buf?.sr || 48000;
+        if (d) {
+          const at = (beat) => Math.round(((x.offset || 0) + (beat - x.start) * spb) * sr);
+          for (let b = from; b < to - EPS; b += bpb) {
+            const i0 = Math.max(0, at(b)), i1 = Math.min(d.length, at(Math.min(b + bpb, to)));
+            let pk = 0; for (let i = i0; i < i1; i++) { const v = Math.abs(d[i]); if (v > pk) pk = v; }
+            out.bars.push(Math.round(20 * Math.log10(pk + 1e-9) * 10) / 10);
+          }
+          // (20 ms windows over KEEP, summed)
+          const W = Math.max(1, Math.round(0.02 * sr)), lim = 10 ** (KEEP / 20);
+          for (let i = Math.max(0, at(from)), end = Math.min(d.length, at(to)); i < end; i += W) {
+            let pk = 0; for (let j = i; j < Math.min(end, i + W); j++) { const v = Math.abs(d[j]); if (v > pk) pk = v; }
+            if (pk > lim) out.over += W / sr;
+          }
         }
-        // (20 ms windows over KEEP, summed)
-        const W = Math.max(1, Math.round(0.02 * sr)), lim = 10 ** (KEEP / 20);
-        for (let i = Math.max(0, at(from)), end = Math.min(d.length, at(to)); i < end; i += W) {
-          let pk = 0; for (let j = i; j < Math.min(end, i + W); j++) { const v = Math.abs(d[j]); if (v > pk) pk = v; }
-          if (pk > lim) over += W / sr;
-        }
-      }
-    } catch (err) { console.error('deck: reading the take', err); bars = []; over = Infinity; }
+      } catch (err) { console.error('deck: reading the take', err); return { bars: [], over: Infinity }; }
+      return out;
+    }
+    const read = await readOf(tk), bars = read.bars;
+    let over = read.over;
     // under a bar over -42 dBFS: not kept (its step undone, nothing left in History). A punch is held to half its
-    // length when that's less: a one-bar punch (Bar 5 again) is a bar long, so a bar of it would need no rest at all
+    // length when that's less: a one-bar punch (Bar 5 again) is a bar long, so a bar of it would need no rest at all.
+    // A split take is kept when any of its channels has it (a bar sung over a guitar left quiet is a take)
     const need = a?.punch ? Math.min(bpb * spb, ((a.punch.to - a.punch.from) * spb) / 2) : bpb * spb;
+    for (const x of res.takes || []) { if (over >= need - 1e-3) break; if (x !== tk) over = Math.max(over, (await readOf(x)).over); }
     if (over < need - 1e-3) {
       try { if (res.txn) store().undo({ id: res.txn, redo: false }); } catch (err) { console.error('deck: taking the take back out', err); }
       setRun('idle');

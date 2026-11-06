@@ -2,7 +2,8 @@
 // guitar-room/ shots 05d, 05e, 06b; AJ: keep it or toss it after every take, the end handle easy to trim on the grid,
 // hear what you just played). In R.sheet('review'), up while gr.overlay is 'review': the take on the bar grid, the
 // parts along the top, the part's end and the ring past it hatched ("rings under the chorus"), your left take dim above
-// it when this is the other side; the in and out handles (and, for a part the take just made, where the part ends);
+// it when this is the other side, and the voice sung with it under it when the room's voice is on (gr.take.voice: it
+// follows the take's handles, ./voice-plans.js withVoice); the in and out handles (and, for a part the take just made, where the part ends);
 // Keep (Enter), Toss (⌫), Again (R). It draws from the song and gr.take, and decides nothing: a handle's drag or
 // arrows hand the stream a beat, a button an action.
 //
@@ -56,6 +57,7 @@ export function createReview(R, on) {
     const t = R.store.get().tracks.find((x) => x.id === track);
     return t?.clips.find((c) => c.id === clip) || null;
   }
+  const clipAny = (clip) => { for (const t of R.store.get().tracks) { const c = clip && t.clips.find((x) => x.id === clip); if (c) return c; } return null; };
 
   function render() {
     const T = R.gr.take;
@@ -72,7 +74,7 @@ export function createReview(R, on) {
     const recEnd = Math.max(cout, T.recEnd || cout);
     const left = T.side === 'R' ? (takesIn(p, { section: part.id, side: 'L' }).find((x) => !x.mute) || null) : null;
     const b0 = s0 - bpb, b1 = Math.max(pe + 2 * bpb, recEnd + bpb / 2);
-    V = { T, p, line, part, i, next, c, s0, pe, cin, cout, recEnd, left, bpb, b0, b1, spb: 60 / (p.tempo || 120) };
+    V = { T, p, line, part, i, next, c, s0, pe, cin, cout, recEnd, left, voice: clipAny(T.voice), bpb, b0, b1, spb: 60 / (p.tempo || 120) };
     const n = T.take || 1;
     title.textContent = `${part.name}${T.side === 'R' ? ', the other side' : ''}: take ${n}`;
     const ring = Math.max(0, cout - pe), stopped = Math.floor((recEnd - s0) / bpb) + 1;
@@ -82,7 +84,7 @@ export function createReview(R, on) {
     note.textContent = T.isNew ? 'The out handle sits where you stopped; the amber one is where the part ends. Drag either.' : 'The out handle sits where you stopped. Drag it back to cut the ring.';
     const kept = takeGroups(p, { section: part.id, side: T.side }), on1 = playingTake(kept);
     list.replaceChildren(...(kept.length > 1 ? ['takes: ', ...kept.flatMap((x, k) => [h(k === on1 ? 'b' : 'span', `take ${k + 1}`), k < kept.length - 1 ? ' ' : ''])] : ['the first take of this part on this side']));
-    tl.classList.toggle('grt-two', T.side === 'R');
+    tl.classList.toggle('grt-two', T.side === 'R' || !!V.voice);
     hPe.hidden = !T.isNew;
     draw();
   }
@@ -136,10 +138,14 @@ export function createReview(R, on) {
       g.fillStyle = col.t2; g.font = `${12 * d}px ${ui}`; g.textBaseline = 'bottom';
       g.fillText(`rings ${V.next ? `under ${V.next.name}` : 'past the end'}`, xe + 16 * d, hh - 6 * d);
     }
-    // the waveforms: your left take (dim) when this is the other side, then this take
-    const lanes = V.T.side === 'R' && V.left ? [[V.left, top + 18 * d, (hh - top - 26 * d) / 2, 'L  your kept take'], [V.c, top + 18 * d + (hh - top - 26 * d) / 2, (hh - top - 26 * d) / 2, 'R  this take']] : [[V.c, top + 18 * d, hh - top - 26 * d, '']];
+    // the waveforms: your left take (dim) when this is the other side, then this take, then the voice sung with it
+    const two = V.T.side === 'R' && V.left;
+    const spec = [...(two ? [[V.left, 'L  your kept take']] : []), [V.c, two ? 'R  this take' : V.voice ? 'guitar' : ''], ...(V.voice ? [[V.voice, 'voice']] : [])];
+    const laneH = (hh - top - 26 * d) / spec.length;
+    const lanes = spec.map(([c, label], k) => [c, top + 18 * d + k * laneH, laneH, label]);
     for (const [c, y0, lh, label] of lanes) {
-      const mine = c === V.c;
+      const sung = c === V.voice;
+      const mine = c === V.c || sung;
       const buf = bufOf(c.asset);
       const data = buf?.getChannelData ? buf.getChannelData(0) : null, sr = buf?.sampleRate || 48000;
       const mid = y0 + lh / 2, amp = lh / 2 - 3 * d;
@@ -152,7 +158,7 @@ export function createReview(R, on) {
           let pk = 0;
           for (let i = Math.max(0, s1); i < Math.min(data.length, s2); i += 2) { const v = Math.abs(data[i]); if (v > pk) pk = v; }
           const inside = !mine || (bb >= inn - 1e-6 && bb <= out + 1e-6);
-          g.fillStyle = !mine ? col.t3 : inside ? col.text : col.line2;
+          g.fillStyle = !mine ? col.t3 : inside ? (sung ? col.t2 : col.text) : col.line2;
           const v = Math.max(1, Math.sqrt(pk) * amp);
           g.fillRect(x, Math.round(mid - v), 2 * d, Math.round(v * 2));
         }

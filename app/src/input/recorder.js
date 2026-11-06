@@ -99,7 +99,10 @@
 //                                         cancel: { take }, a take called off with nothing kept, no commit to come)
 //   An audio take's commit (and a take kept in capture) has audio: { asset, seconds, t0, assets }: t0 the audio clock's
 //                                         second its recording's first sample came in at, assets every recording it
-//                                         made (a split's one per channel); the camera files its film by them
+//                                         made (a split's one per channel); the camera files its film by them. A
+//                                         split's recordings are named as one: the lowest channel's id, then that id
+//                                         and b, c, … (the guitar room pairs a guitar take with the voice sung over it
+//                                         by that: ui/liveroom/guitar/voice-plans.js sameRecording)
 //
 // In Hum it (Sketch showing its Hum mode), R also records the mic as a hum into the take (with the count-in); a hum
 // already going when R starts (H, then R) becomes the take's too, so whatever it draws lands on the stop.

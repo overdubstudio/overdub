@@ -11,7 +11,7 @@
 //                                                   'board', 'tuner', 'tape'; in the shop 'shop' (its overview),
 //                                                   'wall', 'case', 'tryout-head', 'tryout-cab'
 //     trail: [target id]                            [camera] the way back, newest last
-//     overlay: null | 'gs' | 'review' | 'talk' | 'tape' | 'library'   [whoever opened it] what has the keys above
+//     overlay: null | 'gs' | 'review' | 'talk' | 'tape' | 'library' | 'front'   [whoever opened it] what has the keys above
 //                                                   the room (./keys.js contextOf); one at a time: open one by
 //                                                   R.overlay(id), close by R.overlay(null) (./index.js)
 //     drawer: false                                 [tape, takes] the riffs and the part line are up over the board
@@ -28,6 +28,7 @@
 //     gs: { step: null | 'plug' | 'tune' | 'time' | 'sound' | 'tour', tour: 0 }   [start] Getting started
 //     talk: { open: false }                         [tape] the talkback's field
 //     said: {}                                      [any] once-per-visit flags (line ids) for the room's own lines
+//     front: { level: null | { at, from, frames } } [front] the front room's level check while it listens (./front.js)
 //   }
 // The room's run is ui.state.liveRoom.run, as the live room's: 'idle' | 'count' | 'take' | 'play' (the song from a
 // part) | 'jam' (the drummer past the end); app.liveRoom.busy() is true through 'count' and 'take'. The selected part
@@ -50,5 +51,6 @@ export function createState() {
     gs: { step: null, tour: 0 },
     talk: { open: false },
     said: {},
+    front: { level: null },
   };
 }

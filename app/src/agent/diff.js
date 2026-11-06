@@ -350,6 +350,8 @@ function roomSetWords(o) {
     else if (k === 'finish') w.push(`finish ${NAMES.finish[v] || v}`);
     else if (k === 'rig') w.push(`amp ${NAMES.rig[v] || v}`);
     else if (k === 'tuning') w.push(TUNINGS[v]?.name || `tuning ${v}`);
+    else if (k === 'source') w.push(v === 'pickup' ? 'the guitar on its pickup' : 'the guitar on a mic');
+    else if (k === 'voice') w.push(v === 'with' ? 'singing with the guitar' : 'no singing');
     else w.push(ROOM_WORDS[k] || k);
   }
   return w.length ? w : ['the room'];

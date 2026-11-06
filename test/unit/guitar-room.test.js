@@ -41,8 +41,8 @@ const club = () => {
 };
 
 describe("the room's new fields", () => {
-  test('beat, pins and stack come after the old keys; a part has a beat', () => {
-    assert.deepEqual(ORDER.room.slice(-3), ['beat', 'pins', 'stack']);
+  test("beat, pins and stack come after the old keys (then the front room's source and voice); a part has a beat", () => {
+    assert.deepEqual(ORDER.room.slice(-5), ['beat', 'pins', 'stack', 'source', 'voice']);
     assert.equal(ORDER.part.at(-1), 'beat');
     assert.equal(ROOM_LIMITS.pins, 8);
   });

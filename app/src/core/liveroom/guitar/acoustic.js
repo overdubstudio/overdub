@@ -23,12 +23,41 @@
 //   acousticSetup({ tuning, stack }) -> a setup (core/liveroom/places.js setupOf's shape) for planPlace
 //   planAcousticRoom(p, { tuning, stack }) -> { ops, label: 'Into the front room', reason: 'room:place' }
 //   isAcousticRoom(p) -> bool      the song's room is the front room
+//
+// The options at the setup (AJ, 2026-11-05: "I use just a mic'd guitar and no singing. but I also have a plugin one
+// and will sing w/ it. leave the options during the setup"). Two room fields, each set only by a step by you, each
+// answer one step (ui/liveroom/guitar/front.js asks them at the door's walk-in, in Getting started's Plug in, and on
+// the stage's Setup button, O):
+//   room.source 'mic' | 'pickup' (absent: 'mic')   how the guitar comes in. SOURCES[source] = { stack, eq, db, peak,
+//                                  lowCut }: the board (a stack's chain), Slide Rule's params, the guitars' fader and
+//                                  the peak it was measured from (dBFS), the low cut (Hz: the tuner keeps it)
+//     FRONT_ROOM, ACOUSTIC_EQ, ACOUSTIC_DB      the mic'd guitar (below)
+//     PICKUP_ROOM, PICKUP_EQ, PICKUP_DB         the guitar plugged in (a piezo: thin, quacky and spiky, so the body
+//                                  put back, the quack cut, the top tamed, the spikes held harder, a little more plate)
+//   room.voice 'none' | 'with' (absent: 'none')    singing with the guitar: a Voice track (role 'voice', audio, input
+//                                  { device: 'default', channel: 1 }: the mic) with VOICE_CHAIN at VOICE_DB, and the
+//                                  guitars' input channel 2 (the instrument input). A take records both at once
+//                                  (input/audioin.js's split). 'none': no Voice track, the guitar on whichever channel
+//                                  moves (input 1 on the track)
+//   sourceOf(p) -> 'mic' | 'pickup'; voiceOf(p) -> 'none' | 'with'
+//   planAcousticSource(p, source) -> { ops, label, reason: 'room:source', say, error? }   the board made the source's
+//       (rig.js planChain, both guitars), Slide Rule's params whole (a band only the other source used goes), the
+//       guitars' fader and room.managed, room.set { source, stack }. Refused once the song has a take
+//   planAcousticVoice(p, voice) -> { ops, label, reason: 'room:voice', say, error? }   'with': the Voice track (before
+//       the guitars), the guitars on input 2, room.set { voice, tracks, managed }; 'none': the Voice track removed, the
+//       guitars on input 1, room.set { voice: 'none', tracks, managed }. Refused once the song has a take
+//     (say: the talkback's line for the step, or why it was refused)
+//   lowCutOf(p, tuning) -> Hz        the guitars' low cut for a tuning: the front room's own (its source's), else the
+//                                    electric places' (places.js lowCut)
+//   inputsWords({ source, voice }) -> string   where each thing plugs in, in a line
+// Both plans' steps undo exactly: the store's undo of the step puts the song back as it was.
 
 import { planPlace } from '../plans.js';
-import { setupOf } from '../places.js';
+import { setupOf, lowCut } from '../places.js';
 import { finishChain } from '../kitchen-plans.js';
 import { roomOf } from '../model.js';
 import { GUIDE_ID } from './beats.js';
+import { planChain, rigTracks } from './rig.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 export const PLACE = 'acoustic';
@@ -110,4 +139,154 @@ export function planAcousticRoom(p, { tuning = null, stack = null } = {}) {
 
 export function isAcousticRoom(p) {
   return roomOf(p)?.place === PLACE;
+}
+
+/* ------------------------------------------------------------------------------------------------ the options */
+// The guitar plugged in: a piezo under the saddle sounds thin (little body), quacky (a honk around 1-2 kHz) and spiky
+// (every pick attack a sharp peak), its top glassy. So: the same three pedals, Pearl Press squeezing the spikes harder
+// (PEAK RED 5, more of it wet), Lobster Plate a little bigger and darker (the room a mic would have heard), then Slide
+// Rule putting the body back at 160 Hz, taking the quack out at 1.4 kHz and the glass off over 6.5 kHz.
+export const PICKUP_ROOM = Object.freeze({
+  id: 'house.acoustic.pickup',
+  name: 'The front room’s pickup board',
+  chain: Object.freeze([
+    { device: 'pedal.pearl', params: { peak: 5, gain: 0, blend: 8, mode: 0 }, on: true },
+    { device: 'pedal.lobsterplate', params: { decay: 4, tone: 4, pre: 20, mix: 3 }, on: true },
+    { device: 'pedal.delay', params: { time: 2, fb: 3, mix: 3 }, on: false },
+  ].map((l) => Object.freeze(l))),
+});
+// Slide Rule on a pickup: band 1 a LOW CUT 12 at 70 Hz, band 2 a bell +3 dB at 160 Hz (the body), band 3 a bell -4 dB
+// at 1.4 kHz (the quack), band 7 a HIGH SHELF -3 dB over 6.5 kHz (the glass)
+export const PICKUP_EQ = Object.freeze({
+  b1_on: 1, b1_type: 3, b1_freq: 70, b1_q: 0.7,
+  b2_on: 1, b2_type: 0, b2_freq: 160, b2_gain: 3, b2_q: 0.8,
+  b3_on: 1, b3_type: 0, b3_freq: 1400, b3_gain: -4, b3_q: 1.2,
+  b7_on: 1, b7_type: 2, b7_freq: 6500, b7_gain: -3, b7_q: 0.7,
+});
+// The guitars' fader on a pickup, dB: measured, not guessed, the way ACOUSTIC_DB was. A pickup strum (tools/liveroom/
+// fake.js piezo: the same open chords thinned under 200 Hz, a honk at 1.4 kHz, a glassy top, a click on every pick
+// attack) coming in at a −9 dBFS peak, on Guitar L through the pickup board and Slide Rule, rendered offline in
+// Chromium (the pedals are graph devices), BS.1770: -18.4 LUFS at 4.7 dB, so at this fader it reads -17.0 (peak
+// -3.9 dBTP), the kitchen's take level. Its peaks sit higher over its loudness than the mic's (the clicks), and the
+// firmer squeeze takes a little more off a hotter guitar: played at −14 it lands at -16.6, at −5 at -17.7, from the
+// faders front-level.js sets. tools/liveroom/checks-front.js measures it again.
+export const PICKUP_DB = 6.1;
+
+// The voice, when you sing with the guitar (the kitchen table's voice chain, core/liveroom/kitchen-plans.js, with the
+// front room's plate for its room): Slide Rule's low cut at 100 Hz, Squeeze Box gently on the loudest words, a touch
+// of Lobster Plate.
+export const VOICE_CHAIN = Object.freeze([
+  { device: 'core.eq8', params: { b1_on: 1, b1_type: 3, b1_freq: 100, b1_gain: 0, b1_q: 0.7, out_gain: 0 }, on: true },
+  { device: 'core.comp', params: { threshold: -22, ratio: 2.5, attack: 12, release: 140, knee: 6, auto: 0, makeup: 2, mix: 1 }, on: true },
+  { device: 'pedal.lobsterplate', params: { decay: 3, tone: 5, pre: 30, mix: 1.5 }, on: true },
+].map((l) => Object.freeze(l)));
+// The voice's fader, dB, measured: a sung line (tools/liveroom/checks-front.js: fake.js voice, three phrases over the
+// strum's eight bars of 3/4 at 92) coming in at a −9 dBFS peak, on the Voice through VOICE_CHAIN, rendered offline in
+// Chromium: -19.1 LUFS at 0 dB, so at this fader it reads -14.0 (peak -4.2 dBTP), VOICE_OVER over the guitars' take
+// level, where a voice sits over its own guitar. tools/liveroom/checks-front.js measures it again.
+export const VOICE_DB = 5.1;
+export const VOICE_PEAK = -9;
+// where the voice sits over the guitar, LU (over the kitchen's take level, where the guitars land)
+export const VOICE_OVER = 3;
+
+export const SOURCES = Object.freeze({
+  mic: Object.freeze({ stack: FRONT_ROOM, eq: ACOUSTIC_EQ, db: ACOUSTIC_DB, peak: -9, lowCut: ACOUSTIC_EQ.b1_freq }),
+  pickup: Object.freeze({ stack: PICKUP_ROOM, eq: PICKUP_EQ, db: PICKUP_DB, peak: -9, lowCut: PICKUP_EQ.b1_freq }),
+});
+export const VOICES = Object.freeze(['none', 'with']);
+
+export const sourceOf = (p) => (roomOf(p)?.source === 'pickup' ? 'pickup' : 'mic');
+export const voiceOf = (p) => (roomOf(p)?.voice === 'with' ? 'with' : 'none');
+
+export function lowCutOf(p, tuning) {
+  return isAcousticRoom(p) ? SOURCES[sourceOf(p)].lowCut : lowCut(tuning);
+}
+
+export function inputsWords({ source = 'mic', voice = 'none' } = {}) {
+  if (voice === 'with') return source === 'pickup' ? 'Your voice on input 1, the mic; the guitar plugged into input 2.' : 'Your voice on input 1; the guitar’s mic on input 2.';
+  return source === 'pickup' ? 'The guitar plugged in, on whichever input moves.' : 'The guitar’s mic, on whichever input moves.';
+}
+
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const trackOf = (p, id) => (p.tracks || []).find((t) => t.id === id) || null;
+const hasTake = (p) => (p.tracks || []).some((t) => (t.clips || []).some((c) => c.kind === 'audio'));
+const r1 = (x) => Math.round(x * 10) / 10;
+export const fmtDb = (x) => `${r1(x) > 0 ? '+' : r1(x) < 0 ? '−' : ''}${Math.abs(r1(x)).toFixed(1)} dB`;
+const nope = (label, reason, error) => ({ ops: [], label, reason, say: error, error });
+// (the front room's Slide Rule on a guitar track: the first core.eq8, after the gear)
+const eqOf = (t) => (t?.inserts || []).find((fx) => fx.device === 'core.eq8') || null;
+
+export function planAcousticSource(p, source) {
+  const label = source === 'pickup' ? 'Guitar: pickup' : 'Guitar: mic’d', reason = 'room:source';
+  if (!isAcousticRoom(p)) return nope(label, reason, 'The guitar’s source is the front room’s.');
+  if (!SOURCES[source]) return nope(label, reason, 'The guitar is mic’d or plugged in: "mic" or "pickup".');
+  const room = roomOf(p);
+  if (sourceOf(p) === source) return { ops: [], label, reason, say: '' };
+  if (hasTake(p)) return nope(label, reason, 'The guitar’s source is set once there’s a take.');
+  const S = SOURCES[source], other = SOURCES[source === 'pickup' ? 'mic' : 'pickup'];
+  const tracks = rigTracks(p);
+  if (!tracks.length) return nope(label, reason, 'There’s no guitar in this room.');
+  // the board, on both guitars (what's the same stays, set in place)
+  const chain = planChain(p, S.stack.chain.map((l) => ({ device: l.device, params: { ...l.params }, on: l.on })), { label });
+  const ops = [...chain.ops];
+  // Slide Rule, whole: the source's bands, and a band only the other one used taken out
+  const params = {};
+  for (const k of Object.keys(other.eq)) params[k] = null;
+  Object.assign(params, S.eq);
+  const managed = isObj(room.managed) ? JSON.parse(JSON.stringify(room.managed)) : {};
+  for (const id of tracks) {
+    const t = trackOf(p, id), eq = eqOf(t);
+    if (eq) ops.push({ type: 'insert.set', track: id, insert: eq.id, patch: { params } });
+    else ops.push({ type: 'insert.add', track: id, insert: { device: 'core.eq8', params: { ...S.eq }, on: true } });
+    if (t.gain !== S.db) ops.push({ type: 'track.set', track: id, patch: { gain: S.db } });
+    managed[id] = { ...(isObj(managed[id]) ? managed[id] : {}), gain: S.db };
+  }
+  ops.push({ type: 'room.set', patch: { source, stack: { id: S.stack.id, name: S.stack.name }, managed } });
+  const say = source === 'pickup'
+    ? `The guitar’s plugged in. Slide Rule puts the body back and takes the quack out, the board holds the spikes down; the guitars at ${fmtDb(S.db)}.`
+    : `The guitar’s on a mic. A soft squeeze, a little plate, the rumble cut under ${S.lowCut} Hz; the guitars at ${fmtDb(S.db)}.`;
+  return { ops, label, reason, say };
+}
+
+export function planAcousticVoice(p, voice) {
+  const label = voice === 'with' ? 'Singing with the guitar' : 'No singing', reason = 'room:voice';
+  if (!isAcousticRoom(p)) return nope(label, reason, 'Singing with the guitar is the front room’s.');
+  if (!VOICES.includes(voice)) return nope(label, reason, 'Singing is "none" or "with".');
+  const room = roomOf(p);
+  const roles = isObj(room.tracks) ? { ...room.tracks } : {};
+  const managed = isObj(room.managed) ? JSON.parse(JSON.stringify(room.managed)) : {};
+  const vt = roles.voice ? trackOf(p, roles.voice) : null;
+  const guitars = rigTracks(p);
+  const input = (ch) => ({ device: 'default', channel: ch });
+  const onInput = (ch) => guitars.every((id) => { const i = trackOf(p, id)?.input; return isObj(i) && i.device === 'default' && i.channel === ch; });
+  if (voiceOf(p) === voice && (voice === 'with') === !!vt && onInput(voice === 'with' ? 2 : 1)) return { ops: [], label, reason, say: '' };
+  // (the takes were recorded on the inputs they were: a Voice track with a take on it, or a guitar's, stays as it is)
+  if (hasTake(p)) return nope(label, reason, 'Singing is set once there’s a take.');
+  const ops = [];
+  const setInputs = (ch) => {
+    for (const id of guitars) {
+      const was = trackOf(p, id)?.input;
+      if (!(isObj(was) && was.device === 'default' && was.channel === ch)) ops.push({ type: 'track.set', track: id, patch: { input: { ...(isObj(was) ? was : {}), ...input(ch) } } });
+    }
+  };
+  if (voice === 'with') {
+    if (!vt) {
+      const at = guitars.length ? (p.tracks || []).findIndex((t) => t.id === guitars[0]) : -1;
+      ops.push({
+        type: 'track.add', ref: 'voice', ...(at >= 0 ? { index: at } : {}),
+        track: { name: 'Voice', kind: 'audio', inserts: VOICE_CHAIN.map((l) => ({ device: l.device, params: { ...l.params }, on: l.on })), gain: VOICE_DB, pan: 0, input: input(1), by: 'you' },
+      });
+      roles.voice = '$voice';
+      managed.$voice = { gain: VOICE_DB, pan: 0 };
+    }
+    setInputs(2);
+    ops.push({ type: 'room.set', patch: { voice: 'with', tracks: roles, managed } });
+    return { ops, label, reason, say: `Singing: your voice on input 1, the mic, the guitar on input 2. A Voice track with a low cut, a gentle squeeze and a touch of plate, at ${fmtDb(VOICE_DB)}.` };
+  }
+  delete roles.voice;
+  if (vt) delete managed[vt.id];
+  ops.push({ type: 'room.set', patch: { voice: 'none', tracks: Object.keys(roles).length ? roles : null, managed: Object.keys(managed).length ? managed : null } });
+  if (vt) ops.push({ type: 'track.remove', track: vt.id });
+  setInputs(1);
+  return { ops, label, reason, say: 'Just the guitar: the Voice track’s gone, and the guitar’s on whichever input moves.' };
 }

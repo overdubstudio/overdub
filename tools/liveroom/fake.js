@@ -16,6 +16,9 @@
 //   strum(chords, { bpm, seed, pattern, peak, sr }) -> { buf, strums }
 //       an acoustic guitar strummed: chords [{ beat, notes: [midi, low to high], beats }], each bar strummed on
 //       `pattern` (beats in the bar; down on the beat, up between), the strings 6-12 ms apart. strums: [{ t (s), chord }]
+//   piezo(chords, { bpm, seed, pattern, peak, sr }) -> { buf, strums }
+//       the same strum as a piezo pickup hears it: thin under 200 Hz, a honk at 1.4 kHz, a glassy top, a click on every
+//       pick attack (the front room's pickup, core/liveroom/guitar/acoustic.js)
 //   voice(notes, { bpm, seed, vowel, peak, sr }) -> { buf, notes }
 //       a voice: a seeded glottal pulse (a little jitter, a slow vibrato) through three formants. notes: [[beat, midi,
 //       beats]]; vowel: 'a' | 'e' | 'i' | 'o' | 'u'
@@ -96,6 +99,37 @@ export function strum(chords, { bpm = 96, seed = 5, pattern = [0, 1, 1.5, 2.5, 3
     }
   });
   return { buf: normalize(buf, peak), strums };
+}
+
+// a biquad over buf, in place (RBJ's cookbook): 'peak' (gain dB, q), 'highshelf' (gain dB), 'highpass' (q)
+function biquad(buf, sr, type, f, { gain = 0, q = 0.707 } = {}) {
+  const A = 10 ** (gain / 40), w = (2 * Math.PI * f) / sr, cs = Math.cos(w), sn = Math.sin(w), al = sn / (2 * q);
+  let b0, b1, b2, a0, a1, a2;
+  if (type === 'peak') { b0 = 1 + al * A; b1 = -2 * cs; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cs; a2 = 1 - al / A; }
+  else if (type === 'highshelf') { const s = 2 * Math.sqrt(A) * al; b0 = A * (A + 1 + (A - 1) * cs + s); b1 = -2 * A * (A - 1 + (A + 1) * cs); b2 = A * (A + 1 + (A - 1) * cs - s); a0 = A + 1 - (A - 1) * cs + s; a1 = 2 * (A - 1 - (A + 1) * cs); a2 = A + 1 - (A - 1) * cs - s; }
+  else { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = (1 + cs) / 2; a0 = 1 + al; a1 = -2 * cs; a2 = 1 - al; }
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < buf.length; i++) { const x = buf[i], y = (b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x; y2 = y1; y1 = y; buf[i] = y; }
+  return buf;
+}
+// An acoustic plugged in: the strum as a piezo under the saddle hears it (the front room's pickup, core/liveroom/guitar/
+// acoustic.js PICKUP_ROOM): thin (the body under 200 Hz mostly gone), quacky (a honk at 1.4 kHz), a glassy top, and a
+// click on every pick attack (a short burst, seeded), so its peaks sit higher over its loudness than the mic's do.
+//   piezo(chords, { bpm, seed, pattern, bpb, peak, sr, tail }) -> { buf, strums }   strum()'s arguments and result
+export function piezo(chords, { seed = 5, peak = -14, sr = SR, ...o } = {}) {
+  const s = strum(chords, { ...o, seed, sr, peak: null });
+  const buf = s.buf;
+  biquad(buf, sr, 'highpass', 200, { q: 0.6 });
+  biquad(buf, sr, 'peak', 1400, { gain: 9, q: 1.4 });
+  biquad(buf, sr, 'highshelf', 5000, { gain: 4 });
+  let pk = 0;
+  for (let i = 0; i < buf.length; i++) pk = Math.max(pk, Math.abs(buf[i]));
+  const r = rng(seed + 101), n = Math.round(sr * 0.003);
+  for (const st of s.strums) {
+    const a = Math.round(st.t * sr), amp = pk * (st.up ? 0.5 : 0.8);
+    for (let i = 0; i < n && a + i < buf.length; i++) buf[a + i] += (r() * 2 - 1) * amp * Math.exp(-i / (n / 4));
+  }
+  return { buf: normalize(buf, peak), strums: s.strums };
 }
 
 const FORMANTS = { a: [800, 1150, 2900], e: [400, 1700, 2600], i: [300, 2200, 3000], o: [450, 800, 2830], u: [325, 700, 2530] };

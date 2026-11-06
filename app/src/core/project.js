@@ -540,7 +540,7 @@ function roomLine(p, bpb) {
   const r = isObj(p.room) ? p.room : null;
   if (!r) return null;
   const named = (table, id) => (id == null ? null : table[id] || id);
-  const head = [named(NAMES.place, r.place) || 'no place yet', r.rig && `${named(NAMES.rig, r.rig)} rig`, r.tuning && tuningWords(r.tuning), r.finish && named(NAMES.finish, r.finish), r.mic && (r.mic === 'two' ? 'a mic and a pickup' : 'one mic')].filter(Boolean).join(', ');
+  const head = [named(NAMES.place, r.place) || 'no place yet', r.rig && `${named(NAMES.rig, r.rig)} rig`, r.tuning && tuningWords(r.tuning), r.finish && named(NAMES.finish, r.finish), r.mic && (r.mic === 'two' ? 'a mic and a pickup' : 'one mic'), r.source && (r.source === 'pickup' ? 'the guitar on its pickup' : 'the guitar on a mic'), r.voice && (r.voice === 'with' ? 'singing with it' : 'no singing')].filter(Boolean).join(', ');
   const roles = isObj(r.tracks) ? r.tracks : {};
   const trackOf = (id) => p.tracks.find((t) => t.id === id) || null;
   // (a take's clip runs 30 ms into the part before it: a part's own takes overlap it by more than that)

@@ -96,8 +96,30 @@ go through the door), and a short tour. `Esc` pauses it; the button carries on w
 The same room as the club, for an acoustic guitar on a mic or its pickup: takes, the part line, the tape, the talkback
 and the camera all work the same way. Where the club's stack stands there's a stool, a mic on a stand and the input
 meter on the wall; there's no amp, so the guitar goes through the board (a soft compressor and a short plate, a delay
-off) and Slide Rule's low cut, and plays back clean. It's set for a guitar whose hardest strum peaks around −9 dBFS on
-the meter. The drummer plays brushes. `S` still goes through to the shop if you want an amp after all.
+off) and Slide Rule, and plays back clean. The drummer plays brushes. `S` still goes through to the shop if you want an
+amp after all.
+
+Walking in, the room asks two things, one press each, with the usual already picked:
+
+- **Your guitar: Mic'd / Pickup.** Mic'd is a mic on the guitar: Slide Rule cuts the rumble under 80 Hz and a little
+  of the box. Pickup is the guitar plugged in: a pickup sounds thin, quacky and spiky, so the board squeezes the spikes
+  harder, the plate is a little bigger, and Slide Rule puts the body back, takes the quack out and tames the top.
+- **Singing: No / Yes, with the guitar.** Yes adds a **Voice** track (a low cut, a gentle squeeze, a touch of plate)
+  on input 1, your vocal mic, and puts the guitar on input 2, the instrument input (on a Scarlett Solo, the mic is the
+  XLR on 1 and the guitar's cable goes in the jack on 2). A take then records both at once. No is just the guitar, on
+  whichever input moves.
+
+Each answer is one step in History (`⌘Z` takes it back). The **Setup** button at the top (it says what you picked,
+"Mic'd · no singing"), or `O`, opens them again any time until the song has a take; after that they stay as the takes
+were recorded. In it: `M` `P` mic'd or pickup, `N` `Y` singing or not, `Enter` done, `Esc` steps back. The first time
+through, Getting started asks them on its Plug in.
+
+**Set the faders from your playing** (`L` in the setup, the **LEVEL** button at the end of the input meter, or the
+button on Getting started's Plug in): play the way you will for the take, and sing if you're singing, for eight
+seconds. The room reads how hard you played, each input on its own, and sets the faders so the take lands where the
+house wants it, in one step: "Your strum peaks at −14 dB. The guitars come up 5.0 dB." It moves them 12 dB at most;
+if you came in too quiet or clipped, it tells you which way to turn the interface's gain instead, and moves nothing.
+Picking a tuning on the tuner keeps the front room's low cut.
 
 ### The drummer
 

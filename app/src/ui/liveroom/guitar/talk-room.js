@@ -21,6 +21,7 @@
 import { h } from '../../dom.js';
 import { rigOf } from '../../../core/liveroom/guitar/rig.js';
 import { roomOf } from '../../../core/liveroom/model.js';
+import { sourceOf, voiceOf } from '../../../core/liveroom/guitar/acoustic.js';
 import { TUNINGS } from '../../../core/fretboard.js';
 import { TAPE_LINES as T_ } from './tape-lines.js';
 
@@ -78,6 +79,13 @@ export function createTalk(R, { tray = null } = {}) {
     try { for (const a of app.presence?.agents?.() || []) if (a.connected && a.source !== 'in-app' && a.by !== 'claude') outside.push(a.name || a.by); } catch { /* none */ }
     return { here: !!provider || outside.length > 0, inApp: !!provider && typeof ag?.send === 'function', provider, outside };
   }
+  // the front room's setup in words: how the guitar comes in, whether they sing, and how they change it
+  function frontWords(p) {
+    const sing = voiceOf(p) === 'with', pickup = sourceOf(p) === 'pickup';
+    const voice = sing ? `They sing with it: the Voice track is their vocal mic on input 1, the guitars are on input 2, and a take records both.` : 'No singing: just the guitar, on whichever input moves.';
+    const guitar = pickup ? 'The guitar is plugged in (a piezo pickup): the board squeezes the spikes harder and Slide Rule puts the body back and takes the quack out.' : 'The guitar is on a mic: a soft squeeze, a little plate, Slide Rule cutting the rumble under 80 Hz.';
+    return `${guitar} ${voice} They pick these on the setup sheet (O: mic'd or pickup, singing or not, each one step by them, until the first take), and its level button sets the faders from eight seconds of their playing. Those are theirs to press: room.set source/voice alone doesn't change the chain or the tracks.`;
+  }
   function context() {
     const p = R.store.get(), room = roomOf(p), rig = rigOf(p);
     let v = null;
@@ -88,7 +96,9 @@ export function createTalk(R, { tray = null } = {}) {
     const sel = (v?.parts || []).find((c) => c.id === card);
     const kept = tray ? tray.rows().slice(0, 5).map((r) => `${r.name} (${Math.round(r.bars * 4) / 4} bars at ${Math.round(r.tempo)})`) : [];
     return [
-      `The human is in the live room's guitar room (${room?.place === 'acoustic' ? 'the front room: an acoustic guitar on a mic, no amp, the drummer on brushes' : 'the metal club'}) with a guitar in their hands, reading your reply in the talkback strip: answer in a sentence or two.`,
+      `The human is in the live room's guitar room (${room?.place === 'acoustic' ? `the front room: an acoustic guitar ${sourceOf(p) === 'pickup' ? 'plugged in on its pickup' : 'on a mic'}, no amp, the drummer on brushes` : 'the metal club'}) with a guitar in their hands, reading your reply in the talkback strip: answer in a sentence or two.`,
+      // (the front room's two options, room.source and room.voice: core/liveroom/guitar/acoustic.js)
+      room?.place === 'acoustic' ? frontWords(p) : '',
       `They're at: ${R.gr.world === 'shop' ? 'the shop' : `the stage${R.gr.cam && R.gr.cam !== 'stage' ? `, close on the ${R.gr.cam}` : ''}`}.`,
       `Tempo ${p.tempo} in ${(p.meter || [4, 4]).join('/')}, ${TUNINGS[room?.tuning]?.name || 'standard tuning'}; the drummer's beat: ${room?.beat || 'the guide beat'}.`,
       rig ? `Their rig, the same on ${rig.tracks.join(' and ')}: ${rig.slots.map((s) => `${name(s.device)}${s.on ? '' : ' (off)'}`).join(' → ')}${room?.stack?.name ? ` (the stack "${room.stack.name}")` : ''}.` : 'No rig on the guitars yet.',

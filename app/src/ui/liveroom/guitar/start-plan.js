@@ -10,9 +10,14 @@
 //   TOUR                     the tour's stops: [{ id, title, text(vars), at: [rect names], frame: rect name | 'all',
 //                            side: 'right' | 'left' | 'top', strip?: true }]; at names a drawn thing (the room's
 //                            rect(name), ./stage.js), frame what the camera holds
-//   shotOf(step, { rect, tour, close }) -> { R, side, at: [R] | 'strip' }   the camera's rect for a step (world units),
-//                            which side the slate stands on, and the rects the spotlight pools on; rect(name) -> R is
-//                            the room's (./stage.js rect), close: the plug-in's close-up on the jack
+//   tourOf(place) -> [Stop]  the stops a place has: the front room ('acoustic') has no amp and no cab, so its tour
+//                            skips them and starts at its spot (FRONT_SPOT: the setup, O)
+//   shotOf(step, { rect, tour, close, place }) -> { R, side, at: [R] | 'strip' }   the camera's rect for a step (world
+//                            units), which side the slate stands on, and the rects the spotlight pools on; rect(name)
+//                            -> R is the room's (./stage.js rect), close: the plug-in's close-up on the jack, place:
+//                            the room's (its tour, tourOf)
+//   frontSoundSays({ source, pedals }) -> string   the front room's Your sound: the board, Slide Rule, no amp
+//   frontPlugAsk({ source, voice }) -> string      the front room's Plug in: the mic or the pickup, and the voice
 //   W                        the fixed words (the slate's, the tuner's, the talkback's)
 //   tuningLabel(name)        'drop C' -> 'Drop C' (a tuning's name at the start of a sentence or on a chip)
 //   tunerSays(reading, { n, of, tuning }) -> string   the tuner's line: the string and how far off it, or what to do
@@ -68,6 +73,15 @@ export const TOUR = Object.freeze([
   { id: 'strip', title: 'Riffs and the part line', at: [], frame: 'all', side: 'top', strip: true,
     text: () => 'L brings up your riffs and the part line, and R records a part. The talkback runs along the bottom: / talks through the glass, to Claude when Claude’s here.' },
 ]);
+// The front room's first stop, where the club's amp and cab are: the spot (the stage draws it as the head and the cab)
+/** @type {Stop} */
+export const FRONT_SPOT = Object.freeze({ id: 'spot', title: 'Your spot', at: ['cab'], frame: 'cab', side: 'right',
+  text: (v) => `No amp in here: ${v.source === 'pickup' ? 'the guitar plugs in' : 'a mic on the guitar'}, through the board and Slide Rule, straight to the desk. O changes mic’d or plugged in, and singing.` });
+/** @param {string | null | undefined} place @returns {readonly Stop[]} */
+export function tourOf(place) {
+  if (place !== 'acoustic') return TOUR;
+  return [FRONT_SPOT, ...TOUR.filter((s) => s.id !== 'head' && s.id !== 'cab')];
+}
 
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
 const pad = (/** @type {Rect} */ r, /** @type {number} */ l, /** @type {number} */ t, /** @type {number} */ rr, /** @type {number} */ b) => ({ x: r.x - l, y: r.y - t, w: r.w + l + rr, h: r.h + t + b });
@@ -79,10 +93,10 @@ const ALL = { x: 0, y: 0, w: 1440, h: 804 };
 
 /**
  * @param {string} step
- * @param {{ rect: (name: string) => Rect | null, tour?: number, close?: boolean }} o
+ * @param {{ rect: (name: string) => Rect | null, tour?: number, close?: boolean, place?: string | null }} o
  * @returns {{ R: Rect, side: 'right' | 'left' | 'top', at: Rect[] | 'strip' }}
  */
-export function shotOf(step, { rect, tour = 0, close = false }) {
+export function shotOf(step, { rect, tour = 0, close = false, place = null }) {
   const r = (/** @type {string} */ n) => rect(n) || null;
   const some = (/** @type {(Rect | null)[]} */ xs) => /** @type {Rect[]} */ (xs.filter(Boolean));
   if (step === 'plug') {
@@ -105,13 +119,14 @@ export function shotOf(step, { rect, tour = 0, close = false }) {
     return { R: ALL, side: 'right', at: some([stack.length ? pad(union(stack), 6, 30, 6, 6) : null, door && pad(door, 4, 60, 4, 4)]) };
   }
   if (step === 'tour') {
-    const s = TOUR[Math.max(0, Math.min(TOUR.length - 1, tour))];
+    const stops = tourOf(place);
+    const s = stops[Math.max(0, Math.min(stops.length - 1, tour))];
     if (s.strip) return { R: ALL, side: 'top', at: 'strip' };
     const at = some(s.at.map((n) => r(n)));
     const f = s.frame === 'all' ? ALL : r(s.frame);
     let R = f || ALL;
     if (f && s.id === 'head') R = pad(f, 40, 60, 40, 200);
-    else if (f && s.id === 'cab') R = pad(f, 50, 40, 50, 30);
+    else if (f && (s.id === 'cab' || s.id === 'spot')) R = pad(f, 50, 40, 50, 30);
     else if (f && s.id === 'board') R = { x: 0, y: f.y - 180, w: 1440, h: 804 - (f.y - 180) };
     else if (f && s.id === 'drummer') R = at.length ? pad(union(at), 16, 16, 16, 16) : f;
     else if (f && s.id === 'tape') R = pad(f, 70, 60, 70, 40);
@@ -144,6 +159,8 @@ export const W = Object.freeze({
   timeAsk: 'Your interface and the browser add a little delay. Eight clicks: mute the strings and strum once on each, and takes land right on the beat.',
   timeClosed: 'Plug in first: the strums come in through your input.',
   soundMore: 'Anything else is in the shop, through that door: amps on the wall by sound, pedals in the case by type.',
+  soundMoreFront: 'More pedals are in the shop, through that door, and an amp if you ever want one. O changes mic’d or plugged in, and singing.',
+  plugFront: 'How it comes in, and whether you sing. One press each; O changes them later, until the first take.',
   // the talkback
   sayPlugged: (/** @type {string} */ where) => `${where}: the cable’s in. Strum.`,
   sayInput: (/** @type {number} */ ch) => `Input ${ch} is the one moving: that’s your guitar.`,
@@ -186,6 +203,22 @@ export function soundSays({ stack = '', amp = '', cab = '', pedals = [] } = {}) 
   return `That’s ${stack || 'your stack'}: ${what}. Play through it.`;
 }
 
+// The front room's Your sound: what's actually there, the board and Slide Rule, and no amp
+/** @param {{ source?: string, pedals?: string[] }} v */
+export function frontSoundSays({ source = 'mic', pedals = [] } = {}) {
+  const ps = pedals.filter(Boolean);
+  const list = ps.length <= 1 ? ps.join('') : `${ps.slice(0, -1).join(', ')} and ${ps.at(-1)}`;
+  const eq = source === 'pickup' ? 'Slide Rule putting the body back and taking the quack out' : 'Slide Rule cutting the rumble and the box';
+  return `That’s the front room’s ${source === 'pickup' ? 'pickup board' : 'board'}: ${list || 'nothing on'}, then ${eq}. No amp: the guitar goes straight to the desk.`;
+}
+// The front room's Plug in, before the input's open
+/** @param {{ source?: string, voice?: string }} v */
+export function frontPlugAsk({ source = 'mic', voice = 'none' } = {}) {
+  const guitar = source === 'pickup' ? 'Your guitar’s cable into the interface' : 'The mic on your guitar into the interface';
+  if (voice === 'with') return `${guitar}’s input 2, your vocal mic into input 1, the interface into the computer. On the stage, the guitar comes in at the first pedal on the board: the tuner.`;
+  return `${guitar}, the interface into the computer. On the stage, it comes in at the first pedal on the board: the tuner.`;
+}
+
 /** @param {{ open?: boolean, label?: string, input?: number | null, channels?: number, error?: string, monitoring?: boolean | null }} v */
 export function plugSays({ open = false, label = '', input = null, channels = 0, error = '', monitoring = null } = {}) {
   if (error) return error;
@@ -203,6 +236,9 @@ export function allWords() {
   }
   out.push({ id: 'W.sayInput', text: W.sayInput(2) });
   for (const s of TOUR) out.push({ id: `TOUR.${s.id}`, text: s.text({ amp: 'Kraken' }) }, { id: `TOUR.${s.id}.plain`, text: s.text({}) });
+  out.push({ id: 'FRONT_SPOT', text: FRONT_SPOT.text({ source: 'mic' }) }, { id: 'FRONT_SPOT.pickup', text: FRONT_SPOT.text({ source: 'pickup' }) });
+  out.push({ id: 'frontSoundSays', text: frontSoundSays({ pedals: ['Pearl Press', 'Lobster Plate'] }) }, { id: 'frontSoundSays.pickup', text: frontSoundSays({ source: 'pickup', pedals: ['Pearl Press', 'Lobster Plate'] }) });
+  for (const source of ['mic', 'pickup']) for (const voice of ['none', 'with']) out.push({ id: `frontPlugAsk.${source}.${voice}`, text: frontPlugAsk({ source, voice }) });
   const reading = (x) => ({ p: 36, note: 'C', octave: 2, live: true, held: false, shown: -9, inTune: false, string: { name: 'Low C', number: 6, cents: -9 }, ...x });
   out.push({ id: 'tunerSays.flat', text: tunerSays(reading({})) }, { id: 'tunerSays.in', text: tunerSays(reading({ inTune: true, shown: 0 })) },
     { id: 'tunerSays.far', text: tunerSays(reading({ string: { name: 'Low C', number: 6, cents: 140 }, shown: 40 })) },

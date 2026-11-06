@@ -4,7 +4,7 @@
 // (core/liveroom/model.js ORDER), so an inverse puts back exactly what was there, the order of its keys included.
 //
 //   room.set       { patch: { place?, rig?, tuning?, finish?, master?, mic?, tracks?, takes?, managed?, beat?, pins?,
-//                  stack? } }
+//                  stack?, source?, voice? } }
 //                  whole values; null deletes a key (an empty map too); makes the room ({ v: 1 }) when the song has
 //                  none. { clear: true } takes the whole room out.
 //                  -> inverse: room.set with each key's old value (null where it was absent), or { clear: true } when
@@ -23,6 +23,9 @@
 //   The guitar room's (core/liveroom/model.js; core/liveroom/guitar/beats.js): beat (room's and a part's): a beat name,
 //   a groove id 'style/slug' or 'pin:<pin id>'; pins: the riser's cards, whole, [{ id, groove, name?, hits? }] (at
 //   most 8; hits [{ t, row, v }], at most 256); stack: { id, name } (the rack stack the chain was loaded from)
+//   The front room's (core/liveroom/guitar/acoustic.js): source: 'mic' | 'pickup' (how the guitar comes in); voice:
+//   'none' | 'with' (singing with the guitar: a Voice track on input 1). The room keeps them; the plans that set them
+//   change the chain, the faders and the tracks in the same step.
 // Track, clip, section and sheet section ids may be $refs made earlier in the same dispatch; a track is also found
 // by its name. false and capo 0 are stored as no key (as clip.set stores mute and capo). Undo, redo and reverts
 // (ctx.restore) put back what was there without holding it to these rules or to the song: a track it names may have
@@ -39,7 +42,7 @@ const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
 const isWord = (v) => typeof v === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(v);
 const isRef = (v) => typeof v === 'string' && v.length > 0 && v.length <= 64 && !/[\u0000-\u001f]/.test(v) && !UNSAFE.has(v);
 const list = (xs) => xs.join(', ');
-const SET_KEYS = ['place', 'rig', 'tuning', 'finish', 'master', 'mic', 'tracks', 'takes', 'managed', 'beat', 'pins', 'stack'];
+const SET_KEYS = ['place', 'rig', 'tuning', 'finish', 'master', 'mic', 'tracks', 'takes', 'managed', 'beat', 'pins', 'stack', 'source', 'voice'];
 // (a beat's name: core/liveroom/model.js's rule)
 const BEAT = /^(pin:[A-Za-z0-9_-]{1,32}|[a-z0-9][a-z0-9-]{0,31}\/[a-z0-9][a-z0-9-]{0,63})$/;
 const beatArg = (v, what) => { if (typeof v !== 'string' || !BEAT.test(v)) throw new Error(`${what} is a beat: a groove id like "modernmetal/double-kick-gallop", "house/guide", or "pin:<pin id>"`); return v; };
@@ -80,6 +83,8 @@ function roomValue(p, ctx, k, v) {
     case 'tuning': if (!isWord(v)) throw new Error('tuning is a tuning id like "drop-d" or "standard" (core/fretboard.js TUNINGS)'); return v;
     case 'finish': if (!ALL_FINISHES.includes(v)) throw new Error(`finish is one of ${Object.entries(FINISHES).map(([pl, fs]) => `${fs.join('/')} (${pl})`).join(', ')}`); return v;
     case 'mic': if (v !== 'one' && v !== 'two') throw new Error('mic is "one" (one mic hears the guitar and the voice) or "two" (a mic and a pickup)'); return v;
+    case 'source': if (v !== 'mic' && v !== 'pickup') throw new Error('source is "mic" (a mic on the guitar) or "pickup" (the guitar plugged in)'); return v;
+    case 'voice': if (v !== 'none' && v !== 'with') throw new Error('voice is "none" (just the guitar) or "with" (singing with it, on its own input)'); return v;
     case 'master': return clipId(p, ctx, v, 'master');
     case 'tracks': {
       const m = mapArg(v, 'tracks');

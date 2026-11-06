@@ -52,6 +52,7 @@
 <li><a href="#the-ears-audiomeasurejs">The ears (audio/measure.js)</a><ol><li><a href="#the-analysis-audioanalyze">The analysis (audio/analyze/)</a></li><li><a href="#jobs-and-the-stems-runner-jobs">Jobs and the stems runner (jobs/)</a></li></ol></li>
 <li><a href="#the-ui">The UI</a><ol><li><a href="#device-windows-uipluginjs-appplugin">Device windows (ui/plugin.js, app.plugin)</a></li><li><a href="#the-jam-room-uijamjs-appjam">The Jam room (ui/jam.js, app.jam)</a></li><li><a href="#the-transport-uitransportjs-apptransport">The transport (ui/transport.js, app.transport)</a></li><li><a href="#lanes-in-the-arranger-uilanesjs-apparranger">Lanes in the arranger (ui/lanes.js, app.arranger)</a></li><li><a href="#tokens-appstyletokenscss-names-fixed-values-are-the-brands">Tokens (app/style/tokens.css; names fixed, values are the brand's)</a></li></ol></li>
 <li><a href="#capture-and-bringing-material-in">Capture and bringing material in</a></li>
+<li><a href="#the-camera-and-the-music-video-inputcamerajs-video">The camera and the music video (input/camera.js, video/)</a></li>
 <li><a href="#the-agent-layer">The agent layer</a></li>
 <li><a href="#songs-in-and-out">Songs in and out</a></li>
 <li><a href="#boot-and-the-app-object">Boot and the app object</a><ol><li><a href="#the-guitar-room-uiliveroomguitar-coreliveroomguitar">The guitar room (ui/liveroom/guitar/, core/liveroom/guitar/)</a></li></ol></li>
@@ -62,7 +63,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 166 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 170 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -168,7 +169,11 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          tape.js + tape-core.js + tape-worklet.js (the rolling tape: the last minute of the input
                          on the band's grid, its default selection and grab),
                          tuner.js (the steady tuner: strings, tunings), level.js (the gain window and its advice),
-                         calibrate.js (the strum along around latency.js), index.js (app.input)         [input]
+                         calibrate.js (the strum along around latency.js), camera.js (the webcam: each audio
+                         take filmed while it's on), index.js (app.input)                             [input]
+  app/src/video/         footage.js (the films, in IndexedDB beside the recordings), align.js (a film found in sync
+                         with its take by ear), cut.js (which film shows when, read off the song), render.js (the
+                         first cut, rendered in the tab), tool.js + index.js (app.video, export_video)  [video]
   app/src/ui/            shell.js + dom.js (fixed frame), workspace.js + workspace-view.js (Find anything), 
                          transport.js, arranger.js, lanes.js (automation lanes),
                          arrange-kit.js, pianoroll.js, drumgrid.js, grooves.js (the Grooves tab)        [ui-arrange]
@@ -221,7 +226,8 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          (Messages API via the local server's key), prompt.js, mock.js (the demo agent),
                          lexicon.js + lexicon-personal.js, panel.js (chat UI), history.js, presence.js, diff.js,
                          keep.js (a song from a link: what waits for Keep), bridge.js (page side of MCP),
-                         take-export.js (export_take: a take as recorded, a WAV for a local MCP client),
+                         take-export.js (export_take: a take as recorded, a WAV for a local MCP client; its
+                         sibling export_video is video/index.js's),
                          remote.js (page side of the relay), cloud.js, cloud-kind.js, cloud-panel.js (Claude
                          on Overdub credits; off unless the site config names cloud.api), cloud-songs.js (the
                          link between a song here and one in the account, and the saver that keeps it saved),
@@ -1522,7 +1528,7 @@ after a knob moves off it, else &quot;Custom&quot;; picking one is one <code>ins
 shared classes built on them (<code>.btn</code>, <code>.tog</code>, <code>.ledger</code>, <code>.sheet-head</code>, <code>.by</code>, …) are in <code>app/style/app.css</code> and
 <code>design/LINER-NOTES-KIT.md</code>.</p>
 <h2 id="capture-and-bringing-material-in"><a class="h-link" href="#capture-and-bringing-material-in">Capture and bringing material in</a></h2>
-<p><code>app.input</code> (<code>input/index.js</code>) = <code>{ pitch, audio, hum, tap, midi, qwerty, capture, recorder, autorec, tape }</code>.</p>
+<p><code>app.input</code> (<code>input/index.js</code>) = <code>{ pitch, audio, hum, tap, midi, qwerty, capture, recorder, autorec, tape, camera }</code>.</p>
 <ul>
 <li><p><strong>Recording into the song</strong> (<code>input/recorder.js</code>, <code>app.input.recorder</code>; the spec is
 <code>docs/research/RECORDING-UX.md</code> 3.2-3.17). One Record for every source: R (the transport's key and button) calls
@@ -1792,6 +1798,49 @@ not a track, not in the mix, a render or an export. Its profile is drawn beside 
 source straight to the speakers (the mix's monitor feed is crossfaded against it), turned to the mix's integrated
 LUFS.</p></li>
 </ul>
+<h2 id="the-camera-and-the-music-video-inputcamerajs-video"><a class="h-link" href="#the-camera-and-the-music-video-inputcamerajs-video">The camera and the music video (<code>input/camera.js</code>, <code>video/</code>)</a></h2>
+<p>The takes on film, for a music video once they're done (AJ, 2026-11-05: &quot;a way to easily record webcam as well in a way
+that you can cut that together into a music video&quot;). Nothing here changes the song: there is no op, no field and no
+format change, and a film never travels in a song file, a share link, the song zip or the cloud.</p>
+<ul>
+<li><strong>Filming</strong> (<code>app.input.camera</code>, <code>input/camera.js</code>): <code>setOn(true)</code> opens the webcam (1080p asked for; the device in
+<code>localStorage overdub:camera</code>, a name that is forever; never on by itself, each visit turns it on). While it's on,
+every take that records audio is filmed from its count (once the input is open): a MediaRecorder over the camera's
+picture and the picked input itself (<code>audio.tap</code> into a <code>MediaStreamAudioDestinationNode</code>: the film's sound is the
+signal the recorder keeps). MP4 (H.264, AAC) where the browser records it, else WebM. The recorder's commit names
+the take's recordings (<code>audio: { asset, seconds, t0, assets }</code>; a take kept in capture too) and the film is filed
+under them; a take called off (the recorder's <code>'cancel'</code>) or one with no audio keeps none.</li>
+<li><strong>In sync, by ear</strong> (<code>video/align.js</code>, pure): where the recording's first sample is in its film (<code>at</code>, film seconds)
+is guessed from the audio clock (the recorder's <code>t0</code>, the audio clock's second that sample came in at, less the clock
+when filming began), then found by ear: the film's sound decoded at the recording's rate, the loudness envelopes
+correlated at 1 kHz over the guess ± 0.75 s, then the raw samples ± 3 ms round that. A match scores 0..1; at 0.5 or
+over, <code>sync: 'heard'</code>, else the clock's guess stands (<code>'clock'</code>; <code>'none'</code> for a film without its sound).</li>
+<li><strong>The films</strong> (<code>video/footage.js</code>): IndexedDB <code>overdub-video</code> (a storage name, forever), one record a take
+<code>{ id: 'tk_…', assets, blob, mime, width, height, fps, seconds, at, sync, score, camera, made, song }</code>, found by any
+of its recordings (a split take's channels share one film); in memory where IndexedDB is refused. A take undone or
+tossed keeps its film, as its recording is kept.</li>
+<li><strong>The cut</strong> (<code>video/cut.js</code> <code>cutOf(project, footageOf)</code>, pure): a shot is an audio clip that is heard (not muted, its
+track not muted or soloed out) whose recording was filmed, over its body (and its tail until the next take on the
+track begins), where its film has picture; film second = <code>at + clip.offset + (song second - the clip's start)</code>. The
+segments run back to back from 0: <code>'none'</code> (a card), <code>'one'</code>, <code>'split'</code> (two side by side in track order) or
+<code>'grid'</code> (three or four). The split for a double is a first cut's choice, not settled (AJ: &quot;decide later&quot;).</li>
+<li><strong>The first cut</strong> (<code>video/render.js</code>): the mix (<code>engine.render({ sr: 48000, tail: 2 })</code>, as Export mix makes it)
+played into a MediaRecorder beside a canvas (1280 × 720, 30 fps) that draws each segment's films, each held to the
+mix by its playback rate and seeked when it's over a quarter second out. Real time: as long as the song, with the
+tab in front. Song ▸ Export ▸ <strong>Music video</strong> downloads it (<code>app.video.make()</code>).</li>
+<li><strong>For an agent</strong> (<code>export_video</code>, a local MCP client's like <code>export_take</code>: <code>server/mcp.js</code> lists it from
+<code>video/tool.js</code>, the tab runs <code>app.video.exportVideo</code>): the mix (<code>mix.wav</code>, from song second 0), every film the cut
+uses (<code>footage/</code>, whole), <code>cut.json</code> (the sections, the films with their <code>at</code> and sync, the shots with their file,
+<code>from</code>, <code>to</code> and <code>src</code>, the segments), and with <code>render: true</code> the first cut, each over the bridge as
+<code>/bridge/file?id=&lt;call&gt;&amp;n=&lt;k&gt;</code>, written into one folder (default <code>~/Downloads/Overdub videos/&lt;song&gt;/</code>).</li>
+<li><strong>In the guitar room</strong> (<code>ui/liveroom/guitar/film.js</code>, the frame's, beside the monitor lamp): the header's <strong>Camera</strong>
+(V, action <code>'film'</code>) and a small monitor in the top corner (mirrored; the film isn't), above the recording view so
+framing can be checked mid-take, saying where the last take's film went. Leaving the room turns the camera off.</li>
+</ul>
+<p><code>app.video = { footageOf(p?), cut(p?), has(p?), render({ onProgress, signal }), make(), exportVideo(input, callId), TOOL, busy }</code>.
+Checks: <code>test/unit/video.test.js</code> (the sync and the cut), <code>tools/video-test.js</code> (muted Chromium, its fake camera and a
+fake guitar: a take filmed and found in sync, a cancelled one not kept, a double cut as a split, the first cut
+rendered, <code>export_video</code> through <code>server/mcp.js</code>, and the room's Camera).</p>
 <h2 id="the-agent-layer"><a class="h-link" href="#the-agent-layer">The agent layer</a></h2>
 <p><code>agent/tools.js</code> exports <code>TOOLS = [{ name, annotations, description, input_schema, run(input, ctx) → result }]</code>, one
 catalog for the in-app agent (<code>agent/claude.js</code>, the Messages API with tool use and streaming, through a self-hoster's key on the local server, or
@@ -2142,7 +2191,8 @@ through the door (a fade, WALK 600 ms). The world is 1440 × 804 units at 4 px a
 text field; arrows go to a focused slider or list, Enter to a focused button; Space is the transport's everywhere
 but a text field (the shell's rule). On the stage: R record, D side, Enter play, Home, ⌫ remove a part, N / ⇧N a
 part after / before, ⌥← ⌥→ move it, ← → tempo (⇧ by 10), T tap, [ ] the beat, ⇧K the count-in, 1–8 stomp, H C K B U
-the head, the cab, the kit, the board, the tuner, G the tape, S the shop, L the riffs, ⇧L the library, / talk;
+the head, the cab, the kit, the board, the tuner, G the tape, S the shop, L the riffs, ⇧L the library, / talk, V
+the camera (the frame's <code>film.js</code>: &quot;The camera and the music video&quot;, below);
 ⌘G through the glass. ⌘S stays the studio's.</li>
 <li><strong>The state</strong> is <code>ui.state.liveRoom.gr</code> (<code>state.js</code>: <code>world</code>, <code>cam</code>, <code>trail</code>, <code>overlay</code>, <code>drawer</code>, <code>slot</code>, <code>tuner</code>,
 <code>jam</code>, <code>take</code>, <code>tape</code>, <code>shop</code>, <code>gs</code>, <code>talk</code>, <code>said</code>; each key names its owner), and the run is
@@ -2229,7 +2279,7 @@ end (Home, played out), for as long as the page lives, and never while a take ru
 <li><strong>Checks</strong>: <code>tools/liveroom/checks-guitar.js</code> holds the seams; each stream has its own <code>checks-&lt;stream&gt;.js</code> (the tape
 stream's is <code>checks-tape.js</code>, beside the rolling tape's), run with <code>ONLY=&lt;name&gt; node tools/liveroom-test.js</code>.</li>
 </ul>
-<p>The app object (<code>window.overdub</code>): <code>{ store, engine, ui, devices, music, summarize, version, opened, trust, agent, tools, input, presence, bridge, remote, share, onboard, devicesIO, importers, reference, band, provenance, exporter, analytics, plugin, jam, songs, site, siteConfig, door, liveRoom }</code> plus the panels that publish an API (<code>arranger</code>, <code>pianoroll</code>, <code>drumgrid</code>, <code>rack</code>, <code>mixer</code>,
+<p>The app object (<code>window.overdub</code>): <code>{ store, engine, ui, devices, music, summarize, version, opened, trust, agent, tools, input, presence, bridge, remote, share, onboard, devicesIO, importers, reference, band, provenance, exporter, analytics, plugin, jam, songs, site, siteConfig, door, liveRoom, video }</code> plus the panels that publish an API (<code>arranger</code>, <code>pianoroll</code>, <code>drumgrid</code>, <code>rack</code>, <code>mixer</code>,
 <code>browser</code>, <code>transport</code>). <code>app.site</code> is which site this is (<code>ui/preview.js</code> reads <code>app/site-config.json</code>; deploy/README.md). <code>app.siteConfig</code> is
 <code>loadSiteConfig</code>'s answer as boot read it (main.js waits for it, at most 4 s, <code>CONFIG_WAIT_MS</code>, before the first
 module starts), or null when this load couldn't see it.</p>

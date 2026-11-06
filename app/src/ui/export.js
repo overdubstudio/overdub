@@ -822,6 +822,8 @@ export default function (app) {
       // (Flip a song's way out, spec 0014 R33)
 
       item('wave', 'Release', 'the song from its first sound to its tail, muted tracks out, measured', null, exportRelease, '.sm-release'),
+      // the music video: the mix, cut to the takes the camera filmed (app.video, video/; the guitar room's Camera)
+      app.video ? item('film', 'Music video', 'the mix, cut to your filmed takes; plays through once', null, () => app.video.make(), '.sm-video') : null,
 
       item('panelBottom', 'Stems', 'one WAV per track, zipped', null, exportStems, '', 'files'),
       item('keys', 'MIDI', 'Standard MIDI File, one track per part', null, exportMidi, '', 'files'),

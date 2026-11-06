@@ -38,6 +38,16 @@ the clip's stretch of the recording, its ring included, or the whole recording (
 32 float with `bits`), to `~/Downloads/Overdub takes/` or wherever `to` says, and answers with the path. The tab puts
 the bytes on the bridge (`/bridge/file`, taken once) rather than in its JSON answer, so a long take fits.
 
+`export_video` is its sibling, local the same way: the makings of a music video from the takes the camera filmed (the
+guitar room's **Camera**). It writes `mix.wav` (the song from bar 1: song second 0 is its first sample), `footage/`
+(every film behind a take that plays, whole, MP4 or WebM) and `cut.json` into `~/Downloads/Overdub videos/<song>/`
+(or `to`): the sections in seconds, each film's `at` (where its recording starts in it) and `sync` (`heard`: found by
+ear, to the sample; `clock`: the audio clock's guess), each shot (`track`, `file`, `from`/`to` in song seconds and
+`src`, the film second at `from`: film second = `src + song second - from`) and a first cut's segments (`one`, `split`,
+`grid`, or `none` where nothing filmed plays). `render: true` adds the studio's own first cut, `first-cut.mp4`, which
+plays the song through once in the tab. With ffmpeg, a shot is `-ss <src> -t <to - from>` of its file, laid at `from`
+over `mix.wav`. Ask before cutting anything the musician didn't ask for.
+
 The bridge only listens on 127.0.0.1 and refuses requests that carry another site's browser `Origin`, are made to a
 name other than localhost, or come from another site's page, so web pages can't drive your studio. A result that
 carries the song's own text (names, notes, a device's code or blurb from the song, check reports, any error, since

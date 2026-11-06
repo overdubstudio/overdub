@@ -107,7 +107,11 @@ overdub/
                          tape.js + tape-core.js + tape-worklet.js (the rolling tape: the last minute of the input
                          on the band's grid, its default selection and grab),
                          tuner.js (the steady tuner: strings, tunings), level.js (the gain window and its advice),
-                         calibrate.js (the strum along around latency.js), index.js (app.input)         [input]
+                         calibrate.js (the strum along around latency.js), camera.js (the webcam: each audio
+                         take filmed while it's on), index.js (app.input)                             [input]
+  app/src/video/         footage.js (the films, in IndexedDB beside the recordings), align.js (a film found in sync
+                         with its take by ear), cut.js (which film shows when, read off the song), render.js (the
+                         first cut, rendered in the tab), tool.js + index.js (app.video, export_video)  [video]
   app/src/ui/            shell.js + dom.js (fixed frame), workspace.js + workspace-view.js (Find anything), 
                          transport.js, arranger.js, lanes.js (automation lanes),
                          arrange-kit.js, pianoroll.js, drumgrid.js, grooves.js (the Grooves tab)        [ui-arrange]
@@ -160,7 +164,8 @@ overdub/
                          (Messages API via the local server's key), prompt.js, mock.js (the demo agent),
                          lexicon.js + lexicon-personal.js, panel.js (chat UI), history.js, presence.js, diff.js,
                          keep.js (a song from a link: what waits for Keep), bridge.js (page side of MCP),
-                         take-export.js (export_take: a take as recorded, a WAV for a local MCP client),
+                         take-export.js (export_take: a take as recorded, a WAV for a local MCP client; its
+                         sibling export_video is video/index.js's),
                          remote.js (page side of the relay), cloud.js, cloud-kind.js, cloud-panel.js (Claude
                          on Overdub credits; off unless the site config names cloud.api), cloud-songs.js (the
                          link between a song here and one in the account, and the saver that keeps it saved),
@@ -1640,7 +1645,7 @@ shared classes built on them (`.btn`, `.tog`, `.ledger`, `.sheet-head`, `.by`, �
 
 ## Capture and bringing material in
 
-`app.input` (`input/index.js`) = `{ pitch, audio, hum, tap, midi, qwerty, capture, recorder, autorec, tape }`.
+`app.input` (`input/index.js`) = `{ pitch, audio, hum, tap, midi, qwerty, capture, recorder, autorec, tape, camera }`.
 
 - **Recording into the song** (`input/recorder.js`, `app.input.recorder`; the spec is
   `docs/research/RECORDING-UX.md` 3.2-3.17). One Record for every source: R (the transport's key and button) calls
@@ -1917,6 +1922,51 @@ shared classes built on them (`.btn`, `.tog`, `.ledger`, `.sheet-head`, `.by`, �
   not a track, not in the mix, a render or an export. Its profile is drawn beside the mix's; A/B plays it on its own
   source straight to the speakers (the mix's monitor feed is crossfaded against it), turned to the mix's integrated
   LUFS.
+
+## The camera and the music video (`input/camera.js`, `video/`)
+
+The takes on film, for a music video once they're done (AJ, 2026-11-05: "a way to easily record webcam as well in a way
+that you can cut that together into a music video"). Nothing here changes the song: there is no op, no field and no
+format change, and a film never travels in a song file, a share link, the song zip or the cloud.
+
+- **Filming** (`app.input.camera`, `input/camera.js`): `setOn(true)` opens the webcam (1080p asked for; the device in
+  `localStorage overdub:camera`, a name that is forever; never on by itself, each visit turns it on). While it's on,
+  every take that records audio is filmed from its count (once the input is open): a MediaRecorder over the camera's
+  picture and the picked input itself (`audio.tap` into a `MediaStreamAudioDestinationNode`: the film's sound is the
+  signal the recorder keeps). MP4 (H.264, AAC) where the browser records it, else WebM. The recorder's commit names
+  the take's recordings (`audio: { asset, seconds, t0, assets }`; a take kept in capture too) and the film is filed
+  under them; a take called off (the recorder's `'cancel'`) or one with no audio keeps none.
+- **In sync, by ear** (`video/align.js`, pure): where the recording's first sample is in its film (`at`, film seconds)
+  is guessed from the audio clock (the recorder's `t0`, the audio clock's second that sample came in at, less the clock
+  when filming began), then found by ear: the film's sound decoded at the recording's rate, the loudness envelopes
+  correlated at 1 kHz over the guess ± 0.75 s, then the raw samples ± 3 ms round that. A match scores 0..1; at 0.5 or
+  over, `sync: 'heard'`, else the clock's guess stands (`'clock'`; `'none'` for a film without its sound).
+- **The films** (`video/footage.js`): IndexedDB `overdub-video` (a storage name, forever), one record a take
+  `{ id: 'tk_…', assets, blob, mime, width, height, fps, seconds, at, sync, score, camera, made, song }`, found by any
+  of its recordings (a split take's channels share one film); in memory where IndexedDB is refused. A take undone or
+  tossed keeps its film, as its recording is kept.
+- **The cut** (`video/cut.js` `cutOf(project, footageOf)`, pure): a shot is an audio clip that is heard (not muted, its
+  track not muted or soloed out) whose recording was filmed, over its body (and its tail until the next take on the
+  track begins), where its film has picture; film second = `at + clip.offset + (song second - the clip's start)`. The
+  segments run back to back from 0: `'none'` (a card), `'one'`, `'split'` (two side by side in track order) or
+  `'grid'` (three or four). The split for a double is a first cut's choice, not settled (AJ: "decide later").
+- **The first cut** (`video/render.js`): the mix (`engine.render({ sr: 48000, tail: 2 })`, as Export mix makes it)
+  played into a MediaRecorder beside a canvas (1280 × 720, 30 fps) that draws each segment's films, each held to the
+  mix by its playback rate and seeked when it's over a quarter second out. Real time: as long as the song, with the
+  tab in front. Song ▸ Export ▸ **Music video** downloads it (`app.video.make()`).
+- **For an agent** (`export_video`, a local MCP client's like `export_take`: `server/mcp.js` lists it from
+  `video/tool.js`, the tab runs `app.video.exportVideo`): the mix (`mix.wav`, from song second 0), every film the cut
+  uses (`footage/`, whole), `cut.json` (the sections, the films with their `at` and sync, the shots with their file,
+  `from`, `to` and `src`, the segments), and with `render: true` the first cut, each over the bridge as
+  `/bridge/file?id=<call>&n=<k>`, written into one folder (default `~/Downloads/Overdub videos/<song>/`).
+- **In the guitar room** (`ui/liveroom/guitar/film.js`, the frame's, beside the monitor lamp): the header's **Camera**
+  (V, action `'film'`) and a small monitor in the top corner (mirrored; the film isn't), above the recording view so
+  framing can be checked mid-take, saying where the last take's film went. Leaving the room turns the camera off.
+
+`app.video = { footageOf(p?), cut(p?), has(p?), render({ onProgress, signal }), make(), exportVideo(input, callId), TOOL, busy }`.
+Checks: `test/unit/video.test.js` (the sync and the cut), `tools/video-test.js` (muted Chromium, its fake camera and a
+fake guitar: a take filmed and found in sync, a cancelled one not kept, a double cut as a split, the first cut
+rendered, `export_video` through `server/mcp.js`, and the room's Camera).
 
 ## The agent layer
 
@@ -2296,7 +2346,8 @@ which draws nothing itself:
   text field; arrows go to a focused slider or list, Enter to a focused button; Space is the transport's everywhere
   but a text field (the shell's rule). On the stage: R record, D side, Enter play, Home, ⌫ remove a part, N / ⇧N a
   part after / before, ⌥← ⌥→ move it, ← → tempo (⇧ by 10), T tap, [ ] the beat, ⇧K the count-in, 1–8 stomp, H C K B U
-  the head, the cab, the kit, the board, the tuner, G the tape, S the shop, L the riffs, ⇧L the library, / talk;
+  the head, the cab, the kit, the board, the tuner, G the tape, S the shop, L the riffs, ⇧L the library, / talk, V
+  the camera (the frame's `film.js`: "The camera and the music video", below);
   ⌘G through the glass. ⌘S stays the studio's.
 - **The state** is `ui.state.liveRoom.gr` (`state.js`: `world`, `cam`, `trail`, `overlay`, `drawer`, `slot`, `tuner`,
   `jam`, `take`, `tape`, `shop`, `gs`, `talk`, `said`; each key names its owner), and the run is
@@ -2389,7 +2440,7 @@ which draws nothing itself:
 
 The app object (`window.overdub`): `{ store, engine, ui, devices, music, summarize, version, opened, trust, agent,
 tools, input, presence, bridge, remote, share, onboard, devicesIO, importers, reference, band, provenance, exporter,
-analytics, plugin, jam, songs, site, siteConfig, door, liveRoom }` plus the panels that publish an API (`arranger`, `pianoroll`, `drumgrid`, `rack`, `mixer`,
+analytics, plugin, jam, songs, site, siteConfig, door, liveRoom, video }` plus the panels that publish an API (`arranger`, `pianoroll`, `drumgrid`, `rack`, `mixer`,
 `browser`, `transport`). `app.site` is which site this is (`ui/preview.js` reads `app/site-config.json`; deploy/README.md). `app.siteConfig` is
 `loadSiteConfig`'s answer as boot read it (main.js waits for it, at most 4 s, `CONFIG_WAIT_MS`, before the first
 module starts), or null when this load couldn't see it.

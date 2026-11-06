@@ -66,7 +66,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub for agents (and their humans)</a></h1>
-    <p class="doc-meta">From <code>docs/AGENTS.md</code> (<a href="/docs/AGENTS.md">the Markdown</a>), about 61 min to read</p>
+    <p class="doc-meta">From <code>docs/AGENTS.md</code> (<a href="/docs/AGENTS.md">the Markdown</a>), about 62 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other: the human lays down a take, the agent
 plays over it, the human plays over that. This page is for both of you: the human who wants to plug an agent in, and
@@ -98,6 +98,15 @@ no effects, no amp, no clip gain. Name it by clip id, clip name or track name (n
 the clip's stretch of the recording, its ring included, or the whole recording (<code>whole: true</code>), at 24 bits (16 or
 32 float with <code>bits</code>), to <code>~/Downloads/Overdub takes/</code> or wherever <code>to</code> says, and answers with the path. The tab puts
 the bytes on the bridge (<code>/bridge/file</code>, taken once) rather than in its JSON answer, so a long take fits.</p>
+<p><code>export_video</code> is its sibling, local the same way: the makings of a music video from the takes the camera filmed (the
+guitar room's <strong>Camera</strong>). It writes <code>mix.wav</code> (the song from bar 1: song second 0 is its first sample), <code>footage/</code>
+(every film behind a take that plays, whole, MP4 or WebM) and <code>cut.json</code> into <code>~/Downloads/Overdub videos/&lt;song&gt;/</code>
+(or <code>to</code>): the sections in seconds, each film's <code>at</code> (where its recording starts in it) and <code>sync</code> (<code>heard</code>: found by
+ear, to the sample; <code>clock</code>: the audio clock's guess), each shot (<code>track</code>, <code>file</code>, <code>from</code>/<code>to</code> in song seconds and
+<code>src</code>, the film second at <code>from</code>: film second = <code>src + song second - from</code>) and a first cut's segments (<code>one</code>, <code>split</code>,
+<code>grid</code>, or <code>none</code> where nothing filmed plays). <code>render: true</code> adds the studio's own first cut, <code>first-cut.mp4</code>, which
+plays the song through once in the tab. With ffmpeg, a shot is <code>-ss &lt;src&gt; -t &lt;to - from&gt;</code> of its file, laid at <code>from</code>
+over <code>mix.wav</code>. Ask before cutting anything the musician didn't ask for.</p>
 <p>The bridge only listens on 127.0.0.1 and refuses requests that carry another site's browser <code>Origin</code>, are made to a
 name other than localhost, or come from another site's page, so web pages can't drive your studio. A result that
 carries the song's own text (names, notes, a device's code or blurb from the song, check reports, any error, since

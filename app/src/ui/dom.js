@@ -106,6 +106,7 @@ const P = {
   bolt: '<path d="M11 2.5L4.5 11H10l-1 6.5L15.5 9H10z"/>',
   // open it big: a square with an arrow out of its corner (the track header's instrument, at 12 px)
   open: '<path d="M9 4.5H5.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V11M12 4.5h3.5V8M15.5 4.5L9.5 10.5"/>',
+  film: '<rect x="2.5" y="5.5" width="11" height="9" rx="1.5"/><path d="M13.5 9l4-2.5v7l-4-2.5"/>',
 };
 export function icon(name, { size = 18, title = '' } = {}) {
   const span = document.createElement('span');

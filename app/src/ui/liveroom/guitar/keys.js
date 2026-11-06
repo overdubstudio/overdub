@@ -121,6 +121,7 @@ export const KEYS = Object.freeze([
   L('KeyB', null, ['stage'], 'cam:board', 'Closer: the pedalboard', G),
   L('KeyU', null, ['stage', 'shop', 'gs'], 'tuner', 'The tuner pedal: on (it mutes you) or off', G),
   L('KeyM', null, ['stage', 'shop', 'gs'], 'monitor', 'Monitoring: hear yourself through the rig, or not', G),
+  L('KeyV', null, ['stage', 'shop', 'gs'], 'film', 'Camera: film every take, or not (it stays in this browser)', G),
   L('KeyG', null, ['stage', 'review'], 'tape', 'That was the one: the last minute of tape', G),
   L('KeyS', null, ['stage'], 'shop', 'Through the door to the shop', G),
   // the tape and the riffs

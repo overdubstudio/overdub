@@ -95,7 +95,11 @@
 //   recorder.last                         the last commit: { take, label, summary, parts, ok, sung?, lean? } (lean: the
 //                                         take's steady offset against the click, taken out at the stop, input/timing.js
 //                                         placeTake: { beats, ms, by, moved, opening, words })
-//   recorder.on('state' | 'pass' | 'note' | 'commit' | 'aim', fn) -> off   (also app.input 'record' { state })
+//   recorder.on('state' | 'pass' | 'note' | 'commit' | 'aim' | 'cancel', fn) -> off   (also app.input 'record' { state };
+//                                         cancel: { take }, a take called off with nothing kept, no commit to come)
+//   An audio take's commit (and a take kept in capture) has audio: { asset, seconds, t0, assets }: t0 the audio clock's
+//                                         second its recording's first sample came in at, assets every recording it
+//                                         made (a split's one per channel); the camera files its film by them
 //
 // In Hum it (Sketch showing its Hum mode), R also records the mic as a hum into the take (with the count-in); a hum
 // already going when R starts (H, then R) becomes the take's too, so whatever it draws lands on the stop.
@@ -1012,7 +1016,8 @@ export function createRecorder(app, input, opts = {}) {
         }),
       });
     }
-    return { asset: takes[0].asset, seconds: takes[0].seconds, latency: L, sr, passes: takes[0].passes, more: takes.slice(1) };
+    // (t0: the audio clock's second the recording's first sample came in at, which the camera lines its film up by)
+    return { asset: takes[0].asset, seconds: takes[0].seconds, latency: L, sr, t0: (a.f0 + first) / sr, assets: takes.map((tk) => tk.asset), passes: takes[0].passes, more: takes.slice(1) };
   }
 
   /* ---- the count-in and the transport */
@@ -1420,7 +1425,7 @@ export function createRecorder(app, input, opts = {}) {
       } catch { /* ok */ }
     }
     thrown = { r, audioRes, ids, at: Date.now() };
-    const res = { ok: true, take: r.id, why, kept: 'capture', capture: ids, end: r.end, audio: { asset: audioRes.asset, seconds: audioRes.seconds } };
+    const res = { ok: true, take: r.id, why, kept: 'capture', capture: ids, end: r.end, audio: { asset: audioRes.asset, seconds: audioRes.seconds, t0: audioRes.t0, assets: audioRes.assets } };
     last = res;
     return res;
   }
@@ -1525,7 +1530,7 @@ export function createRecorder(app, input, opts = {}) {
         for (const ps of pt.passes.values()) if (typeof ps.captured === 'string') input.capture.update(ps.captured, { track: tid });
       }
     } catch { /* best effort: the take is in */ }
-    const res = { ok: true, take: r.id, why, label: plan.label, summary: plan.summary, parts: made, clips, lanes: plan.lanes || [], txn: d.txn?.id, audio: audioRes ? { asset: audioRes.asset, seconds: audioRes.seconds } : null, ...(lean ? { lean: { beats: lean.lean, ms: lean.ms, by: lean.by, moved: lean.moved, opening: lean.opening, words: leanWords(lean) } } : {}) };
+    const res = { ok: true, take: r.id, why, label: plan.label, summary: plan.summary, parts: made, clips, lanes: plan.lanes || [], txn: d.txn?.id, audio: audioRes ? { asset: audioRes.asset, seconds: audioRes.seconds, t0: audioRes.t0, assets: audioRes.assets } : null, ...(lean ? { lean: { beats: lean.lean, ms: lean.ms, by: lean.by, moved: lean.moved, opening: lean.opening, words: leanWords(lean) } } : {}) };
     // each audio take that plays: its clip, where it sits (the room's part is joined to it by txn)
     if (audioTakes.length) {
       res.takes = audioTakes.map((tk) => {
@@ -1644,6 +1649,7 @@ export function createRecorder(app, input, opts = {}) {
     const r = R;
     if (!r) return;
     R = null;
+    emit('cancel', { take: r.id });
     clearInterval(r.timer);
     for (const w of r.waiters?.splice(0) || []) w(null);
     if (r.free) {

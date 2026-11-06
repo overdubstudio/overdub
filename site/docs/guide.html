@@ -45,7 +45,7 @@
       <summary>On this page</summary>
       <nav aria-label="On this page"><ol>
 <li><a href="#your-first-overdub-in-five-minutes">Your first overdub in five minutes</a></li>
-<li><a href="#the-live-room">The live room</a><ol><li><a href="#the-stage">The stage</a></li><li><a href="#the-drummer">The drummer</a></li><li><a href="#takes-and-the-part-line">Takes and the part line</a></li><li><a href="#the-tape-the-riffs-and-claude">The tape, the riffs and Claude</a></li><li><a href="#the-shop">The shop</a></li><li><a href="#the-shelf-and-sending">The shelf and sending</a></li></ol></li>
+<li><a href="#the-live-room">The live room</a><ol><li><a href="#the-stage">The stage</a></li><li><a href="#the-drummer">The drummer</a></li><li><a href="#takes-and-the-part-line">Takes and the part line</a></li><li><a href="#the-camera">The camera</a></li><li><a href="#the-tape-the-riffs-and-claude">The tape, the riffs and Claude</a></li><li><a href="#the-shop">The shop</a></li><li><a href="#the-shelf-and-sending">The shelf and sending</a></li></ol></li>
 <li><a href="#start-a-song">Start a song</a></li>
 <li><a href="#flip-a-song">Flip a song</a></li>
 <li><a href="#find-anything">Find anything</a></li>
@@ -70,7 +70,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">The guide</a></h1>
-    <p class="doc-meta">From <code>docs/GUIDE.md</code> (<a href="/docs/GUIDE.md">the Markdown</a>), about 67 min to read</p>
+    <p class="doc-meta">From <code>docs/GUIDE.md</code> (<a href="/docs/GUIDE.md">the Markdown</a>), about 68 min to read</p>
     <article class="prose">
 <p>Overdub is a studio for you and your agents. You lay down a take, your agent plays over it, you play over that, and
 every take is signed: warm for you, cool for it. This page gets you from the door to a kept take in five minutes,
@@ -167,6 +167,15 @@ records the other side of the part on the same rig, against your first, and Keep
 <p>The part line (<code>L</code> puts it up over the board) is the song in order: <code>Enter</code> plays from the selected part, <code>Home</code> from the top,
 <code>N</code> adds a part after it and <code>⇧N</code> one before (an intro), <code>⌥←</code> <code>⌥→</code> or a drag move it, <code>⌫</code> deletes it, and <code>⌘Z</code> puts
 any of it back. Played top to bottom, the song puts <strong>Send</strong> at the top.</p>
+<h3 id="the-camera"><a class="h-link" href="#the-camera">The camera</a></h3>
+<p><code>V</code> (or <strong>Camera</strong> in the header) turns your webcam on for this visit, and while it's on every take is filmed. A small
+monitor in the top corner shows the picture, mirrored, and stays up while you record so you can see you're in frame.
+After each take it says <em>The take is on film, in sync.</em>: Overdub finds the take's sound in the film, so the picture
+lines up with the sound exactly. A take you trim, comp or move takes its picture with it. The film stays in this
+browser, on this computer: never in a share link, a song file or your account. Leaving the room turns the camera off.</p>
+<p>When the takes are done, Song ▸ Export ▸ <strong>Music video</strong> puts them together: the mix, with each part's take on screen
+while it plays (two takes at once side by side). It plays the song through once to make it, so keep the tab in front.
+To cut it yourself, ask Claude Code: its <code>export_video</code> writes the mix, every film and a cut sheet to a folder.</p>
 <h3 id="the-tape-the-riffs-and-claude"><a class="h-link" href="#the-tape-the-riffs-and-claude">The tape, the riffs and Claude</a></h3>
 <p>The tape is always rolling, quietly: a faint line at the left of the drawer <code>L</code> puts up. When something was the one, <code>G</code> (or the
 tape machine) opens the last minute on the drummer's bar lines with the last thing you played picked; the handles
@@ -897,6 +906,7 @@ to run code someone else wrote before anything plays; a new track comes with two
 <tbody>
 <tr><td><strong>Mix</strong> (<code>⌘⇧E</code>)</td><td>the song as a WAV, 24-bit, 48 kHz</td></tr>
 <tr><td><strong>Release</strong></td><td>the song as a WAV from its first sound to the end of its tail, muted tracks left out, with its loudness and true peak in the toast (<em>Release: 3:41, −9.2 LUFS, peak −0.4 dBTP</em>)</td></tr>
+<tr><td><strong>Music video</strong></td><td>the mix with your filmed takes cut to it, as they play (the guitar room's camera films them); it plays the song through once to make it</td></tr>
 <tr><td><strong>Stems</strong></td><td>one WAV per track, in a zip</td></tr>
 <tr><td><strong>MIDI</strong></td><td>a Standard MIDI File, one track per part</td></tr>
 <tr><td><strong>DAWproject</strong></td><td>a <code>.dawproject</code> for Bitwig Studio, Studio One, Cubase and others: tempo, tracks with their mixer settings, notes, audio clips and sections. Overdub's own devices can't travel, so each becomes a named placeholder with its settings. Put your own instrument on each track; the notes are all there.</td></tr>

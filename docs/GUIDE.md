@@ -109,6 +109,18 @@ The part line (`L` puts it up over the board) is the song in order: `Enter` play
 `N` adds a part after it and `⇧N` one before (an intro), `⌥←` `⌥→` or a drag move it, `⌫` deletes it, and `⌘Z` puts
 any of it back. Played top to bottom, the song puts **Send** at the top.
 
+### The camera
+
+`V` (or **Camera** in the header) turns your webcam on for this visit, and while it's on every take is filmed. A small
+monitor in the top corner shows the picture, mirrored, and stays up while you record so you can see you're in frame.
+After each take it says *The take is on film, in sync.*: Overdub finds the take's sound in the film, so the picture
+lines up with the sound exactly. A take you trim, comp or move takes its picture with it. The film stays in this
+browser, on this computer: never in a share link, a song file or your account. Leaving the room turns the camera off.
+
+When the takes are done, Song ▸ Export ▸ **Music video** puts them together: the mix, with each part's take on screen
+while it plays (two takes at once side by side). It plays the song through once to make it, so keep the tab in front.
+To cut it yourself, ask Claude Code: its `export_video` writes the mix, every film and a cut sheet to a folder.
+
 ### The tape, the riffs and Claude
 
 The tape is always rolling, quietly: a faint line at the left of the drawer `L` puts up. When something was the one, `G` (or the
@@ -911,6 +923,7 @@ The Song menu's **Export** section:
 |---|---|
 | **Mix** (`⌘⇧E`) | the song as a WAV, 24-bit, 48 kHz |
 | **Release** | the song as a WAV from its first sound to the end of its tail, muted tracks left out, with its loudness and true peak in the toast (*Release: 3:41, −9.2 LUFS, peak −0.4 dBTP*) |
+| **Music video** | the mix with your filmed takes cut to it, as they play (the guitar room's camera films them); it plays the song through once to make it |
 | **Stems** | one WAV per track, in a zip |
 | **MIDI** | a Standard MIDI File, one track per part |
 | **DAWproject** | a `.dawproject` for Bitwig Studio, Studio One, Cubase and others: tempo, tracks with their mixer settings, notes, audio clips and sections. Overdub's own devices can't travel, so each becomes a named placeholder with its settings. Put your own instrument on each track; the notes are all there. |

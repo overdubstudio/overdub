@@ -70,7 +70,8 @@
 //   here     'space' (by where you are: stop a take or the song, hear the take in review, else the drummer), 'back'
 //            (Esc: BACK order, then the camera), 'glass' (⌘G: through to the control room), 'cam:<target>' (stage,
 //            head, cab, kit, board, tuner, tape), 'shop' (through the door, and back), 'monitor' (M: hear yourself
-//            through the rig, or not: input/audioin.js monitor, your decision for that input)
+//            through the rig, or not: input/audioin.js monitor, your decision for that input), 'film' (V: the camera
+//            on or off for this visit, ./film.js: every take filmed while it's on, input/camera.js)
 //
 // The live path while the room is up (docs/research/AMP-PATH.md §8): the input's role is 'instrument' (audio.role), the
 // monitor plays through monitorVia(() => the side a take records (gr.monitorSide) || Guitar L), asked at every sync so a
@@ -105,6 +106,7 @@ import * as drummer from './drummer.js';
 import * as start from './start.js';
 import * as takes from './takes.js';
 import * as tape from './tape.js';
+import { mountFilm } from './film.js';
 
 export const ORDER = ['room', 'shop', 'drummer', 'start', 'takes', 'tape'];
 const MODULES = { room, shop, drummer, start, takes, tape };
@@ -260,6 +262,7 @@ function mountGuitar(el, ctx) {
     else if (id === 'glass') r = busy() ? { ok: false, error: 'The control room is through the glass once the take is in.' } : (app.liveRoom.close(), { ok: true });
     else if (id === 'shop') r = { ok: gr.world === 'shop' ? camera.zoomTo('stage') : camera.zoomTo('wall') };
     else if (id === 'monitor') r = toggleMonitor();
+    else if (id === 'film') r = film ? (film.toggle(), { ok: true }) : { ok: false, error: 'This studio has no camera.' };
     else if (typeof id === 'string' && id.startsWith('cam:')) {
       const t = id.slice(4);
       r = gr.world === 'stage' && STAGE_CAMS.includes(t) ? { ok: camera.zoomTo(t) } : { ok: false, error: 'The camera can’t go there from here.' };
@@ -302,6 +305,9 @@ function mountGuitar(el, ctx) {
       parts[name] = v;
     } catch (e) { console.error('guitar room: mounting', name, e); views[name] = {}; parts[name] = null; }
   }
+  // the camera (./film.js): the header's Camera and its monitor, the frame's like the monitor lamp
+  let film = null;
+  try { film = mountFilm(R); } catch (e) { console.error('guitar room: the camera', e); }
   const offKeys = installKeys({ ui, gr: () => gr, run: () => L.run, live: () => !!L.open && L.screen === 'guitar', press: (id) => press(id) });
   camera.refit();
 
@@ -309,7 +315,7 @@ function mountGuitar(el, ctx) {
     press(id) {
       // (app.liveRoom.press: the room's own ids first; 'glass' falls through to the live room when the room isn't up)
       const r = press(id);
-      return r && (r.ok || ownerOf(id) || /^(space|back|shop|monitor|cam:)/.test(id)) ? r : false;
+      return r && (r.ok || ownerOf(id) || /^(space|back|shop|monitor|film|cam:)/.test(id)) ? r : false;
     },
     where() {
       // (the camera's 'gs' target is Getting started's, ./start.js: the header reads it as that)
@@ -325,6 +331,7 @@ function mountGuitar(el, ctx) {
     },
     unmount() {
       offKeys();
+      try { film?.unmount(); } catch (e) { console.error('guitar room unmount: the camera', e); }
       for (const name of [...ORDER].reverse()) { try { views[name]?.unmount?.(); } catch (e) { console.error('guitar room unmount', name, e); } }
       offCam(); offRig(); rig.dispose(); camera.dispose();
       try { app.input?.audio?.monitorVia?.(null); } catch { /* fine */ }

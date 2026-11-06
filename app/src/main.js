@@ -35,6 +35,7 @@ const MODULES = [
   './agent/arrange-tool.js', // "Build a band around it" (core/arrange.js): Sketch's Band button, Shift+B, the arrange_around tool
   './agent/arrangement-tool.js', // the arrange_song tool (core/arrangement.js: duplicate sections, insert/delete bars, repeat, split)
   './input/importers.js', // MIDI and audio files dropped in (or Song menu → Import MIDI… / Import audio…)
+  './video/index.js', // the music video (app.video): the camera's films cut to the song; Song ▸ Export ▸ Music video, export_video
   './ui/reference.js', // the Reference tab and the compare_to_reference tool; before the bridges so MCP clients list it
   './ui/plugin.js', // device windows (a device opened big: app.plugin) and the show_device tool; before the bridges too
   './ui/sounds.js', // the sound card (app.sounds: trying an instrument by ear, Keep and Back); after plugin.js and input/index.js

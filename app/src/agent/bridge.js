@@ -57,9 +57,12 @@ export default function (app) {
     let body;
     try {
       // export_take is a local MCP client's (server/mcp.js), never the studio's catalog: it writes a file over there
+      // (and export_video, the music video's makings: app.video, video/index.js)
       const result = ev.tool === 'export_take'
         ? await (await import('./take-export.js')).exportTake(app, ev.input || {}, ev.id)
-        : await app.tools.run(ev.tool, ev.input || {}, { by });
+        : ev.tool === 'export_video'
+          ? app.video ? await app.video.exportVideo(ev.input || {}, ev.id) : { error: 'This studio has no music video module.' }
+          : await app.tools.run(ev.tool, ev.input || {}, { by });
       body = { id: ev.id, result };
     } catch (e) { body = { id: ev.id, error: String(e && e.message || e) }; }
     app.presence.status('', by);

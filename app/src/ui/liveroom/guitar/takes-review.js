@@ -74,7 +74,7 @@ export function createReview(R, on) {
     const b0 = s0 - bpb, b1 = Math.max(pe + 2 * bpb, recEnd + bpb / 2);
     V = { T, p, line, part, i, next, c, s0, pe, cin, cout, recEnd, left, bpb, b0, b1, spb: 60 / (p.tempo || 120) };
     const n = T.take || 1;
-    title.textContent = `${part.name}${T.side === 'R' ? ', the other side' : ''}: take ${n}`;
+    title.textContent = `${part.name}${T.side === 'R' ? (p.room?.place === 'acoustic' ? ', the double' : ', the other side') : ''}: take ${n}`;
     const ring = Math.max(0, cout - pe), stopped = Math.floor((recEnd - s0) / bpb) + 1;
     meta.textContent = T.side === 'R' && T.pairWords ? T.pairWords
       : recEnd < pe - 1e-3 ? `You stopped in bar ${Math.max(1, stopped)} of ${fmt(part.bars)}; the rest of the part keeps what it had.`

@@ -7,7 +7,8 @@
 //
 //   createRecView(R) -> { show(pass), hide(), frame(pass), shown() }
 //     pass = { side, name, n (the take's number on its side), from (the part's 1, beats), bars (the part's, or null for a
-//       new one), count (the count's beats, 0 for none), bpb, prev (the part before, or null), countOn }
+//       new one), count (the count's beats, 0 for none), bpb, prev (the part before, or null), countOn, front (the front
+//       room: the other side is called the double) }
 //     frame(pass): from the shell's loop: the count's numeral or the bar, and the strip (the input's level, read now,
 //       laid on the grid where the transport is: what you play, where you play it; the part's end marked)
 
@@ -56,11 +57,12 @@ export function createRecView(R) {
     if (ph !== phase || force) {
       phase = ph;
       lamp.classList.toggle('grt-recl', ph === 'take');
-      const other = P.side === 'R' ? 'the other side, ' : '';
+      // (the front room's other side is the double: the same part again on Guitar R, Guitar L playing under it)
+      const side = P.side !== 'R' ? '' : P.front ? 'the double' : 'the other side';
       top.textContent = ph === 'count'
-        ? P.side === 'R' ? 'Counting in: the other side. Your left take plays under it.' : P.count && P.prev ? `Counting in over the end of ${P.prev}` : P.count ? 'Counting in' : P.prev ? `In over the end of ${P.prev}` : 'Straight in'
-        : `Recording ${other}take ${P.n}`;
-      part.textContent = P.name + (P.side === 'R' ? ', the other side' : '');
+        ? side ? (P.front ? 'Counting in: the double, on Guitar R. Guitar L plays under it.' : 'Counting in: the other side. Your left take plays under it.') : P.count && P.prev ? `Counting in over the end of ${P.prev}` : P.count ? 'Counting in' : P.prev ? `In over the end of ${P.prev}` : 'Straight in'
+        : `Recording ${side ? `${side}, ` : ''}take ${P.n}`;
+      part.textContent = P.name + (side ? `, ${side}` : '');
       count.hidden = ph !== 'count';
       bar.hidden = strip.hidden = ph !== 'take';
       kStop.classList.toggle('grt-dim', ph === 'count');

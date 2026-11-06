@@ -99,6 +99,12 @@ meter on the wall; there's no amp, so the guitar goes through the board (a soft 
 off) and Slide Rule's low cut, and plays back clean. It's set for a guitar whose hardest strum peaks around −9 dBFS on
 the meter. The drummer plays brushes. `S` still goes through to the shop if you want an amp after all.
 
+Doubles: keep a take on Guitar L and the talkback asks "Double it on Guitar R (D)?". `D`, or **Double it on Guitar R**
+on the part line, records the same part again on Guitar R with the same count-in, the drums under it and Guitar L
+playing back; the talkback says how close it sits to Guitar L. Keep it and the pair plays panned L70 and R70, wide but
+not hard; a part with one take plays in the middle. With the camera on both takes are filmed, and the music video shows
+them side by side.
+
 ### The drummer
 
 `Space` starts the drummer and stops them: a plain guide beat by default, played where the song has no drums of its

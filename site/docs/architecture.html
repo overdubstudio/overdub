@@ -63,7 +63,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 171 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 172 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -2233,6 +2233,17 @@ pixels (<code>room-pixels.js</code> <code>drawStage({ place })</code>) and, with
 stand, a stool, a mic on a boom) where the stack stands, its box the camera's <code>head</code> and <code>cab</code>, the input meter on
 the wall over it; the kit's head says HUSH (<code>drummer-kit.js</code> <code>look</code>); the header and the talkback's context name the
 place. Checks: <code>test/unit/acoustic-room.test.js</code>, <code>tools/liveroom/checks-acoustic.js</code> (ONLY=acoustic).</li>
+<li><strong>The front room's doubles</strong> (AJ, 2026-11-05): the guitar room's other side (<code>takes.js</code> <code>press('side')</code>, <code>D</code> or the
+part line's button: the same part again on Guitar R, the same count-in and drums, Guitar L playing under it, measured
+against it by <code>tight.js</code> <code>measurePair</code>, whose <code>bpb</code> option names bars in the song's meter) is called the double here.
+After a kept take on Guitar L the talkback offers it (<code>takes-lines.js</code> <code>gtake.double</code>: &quot;Double it on Guitar R
+(D)?&quot;); kept, <code>gtake.doubled</code> says where the pair sits. The pair is <code>ACOUSTIC_PANS</code> (L70 and R70, measured: two
+strummed takes through the board read 0.7 LU over one take centred, correlation 0.73, the side 8.1 dB under the mid;
+hard pans read −0.01): <code>acousticSetup</code> puts Guitar R there, and <code>double.js</code>'s pan lane mirrors Guitar R's pan as the
+place set it (<code>room.managed</code>, never the fader you moved; 1, hard, in the club and in a song that doesn't say), so
+Guitar L goes to L70 once a part has both sides and stays centred in a part with one. The cut (<code>video/cut.js</code>) shows
+a doubled part as a split, Guitar L then Guitar R. Checks: <code>test/unit/acoustic-doubles.test.js</code>,
+<code>tools/liveroom/checks-doubles.js</code> (ONLY=doubles).</li>
 <li><strong>The meter</strong> (<code>core/liveroom/guitar/guides.js</code>, <code>beats-grid.js</code> <code>planMeter</code>): the drummer's plate has the meter
 (its button, <code>⇧T</code>, action <code>meter</code> | <code>meter:&lt;n&gt;/&lt;d&gt;</code>): 4/4, 3/4 and 6/8 in turn, <code>project.set { meter }</code> by you,
 refused once the song has a part or a take. <code>GUIDE_ID</code> is the guide in the song's meter: <code>GUIDE</code> in 4/4, else

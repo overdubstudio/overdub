@@ -18,6 +18,8 @@
 //   ACOUSTIC_DB                    the guitars' fader, measured (below; tools/liveroom/checks-acoustic.js measures it
 //                                  again)
 //   DRUMS_DB                       the brushes' fader, measured: the guide sits under the guitar (below)
+//   ACOUSTIC_PANS                  the double's pans, L70 and R70: Guitar R's from the setup, Guitar L's once a part
+//                                  has both sides (measured, below; tools/liveroom/checks-doubles.js)
 //   ACOUSTIC_PINS                  the riser's cards: the guide, then four soft grooves from the library (4/4: in 3/4
 //                                  or 6/8 a card plays the top of each of its bars, beats.js)
 //   acousticSetup({ tuning, stack }) -> a setup (core/liveroom/places.js setupOf's shape) for planPlace
@@ -66,6 +68,16 @@ export const ACOUSTIC_DB = 4.7;
 // -23.5. The cards read 3 to 7 LU under the guide (the rim card quietest).
 export const DRUMS_DB = -3.3;
 
+// The double's pans (two takes of a part, Guitar L and Guitar R): wide, not hard. Guitar R sits at R70 from the setup
+// and Guitar L at L70 once a part has both sides (the pan lane mirrors R's: core/liveroom/double.js; a part on one
+// side plays centred). Measured: two strummed takes of the same part (seeded apart, a few ms off each other, as two
+// passes are), each at a -9 dBFS peak through the board at ACOUSTIC_DB, rendered offline in Chromium, BS.1770. The
+// pair at 70 reads -16.4 LUFS against the take alone centred at -17.1 (the pan law keeps a side at full level, so the
+// double adds 0.7 LU and the fader stays), its channels within 0.1 dB, correlation 0.73, the side 8.1 dB under the
+// mid. At 60: 0.85 and -11.0 dB, narrower; at 80: 0.55 and -5.3; hard (100): -0.01 and 0.1 dB, two guitars in
+// two speakers with a hole between. tools/liveroom/checks-doubles.js measures it again.
+export const ACOUSTIC_PANS = Object.freeze({ guitarL: -0.7, guitarR: 0.7 });
+
 export const ACOUSTIC_PINS = Object.freeze([
   Object.freeze({ id: 'p1', groove: GUIDE_ID, name: 'Guide' }),
   Object.freeze({ id: 'p2', groove: 'pop/eighths', name: 'Eighths' }),
@@ -83,7 +95,7 @@ export function acousticSetup({ tuning = null, stack = null } = {}) {
   const eq = { device: 'core.eq8', params: { ...ACOUSTIC_EQ }, on: true };
   const tracks = [];
   for (const t of S.tracks) {
-    if (t.role === 'guitarL' || t.role === 'guitarR') tracks.push({ ...clone(t), inserts: [...clone(chain), clone(eq)], gain: ACOUSTIC_DB });
+    if (t.role === 'guitarL' || t.role === 'guitarR') tracks.push({ ...clone(t), inserts: [...clone(chain), clone(eq)], gain: ACOUSTIC_DB, ...(t.role === 'guitarR' ? { pan: ACOUSTIC_PANS.guitarR } : {}) });
     else if (t.role === 'drums') tracks.push({ ...clone(t), instrument: { device: 'core.brushkit', params: { ...BRUSHES } }, inserts: [], gain: DRUMS_DB });
   }
   const names = Object.fromEntries(tracks.map((t) => [t.role, t.name]));

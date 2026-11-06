@@ -6,7 +6,8 @@
 //
 //   createPartLine(R, on) -> { el, render(model), frame(beat), dropAt(x, y, { final, kind }), dragging(), dispose() }
 //     on = { pick(id | 'new'), play(id), remove(id), move(id, to), rename(id, name), add(at), other(), key(id) }
-//     model = { line (partLine), sel (section id | 'new' | null), beats: { [section]: name }, canOther, song }
+//     model = { line (partLine), sel (section id | 'new' | null), beats: { [section]: name }, canOther, song, other? }
+//       other: the other side's button's words ('The other side'; the front room's 'Double it on Guitar R')
 //     dropAt(clientX, clientY, { final, kind: 'part' | 'riff', id }) -> index | null   where a card or a riff dropped
 //       there lands on the line (0: before the first part), lighting that gap while it's not final; the riff tray's
 //       drag asks it too (the tape stream's), then calls R.parts.takes.place(riff, { at })
@@ -109,7 +110,7 @@ export function createPartLine(R, on) {
       h('span.grt-name', 'The part line'),
       h('span', n ? `${plural(n, 'part')}, ${plural(bars, 'bar')}, ${Math.round(secs)} s` : 'empty'),
       h('span.grt-gap'),
-      m.canOther ? h('button.grt-txt', { type: 'button', onclick: () => on.other() }, 'The other side', kbd('D')) : null,
+      m.canOther ? h('button.grt-txt.grt-other', { type: 'button', onclick: () => on.other() }, m.other || 'The other side', kbd('D')) : null,
       selCard ? h('span.grt-help', kbd('Enter'), 'play from the selected part') : null,
       n ? h('span.grt-help', kbd('Home'), 'from the top') : null,
       n ? h('span.grt-help', kbd('N'), 'a new part', kbd('⇧N'), 'before') : h('span.grt-help', kbd('N'), 'a new part'),

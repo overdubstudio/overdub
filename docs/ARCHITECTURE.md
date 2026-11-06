@@ -788,12 +788,12 @@ import { createEngine } from './engine/engine.js';
 const engine = createEngine(store);
 await engine.start();                 // from a user gesture: AudioContext, worklets, the graph for the project
 engine.ctx                            // the AudioContext
-engine.play(fromBeat?, { countIn: { beats, preroll = true } }?) ; engine.stop({ live }?) ; engine.seek(beat) ; engine.toggle()
+engine.play(fromBeat?, { countIn: { beats, preroll = true, voice, hits, pulse } }?) ; engine.stop({ live }?) ; engine.seek(beat) ; engine.toggle()
 engine.playing ; engine.beat          // transport state; beat is the audible position (for the playhead), < 0 in a count-in
 engine.starting                       // a play() waiting (the engine starting, a renew): stop() or silence() cancels it
 engine.gen                            // counts transport starts (play, seek); a loop wrap is the same run
 engine.gridBeat                       // the same moment unwrapped: it doesn't jump back at a loop wrap (null stopped)
-engine.counting                       // { from, until, beats, preroll, time } while a count-in is heard, else null
+engine.counting                       // { from, until, beats, preroll, pulse, time } while a count-in is heard, else null
 engine.beatAt(perfMs)                 // the audible song beat at a performance.now() time (pass event.timeStamp)
 engine.click = { on, whileRecording, level }   // assign any of them; reads back a copy. level: dB, -60..+6
 engine.metronome = true | false       // = engine.click.on (kept)
@@ -2383,7 +2383,11 @@ which draws nothing itself:
   −2.5 dB at 250 Hz, a shelf over 8 kHz), at `ACOUSTIC_DB` (+4.7: a strum peaking at −9 dBFS reads −17.1 LUFS, the
   kitchen's `TAKE_LEVEL`, rendered in Chromium); the Drums on Rusty Brushes at `DRUMS_DB` (−3.3: the 3/4 guide 8 LU
   under that guitar, 5.3 in 4/4, 6.4 in 6/8), no bass, the Bare finish, no `rig` id, and `ACOUSTIC_PINS` (the guide,
-  Eighths, Boom-chick, Rim, Two-feel). The streams read the place only where it shows: the stage draws the front room's
+  Eighths, Boom-chick, Rim, Two-feel). `ACOUSTIC_PINS_BY_METER` holds the riser's cards in each meter the plate offers:
+  4/4 those, 3/4 the guide, Brush waltz, Jazz waltz and Kick on one (pins `p6`-`p8`), 6/8 the guide, Ballad, Shuffle
+  and Sparse (`p9`-`p11`); the others are house beats in their own meter (`guides.js` `FRONT_BEATS`, ids
+  `front/<slug>`, written for the brushes; `beats.js` `grooveOfBeat` looks there before the library, so the book, its
+  counts and `find_grooves` don't hold them), measured 3 to 7 LU under their meter's guide. The streams read the place only where it shows: the stage draws the front room's
   pixels (`room-pixels.js` `drawStage({ place })`) and, with no amp in the chain, the spot (`drawSpot`: a guitar on its
   stand, a stool, a mic on a boom) where the stack stands, its box the camera's `head` and `cab`, the input meter on
   the wall over it; the kit's head says HUSH (`drummer-kit.js` `look`); the header and the talkback's context name the
@@ -2395,7 +2399,13 @@ which draws nothing itself:
   eighths, kick on the 1, snare on the 4), so the riser's Guide card follows too. A groove in another meter than the
   song's (the library's are 4/4) is played a bar of the song at a time from the top of its own bar, cut at the bar
   line (`beats.js` `notesOf`), so a 1 is always a 1. Parts, bar lines, the count-in (three sticks in 3/4) and the
-  takes read `beatsPerBar(p.meter)` already; 6/8 counts three quarter-note sticks, not two dotted quarters.
+  takes read `beatsPerBar(p.meter)` already. In the front room `planMeter` also puts the new meter's cards on the riser
+  (a `room.set { pins, beat? }` after the `project.set`, one step, one undo; the riser's beat on a card goes to the card
+  in its place, else the guide), while the riser is one of `ACOUSTIC_PINS_BY_METER`'s sets as written; a riser you
+  changed keeps its cards. Its count-in in 6/8 is two dotted-quarter sticks a bar: `guides.js` `countPulse(p)` (1.5
+  there, 1 everywhere else, the electric places included) goes to the deck's `countIn({ pulse })` and the engine's
+  count-in `pulse`, which puts the count's sticks that far apart from each bar line (its `hits` and `sounded` then
+  count sticks); the kit's head counts 1 2 with them. The click past the count is on the beats, as ever.
 - **The drummer** (`drummer.js` with `drummer-jam.js`, `-kit.js`, `-book.js`; `core/liveroom/guitar/beats.js` and
   `beats-grid.js`): the riser's plate and cards, the kit, and the book in the kit's zoom. A card picked is
   `room.set { beat: 'pin:<id>' }` by you (a run of picks one step); with the part line up and a part selected, that

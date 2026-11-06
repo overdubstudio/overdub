@@ -73,6 +73,36 @@ export const ACOUSTIC_PINS = Object.freeze([
   Object.freeze({ id: 'p4', groove: 'pop/rim-and-floor', name: 'Rim' }),
   Object.freeze({ id: 'p5', groove: 'jazz/two-feel', name: 'Two-feel' }),
 ]);
+// The riser's cards in each meter the drummer's plate offers (AJ, 2026-11-05: the 4/4 cards above, cut at the bar line,
+// were all the front room had in 3/4 and 6/8). The guide card is p1 in every meter (the guide is the meter's own,
+// guides.js); the others are the front room's house beats in that meter (guides.js FRONT_BEATS), their pin ids the
+// meter's own, so a 'pin:<id>' never comes to mean a card of another meter. The plate's meter button swaps them in the
+// same step as the meter (beats-grid.js planMeter), while the riser is one of these sets as written.
+// Their levels, measured (Rusty Brushes, its Brushes preset, at DRUMS_DB, the drums alone, eight bars at 92 rendered
+// in Node, BS.1770; the guide in 3/4 reads -25.1 LUFS and in 6/8 -23.3 to -23.6): 3/4 Brush waltz -30.8 (5.7 under the
+// guide), Jazz waltz -29.8 (4.7), Kick on one -31.6 (6.5); 6/8 ballad -29.7 (6.2), 6/8 shuffle -28.9 (5.4), 6/8 sparse
+// -29.9 (6.6). The 4/4 cards against the 4/4 guide's -22.5: Eighths and Boom-chick -27.9 (5.4), Two-feel -28.9 (6.4),
+// Rim -32.0 (9.5). tools/liveroom/checks-acoustic.js measures the new ones again (3 to 7 LU under the guide).
+export const ACOUSTIC_PINS_BY_METER = Object.freeze({
+  '4/4': ACOUSTIC_PINS,
+  '3/4': Object.freeze([
+    ACOUSTIC_PINS[0],
+    Object.freeze({ id: 'p6', groove: 'front/brush-waltz', name: 'Brush waltz' }),
+    Object.freeze({ id: 'p7', groove: 'front/jazz-waltz', name: 'Jazz waltz' }),
+    Object.freeze({ id: 'p8', groove: 'front/kick-on-one', name: 'Kick on one' }),
+  ]),
+  '6/8': Object.freeze([
+    ACOUSTIC_PINS[0],
+    Object.freeze({ id: 'p9', groove: 'front/6-8-ballad', name: 'Ballad' }),
+    Object.freeze({ id: 'p10', groove: 'front/6-8-shuffle', name: 'Shuffle' }),
+    Object.freeze({ id: 'p11', groove: 'front/6-8-sparse', name: 'Sparse' }),
+  ]),
+});
+// the front room's cards for a meter ([n, d] or 'n/d'), or null for a meter the plate doesn't offer
+export function acousticPins(meter) {
+  const k = Array.isArray(meter) ? meter.join('/') : String(meter || '4/4');
+  return Object.hasOwn(ACOUSTIC_PINS_BY_METER, k) ? ACOUSTIC_PINS_BY_METER[k] : null;
+}
 
 const BRUSHES = { tune: 0, decay: 100, tone: 0, level: 0, kick_level: -4, snare_level: 4, swirl_level: 6, hat_level: 0, toms_level: -3, ride_level: 8, crash_level: -2 };
 

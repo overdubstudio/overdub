@@ -44,12 +44,13 @@
 // waltz in 3/4, two pulses of three in 6/8; GUIDE itself in 4/4), wherever GUIDE_ID is played or drawn; and a groove
 // in another meter than the song's (the library's are all 4/4) is played a bar of the song at a time, from the top of
 // its own bar, cut at the song's bar line (a 4/4 groove in 3/4 plays its first three beats, then starts its next bar
-// on the 1), so the 1 is always the 1.
+// on the 1), so the 1 is always the 1. The front room's cards in 3/4 and 6/8 ('front/<slug>', ./guides.js FRONT_BEATS)
+// are house beats in their own meter, played as the guide is (not the library's house rules) at the house's touch.
 
 import { parseGrooves, getGroove, pieceOf, realize, MARKS } from '../../grooves.js';
 import { beatsPerBar } from '../../music.js';
 import { roomOf, partOf } from '../model.js';
-import { guideFor } from './guides.js';
+import { guideFor, frontBeat } from './guides.js';
 
 export const GUIDE_ID = 'house/guide';
 export const GUIDE_TEXT = [
@@ -101,6 +102,9 @@ export function grooveOfBeat(p, beat) {
     const length = bpb * Math.max(1, Math.ceil((Math.max(0, ...hits.map((x) => x.t)) + 1e-6) / bpb));
     return { ...base, id: beat, name: pin.name || base.name, length, bars: length / bpb, hits, rows: rowsOfHits(hits) };
   }
+  // (the front room's cards in 3/4 and 6/8, house beats beside the guide: ./guides.js FRONT_BEATS)
+  const front = frontBeat(beat);
+  if (front) return front;
   try { return getGroove(beat) || null; } catch { return null; }
 }
 const MARK_OF = (v) => (v >= 0.95 ? 'X' : v >= 0.7 ? 'x' : v >= 0.55 ? 'O' : v >= 0.4 ? 'o' : 'g');

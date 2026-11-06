@@ -104,8 +104,11 @@ the meter. The drummer plays brushes. `S` still goes through to the shop if you 
 `Space` starts the drummer and stops them: a plain guide beat by default, played where the song has no drums of its
 own, never kept. The plate's **4/4** button (or `⇧T`) sets the meter, before the first part: 3/4 makes the guide a
 waltz (the kick on the 1, the hat on every beat) and the count-in three sticks, 6/8 puts the kick on the 1 and the
-snare on the 4. The cards on the riser are grooves in 4/4; in another meter each plays the top of its bar and starts
-again on the 1. The beat cards on the riser are this song's few (`[` `]` or a click picks one); `K` opens the book,
+snare on the 4. In the front room the cards on the riser change with the meter: in 3/4 a brush waltz, a jazz waltz
+and a kick on one; in 6/8 a ballad, a shuffle and a sparse one; in 4/4 the cards it opened with. The count-in in 6/8
+there is two sticks a bar, a dotted quarter apart. If you've changed the riser's cards, they stay. `⌘Z` takes the
+meter and its cards back together. Anywhere else the cards are grooves in 4/4; in another meter each plays the
+top of its bar and starts again on the 1. The beat cards on the riser are this song's few (`[` `]` or a click picks one); `K` opens the book,
 every groove the drummer knows, where you edit the cards on the riser, pin a new one or play one now. `←` `→` move
 the tempo (`⇧` for ten) until there's a take, and `T` taps it. Nothing else plays unless you ask: no bass, no fills.
 

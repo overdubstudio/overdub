@@ -63,7 +63,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 171 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 172 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -774,12 +774,12 @@ the child, so the samples are its own: this stops a kernel rewriting the report,
 const engine = createEngine(store);
 await engine.start();                 <span class="c">// from a user gesture: AudioContext, worklets, the graph for the project</span>
 engine.ctx                            <span class="c">// the AudioContext</span>
-engine.play(fromBeat?, { countIn: { beats, preroll = true } }?) ; engine.stop({ live }?) ; engine.seek(beat) ; engine.toggle()
+engine.play(fromBeat?, { countIn: { beats, preroll = true, voice, hits, pulse } }?) ; engine.stop({ live }?) ; engine.seek(beat) ; engine.toggle()
 engine.playing ; engine.beat          <span class="c">// transport state; beat is the audible position (for the playhead), &lt; 0 in a count-in</span>
 engine.starting                       <span class="c">// a play() waiting (the engine starting, a renew): stop() or silence() cancels it</span>
 engine.gen                            <span class="c">// counts transport starts (play, seek); a loop wrap is the same run</span>
 engine.gridBeat                       <span class="c">// the same moment unwrapped: it doesn't jump back at a loop wrap (null stopped)</span>
-engine.counting                       <span class="c">// { from, until, beats, preroll, time } while a count-in is heard, else null</span>
+engine.counting                       <span class="c">// { from, until, beats, preroll, pulse, time } while a count-in is heard, else null</span>
 engine.beatAt(perfMs)                 <span class="c">// the audible song beat at a performance.now() time (pass event.timeStamp)</span>
 engine.click = { on, whileRecording, level }   <span class="c">// assign any of them; reads back a copy. level: dB, -60..+6</span>
 engine.metronome = true | false       <span class="c">// = engine.click.on (kept)</span>
@@ -2228,7 +2228,11 @@ little wet; Echo Reef off) and no amp or cab, then Slide Rule (<code>ACOUSTIC_EQ
 −2.5 dB at 250 Hz, a shelf over 8 kHz), at <code>ACOUSTIC_DB</code> (+4.7: a strum peaking at −9 dBFS reads −17.1 LUFS, the
 kitchen's <code>TAKE_LEVEL</code>, rendered in Chromium); the Drums on Rusty Brushes at <code>DRUMS_DB</code> (−3.3: the 3/4 guide 8 LU
 under that guitar, 5.3 in 4/4, 6.4 in 6/8), no bass, the Bare finish, no <code>rig</code> id, and <code>ACOUSTIC_PINS</code> (the guide,
-Eighths, Boom-chick, Rim, Two-feel). The streams read the place only where it shows: the stage draws the front room's
+Eighths, Boom-chick, Rim, Two-feel). <code>ACOUSTIC_PINS_BY_METER</code> holds the riser's cards in each meter the plate offers:
+4/4 those, 3/4 the guide, Brush waltz, Jazz waltz and Kick on one (pins <code>p6</code>-<code>p8</code>), 6/8 the guide, Ballad, Shuffle
+and Sparse (<code>p9</code>-<code>p11</code>); the others are house beats in their own meter (<code>guides.js</code> <code>FRONT_BEATS</code>, ids
+<code>front/&lt;slug&gt;</code>, written for the brushes; <code>beats.js</code> <code>grooveOfBeat</code> looks there before the library, so the book, its
+counts and <code>find_grooves</code> don't hold them), measured 3 to 7 LU under their meter's guide. The streams read the place only where it shows: the stage draws the front room's
 pixels (<code>room-pixels.js</code> <code>drawStage({ place })</code>) and, with no amp in the chain, the spot (<code>drawSpot</code>: a guitar on its
 stand, a stool, a mic on a boom) where the stack stands, its box the camera's <code>head</code> and <code>cab</code>, the input meter on
 the wall over it; the kit's head says HUSH (<code>drummer-kit.js</code> <code>look</code>); the header and the talkback's context name the
@@ -2240,7 +2244,13 @@ refused once the song has a part or a take. <code>GUIDE_ID</code> is the guide i
 eighths, kick on the 1, snare on the 4), so the riser's Guide card follows too. A groove in another meter than the
 song's (the library's are 4/4) is played a bar of the song at a time from the top of its own bar, cut at the bar
 line (<code>beats.js</code> <code>notesOf</code>), so a 1 is always a 1. Parts, bar lines, the count-in (three sticks in 3/4) and the
-takes read <code>beatsPerBar(p.meter)</code> already; 6/8 counts three quarter-note sticks, not two dotted quarters.</li>
+takes read <code>beatsPerBar(p.meter)</code> already. In the front room <code>planMeter</code> also puts the new meter's cards on the riser
+(a <code>room.set { pins, beat? }</code> after the <code>project.set</code>, one step, one undo; the riser's beat on a card goes to the card
+in its place, else the guide), while the riser is one of <code>ACOUSTIC_PINS_BY_METER</code>'s sets as written; a riser you
+changed keeps its cards. Its count-in in 6/8 is two dotted-quarter sticks a bar: <code>guides.js</code> <code>countPulse(p)</code> (1.5
+there, 1 everywhere else, the electric places included) goes to the deck's <code>countIn({ pulse })</code> and the engine's
+count-in <code>pulse</code>, which puts the count's sticks that far apart from each bar line (its <code>hits</code> and <code>sounded</code> then
+count sticks); the kit's head counts 1 2 with them. The click past the count is on the beats, as ever.</li>
 <li><strong>The drummer</strong> (<code>drummer.js</code> with <code>drummer-jam.js</code>, <code>-kit.js</code>, <code>-book.js</code>; <code>core/liveroom/guitar/beats.js</code> and
 <code>beats-grid.js</code>): the riser's plate and cards, the kit, and the book in the kit's zoom. A card picked is
 <code>room.set { beat: 'pin:&lt;id&gt;' }</code> by you (a run of picks one step); with the part line up and a part selected, that

@@ -14,7 +14,8 @@
 //   drummer.tempo     { bpm }              the tempo moved
 //   drummer.tempo.set {}                   the tempo can't move once a take is in
 //   drummer.tap       { bpm }              a tapped tempo
-//   drummer.meter     { meter, sticks }    the meter moved (the plate's button, ⇧T): what the guide plays now
+//   drummer.meter     { meter, sticks, cards }   the meter moved (the plate's button, ⇧T): what the guide plays now;
+//                                          cards: the front room's riser has the meter's own cards now
 //   drummer.pinned    { name }             a groove pinned to the riser
 //   drummer.unpinned  { name }             a card taken off the riser
 //   drummer.full      { max }              the riser is full
@@ -34,11 +35,12 @@ export const LINES = {
   'drummer.tempo': { text: ({ bpm }) => `${bpm} BPM.` },
   'drummer.tempo.set': { text: () => 'The tempo’s set once there’s a take: the takes were played at it.' },
   'drummer.meter': {
-    text: ({ meter = '3/4', sticks = 3 } = {}) => {
+    text: ({ meter = '3/4', sticks = 3, cards = false } = {}) => {
       const guide = meter === '3/4' ? 'the guide’s a waltz now, the kick on the 1 and the hat on every beat'
         : meter === '6/8' ? 'the guide plays two threes a bar, the kick on the 1 and the snare on the 4'
           : meter === '4/4' ? 'the guide’s back to its backbeat' : 'the guide puts the kick on the 1';
-      return `${meter}: ${guide}. The count-in is ${sticks} sticks.`;
+      const riser = cards ? ', and the riser’s cards with it' : '';
+      return `${meter}${riser}: ${guide}. The count-in is ${sticks} sticks${meter === '6/8' && sticks === 2 ? ' a bar, a dotted quarter apart' : ''}.`;
     },
   },
   'drummer.tap': { text: ({ bpm }) => `${bpm} BPM, from your taps.` },

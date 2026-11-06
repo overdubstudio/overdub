@@ -15,14 +15,25 @@ import {
   ACOUSTIC_DB,
   DRUMS_DB,
   ACOUSTIC_PINS,
+  ACOUSTIC_PINS_BY_METER,
   ACOUSTIC_EQ,
+  acousticPins,
 } from '../../app/src/core/liveroom/guitar/acoustic.js';
 import { isGuitarRoom } from '../../app/src/core/liveroom/guitar/setup.js';
 import { rigOf } from '../../app/src/core/liveroom/guitar/rig.js';
 import { GUIDE, GUIDE_ID, grooveOfBeat, jamOps, beatOps } from '../../app/src/core/liveroom/guitar/beats.js';
-import { guideFor, GUIDES } from '../../app/src/core/liveroom/guitar/guides.js';
+import {
+  guideFor,
+  GUIDES,
+  FRONT_BEATS,
+  FRONT_IDS,
+  frontBeat,
+  countPulse,
+  countSticks,
+} from '../../app/src/core/liveroom/guitar/guides.js';
+import { planPlace } from '../../app/src/core/liveroom/plans.js';
 import { planMeter, METERS, meterName, rowsOf, riserOf } from '../../app/src/core/liveroom/guitar/beats-grid.js';
-import { getGroove } from '../../app/src/core/grooves.js';
+import { getGroove, library } from '../../app/src/core/grooves.js';
 import '../../app/src/devices/builtin/index.js';
 
 const NAME = { 36: 'K', 38: 'S', 42: 'h' };
@@ -159,13 +170,15 @@ describe('the guide in the song’s meter', () => {
 });
 
 describe('the meter from the drummer’s plate', () => {
-  test('round 4/4, 3/4, 6/8, one project.set each', () => {
+  test('round 4/4, 3/4, 6/8, one project.set each (in the front room, the riser’s cards with it)', () => {
     const store = room();
     const seen = [];
     for (let i = 0; i < METERS.length; i++) {
       const pl = planMeter(store.get(), 'next');
-      assert.equal(pl.ops.length, 1);
+      assert.equal(pl.ops.length, 2);
       assert.equal(pl.ops[0].type, 'project.set');
+      assert.equal(pl.ops[1].type, 'room.set');
+      assert.ok(pl.cards);
       assert.ok(store.dispatch(pl.ops, { by: 'you', label: pl.label }).ok);
       seen.push(meterName(store.get().meter));
     }
@@ -182,5 +195,177 @@ describe('the meter from the drummer’s plate', () => {
     const pl = planMeter(store.get(), '3/4');
     assert.equal(pl.ops.length, 0);
     assert.match(pl.error, /first part/);
+  });
+});
+
+// a bar of a beat as "t:piece", the pieces by letter (K kick, S snare, W the brush swirl, P the hat's foot, R ride, h hat)
+const LETTER = { 36: 'K', 38: 'S', 33: 'W', 44: 'P', 51: 'R', 42: 'h' };
+const bar = (p, beat) =>
+  jamOps(p, { beat, from: 0, bars: 1 })
+    .ops[0].clip.notes.map((n) => `${Math.round(n.t * 2) / 2}:${LETTER[n.p] || n.p}`)
+    .join(' ');
+
+describe('the front room’s cards in each meter', () => {
+  test('3/4 and 6/8 have cards of their own, house beats in their meter, not in the book', () => {
+    assert.deepEqual(Object.keys(ACOUSTIC_PINS_BY_METER), ['4/4', '3/4', '6/8']);
+    assert.equal(ACOUSTIC_PINS_BY_METER['4/4'], ACOUSTIC_PINS, '4/4 keeps today’s cards');
+    assert.equal(acousticPins([3, 4]), ACOUSTIC_PINS_BY_METER['3/4']);
+    assert.equal(acousticPins('6/8'), ACOUSTIC_PINS_BY_METER['6/8']);
+    assert.equal(acousticPins([5, 4]), null);
+    const ids = new Set();
+    for (const [k, pins] of Object.entries(ACOUSTIC_PINS_BY_METER)) {
+      assert.equal(pins[0].groove, GUIDE_ID, `${k}: the guide first`);
+      assert.equal(pins[0].id, 'p1');
+      for (const x of pins.slice(1)) {
+        assert.ok(!ids.has(x.id), `${x.id}: a pin id of one meter only`);
+        ids.add(x.id);
+      }
+      if (k === '4/4') continue;
+      assert.deepEqual(
+        pins.slice(1).map((x) => x.groove),
+        [...FRONT_IDS[k]],
+      );
+      for (const x of pins.slice(1)) {
+        const g = frontBeat(x.groove);
+        assert.ok(g, x.groove);
+        assert.equal(meterName(g.meter), k, `${x.groove} is written in ${k}`);
+        assert.equal(g.length, 3, 'a bar');
+        assert.equal(getGroove(x.groove), null, 'not in the book');
+        assert.ok(x.name.length <= 24);
+      }
+    }
+    assert.equal(Object.keys(FRONT_BEATS).length, 6);
+    assert.ok(!library().styles.some((s) => s.id === 'front'), 'the library has no style of the front room’s id');
+  });
+  test('each card plays its pattern in its meter, the kick on the 1', () => {
+    const w = room([3, 4]).get(),
+      e = room([6, 8]).get();
+    assert.equal(bar(w, 'front/brush-waltz'), '0:K 1:P 1:W 2:P 2:W', 'boom-swish-swish');
+    assert.equal(bar(w, 'front/jazz-waltz'), '0:R 0:K 1:R 1:P 1:K 1.5:R 2:R 2:K 2.5:S', 'ding, ding-da, ding');
+    assert.equal(bar(w, 'front/kick-on-one'), '0:K 2:P');
+    assert.equal(
+      bar(e, 'front/6-8-ballad'),
+      '0:W 0:K 0.5:W 1:W 1.5:W 1.5:S 2:W 2.5:W',
+      'kick 1, snare 4, the eighths swirled',
+    );
+    assert.equal(bar(e, 'front/6-8-shuffle'), '0:K 0:h 1:h 1.5:h 1.5:S 2.5:h 2.5:K', 'long-short, the kick into the 1');
+    assert.equal(bar(e, 'front/6-8-sparse'), '0:K 1.5:W 1.5:P');
+    // the jazz waltz's kick feathered, under every hit of the others
+    const jz = jamOps(w, { beat: 'front/jazz-waltz', from: 0, bars: 1 }).ops[0].clip.notes;
+    assert.ok(jz.filter((n) => n.p === 36).every((n) => n.v <= 0.35));
+    // two bars: the second starts on the kick, never across the bar line
+    for (const [p, ids] of [
+      [w, FRONT_IDS['3/4']],
+      [e, FRONT_IDS['6/8']],
+    ]) {
+      for (const id of ids) {
+        const n = jamOps(p, { beat: id, from: 0, bars: 2 }).ops[0].clip.notes;
+        assert.ok(
+          n.some((x) => x.p === 36 && Math.abs(x.t - 3) < 0.03),
+          `${id}: bar 2 on the kick`,
+        );
+        assert.ok(n.every((x) => x.t < 6));
+      }
+    }
+  });
+  test('the same twice, and a part’s drums from a card are the card', () => {
+    const store = room([6, 8]);
+    store.dispatch([{ type: 'section.add', section: { id: 's_v', name: 'Verse', start: 0, length: 12 } }], {
+      by: 'you',
+    });
+    const a = beatOps(store.get(), { section: 's_v', beat: 'front/6-8-ballad' }),
+      b = beatOps(store.get(), { section: 's_v', beat: 'front/6-8-ballad' });
+    assert.ok(!a.error);
+    assert.deepEqual(a.ops, b.ops);
+    const clip = a.ops.find((o) => o.type === 'clip.add').clip;
+    // (humanised a few ms: to the nearest eighth)
+    const ks = clip.notes
+      .filter((n) => n.p === 36 || n.p === 38)
+      .map((n) => `${Math.round(n.t * 2) / 2}:${LETTER[n.p]}`);
+    assert.equal(ks.join(' '), '0:K 1.5:S 3:K 4.5:S 6:K 7.5:S 9:K 10.5:S');
+  });
+});
+
+describe('the meter swaps the front room’s cards, one step by you', () => {
+  test('4/4 to 3/4 to 6/8: the meter’s cards, the riser’s beat on the card in its place; one undo each', () => {
+    const store = room();
+    assert.ok(store.dispatch([{ type: 'room.set', patch: { beat: 'pin:p3' } }], { by: 'you' }).ok);
+    const song = () => JSON.stringify({ ...store.get(), meta: null });
+    const before = song();
+    const n0 = store.history.length;
+    const pl = planMeter(store.get(), '3/4');
+    assert.ok(store.dispatch(pl.ops, { by: 'you', label: pl.label }).ok);
+    let p = store.get();
+    assert.equal(store.history.length, n0 + 1, 'one step');
+    assert.equal(store.history.at(-1).label, 'Meter 3/4');
+    assert.deepEqual(p.meter, [3, 4]);
+    assert.deepEqual(
+      p.room.pins.map((x) => x.groove),
+      ACOUSTIC_PINS_BY_METER['3/4'].map((x) => x.groove),
+    );
+    assert.equal(p.room.beat, 'pin:p7', 'the third card: the jazz waltz');
+    assert.deepEqual(
+      riserOf(p).map((c) => c.name),
+      ['Guide', 'Brush waltz', 'Jazz waltz', 'Kick on one'],
+    );
+    store.undo();
+    assert.equal(song(), before, 'undo puts the meter, the cards and the beat back');
+    store.redo();
+    const p2 = planMeter(store.get(), 'next');
+    assert.ok(store.dispatch(p2.ops, { by: 'you', label: p2.label }).ok);
+    p = store.get();
+    assert.deepEqual(p.meter, [6, 8]);
+    assert.deepEqual(
+      p.room.pins.map((x) => x.name),
+      ['Guide', 'Ballad', 'Shuffle', 'Sparse'],
+    );
+    assert.equal(p.room.beat, 'pin:p10');
+    // back to 4/4: today’s cards as they were
+    const p3 = planMeter(store.get(), '4/4');
+    assert.ok(store.dispatch(p3.ops, { by: 'you' }).ok);
+    assert.deepEqual(
+      store.get().room.pins,
+      ACOUSTIC_PINS.map((x) => ({ ...x })),
+    );
+    assert.equal(store.get().room.beat, 'pin:p3');
+  });
+  test('the beat on the fifth card of 4/4 goes to the guide in 3/4; the guide stays the guide', () => {
+    const store = room();
+    store.dispatch([{ type: 'room.set', patch: { beat: 'pin:p5' } }], { by: 'you' });
+    store.dispatch(planMeter(store.get(), '3/4').ops, { by: 'you' });
+    assert.equal(store.get().room.beat, GUIDE_ID);
+    const s2 = room();
+    const pl = planMeter(s2.get(), '6/8');
+    assert.ok(!('beat' in pl.ops[1].patch), 'on the guide: nothing to move');
+  });
+  test('a riser you changed keeps your cards; the club’s riser never changes with the meter', () => {
+    const store = room();
+    const mine = [...ACOUSTIC_PINS.map((x) => ({ ...x })).slice(0, 4), { id: 'p6', groove: 'rock/straight-eighths' }];
+    store.dispatch([{ type: 'room.set', patch: { pins: mine } }], { by: 'you' });
+    const pl = planMeter(store.get(), '3/4');
+    assert.equal(pl.ops.length, 1);
+    assert.ok(!pl.cards);
+    const club = createStore(createProject());
+    const cp = planPlace(club.get(), { place: 'metal' });
+    assert.ok(club.dispatch(cp.ops, { by: 'you' }).ok);
+    const cm = planMeter(club.get(), '6/8');
+    assert.equal(cm.ops.length, 1);
+    assert.equal(cm.ops[0].type, 'project.set');
+  });
+});
+
+describe('the count-in in the front room', () => {
+  test('6/8 counts two dotted-quarter sticks a bar; 3/4 three; 4/4 four; the club as it was', () => {
+    assert.equal(countPulse(room([6, 8]).get()), 1.5);
+    assert.equal(countSticks(room([6, 8]).get()), 2);
+    assert.equal(countPulse(room([3, 4]).get()), 1);
+    assert.equal(countSticks(room([3, 4]).get()), 3);
+    assert.equal(countSticks(room().get()), 4);
+    const club = createStore(createProject());
+    club.dispatch(planPlace(club.get(), { place: 'metal' }).ops, { by: 'you' });
+    club.dispatch([{ type: 'project.set', patch: { meter: [6, 8] } }], { by: 'you' });
+    assert.equal(countPulse(club.get()), 1, 'nothing electric moves');
+    assert.equal(countSticks(club.get()), 3);
+    assert.equal(countPulse(createProject({ meter: [6, 8] })), 1, 'no room: the studio’s count');
   });
 });

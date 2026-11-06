@@ -3,15 +3,15 @@
 //
 //   const engine = createEngine(store);
 //   await engine.start();                       // from a user gesture
-//   engine.play(fromBeat?, { countIn: { beats, preroll, voice, hits }, at }?) / stop({ live }?) / seek(beat) / toggle(); engine.playing; engine.beat
+//   engine.play(fromBeat?, { countIn: { beats, preroll, voice, hits, pulse }, at }?) / stop({ live }?) / seek(beat) / toggle(); engine.playing; engine.beat
 //     at: the audio-clock time (ctx.currentTime's) the first beat is scheduled for, when that is later than now and
 //     the start delay (the live room's deck starts a count where a beat it decided at key time falls: ui/liveroom/deck.js)
-//   engine.lastCount ({ from, until, beats, voice, hits, startT, spb, sounded: [{ i, at }] } of the last count-in: the
+//   engine.lastCount ({ from, until, beats, voice, hits, pulse, startT, spb, sounded: [{ i, at }] } of the last count-in: the
 //     beats that sounded and the audio-clock time each was handed to the speakers at; null before one)
 //   engine.starting (a play() waiting for the engine or a renew: stop() cancels it) ; engine.gen (counts transport
 //     starts: play, seek, play from elsewhere; a loop wrap is the same run)
 //   engine.gridBeat (the playhead on the unwrapped grid: it doesn't jump back at a loop wrap; null when stopped)
-//   engine.counting ({ from, until, beats, preroll, time } while a count-in is heard) ; engine.beatAt(perfMs)
+//   engine.counting ({ from, until, beats, preroll, pulse, time } while a count-in is heard) ; engine.beatAt(perfMs)
 //   engine.click = { on, whileRecording, level } (engine.metronome = click.on) ; engine.recording = true | false
 //   engine.rate = 0.25..2 (practice speed: the transport at rate × the song's tempo, the song unchanged; audio clips sit
 //     out while it isn't 1; the Jam room's slow-down)
@@ -89,7 +89,9 @@
 // the audible downbeat; stopping in the count puts the playhead back at `from`. The count's voice (the live room's,
 // docs/research/LIVE-ROOM-MODE.md §9.4): 'click' (the click's knock, the default), 'sticks' (click.js sticksSamples:
 // the drummer counting you in) or 'none' (no count sounds: the pre-roll is the count); hits: the count's beats that
-// sound, counted from 0 (the basement's two bars, 1 3 5 6 7 8, are [0, 2, 4, 5, 6, 7]); left out, every beat. Like the
+// sound, counted from 0 (the basement's two bars, 1 3 5 6 7 8, are [0, 2, 4, 5, 6, 7]); left out, every beat; pulse
+// (beats, default 1): the count's sticks that far apart from each bar line, so 1.5 in 6/8 counts two dotted quarters a
+// bar (the front room's, core/liveroom/guitar/guides.js countPulse), its hits and sounded then counting sticks. Like the
 // click it goes to the speakers only, never into a render.
 //
 // Recording. engine.recording is the recorder's flag: it rides on 'transport' events, makes click.whileRecording
@@ -278,7 +280,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     if (!k || k.ended || !T.playing || !ctx) return null;
     if (gridNow() - T.s0 >= k.beats - 1e-9) return null;
     // (time read now: the tempo map and the output latency it allows for can move after play())
-    return { from: k.from, until: k.until, beats: k.beats, preroll: k.preroll, time: uToTime(k.beats) + outLatency() + pdc.total };
+    return { from: k.from, until: k.until, beats: k.beats, preroll: k.preroll, pulse: k.pulse || 1, time: uToTime(k.beats) + outLatency() + pdc.total };
   }
 
   // The audio clock against performance.now(), for beatAt (an input event's timeStamp). currentTime moves in steps
@@ -772,16 +774,22 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
   function clicksIn(sA, sB, uA, time, now, fill = false) {
     const cnt = T.count, inCount = (b) => !!cnt && uA + (b - sA) < cnt.beats - 1e-9;
     const on = clickOn();
+    // (a count with a pulse, the front room's 6/8: its sticks a pulse apart from each bar line, two dotted quarters a
+    // bar; the click past it on the beats as ever)
+    const pulse = cnt && cnt.pulse > 0 ? cnt.pulse : 1;
     const bpb = bpbNow(), beats = [];
     for (let bar = Math.floor(sA / bpb + 1e-9) - 1; bar * bpb < sB - 1e-9; bar++) {
-      for (let j = 0; j < bpb - 1e-9; j++) { const b = bar * bpb + j; if (b >= sA - 1e-9 && b < sB - 1e-9) beats.push([b, j === 0]); }
+      for (let j = 0; j < bpb - 1e-9; j++) { const b = bar * bpb + j; if (b >= sA - 1e-9 && b < sB - 1e-9) beats.push([b, j === 0, 1]); }
+      if (pulse !== 1) for (let j = 0; j * pulse < bpb - 1e-9; j++) { const b = bar * bpb + j * pulse; if (b >= sA - 1e-9 && b < sB - 1e-9) beats.push([b, j === 0, pulse]); }
     }
+    if (pulse !== 1) beats.sort((x, y) => x[0] - y[0]);
     if (!on && (fill || !beats.length || !inCount(beats[0][0]))) return;
-    for (const [b, accent] of beats) {
+    for (const [b, accent, grid] of beats) {
       const counting = inCount(b);
+      if (pulse !== 1 && counting !== (grid === pulse)) continue;
       if (counting ? fill : !on) continue;
-      // (the count's own voice and the beats of it that sound)
-      const i = counting ? Math.round(uA + (b - sA)) : -1;
+      // (the count's own voice and the beats of it that sound: hits and sounded count its sticks)
+      const i = counting ? Math.round((uA + (b - sA)) / pulse) : -1;
       if (counting && (cnt.voice === 'none' || (cnt.hits && !cnt.hits.includes(i)))) continue;
       const t = time(b);
       if (t < now) continue;
@@ -1045,7 +1053,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     T.from = from;
     T.schedU = 0;
     T.wraps = 0;
-    T.count = count ? { from: s0, until: from, beats: count.beats, preroll: !!count.preroll, voice: count.voice, hits: count.hits, ended: false, sounded: [] } : null;
+    T.count = count ? { from: s0, until: from, beats: count.beats, preroll: !!count.preroll, voice: count.voice, hits: count.hits, pulse: count.pulse || 1, ended: false, sounded: [] } : null;
     if (T.count) lastCount = { count: T.count, startT: T.startT, spb: spbNow() };
     T.playing = true;
     const events = [];
@@ -1075,8 +1083,9 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     if (!(beats > 0)) return null;
     const n = Math.min(beats, 4 * bpbNow());
     const voice = c.voice === 'sticks' || c.voice === 'none' ? c.voice : 'click';
-    const hits = Array.isArray(c.hits) ? c.hits.map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < n) : null;
-    return { beats: n, preroll: c.preroll !== false, voice, hits };
+    const pulse = +c.pulse > 0 && +c.pulse <= bpbNow() + 1e-9 ? +c.pulse : 1;
+    const hits = Array.isArray(c.hits) ? c.hits.map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i * pulse < n) : null;
+    return { beats: n, preroll: c.preroll !== false, voice, hits, pulse };
   }
   let lastCount = null;
 
@@ -1404,7 +1413,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     get beat() { return beatNow(); },
     get gridBeat() { return gridNow(); },
     get counting() { return countingNow(); },
-    get lastCount() { if (!lastCount) return null; const k = lastCount.count; return { from: k.from, until: k.until, beats: k.beats, voice: k.voice, hits: k.hits ? [...k.hits] : null, startT: lastCount.startT, spb: lastCount.spb, sounded: k.sounded.map((x) => ({ ...x })) }; },
+    get lastCount() { if (!lastCount) return null; const k = lastCount.count; return { from: k.from, until: k.until, beats: k.beats, voice: k.voice, hits: k.hits ? [...k.hits] : null, pulse: k.pulse || 1, startT: lastCount.startT, spb: lastCount.spb, sounded: k.sounded.map((x) => ({ ...x })) }; },
     beatAt,
     get click() { return { ...click }; },
     set click(v) { setClick(v); },

@@ -23,12 +23,15 @@
 // The two fields (§9.1):
 //   room:  { v: 1, place, rig, tuning, finish, master, mic, tracks: { role: trackId }, parts: { sectionId: { feel,
 //            busy, loud, reps, oneSide, drop, sheet, learned: { from, thin }, beat } }, takes: { clipId: { capo, bpm,
-//            onMaster } }, managed: { trackId | 'master': { gain, pan, chain } }, beat, pins, stack }
+//            onMaster } }, managed: { trackId | 'master': { gain, pan, chain } }, beat, pins, stack, source, voice }
 //   The guitar room's (docs/research/GUITAR-ROOM.md §2.2, §2.9; core/liveroom/guitar/beats.js): beat, the riser's beat
 //   now (a beat name: a groove id 'style/slug', the house's 'house/guide', or 'pin:<pin id>'); pins, the riser's beat
 //   cards [{ id, groove, name?, hits? }] (at most PINS_MAX; hits: an edited bar [{ t, row, v }], at most 256); stack,
 //   the rack stack the guitars' chain was loaded from { id, name } (the song's copy may have been edited since); a
 //   part's beat, the beat it plays.
+//   The front room's (core/liveroom/guitar/acoustic.js): source, how the guitar comes in, 'mic' | 'pickup' (absent:
+//   'mic'); voice, 'none' | 'with' (absent: 'none'; 'with': a Voice track, role 'voice', on input 1, the guitars on
+//   input 2). Each is set only by a step by you; a value this version doesn't know is kept as it came.
 //   sheet: { v: 1, capo, time: [n, d], notes, sections: [{ id: 'ss_…', name, lines: [{ id: 'sl_…', text, by }] }] }
 // A false flag (oneSide, drop, onMaster) and capo 0 are kept as no key at all, the way clip.set keeps mute and capo; an
 // empty map (tracks, parts, takes, managed) is no key either.
@@ -61,7 +64,7 @@ export const NAMES = deep({
 });
 
 export const ORDER = deep({
-  room: ['v', 'place', 'rig', 'tuning', 'finish', 'master', 'mic', 'tracks', 'parts', 'takes', 'managed', 'beat', 'pins', 'stack'],
+  room: ['v', 'place', 'rig', 'tuning', 'finish', 'master', 'mic', 'tracks', 'parts', 'takes', 'managed', 'beat', 'pins', 'stack', 'source', 'voice'],
   part: ['feel', 'busy', 'loud', 'reps', 'oneSide', 'drop', 'sheet', 'learned', 'beat'],
   take: ['capo', 'bpm', 'onMaster'],
   managed: ['gain', 'pan', 'chain'],
@@ -218,6 +221,8 @@ export function cleanRoom(x, { tracks = null, sections = null, warn = null } = {
   if (isBeat(x.beat)) k.beat = x.beat;
   k.pins = cleanPins(x.pins);
   k.stack = cleanStackRef(x.stack);
+  // (the front room's: a word, so a newer studio's answer is kept)
+  for (const s of ['source', 'voice']) if (isWord(x[s])) k[s] = x[s];
   const out = ordered(k, ORDER.room, x);
   // the caps: parts, then the whole room as JSON (what goes first: unknown keys and roles, then the last entries of the
   // maps, the known roles last)

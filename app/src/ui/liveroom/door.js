@@ -230,6 +230,8 @@ screens.add({
         const setup = place === 'kitchen' ? null : GUITAR[place] ? GUITAR[place].setup() : setupOf(place);
         for (const t of setup?.tracks || []) { const id = t?.instrument?.device || t?.device; const def = id && app.devices?.getDevice?.(id); if (def) prefetchKit(def).catch(() => {}); }
       } catch { /* the stage loads it */ }
+      // (a walk-in: the front room asks its two questions as you come in, ./guitar/front.js)
+      if (place === 'acoustic' && ctx.ui?.state?.liveRoom) ctx.ui.state.liveRoom.walkIn = place;
       app.liveRoom.open({ screen: place === 'kitchen' ? 'kitchen' : GUITAR[place] && screens.has('guitar') ? 'guitar' : 'stage' });
       return true;
     }

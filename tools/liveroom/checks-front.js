@@ -1,0 +1,357 @@
+// The live room's checks: the front room's setup [guitar room] (core/liveroom/guitar/acoustic.js SOURCES, planAcousticSource,
+// planAcousticVoice; front-level.js; ui/liveroom/guitar/front.js; docs/ARCHITECTURE.md "The guitar room"). Run by
+// tools/liveroom-test.js (ONLY=front), whose header says what a checks module exports.
+//   Node: each answer is one step by you and undoes exactly (the pickup's board, Slide Rule whole and the faders; the
+//     Voice track on input 1 and the guitars on input 2, and back); refused once there's a take, or while the voice has
+//     one; a loaded song keeps both fields; the level from your playing reads each second's peak, sets the faders (one
+//     step, capped at 12 dB) and says what to do with the gain when it's too quiet, clipped or silent; the tuner's low
+//     cut stays the front room's; Getting started's front room words say what's there (no amp, no head or cab stops);
+//     every word here keeps the room's copy rules
+//   LEVELS (muted Chromium: the pedals are graph devices): a pickup strum (fake.js piezo) at a −9 dBFS peak through the
+//     pickup board at PICKUP_DB reads the take level (−17 LUFS, within 1 LU); a sung line at −9 through the Voice's
+//     chain at VOICE_DB sits VOICE_OVER over it (within 1 LU); a strum played softer (−14) or hotter (−5), mic'd or on
+//     the pickup, lands within 1 LU of the take level at the fader planLevel sets from its peak
+//   muted Chromium (a stereo fake: a sung line on input 1, a pickup strum on input 2): the door's walk-in brings the
+//     setup up (Mic'd and No already picked); P and Y are one step each by you; L listens eight seconds and sets the
+//     faders, one step, saying the peaks; Enter closes it, O on the stage opens it, the header says Pickup · singing;
+//     the LEVEL button sits on the input meter; a tuning on the tuner keeps the pickup's low cut; Getting started's
+//     Plug in asks both (Mic'd there is one step), Your sound says no amp, the tour starts at the spot; with a take, P
+//     and N are refused and nothing moves; no page errors. Screenshots tools/.out/liveroom/front-*.png
+import path from 'node:path';
+import { openRoom, press, history } from './harness.js';
+import { strum, piezo, voice, mix, stereo, SR } from './fake.js';
+import { NEVER } from './checks-copy.js';
+import { createProject, cleanProject } from '../../app/src/core/project.js';
+import { createStore } from '../../app/src/core/store.js';
+import '../../app/src/devices/builtin/index.js';
+
+export const name = 'front';
+export const pages = true;
+
+const W = '../../app/src/';
+const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : String(x));
+const J = (x) => JSON.stringify(x);
+const song = (p) => { const { meta: _m, ...rest } = JSON.parse(J(p)); return J(rest); };
+
+// the strum in 3/4 at 92 (checks-acoustic.js's: open chords, five strums a bar)
+const V = { G: [43, 47, 50, 55, 59, 67], C: [48, 52, 55, 60, 64], D: [50, 57, 62, 66], Em: [40, 47, 52, 55, 59, 64] };
+const CHORDS = ['G', 'C', 'D', 'G', 'Em', 'C', 'D', 'G'].map((c, i) => ({ beat: i * 3, notes: V[c], beats: 3 }));
+const STRUM = { bpm: 92, seed: 61, bpb: 3, pattern: [0, 1, 1.5, 2, 2.5], tail: 1 };
+const micStrum = (peak) => strum(CHORDS, { ...STRUM, peak }).buf;
+const pickupStrum = (peak) => piezo(CHORDS, { ...STRUM, peak }).buf;
+// a sung line over the same eight bars: three phrases, seeded, on two vowels
+const PHRASES = [
+  { at: 0, vowel: 'a', notes: [[0, 62, 1], [1, 64, 1], [2, 67, 1.5], [4, 66, 1], [5, 64, 2]] },
+  { at: 9, vowel: 'o', notes: [[0, 62, 1], [1, 64, 1], [2, 62, 1], [3, 59, 2], [5, 57, 1.5]] },
+  { at: 18, vowel: 'a', notes: [[0, 64, 1], [1, 67, 1], [2, 69, 2], [4, 67, 1.5]] },
+];
+function sung(peak) {
+  const spb = 60 / 92;
+  return mix(PHRASES.map((ph, i) => ({ buf: voice(ph.notes, { bpm: 92, seed: 31 + i, vowel: ph.vowel, peak: -12, tail: 0.3 }).buf, at: ph.at * spb })), { peak, length: Math.round((24 * spb + 1) * SR) });
+}
+
+export async function run(T, ctx) {
+  /* ---------------------------------------------------------------------------------------- Node */
+  const A = await import(W + 'core/liveroom/guitar/acoustic.js');
+  const Lv = await import(W + 'core/liveroom/guitar/front-level.js');
+  const { rigOf } = await import(W + 'core/liveroom/guitar/rig.js');
+  const { TAKE_LEVEL } = await import(W + 'core/liveroom/kitchen-plans.js');
+  const plan = await import(W + 'ui/liveroom/guitar/start-plan.js');
+  const front = () => {
+    const store = createStore(createProject());
+    const pl = A.planAcousticRoom(store.get(), {});
+    store.dispatch(pl.ops, { by: 'you', label: pl.label, reason: pl.reason });
+    return store;
+  };
+  const step = (store, pl) => store.dispatch(pl.ops, { by: 'you', label: pl.label, reason: pl.reason });
+  {
+    const store = front(), was = song(store.get());
+    const pl = A.planAcousticSource(store.get(), 'pickup'), r = step(store, pl), p = store.get(), rig = rigOf(p);
+    const eq = p.tracks.find((t) => t.id === p.room.tracks.guitarL).inserts.find((x) => x.device === 'core.eq8');
+    const pearl = rig.board.find((s) => s.device === 'pedal.pearl');
+    const bands = { body: eq.params.b2_freq, quack: eq.params.b3_freq };
+    const ok = r.ok && store.history.length === 2 && store.history.at(-1).by === 'you' && p.room.source === 'pickup' && p.room.stack.id === A.PICKUP_ROOM.id && rig.same && pearl.params.peak === 5
+      && eq.params.b2_on === 1 && eq.params.b1_freq === A.PICKUP_EQ.b1_freq && p.tracks.filter((t) => rig.tracks.includes(t.id)).every((t) => t.gain === A.PICKUP_DB);
+    store.undo();
+    const back = song(store.get()) === was;
+    store.redo();
+    const pm = A.planAcousticSource(store.get(), 'mic');
+    step(store, pm);
+    const eq2 = store.get().tracks.find((t) => t.id === p.room.tracks.guitarL).inserts.find((x) => x.device === 'core.eq8');
+    T.ok(ok && back && !('b2_on' in eq2.params) && eq2.params.b3_freq === 250,
+      `Pickup is one step by you ("${pl.label}", ${pl.ops.length} ops): the pickup board on both guitars (Pearl Press PEAK RED ${pearl?.params.peak}), Slide Rule whole (the body at ${bands.body} Hz, the quack cut at ${bands.quack}), the faders at ${A.PICKUP_DB}; ⌘Z puts the song back exactly; Mic'd puts the mic's Slide Rule back, band 2 gone`);
+  }
+  {
+    const store = front(), was = song(store.get());
+    const pl = A.planAcousticVoice(store.get(), 'with'), r = step(store, pl), p = store.get();
+    const vt = p.tracks.find((t) => t.id === p.room.tracks.voice), gs = rigOf(p).tracks.map((id) => p.tracks.find((t) => t.id === id));
+    const ok = r.ok && p.room.voice === 'with' && vt?.name === 'Voice' && vt.kind === 'audio' && vt.input?.channel === 1 && vt.gain === A.VOICE_DB && gs.every((t) => t.input?.channel === 2)
+      && p.tracks.indexOf(vt) < p.tracks.indexOf(gs[0]) && vt.inserts.map((x) => x.device).join() === 'core.eq8,core.comp,pedal.lobsterplate';
+    store.undo();
+    const back = song(store.get()) === was;
+    store.redo();
+    const withSong = song(store.get());
+    const pn = A.planAcousticVoice(store.get(), 'none');
+    step(store, pn);
+    const q = store.get();
+    const gone = !q.room.tracks.voice && !q.tracks.some((t) => t.name === 'Voice') && rigOf(q).tracks.every((id) => q.tracks.find((t) => t.id === id).input?.channel === 1) && q.room.voice === 'none';
+    store.undo();
+    const back2 = song(store.get()) === withSong;
+    // a take on the voice: it stays
+    const vid = store.get().room.tracks.voice;
+    store.dispatch([{ type: 'asset.add', asset: { id: 'a_sung', name: 'sung', sr: 48000, duration: 4, channels: 1 } }, { type: 'clip.add', track: vid, clip: { kind: 'audio', start: 0, length: 4, asset: 'a_sung' } }], { by: 'you' });
+    const kept = A.planAcousticVoice(store.get(), 'none'), src = A.planAcousticSource(store.get(), 'pickup');
+    const loaded = cleanProject(JSON.parse(J(store.get())));
+    T.ok(ok && back && gone && back2, `Singing is one step by you ("${pl.label}"): a Voice track before the guitars on input 1 (${vt?.inserts.map((x) => x.device).join(', ')}, at ${A.VOICE_DB} dB), the guitars on input 2; ⌘Z exactly; No takes it out again, the guitars on input 1, and ⌘Z puts it back exactly`);
+    T.ok(!!kept.error && !kept.ops.length && !!src.error && !src.ops.length && loaded.room.voice === 'with' && loaded.room.source === undefined,
+      `with a take: No is refused ("${kept.error}"), and so is Pickup ("${src.error}"); a loaded song keeps the voice ("${loaded.room.voice}")`);
+  }
+  {
+    // eight seconds: the voice on 1 around −12, the guitar on 2 at −14 with one slap at −4
+    const frames = [];
+    for (let i = 0; i < 480; i++) frames.push({ t: i * 16.7, db: [-12 - (i % 7), i === 200 ? -4 : -14 - (i % 5)] });
+    const reads = Lv.readPlaying(frames);
+    const store = front();
+    step(store, A.planAcousticVoice(store.get(), 'with'));
+    const pl = Lv.planLevel(store.get(), { guitar: reads[1], voice: reads[0] });
+    const r = step(store, pl), p = store.get();
+    const gl = p.tracks.find((t) => t.id === p.room.tracks.guitarL), vt = p.tracks.find((t) => t.id === p.room.tracks.voice);
+    T.ok(reads[1].peak === -14 && reads[1].top === -4 && reads[0].peak === -12 && r.ok && Math.abs(gl.gain - (A.ACOUSTIC_DB + 5)) < 0.05 && Math.abs(vt.gain - (A.VOICE_DB + (A.VOICE_PEAK + 12))) < 0.05 && /^Your strum peaks at −14 dB, your voice at −12\. The guitars come up 5\.0 dB, the voice up \d\.\d dB\.$/.test(pl.say),
+      `the level from your playing: each second's peak (one slap at ${reads[1].top} doesn't set it: ${reads[1].peak}), one step by you, "${pl.say}"`);
+    const one = (peak, extra = {}) => Lv.planLevel(front().get(), { guitar: { ch: 2, peak, top: peak, heard: true, clipped: false, ...extra } });
+    const quiet = one(-36), clip = one(-1, { clipped: true, top: 0 }), none = one(-90, { heard: false }), capped = one(-25);
+    T.ok(!quiet.ops.length && /too quiet/.test(quiet.say) && /up on the interface/.test(quiet.say) && !clip.ops.length && /full scale/.test(clip.say) && /down on the interface/.test(clip.say) && !none.ops.length && /Nothing came in on input 2/.test(none.say)
+      && capped.ops.length && capped.moves.guitar === Lv.MAX_MOVE && /as far as they go; turn input 2 up/.test(capped.say),
+      `the gain, not the faders: too quiet ("${quiet.say}"), clipped ("${clip.say}"), silent ("${none.say}") move nothing; a quiet one is capped ("${capped.say}")`);
+  }
+  {
+    const store = front();
+    const mic = A.lowCutOf(store.get(), 'drop-d');
+    step(store, A.planAcousticSource(store.get(), 'pickup'));
+    const pick = A.lowCutOf(store.get(), 'drop-d');
+    const { lowCut } = await import(W + 'core/liveroom/places.js');
+    T.ok(mic === 80 && pick === A.PICKUP_EQ.b1_freq && A.lowCutOf(createProject(), 'drop-c') === lowCut('drop-c'), `a tuning keeps the front room's low cut: ${mic} Hz mic'd, ${pick} Hz on the pickup (the club's for drop C: ${lowCut('drop-c')})`);
+  }
+  {
+    const stops = plan.tourOf('acoustic').map((s) => s.id), club = plan.TOUR.map((s) => s.id);
+    const sound = plan.frontSoundSays({ source: 'mic', pedals: ['Pearl Press', 'Lobster Plate'] });
+    T.ok(!stops.includes('head') && !stops.includes('cab') && stops[0] === 'spot' && stops.length === club.length - 1 && /No amp/.test(sound) && !/stack|amp,/.test(sound),
+      `Getting started in the front room: the tour ${stops.join(', ')} (no amp, no cab); Your sound: "${sound}"`);
+  }
+  {
+    // every word the setup says, to the room's rules (checks-copy.js NEVER; two sentences; a real minus)
+    const F = await import(W + 'ui/liveroom/guitar/front.js').catch(() => null);
+    const words = [];
+    if (F) for (const [k, v] of Object.entries(F.FRONT_WORDS)) words.push([`FRONT_WORDS.${k}`, v]);
+    const s0 = front();
+    for (const [k, pl] of [['source.pickup', A.planAcousticSource(s0.get(), 'pickup')], ['voice.with', A.planAcousticVoice(s0.get(), 'with')]]) words.push([k, pl.say]);
+    step(s0, A.planAcousticSource(s0.get(), 'pickup'));
+    words.push(['source.mic', A.planAcousticSource(s0.get(), 'mic').say]);
+    step(s0, A.planAcousticVoice(s0.get(), 'with'));
+    words.push(['voice.none', A.planAcousticVoice(s0.get(), 'none').say]);
+    for (const source of ['mic', 'pickup']) for (const v of ['none', 'with']) words.push([`inputs.${source}.${v}`, A.inputsWords({ source, voice: v })]);
+    for (const pk of [-40, -25, -14, -2]) words.push([`level.${pk}`, Lv.planLevel(s0.get(), { guitar: { ch: 2, peak: pk, top: pk, heard: true }, voice: { ch: 1, peak: pk + 2, top: pk + 2, heard: true } }).say]);
+    words.push(['level.clip', Lv.planLevel(s0.get(), { guitar: { ch: 2, peak: -1, top: 0, heard: true, clipped: true } }).say]);
+    for (const w of plan.allWords()) if (/^(FRONT|front|W\.(plugFront|soundMoreFront))/.test(w.id)) words.push([w.id, w.text]);
+    const bad = [];
+    for (const [id, text] of words) {
+      for (const [kind, list] of Object.entries(NEVER)) for (const w of list) if (new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu').test(text)) bad.push(`${id}: "${w}" (${kind})`);
+      if ((String(text).match(/[.?](\s|$)/g) || []).length > 2) bad.push(`${id}: more than two sentences`);
+      if (/(^|\s)-\d/.test(text) || /!|undefined|NaN/.test(text)) bad.push(`${id}: "${text}"`);
+    }
+    T.ok(!!F && words.length > 20 && !bad.length, `the setup's words keep the room's copy rules (${words.length} lines)${bad.length ? ': ' + bad.join('; ') : ''}`);
+  }
+
+  /* ---------------------------------------------------------------------------------------- LEVELS */
+  if (ctx.levels && ctx.pages) {
+    const s = await openRoom('/app/?room', { name: 'front-levels' });
+    try {
+      const bufs = { mic9: micStrum(-9), pick9: pickupStrum(-9), sung9: sung(-9), mic14: micStrum(-14), mic5: micStrum(-5), pick14: pickupStrum(-14), pick5: pickupStrum(-5) };
+      const peakOf = (b) => { let m = 0; for (const v of b) m = Math.max(m, Math.abs(v)); return 20 * Math.log10(m); };
+      // (each fake into the page's assets on its own, as base64: a page can't take them all as one JSON array)
+      for (const [k, b] of Object.entries(bufs)) {
+        await s.E(async ({ k, b64 }) => {
+          const bin = atob(b64), u8 = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+          await window.overdub.engine.assets.put(`a_front_${k}`, { sr: 48000, channels: [new Float32Array(u8.buffer)] });
+        }, { k, b64: Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString('base64') });
+      }
+      const lv = await s.E(async ({ bufs }) => {
+        const o = window.overdub;
+        const { createProject } = await import('/app/src/core/project.js');
+        const { createStore } = await import('/app/src/core/store.js');
+        const A = await import('/app/src/core/liveroom/guitar/acoustic.js');
+        const Lv = await import('/app/src/core/liveroom/guitar/front-level.js');
+        const M = await import('/app/src/audio/measure.js');
+        const { renderProject } = await import('/app/src/engine/render.js');
+        const len = 24;
+        // one take through the room: the source, the voice, and (peak) the faders the level check sets from it
+        async function through(k, { source = 'mic', sing = false, level = null } = {}) {
+          const st = createStore(createProject({ tempo: 92 }));
+          st.dispatch(A.planAcousticRoom(st.get(), {}).ops, { by: 'you' });
+          st.dispatch([{ type: 'project.set', patch: { meter: [3, 4] } }], { by: 'you' });
+          if (source !== 'mic') st.dispatch(A.planAcousticSource(st.get(), source).ops, { by: 'you' });
+          if (sing) st.dispatch(A.planAcousticVoice(st.get(), 'with').ops, { by: 'you' });
+          if (level != null) { const pl = Lv.planLevel(st.get(), { guitar: { ch: 1, peak: level, top: level, heard: true, clipped: false } }); st.dispatch(pl.ops, { by: 'you' }); }
+          const p0 = st.get(), id = sing ? p0.room.tracks.voice : p0.room.tracks.guitarL;
+          st.dispatch([{ type: 'asset.add', asset: { id: `a_front_${k}`, name: k, sr: 48000, duration: bufs[k].n / 48000, channels: 1 } }, { type: 'clip.add', track: id, clip: { kind: 'audio', start: 0, length: len, asset: `a_front_${k}`, name: 'Take 1' } }], { by: 'you' });
+          const p = JSON.parse(JSON.stringify(st.get()));
+          p.master.inserts = []; p.master.clip = 'clean';
+          const m = M.measure(await renderProject(p, { from: 0, to: len, tracks: [id], sr: 48000, tail: 0.5, assets: o.engine.assets }));
+          return { lufs: m.lufs, tp: m.truePeak ?? m.peak, gain: st.get().tracks.find((t) => t.id === id).gain };
+        }
+        const out = {};
+        out.mic = await through('mic9');
+        out.pickup = await through('pick9', { source: 'pickup' });
+        out.voice = await through('sung9', { sing: true });
+        for (const [k, source, peak] of [['mic14', 'mic', bufs.mic14.peak], ['mic5', 'mic', bufs.mic5.peak], ['pick14', 'pickup', bufs.pick14.peak], ['pick5', 'pickup', bufs.pick5.peak]]) out[k] = await through(k, { source, level: peak });
+        return out;
+      }, { bufs: Object.fromEntries(Object.entries(bufs).map(([k, b]) => [k, { n: b.length, peak: Math.round(peakOf(b) * 10) / 10 }])) });
+      T.ok(Math.abs(lv.mic.lufs - TAKE_LEVEL) <= 1, `mic'd, as it was: a strum peaking at −9 dBFS at ${A.ACOUSTIC_DB} dB reads ${f1(lv.mic.lufs)} LUFS (${TAKE_LEVEL})`);
+      T.ok(Math.abs(lv.pickup.lufs - TAKE_LEVEL) <= 1 && lv.pickup.tp < -1, `the pickup's fader is measured: a pickup strum peaking at −9 dBFS through the pickup board at ${A.PICKUP_DB} dB reads ${f1(lv.pickup.lufs)} LUFS (${TAKE_LEVEL}), ${f1(lv.pickup.tp)} dBTP`);
+      T.ok(Math.abs(lv.voice.lufs - (TAKE_LEVEL + A.VOICE_OVER)) <= 1 && lv.voice.tp < -1, `the voice's fader is measured: a sung line peaking at −9 dBFS through its chain at ${A.VOICE_DB} dB reads ${f1(lv.voice.lufs)} LUFS, ${f1(lv.voice.lufs - TAKE_LEVEL)} LU over the guitar (${A.VOICE_OVER}), ${f1(lv.voice.tp)} dBTP`);
+      const lands = ['mic14', 'mic5', 'pick14', 'pick5'].map((k) => [k, lv[k]]);
+      T.ok(lands.every(([, x]) => Math.abs(x.lufs - TAKE_LEVEL) <= 1), `the level from your playing lands each at the take level: ${lands.map(([k, x]) => `${k} at ${f1(x.gain)} dB reads ${f1(x.lufs)}`).join(', ')} LUFS`);
+      T.ok(!s.errors.length, `the front room's level renders: no page errors${s.errors.length ? ': ' + s.errors.slice(0, 2).join(' | ') : ''}`);
+    } finally { await s.close(); }
+  } else T.note('LEVELS=0 or PAGES=0: the front room’s setup level renders skipped');
+
+  if (!ctx.pages) return;
+  /* ---------------------------------------------------------------------------------------- muted Chromium */
+  // the interface: a sung line on input 1, a pickup strum on input 2 (twice over: the fake loops)
+  const two = stereo(mix([{ buf: sung(-12) }, { buf: sung(-12), at: 16 }]), mix([{ buf: pickupStrum(-14) }, { buf: pickupStrum(-14), at: 16 }]));
+  const s = await openRoom('/app/?room', { fake: { wav: two }, name: 'front' });
+  const { page, E } = s;
+  const shot = (n) => page.screenshot({ path: path.join(ctx.out, `front-${n}.png`) }).catch(() => {});
+  const waitFor = (fn, arg, ms = 30000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 50 });
+  const sheetNow = () => E(() => {
+    const o = window.overdub, R = document.querySelector('.gr')?.__gr, el = document.querySelector('.gr-sheet[data-sheet="front"]');
+    const pressed = [...(el?.querySelectorAll('.gr-fo-o[aria-pressed="true"]') || [])].map((b) => b.firstChild?.textContent);
+    return { overlay: R?.gr.overlay || null, shown: !!el && !el.hidden && !!el.offsetParent, pressed, steps: o.store.history.length, last: o.store.history.at(-1)?.label, by: o.store.history.at(-1)?.by };
+  });
+  // (what the room says, as it says it: the talkback shows a line a while before the next)
+  const said = () => E(() => (window.__frontSaid || []).at(-1) || '');
+  try {
+    // AJ's browser: Getting started done; a visitor's walk-in through the door
+    await E(() => {
+      localStorage.setItem('overdub:guitar-room', JSON.stringify({ v: 1, countIn: true, gs: { done: true, step: null, skipped: [] } }));
+      Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true });
+      const o = window.overdub;
+      const say = o.liveRoom.say.bind(o.liveRoom);
+      window.__frontSaid = [];
+      o.liveRoom.say = (t, x) => { window.__frontSaid.push(String(t)); return say(t, x); };
+      if (o.liveRoom.isOpen()) o.liveRoom.close();
+      o.liveRoom.open({ screen: 'door' });
+    });
+    await page.waitForTimeout(300);
+    await press(page, 'Digit2');
+    await waitFor(() => document.querySelector('.gr')?.__gr?.gr.overlay === 'front', null, 8000).catch(() => {});
+    const walk = await sheetNow();
+    await shot('walk-in');
+    T.ok(walk.overlay === 'front' && walk.shown && walk.pressed.join() === 'Mic’d,No' && walk.steps === 1, `the door's walk-in into the front room brings the setup up, ${walk.pressed.join(' and ')} already picked (${walk.steps} step: "${walk.last}")`);
+
+    await press(page, 'KeyP');
+    const p1 = await sheetNow(), w1 = await said();
+    await press(page, 'KeyY');
+    await page.waitForTimeout(100);
+    const p2 = await sheetNow(), w2 = await said();
+    const song1 = await E(() => {
+      const p = window.overdub.store.get(), tr = (r) => p.tracks.find((t) => t.id === p.room.tracks[r]);
+      return { source: p.room.source, voice: p.room.voice, voiceIn: tr('voice')?.input?.channel, guitarIn: tr('guitarL')?.input?.channel, b2: tr('guitarL')?.inserts.find((x) => x.device === 'core.eq8')?.params.b2_on };
+    });
+    T.ok(p1.last === 'Guitar: pickup' && p1.by === 'you' && p1.steps === 2 && p2.last === 'Singing with the guitar' && p2.by === 'you' && p2.steps === 3 && p2.pressed.join() === 'Pickup,Yes, with the guitar'
+      && song1.source === 'pickup' && song1.voice === 'with' && song1.voiceIn === 1 && song1.guitarIn === 2 && song1.b2 === 1,
+      `P and Y: one step each by you ("${p1.last}", "${p2.last}"), the Voice on input ${song1.voiceIn}, the guitars on ${song1.guitarIn}; the talkback: "${w1}" / "${w2}"`);
+    await shot('options');
+
+    // the level from your playing
+    await E(async () => { const o = window.overdub; await o.engine.start?.(); await o.input.audio.open({ channel: '1', capture: true, monitor: false }); });
+    await waitFor(() => window.overdub.input.audio.state.open && window.overdub.input.audio.state.channels >= 2, null, 15000).catch(() => {});
+    await page.waitForTimeout(500);
+    await press(page, 'KeyL');
+    await page.waitForTimeout(1500);
+    const mid = await E(() => ({ btn: document.querySelector('.gr-fo-lv')?.textContent, sheet: document.querySelector('.gr-fo-act')?.textContent }));
+    await shot('listening');
+    await waitFor(() => window.overdub.store.history.at(-1)?.label === 'The level from your playing', null, 15000).catch(() => {});
+    const lv = await E(() => {
+      const o = window.overdub, p = o.store.get(), tr = (r) => p.tracks.find((t) => t.id === p.room.tracks[r]);
+      return { last: o.store.history.at(-1)?.label, by: o.store.history.at(-1)?.by, gl: tr('guitarL')?.gain, gr: tr('guitarR')?.gain, vt: tr('voice')?.gain };
+    });
+    const w3 = await said();
+    const A2 = A;
+    T.ok(lv.last === 'The level from your playing' && lv.by === 'you' && lv.gl === lv.gr && Math.abs(lv.gl - (A2.PICKUP_DB + 5)) <= 1 && lv.vt >= A2.VOICE_DB && lv.vt <= A2.VOICE_DB + 6 && /^Your strum peaks at −1[345] dB, your voice at −1\d\./.test(w3) && /LISTENING/.test(mid.btn || ''),
+      `L listens eight seconds ("${mid.btn}") and sets the faders, one step by you: the guitars ${f1(lv.gl)} dB, the voice ${f1(lv.vt)}; "${w3}"`);
+
+    // Enter closes it; O on the stage opens it; the header and the meter
+    await press(page, 'Enter');
+    const closed = await sheetNow();
+    await press(page, 'KeyO');
+    const again = await sheetNow();
+    const head = await E(() => ({ chip: document.querySelector('.gr-fo-btn')?.textContent, lv: (() => { const b = document.querySelector('.gr-fo-lv'), m = document.querySelector('.gr-r-meter'); if (!b || b.hidden || !m) return null; const r = b.getBoundingClientRect(), q = m.getBoundingClientRect(); return { dx: Math.round(r.left - q.right), dy: Math.round(r.top - q.top) }; })() }));
+    await press(page, 'Escape');
+    const esc = await sheetNow();
+    T.ok(closed.overlay === null && again.overlay === 'front' && esc.overlay === null && /^Pickup · singing/.test(head.chip || '') && !!head.lv && Math.abs(head.lv.dy) < 4 && head.lv.dx > 0 && head.lv.dx < 40,
+      `Enter closes the setup, O on the stage opens it, Esc steps back out; the header says "${head.chip}"; LEVEL sits at the end of the input meter (${J(head.lv)})`);
+    await shot('stage');
+
+    // the tuner keeps the pickup's low cut
+    await E(() => window.overdub.liveRoom.press('cam:tuner'));
+    await page.waitForTimeout(700);
+    const tuned = await E(async () => {
+      const b = [...document.querySelectorAll('.gr-panel[data-target="tuner"] button')].find((x) => /^Drop D$/.test(x.textContent.trim()));
+      b?.click();
+      await new Promise((r) => setTimeout(r, 100));
+      const o = window.overdub, p = o.store.get(), gl = p.tracks.find((t) => t.id === p.room.tracks.guitarL);
+      return { clicked: !!b, tuning: p.room.tuning, last: o.store.history.at(-1)?.label, hz: gl.inserts.find((x) => x.device === 'core.eq8')?.params.b1_freq };
+    });
+    await E(() => window.overdub.liveRoom.press('back'));
+    T.ok(tuned.clicked && tuned.tuning === 'drop-d' && tuned.hz === A.PICKUP_EQ.b1_freq, `a tuning on the tuner keeps the front room's low cut ("${tuned.last}": Slide Rule's low cut still ${tuned.hz} Hz)`);
+
+    // Getting started in the front room: Plug in asks the two things; Your sound and the tour say what's there
+    const gs = await E(async () => {
+      const R = document.querySelector('.gr').__gr, co = () => document.querySelector('.gr-callout');
+      const wait = () => new Promise((r) => setTimeout(r, 250));
+      R.parts.start.open('plug');
+      await wait();
+      const plug = { text: co()?.textContent || '', pressed: [...co().querySelectorAll('.gr-fo-o[aria-pressed="true"]')].map((b) => b.firstChild?.textContent), level: !!co().querySelector('.gr-co-level') };
+      const n0 = window.overdub.store.history.length;
+      [...co().querySelectorAll('.gr-fo-o')].find((b) => b.firstChild?.textContent === 'Mic’d')?.click();
+      await wait();
+      const mic = { source: window.overdub.store.get().room.source, steps: window.overdub.store.history.length - n0, label: window.overdub.store.history.at(-1)?.label, pressed: [...co().querySelectorAll('.gr-fo-o[aria-pressed="true"]')].map((b) => b.firstChild?.textContent) };
+      R.parts.start.open('sound');
+      await wait();
+      const sound = co()?.querySelector('h2 + p')?.textContent || '';
+      R.parts.start.open('tour');
+      await wait();
+      const first = co()?.querySelector('h2')?.textContent || '', of = co()?.querySelector('.gr-co-small')?.textContent || '';
+      R.parts.start.close({});
+      return { plug, mic, sound, first, of };
+    });
+    await shot('gs');
+    T.ok(gs.plug.pressed.join() === 'Pickup,Yes, with the guitar' && gs.plug.level && /How it comes in/.test(gs.plug.text) && gs.mic.source === 'mic' && gs.mic.steps === 1 && gs.mic.label === 'Guitar: mic’d' && gs.mic.pressed[0] === 'Mic’d',
+      `Getting started's Plug in in the front room asks both (${gs.plug.pressed.join(' and ')} picked), and Mic'd there is one step by you ("${gs.mic.label}")`);
+    T.ok(/No amp/.test(gs.sound) && !/stack/.test(gs.sound) && gs.first === 'Your spot' && /of 6$/.test(gs.of), `Getting started says what's in the front room: "${gs.sound}"; the tour starts at "${gs.first}" (${gs.of}: no amp, no cab)`);
+
+    // with a take: refused, plainly, and nothing moves
+    await E(() => {
+      const o = window.overdub, p = o.store.get();
+      o.store.dispatch([{ type: 'asset.add', asset: { id: 'a_front_take', name: 'take', sr: 48000, duration: 2, channels: 1 } }, { type: 'clip.add', track: p.room.tracks.guitarL, clip: { kind: 'audio', start: 0, length: 3, asset: 'a_front_take' } }], { by: 'you', label: 'A take' });
+    });
+    const n0 = (await history(page)).length;
+    await press(page, 'KeyO');
+    await press(page, 'KeyP');
+    const w4 = await said();
+    await press(page, 'KeyN');
+    const w5 = await said();
+    const locked = await E(() => ({ text: document.querySelector('.gr-sheet[data-sheet="front"]')?.textContent || '', source: window.overdub.store.get().room.source, voice: window.overdub.store.get().room.voice }));
+    const n1 = (await history(page)).length;
+    await shot('locked');
+    await press(page, 'Escape');
+    T.ok(n1 === n0 && locked.source === 'mic' && locked.voice === 'with' && /source is set once there’s a take/.test(w4) && /Singing is set once there’s a take/.test(w5) && /There’s a take/.test(locked.text),
+      `with a take, P and N are refused and nothing moves ("${w4}" / "${w5}")`);
+    await E(() => window.overdub.liveRoom.close());
+    await page.waitForTimeout(200);
+    const errs = s.errors.filter((e) => !/Failed to load resource/.test(e));
+    T.ok(!errs.length, `the front room's setup: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
+  } finally { await s.close(); }
+}

@@ -63,7 +63,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 171 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 173 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -2187,15 +2187,15 @@ reduced motion) to a registered target: <code>head</code>, <code>cab</code>, <co
 through the door (a fade, WALK 600 ms). The world is 1440 × 804 units at 4 px a pixel-art pixel (<code>layout.js</code>
 <code>REGIONS</code>, <code>SHOP_REGIONS</code>); the room stream re-registers the targets with the drawn gear's boxes.</li>
 <li><strong>One key table</strong> (<code>keys.js</code> <code>KEYS</code>): each key's action by where you are (<code>contextOf</code>: <code>rec</code>, <code>review</code>, <code>talk</code>, <code>gs</code>,
-<code>tape</code>, <code>library</code>, <code>shop</code>, <code>stage</code>, <code>any</code>), installed first in the group 'Live room'. Letters and digits stay in a
+<code>tape</code>, <code>library</code>, <code>front</code>, <code>shop</code>, <code>stage</code>, <code>any</code>), installed first in the group 'Live room'. Letters and digits stay in a
 text field; arrows go to a focused slider or list, Enter to a focused button; Space is the transport's everywhere
 but a text field (the shell's rule). On the stage: R record, D side, Enter play, Home, ⌫ remove a part, N / ⇧N a
 part after / before, ⌥← ⌥→ move it, ← → tempo (⇧ by 10), T tap, ⇧T the meter, [ ] the beat, ⇧K the count-in, 1–8
 stomp, H C K B U the head, the cab, the kit, the board, the tuner, G the tape, S the shop, L the riffs, ⇧L the library, / talk, V
-the camera (the frame's <code>film.js</code>: &quot;The camera and the music video&quot;, below);
-⌘G through the glass. ⌘S stays the studio's.</li>
+the camera (the frame's <code>film.js</code>: &quot;The camera and the music video&quot;, below), O the front room's setup (in it: M P
+N Y L, Enter, Esc); ⌘G through the glass. ⌘S stays the studio's.</li>
 <li><strong>The state</strong> is <code>ui.state.liveRoom.gr</code> (<code>state.js</code>: <code>world</code>, <code>cam</code>, <code>trail</code>, <code>overlay</code>, <code>drawer</code>, <code>slot</code>, <code>tuner</code>,
-<code>jam</code>, <code>take</code>, <code>tape</code>, <code>shop</code>, <code>gs</code>, <code>talk</code>, <code>said</code>; each key names its owner), and the run is
+<code>jam</code>, <code>take</code>, <code>tape</code>, <code>shop</code>, <code>gs</code>, <code>talk</code>, <code>said</code>, <code>front</code>; each key names its owner), and the run is
 <code>ui.state.liveRoom.run</code> (<code>'idle' | 'count' | 'take' | 'play' | 'jam'</code>). The musician's own settings are
 <code>localStorage overdub:guitar-room</code> (<code>prefs.js</code>: <code>countIn</code>, <code>gs</code>, <code>tuning</code>, <code>tunerStyle</code>, <code>snap</code>, and a stream's own
 keys), a name that is forever.</li>
@@ -2233,6 +2233,29 @@ pixels (<code>room-pixels.js</code> <code>drawStage({ place })</code>) and, with
 stand, a stool, a mic on a boom) where the stack stands, its box the camera's <code>head</code> and <code>cab</code>, the input meter on
 the wall over it; the kit's head says HUSH (<code>drummer-kit.js</code> <code>look</code>); the header and the talkback's context name the
 place. Checks: <code>test/unit/acoustic-room.test.js</code>, <code>tools/liveroom/checks-acoustic.js</code> (ONLY=acoustic).</li>
+<li><strong>The front room's setup</strong> (AJ, 2026-11-05: a mic'd guitar and no singing, or the guitar plugged in and singing with
+it; &quot;leave the options during the setup&quot;): two room fields after <code>stack</code> in <code>ORDER.room</code>, each set only by a step by
+you through <code>room.set</code>. <code>source</code>, <code>'mic' | 'pickup'</code> (absent: mic): <code>planAcousticSource</code> makes the board the
+source's on both guitars (<code>rig.js</code> <code>planChain</code>; <code>PICKUP_ROOM</code>, <code>house.acoustic.pickup</code>: Pearl Press firmer, Lobster
+Plate bigger and darker), Slide Rule's params whole (<code>PICKUP_EQ</code>: a low cut at 70 Hz, +3 dB at 160 Hz, −4 dB at
+1.4 kHz, −3 dB over 6.5 kHz; a band only the other source used goes) and the faders (<code>PICKUP_DB</code>, +6.1: a pickup strum,
+<code>tools/liveroom/fake.js</code> <code>piezo</code>, peaking at −9 dBFS reads −17.0 LUFS), with <code>room.managed</code>. <code>voice</code>, <code>'none' | 'with'</code>
+(absent: none): <code>planAcousticVoice</code> adds the <strong>Voice</strong> track (role <code>voice</code>, audio, input <code>{ device: 'default', channel: 1 }</code>, <code>VOICE_CHAIN</code>: Slide Rule's low cut at 100 Hz, Squeeze Box gently, a touch of Lobster Plate, at <code>VOICE_DB</code>, +5.1:
+a sung line peaking at −9 dBFS reads −14.0 LUFS, <code>VOICE_OVER</code> 3 LU over the guitars) before the guitars, and puts the
+guitars on input 2, so a take records both through <code>input/audioin.js</code>'s split; 'none' takes the Voice track out and
+the guitars back to input 1. Both are refused once the song has a take, and undo exactly. <code>lowCutOf(p, tuning)</code> is the
+guitars' low cut for a tuning, the front room's own (its source's) there, so the tuner's tuning step keeps it. The UI
+is <code>ui/liveroom/guitar/front.js</code> (the frame's, like <code>film.js</code>; actions <code>front</code>, <code>front:source[:mic|pickup]</code>,
+<code>front:voice[:none|with]</code>, <code>front:level</code>, <code>front:done</code>): the header's Setup button (O), its sheet (the overlay
+<code>front</code>), up by itself on the door's walk-in (<code>ui.state.liveRoom.walkIn</code>) when Getting started has been done, and
+Getting started's Plug in in the front room (<code>start-plan.js</code> <code>frontPlugAsk</code>, <code>frontSoundSays</code>, <code>tourOf</code>: no amp or cab
+stops, the spot instead). <strong>The level from your playing</strong> (<code>core/liveroom/guitar/front-level.js</code>): eight seconds of
+<code>audio.levels()</code> (each channel's peak, every frame), <code>readPlaying</code> (each second's highest; the third of eight sets it,
+so one slap doesn't), <code>planLevel</code> (the fader <code>db + (peak − yours)</code> from the source's measured pair, the voice's from
+<code>VOICE_DB</code>/<code>VOICE_PEAK</code>, at most <code>MAX_MOVE</code> 12 dB from it; too quiet under −30 dBFS, clipped or silent moves nothing
+and says what to do with the interface's gain), one step by you. Checks: <code>test/unit/front-setup.test.js</code>,
+<code>tools/liveroom/checks-front.js</code> (ONLY=front: the levels in Chromium, a strum at −14 and −5 dBFS landing within 1 LU
+of the take level at the faders it sets).</li>
 <li><strong>The meter</strong> (<code>core/liveroom/guitar/guides.js</code>, <code>beats-grid.js</code> <code>planMeter</code>): the drummer's plate has the meter
 (its button, <code>⇧T</code>, action <code>meter</code> | <code>meter:&lt;n&gt;/&lt;d&gt;</code>): 4/4, 3/4 and 6/8 in turn, <code>project.set { meter }</code> by you,
 refused once the song has a part or a take. <code>GUIDE_ID</code> is the guide in the song's meter: <code>GUIDE</code> in 4/4, else

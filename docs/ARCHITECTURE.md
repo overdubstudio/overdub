@@ -2342,15 +2342,15 @@ which draws nothing itself:
   through the door (a fade, WALK 600 ms). The world is 1440 × 804 units at 4 px a pixel-art pixel (`layout.js`
   `REGIONS`, `SHOP_REGIONS`); the room stream re-registers the targets with the drawn gear's boxes.
 - **One key table** (`keys.js` `KEYS`): each key's action by where you are (`contextOf`: `rec`, `review`, `talk`, `gs`,
-  `tape`, `library`, `shop`, `stage`, `any`), installed first in the group 'Live room'. Letters and digits stay in a
+  `tape`, `library`, `front`, `shop`, `stage`, `any`), installed first in the group 'Live room'. Letters and digits stay in a
   text field; arrows go to a focused slider or list, Enter to a focused button; Space is the transport's everywhere
   but a text field (the shell's rule). On the stage: R record, D side, Enter play, Home, ⌫ remove a part, N / ⇧N a
   part after / before, ⌥← ⌥→ move it, ← → tempo (⇧ by 10), T tap, ⇧T the meter, [ ] the beat, ⇧K the count-in, 1–8
   stomp, H C K B U the head, the cab, the kit, the board, the tuner, G the tape, S the shop, L the riffs, ⇧L the library, / talk, V
-  the camera (the frame's `film.js`: "The camera and the music video", below);
-  ⌘G through the glass. ⌘S stays the studio's.
+  the camera (the frame's `film.js`: "The camera and the music video", below), O the front room's setup (in it: M P
+  N Y L, Enter, Esc); ⌘G through the glass. ⌘S stays the studio's.
 - **The state** is `ui.state.liveRoom.gr` (`state.js`: `world`, `cam`, `trail`, `overlay`, `drawer`, `slot`, `tuner`,
-  `jam`, `take`, `tape`, `shop`, `gs`, `talk`, `said`; each key names its owner), and the run is
+  `jam`, `take`, `tape`, `shop`, `gs`, `talk`, `said`, `front`; each key names its owner), and the run is
   `ui.state.liveRoom.run` (`'idle' | 'count' | 'take' | 'play' | 'jam'`). The musician's own settings are
   `localStorage overdub:guitar-room` (`prefs.js`: `countIn`, `gs`, `tuning`, `tunerStyle`, `snap`, and a stream's own
   keys), a name that is forever.
@@ -2388,6 +2388,30 @@ which draws nothing itself:
   stand, a stool, a mic on a boom) where the stack stands, its box the camera's `head` and `cab`, the input meter on
   the wall over it; the kit's head says HUSH (`drummer-kit.js` `look`); the header and the talkback's context name the
   place. Checks: `test/unit/acoustic-room.test.js`, `tools/liveroom/checks-acoustic.js` (ONLY=acoustic).
+- **The front room's setup** (AJ, 2026-11-05: a mic'd guitar and no singing, or the guitar plugged in and singing with
+  it; "leave the options during the setup"): two room fields after `stack` in `ORDER.room`, each set only by a step by
+  you through `room.set`. `source`, `'mic' | 'pickup'` (absent: mic): `planAcousticSource` makes the board the
+  source's on both guitars (`rig.js` `planChain`; `PICKUP_ROOM`, `house.acoustic.pickup`: Pearl Press firmer, Lobster
+  Plate bigger and darker), Slide Rule's params whole (`PICKUP_EQ`: a low cut at 70 Hz, +3 dB at 160 Hz, −4 dB at
+  1.4 kHz, −3 dB over 6.5 kHz; a band only the other source used goes) and the faders (`PICKUP_DB`, +6.1: a pickup strum,
+  `tools/liveroom/fake.js` `piezo`, peaking at −9 dBFS reads −17.0 LUFS), with `room.managed`. `voice`, `'none' | 'with'`
+  (absent: none): `planAcousticVoice` adds the **Voice** track (role `voice`, audio, input `{ device: 'default', channel:
+  1 }`, `VOICE_CHAIN`: Slide Rule's low cut at 100 Hz, Squeeze Box gently, a touch of Lobster Plate, at `VOICE_DB`, +5.1:
+  a sung line peaking at −9 dBFS reads −14.0 LUFS, `VOICE_OVER` 3 LU over the guitars) before the guitars, and puts the
+  guitars on input 2, so a take records both through `input/audioin.js`'s split; 'none' takes the Voice track out and
+  the guitars back to input 1. Both are refused once the song has a take, and undo exactly. `lowCutOf(p, tuning)` is the
+  guitars' low cut for a tuning, the front room's own (its source's) there, so the tuner's tuning step keeps it. The UI
+  is `ui/liveroom/guitar/front.js` (the frame's, like `film.js`; actions `front`, `front:source[:mic|pickup]`,
+  `front:voice[:none|with]`, `front:level`, `front:done`): the header's Setup button (O), its sheet (the overlay
+  `front`), up by itself on the door's walk-in (`ui.state.liveRoom.walkIn`) when Getting started has been done, and
+  Getting started's Plug in in the front room (`start-plan.js` `frontPlugAsk`, `frontSoundSays`, `tourOf`: no amp or cab
+  stops, the spot instead). **The level from your playing** (`core/liveroom/guitar/front-level.js`): eight seconds of
+  `audio.levels()` (each channel's peak, every frame), `readPlaying` (each second's highest; the third of eight sets it,
+  so one slap doesn't), `planLevel` (the fader `db + (peak − yours)` from the source's measured pair, the voice's from
+  `VOICE_DB`/`VOICE_PEAK`, at most `MAX_MOVE` 12 dB from it; too quiet under −30 dBFS, clipped or silent moves nothing
+  and says what to do with the interface's gain), one step by you. Checks: `test/unit/front-setup.test.js`,
+  `tools/liveroom/checks-front.js` (ONLY=front: the levels in Chromium, a strum at −14 and −5 dBFS landing within 1 LU
+  of the take level at the faders it sets).
 - **The meter** (`core/liveroom/guitar/guides.js`, `beats-grid.js` `planMeter`): the drummer's plate has the meter
   (its button, `⇧T`, action `meter` | `meter:<n>/<d>`): 4/4, 3/4 and 6/8 in turn, `project.set { meter }` by you,
   refused once the song has a part or a take. `GUIDE_ID` is the guide in the song's meter: `GUIDE` in 4/4, else

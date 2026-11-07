@@ -234,13 +234,13 @@ export async function run(T, ctx) {
       let kept = 0;
       const n0 = o.store.history.length;
       P.draft(sec.id, [{ line: sec.lines[0].id, text: 'come home the long way' }, { line: null, text: 'and the porch light too' }], { keep: () => { kept++; } });
-      const rows = [...document.querySelectorAll(`.gr-side .pp-sec[data-section="${sec.id}"] .pp-heard`)].map((x) => x.textContent);
-      const color = getComputedStyle(document.querySelector('.gr-side .pp-heard')).color;
-      [...document.querySelectorAll('.gr-side .pp-heard-tools button')].find((b) => b.textContent === 'Keep').click();
+      const rows = [...document.querySelectorAll(`.gr-side .pp-sec[data-section="${sec.id}"] .pp-draft`)].map((x) => x.textContent);
+      const color = getComputedStyle(document.querySelector('.gr-side .pp-draft')).color;
+      [...document.querySelectorAll('.gr-side .pp-draft-tools button')].find((b) => b.textContent === 'Keep').click();
       P.draft(sec.id, null);
-      return { rows, color, kept, gone: document.querySelectorAll('.gr-side .pp-heard').length, steps: o.store.history.length - n0 };
+      return { rows, color, kept, gone: document.querySelectorAll('.gr-side .pp-draft').length, steps: o.store.history.length - n0 };
     });
-    T.ok(draft.rows.length === 2 && /^heard:/.test(draft.rows[0]) && draft.kept === 1 && draft.gone === 0 && draft.steps === 0,
+    T.ok(draft.rows.length === 2 && /^heard /.test(draft.rows[0]) && draft.kept === 1 && draft.gone === 0 && draft.steps === 0,
       `a draft heard from singing draws in pencil (${draft.color}) under its lines ("${draft.rows.join('" / "')}"), Keep calls back; cleared, it's gone; the paper wrote nothing itself`);
 
     // W folds it away and back: this browser's, no History step, the stage takes the width

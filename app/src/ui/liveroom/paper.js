@@ -44,6 +44,13 @@
 //         lines ("heard: down by the water line", stream C): rows [{ line, text }], line the sheet line id it drafts
 //         (null: an offered new line, after the section's last), text what was heard; Keep and Fix under the section
 //         call keep() and fix(). rows null (or []) clears the section's draft. Drafts are never in the song
+//         Drawn (stream C): each row under its line in pencil ("heard: ..."), the offered new lines after the last, then
+//         Keep and Fix. Fix turns the rows into fields in pencil and writes what's typed back into each row object as
+//         it's typed (the rows are the caller's, kept by reference), so keep() reads the words as fixed; Enter in one
+//         keeps, Esc leaves the fields. While a draft is being fixed, editing() is true (the room's keys stand aside).
+//         Additions to the third argument, each optional: note (a pencil line under the rows: why there's no draft, or
+//         where the words are heard), get (a "Get it" button: Chrome's speech pack, input/words.js install(), from that
+//         press), again (a "Hear the words again" button). rows [] with a note or a button shows those alone
 //
 // What the hand look draws (§2.1, §2.3), beside the print look's: the title in the hand and the slates in mono, the header
 // held at the top while the page follows the playhead; each section's name in a hand-drawn box; ruled lines, the
@@ -98,6 +105,13 @@ const CSS = `
 .pp-row button { flex: none; font: 700 14px/1 var(--font-mono); color: var(--ink); background: none; border: 1px solid var(--ink-3); min-width: 44px; height: 32px; padding: 0 8px; cursor: pointer; }
 .pp-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .pp-tools button { font: 400 14px/1 var(--font-ui); color: var(--ink); background: none; border: 1px solid var(--ink-3); height: 32px; padding: 0 12px; cursor: pointer; }
+.pp-draft { display: block; padding-left: 18px; color: var(--ink-3); font-size: 15px; line-height: 1.4; margin: 0 0 4px; }
+.pp-draft .pp-heard { font: 600 12px/1.4 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.pp-draft input { width: calc(100% - 8ch); box-sizing: border-box; font: 400 15px/1.4 var(--font-ui); color: var(--ink-2); background: transparent; border: 0; border-bottom: 1px dashed var(--ink-3); padding: 1px 0; outline: none; }
+.pp-draft-note { display: block; padding-left: 18px; color: var(--ink-3); font-size: 15px; line-height: 1.4; margin: 2px 0 4px; }
+.pp-draft-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px 18px; }
+.pp-draft-tools button { font: 400 14px/1 var(--font-ui); color: var(--ink); background: none; border: 1px dashed var(--ink-3); height: 30px; padding: 0 10px; cursor: pointer; }
+.pp-draft-tools button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .pp-paste { width: 100%; min-height: 12em; box-sizing: border-box; font: 400 15px/1.5 var(--font-mono); color: var(--ink); background: transparent; border: 1px solid var(--ink-3); padding: 8px; }
 @media (max-width: 760px) { .pp { font-size: 14px; line-height: 17px; padding: 14px 16px 20px; } .pp-line { min-height: 2em; } .pp-edit input { font-size: 16px; } .pp-row button { height: 44px; } }
 /* the singer's marks, the drafts heard from singing, the margin: in either look (the print look meets them only on a
@@ -113,12 +127,9 @@ const CSS = `
 .pp-colhead { display: grid; grid-template-columns: minmax(0, 1fr) var(--pp-margin, 128px); color: var(--ink-3); }
 .pp-colhead > span:last-child { padding-left: 8px; }
 .pp-foot { color: var(--ink-3); }
-.pp-heard { display: block; color: var(--ink-3); font-size: 0.8em; line-height: 1.3; padding: 2px 6px 0 18px; }
-.pp-heard b { font-weight: 400; font-family: var(--font-ui); font-size: 12px; letter-spacing: 0.04em; margin-right: 0.5ch; }
-.pp-heard-tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 2px 18px; }
-.pp-heard-tools button, .pp-htools button, .pp-offer button { font: 600 13px/1 var(--font-ui); color: var(--ink); background: none; border: 1px solid var(--ink-3); border-radius: var(--r-press); min-height: 30px; padding: 0 10px; cursor: pointer; }
+.pp-htools button, .pp-offer button { font: 600 13px/1 var(--font-ui); color: var(--ink); background: none; border: 1px solid var(--ink-3); border-radius: var(--r-press); min-height: 30px; padding: 0 10px; cursor: pointer; }
 .pp-htools button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.pp-heard-tools button:focus-visible, .pp-htools button:focus-visible, .pp-offer button:focus-visible, .pp-alt:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.pp-htools button:focus-visible, .pp-offer button:focus-visible, .pp-alt:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .pp-htools kbd { font: 600 10px/1 var(--font-mono); color: inherit; opacity: 0.7; border: 1px solid currentColor; border-radius: 3px; padding: 2px 4px; margin-left: 6px; }
 /* the hand (SINGING-SHEET.md §2.3; the mock, design/mock/singing-sheet/): Kalam for the words and chords, the figures
    Atkinson's (fonts.css leaves Kalam's digits out), ruled lines on grained paper, pencil in --ink-3 at 15 px and up */
@@ -147,8 +158,11 @@ const CSS = `
 .pp[data-look="hand"] .pp-tick { background: linear-gradient(transparent 52%, var(--marker) 52%, var(--marker) 90%, transparent 90%) no-repeat var(--pp-pad) 0 / calc(100% - var(--pp-pad) - 6px) 100%; }
 .pp[data-look="hand"] .pp-margin { border-bottom: 1px solid var(--paper-rule); }
 .pp[data-look="hand"] .pp-foot { padding: 4px 0 0 var(--pp-pad); font: 300 15px/1.35 var(--font-hand); }
-.pp[data-look="hand"] .pp-heard { padding-left: var(--pp-pad); font: 300 17px/1.3 var(--font-hand); }
-.pp[data-look="hand"] .pp-heard-tools { padding-left: var(--pp-pad); }
+.pp[data-look="hand"] .pp-draft, .pp[data-look="hand"] .pp-draft-note { padding-left: var(--pp-pad); font: 300 17px/1.3 var(--font-hand); }
+.pp[data-look="hand"] .pp-draft input { font: 300 17px/1.3 var(--font-hand); }
+.pp[data-look="hand"] .pp-draft .pp-heard { font: 600 11px/1.4 var(--font-mono); }
+.pp[data-look="hand"] .pp-draft-tools { padding-left: var(--pp-pad); }
+.pp[data-look="hand"] .pp-draft-tools button { font: 600 13px/1 var(--font-ui); border-radius: var(--r-press); }
 .pp-alts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 16px; padding: 2px 10px 0 var(--pp-pad, 18px); }
 .pp-alt { font: 300 15px/1.25 var(--font-hand); color: var(--ink-3); background: none; border: 0; padding: 0 2px; cursor: pointer; transform: rotate(-2.5deg); text-align: right; }
 .pp-alt:hover { color: var(--ink); }
@@ -170,7 +184,7 @@ const CSS = `
 .pp[data-look="hand"] .pp-paste { margin-left: var(--pp-pad); width: calc(100% - var(--pp-pad)); }
 /* Print the words: the words in Atkinson at the same sizes; the chords, the marks and the title stay in the hand */
 .pp[data-look="hand"][data-words="print"] .pp-line, .pp[data-look="hand"][data-words="print"] .pp-edit input, .pp[data-look="hand"][data-words="print"] .pp-struck,
-.pp[data-look="hand"][data-words="print"] .pp-heard, .pp[data-look="hand"][data-words="print"] .pp-alt, .pp[data-look="hand"][data-words="print"] .pp-offer p { font-family: var(--font-ui); }
+.pp[data-look="hand"][data-words="print"] .pp-draft, .pp[data-look="hand"][data-words="print"] .pp-draft input, .pp[data-look="hand"][data-words="print"] .pp-alt, .pp[data-look="hand"][data-words="print"] .pp-offer p { font-family: var(--font-ui); }
 @media (max-width: 760px) {
   .pp[data-look="hand"] { --pp-pad: 36px; --pp-rule-x: 26px; --pp-margin: 84px; font-size: 18px; line-height: 1.42; padding: 0 8px 22px 0; }
   .pp[data-look="hand"] .pp-top { position: static; margin-right: -8px; padding-right: 8px; border-bottom: 0; }
@@ -210,7 +224,7 @@ export function createPaper({ app, store, say = () => {}, look = 'print', margin
   const hand = look === 'hand';
   const byLines = following === 'lines';
   let printed = '', editing = null, ticked = null, takeWords = new Map(), pasting = false;
-  // words heard from singing, by sheet section: { rows: [{ line, text }], keep, fix } (stream C's, never in the song)
+  // (the words heard from singing, by sheet section: { rows, keep, fix, note, get, again, fixing }; never the song's)
   const drafts = new Map();
 
   const sheet = () => sheetOf(store.get());
@@ -292,20 +306,6 @@ export function createPaper({ app, store, say = () => {}, look = 'print', margin
     const rest = l.alts.map((a, k) => (k === i ? (l.text.trim() ? { text: l.text } : null) : { text: a.text })).filter(Boolean);
     dispatch([{ type: 'sheet.line.alts', section, line: lineId, alts: rest.length ? rest : null }, { type: 'sheet.line.set', section, line: lineId, patch: { text: alt.text } }], 'The other line');
   }
-  // the draft heard from singing under a line (or, line null, after the section's last)
-  function draftRows(sec, lineId) {
-    const d = drafts.get(sec.id);
-    if (!d) return [];
-    return d.rows.filter((r) => (r.line ?? null) === lineId).map((r) => h('span.pp-heard', h('b', 'heard:'), ' ', String(r.text || '')));
-  }
-  function draftFoot(sec) {
-    const d = drafts.get(sec.id);
-    if (!d) return [];
-    return [...draftRows(sec, null), h('div.pp-heard-tools', { role: 'group', 'aria-label': `What was heard in ${sec.name}` },
-      h('button', { type: 'button', onclick: () => { try { d.keep?.(); } catch (e) { console.error('overdub paper: keep', e); } } }, 'Keep'),
-      h('button', { type: 'button', onclick: () => { try { d.fix?.(); } catch (e) { console.error('overdub paper: fix', e); } } }, 'Fix'))];
-  }
-
   // a screen's slot (slots.head, slots.offer, the margin), never allowed to take the paper down with it
   function slot(which, ...args) {
     try {
@@ -387,9 +387,9 @@ export function createPaper({ app, store, say = () => {}, look = 'print', margin
       for (const line of sec.lines) {
         const it = editing && editing.line === line.id ? editorEl(sec, line, key) : lineEl(sec, line, key);
         // (what was heard sits under the line, outside its row, so the margin stays beside the line itself)
-        box.append(cells.size ? h('div.pp-rowx', it, h('div.pp-margin', cells.get(line.id) || null)) : it, ...draftRows(sec, line.id));
+        box.append(cells.size ? h('div.pp-rowx', it, h('div.pp-margin', cells.get(line.id) || null)) : it, ...draftEls(sec, line.id));
       }
-      box.append(...draftFoot(sec));
+      box.append(...draftEls(sec, null));
       if (hand && !sec.lines.some((l) => lineWords(l.text).trim()) && !(editing && editing.section === sec.id)) { const o = slot('offer', sec); if (o) box.append(o); }
       if (margin) { const f = slot('margin', sec, null); if (f) box.append(h('div.pp-foot', f)); }
       body.append(box);
@@ -397,6 +397,41 @@ export function createPaper({ app, store, say = () => {}, look = 'print', margin
     body.append(tools());
     if (hand) body.append(legend());
     if (editing) queueMicrotask(() => { const i = el.querySelector('.pp-edit input'); if (i && document.activeElement !== i) { i.focus(); const at = editing.at ?? i.value.length; i.setSelectionRange(at, at); } });
+  }
+
+  // a section's draft, in pencil: the rows under a line (lineId), or (null) the offered new lines, the note and the
+  // buttons after the last line
+  function draftEls(sec, lineId) {
+    const d = drafts.get(sec.id);
+    if (!d) return [];
+    const known = new Set(sec.lines.map((l) => l.id));
+    const rows = d.rows.filter((r) => (lineId == null ? !r.line || !known.has(r.line) : r.line === lineId));
+    const out = rows.map((r) => {
+      if (!d.fixing) return h('span.pp-draft', { 'aria-label': `heard: ${r.text}` }, h('span.pp-heard', 'heard'), ' ', r.text);
+      const input = h('input', { type: 'text', value: r.text, maxLength: 200, 'aria-label': `${sec.name}: heard`, spellcheck: 'true' });
+      input.addEventListener('input', () => { r.text = input.value; });
+      input.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') { e.preventDefault(); d.fixing = false; d.keep?.(); }
+        else if (e.key === 'Escape') { e.preventDefault(); d.fixing = false; draw(); }
+      });
+      return h('span.pp-draft', h('span.pp-heard', 'heard'), ' ', input);
+    });
+    if (lineId != null) return out;
+    if (d.note) out.push(h('span.pp-draft-note', d.note));
+    const btns = [];
+    if (d.rows.length && d.keep) btns.push(h('button', { onclick: () => { d.fixing = false; d.keep(); } }, 'Keep'));
+    if (d.rows.length && !d.fixing) btns.push(h('button', { onclick: () => { d.fixing = true; draw(); queueMicrotask(() => el.querySelector(`.pp-sec[data-section="${sec.id}"] .pp-draft input`)?.focus()); d.fix?.(); } }, 'Fix'));
+    if (d.get) btns.push(h('button', { onclick: () => d.get() }, 'Get it'));
+    if (d.again) btns.push(h('button', { onclick: () => d.again() }, 'Hear the words again'));
+    if (btns.length) out.push(h('div.pp-draft-tools', { role: 'group', 'aria-label': `${sec.name}: the words heard` }, ...btns));
+    return out;
+  }
+  function draft(sectionId, rows, { keep = null, fix = null, note = null, get = null, again = null } = {}) {
+    const list = Array.isArray(rows) ? rows.filter((r) => r && typeof r.text === 'string') : [];
+    if (!list.length && !note && !get && !again) drafts.delete(sectionId);
+    else drafts.set(sectionId, { rows: list, keep, fix, note: note ? String(note) : null, get, again, fixing: false });
+    if (!editing && !pasting) draw();
   }
 
   // a line being edited: its inline form ("Somewhere a [G]paper [Em]moon"), the chord row above it
@@ -622,23 +657,17 @@ export function createPaper({ app, store, say = () => {}, look = 'print', margin
   const off = store.on('change', () => {
     const p = store.get();
     const now = sig(p);
-    if (now !== printed && !editing) draw();
+    if (now !== printed && !editing && ![...drafts.values()].some((d) => d.fixing)) draw();
   });
   return {
     el,
     frame() { if (!editing && !pasting) follow(); },
-    editing: () => !!editing || pasting,
+    editing: () => !!editing || pasting || [...drafts.values()].some((d) => d.fixing),
     markTake() { takeWords = new Map(); for (const s of sheet()?.sections || []) for (const l of s.lines) takeWords.set(l.id, lineWords(l.text)); },
     paste,
     redraw: draw,
     stand,
-    draft(sectionId, rows, { keep = null, fix = null } = {}) {
-      if (!sectionId) return;
-      const list = Array.isArray(rows) ? rows.filter((r) => r && typeof r.text === 'string' && r.text.trim()).map((r) => ({ line: r.line ?? null, text: r.text.trim().slice(0, 200) })) : [];
-      if (list.length) drafts.set(sectionId, { rows: list, keep, fix });
-      else drafts.delete(sectionId);
-      if (!editing && !pasting) draw();
-    },
+    draft,
     unmount() { try { off?.(); } catch { /* gone */ } el.remove(); },
   };
 }

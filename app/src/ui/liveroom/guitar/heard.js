@@ -1,5 +1,6 @@
 // Words heard from singing, in the front room [ui; the singing sheet's stream C] (docs/research/SINGING-SHEET.md §3.2-
-// §3.4). While a voice take rolls (a take onto the room's Voice track with the room's voice 'over': whoever starts it,
+// §3.4). While a voice take rolls (a take whose run records onto the room's Voice track, the voice 'over' or 'with': a
+// split take sung with the guitar records onto the guitar's track, so it isn't one; whoever starts it,
 // the takes view's record('V') or the paper's Sing), the take's own input is listened to on this computer
 // (input/words.js, Chrome's on-device recognizer: never the cloud) through a MediaStreamAudioDestinationNode the input
 // is tapped into (input/audioin.js tap: it follows the voice device's reopen). Each phrase that comes back is filed
@@ -104,7 +105,9 @@ export function mountHeard(R, { words: makeWords = createWords, store: db = crea
     for (const s of sh?.sections || []) { out.push(s.name); for (const l of s.lines) { const w = lineWords(l.text).trim(); if (w) out.push(w); } }
     return [...new Set(out)].slice(0, 100);
   }
-  const voiceTrack = (p) => (voiceOf(p) === 'over' ? roomOf(p)?.tracks?.voice || null : null);
+  // (the V side records onto the Voice track in either mode: 'over', or 'with' where a voice-only take is the interface's
+  // input 1; a split take records the guitar's track, so the deck's run track tells them apart)
+  const voiceTrack = (p) => (voiceOf(p) !== 'none' ? roomOf(p)?.tracks?.voice || null : null);
 
   /* --------------------------------------------------------------------------------------- listening */
   // a stream of the input as it records: the take's own device, followed through a reopen
@@ -356,8 +359,11 @@ export function mountHeard(R, { words: makeWords = createWords, store: db = crea
         // (once a run: the deck says which track it records on by the count, or by the take at the latest)
         const tid = voiceTrack(store.get());
         if (!armed && !cur && tid && st.track === tid) { armed = true; begin(tid); }
+        if (st.run === 'take' && cur) cur.rolled = true;
       } else if (st.run === 'idle') {
         armed = false;
+        // (stopped in its count, Esc before the 1: nothing was recorded, so nothing's coming; let go now)
+        if (cur && !cur.rolled && !cur.done) { abandon(); return; }
         // (stopped with nothing landing yet: the deck's 'take' may still come; give it the settle time)
         const s = cur;
         if (s && !s.done && !s.dropAt) s.dropAt = setTimeout(() => { if (cur === s) abandon(); }, SETTLE_MS + 4000);

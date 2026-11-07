@@ -17,12 +17,17 @@
 //     so; a blank song's paper is made by New verse, one step by you; the kitchen's paper is the print look still (no
 //     Kalam in it); no page errors
 //   muted Chromium (390 x 844): the paper under the stage, no sideways scroll on the page or the paper
+//   where the streams meet (the merge's; a Scarlett and the MacBook's mic, the output named External Headphones): the
+//     paper's Sing Verse 2 counts in a voice take of the part (side V, on the MacBook's mic) and the recording view is
+//     the stand reading the paper; the offer's small print says where words are heard; the words heard write on the
+//     front room's paper (this Chromium can't hear on the computer, so a note in pencil, in the hand); no page errors
 //   Screenshots: tools/.out/singing-sheet-room-desktop.png, -room-phone.png, -stand.png (beside the mock's
 //   singing-sheet-desktop.png and -phone.png), and tools/.out/liveroom/sing-*.png
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openRoom, press } from './harness.js';
+import { writeWav, strum, twoDevices } from './fake.js';
 import { breaks } from './checks-copy.js';
 import { OUTDIR } from '../pw.js';
 
@@ -346,5 +351,62 @@ export async function run(T, ctx) {
     await E(() => window.overdub.liveRoom.close());
     const errs = s.errors.filter((e) => !/Failed to load resource/.test(e));
     T.ok(!errs.length, `the singing sheet's paper: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
+  } finally { await s.close(); }  await meets(T, ctx);
+}
+
+// where the streams meet (the merge's): the paper's Sing Verse 2 (A) starts a voice take of the part that plays it (B),
+// the recording view is the stand reading the paper (A), and the words heard (C) write on the front room's paper: on
+// this Chromium, which can't hear words on the computer, a note in pencil under the section instead of a draft
+async function meets(T, ctx) {
+  const wav = writeWav(path.join(ctx.out, 'sing-meets.wav'), strum(Array.from({ length: 16 }, (_, i) => ({ beat: i * 3, notes: [43, 47, 50, 55, 59, 67], beats: 3 })), { bpm: 96, bpb: 3, pattern: [0, 1, 2] }).buf);
+  const init = `(${twoDevices})(${J({ micPeak: -18, out: 'External Headphones' })}); window.__SHEET = ${J(SHEET)};`;
+  const s = await openRoom('/app/?room', { fake: wav, name: 'sing-meets', width: 1440, height: 900, init });
+  const { page, E } = s;
+  try {
+    await E(frontRoom);
+    // a guitar take in Verse 2 (the part the paper's Verse 2 has chords for and no words)
+    await E(async () => {
+      const o = window.overdub, st = o.store, R = document.querySelector('.gr').__gr;
+      await o.engine.start?.();
+      await o.input.audio.openBest({ role: 'instrument', capture: true });
+      R.deck.latency = 0;
+      const v2 = st.get().sections.find((x) => x.name === 'Verse 2');
+      st.dispatch([{ type: 'asset.add', asset: { id: 'a_meet_g', name: 'take', sr: 48000, duration: 16, channels: 1 } }, { type: 'clip.add', track: st.get().room.tracks.guitarL, clip: { kind: 'audio', start: v2.start, length: v2.length, asset: 'a_meet_g' } }], { by: 'you' });
+    });
+    await E(() => { window.__msaid = []; window.overdub.liveRoom.on('say', (e) => window.__msaid.push(e.text)); });
+    await page.waitForTimeout(300);
+    const offer = await E(() => {
+      const o = document.querySelector('.gr-side .pp-offer');
+      return { buttons: [...(o?.querySelectorAll('button') || [])].map((b) => b.textContent), small: o?.querySelector('small')?.textContent || null };
+    });
+    await E(() => [...document.querySelectorAll('.gr-side .pp-offer button')].find((b) => /^Sing /.test(b.textContent))?.click());
+    await page.waitForFunction(() => ['count', 'take'].includes(window.overdub.ui.state.liveRoom.run), null, { timeout: 10000, polling: 50 }).catch(() => {});
+    await page.waitForTimeout(250);
+    const rec = await E(() => {
+      const R = document.querySelector('.gr').__gr, over = R.el.over, gst = over.querySelector('.gst');
+      return { run: window.overdub.ui.state.liveRoom.run, side: window.overdub.ui.state.liveRoom.side, voice: over.classList.contains('grt-voice') && !over.hidden, stand: !!gst && !gst.hidden && gst.getBoundingClientRect().height > 40, text: gst?.textContent.replace(/\s+/g, ' ').trim().slice(0, 90) || '', label: window.overdub.input.audio.state.label, singing: R.el.root.dataset.singing };
+    });
+    await page.screenshot({ path: path.join(ctx.out, 'sing-meets-stand.png') }).catch(() => {});
+    T.ok(offer.buttons.includes('Sing Verse 2') && rec.side === 'V' && ['count', 'take'].includes(rec.run) && rec.voice && rec.stand && /G/.test(rec.text) && rec.singing === '1',
+      `the paper's Sing Verse 2 counts in a voice take of Verse 2 (${rec.run}, side ${rec.side}, on ${rec.label}); the recording view is the stand reading the paper ("${rec.text}")${rec.run === 'idle' ? ` [offer: ${offer.buttons.join(', ')}; said: ${(await E(() => window.__msaid)).join(' | ')}]` : ''}`);
+    T.ok(offer.small === 'The words are heard on this computer; nothing is sent. They come in as a pencil draft for you to fix.' || offer.small === 'This browser can’t hear words. Type them; the takes still line up by line.',
+      `the offer's small print says where the words are heard ("${offer.small}")`);
+    await press(page, 'Escape');
+    await page.waitForFunction(() => window.overdub.ui.state.liveRoom.run === 'idle' && !document.querySelector('.gr')?.__gr?.gr.voiceAway, null, { timeout: 10000, polling: 50 }).catch(() => {});
+    // the words heard: this Chromium can't hear on the computer, so Hear the words again writes why on the paper
+    const heard = await E(async () => {
+      const R = document.querySelector('.gr').__gr, st = window.overdub.store, sh = st.get().sheet.sections.find((x) => x.name === 'Verse 2');
+      const r = await R.heard.again(sh.id);
+      await new Promise((res) => setTimeout(res, 100));
+      const note = document.querySelector(`.gr-side .pp-sec[data-section="${sh.id}"] .pp-draft-note`);
+      return { ok: r.ok, status: R.heard.status(), note: note?.textContent || null, font: note ? getComputedStyle(note).fontFamily : null };
+    });
+    T.ok(!heard.ok && heard.status === 'unavailable' && heard.note === 'This browser can’t hear words. Type them; the takes still line up by line.' && /^Kalam/.test(heard.font || ''),
+      `the words heard write on the front room's paper: this Chromium can't hear on the computer (${heard.status}), and the paper says so in pencil under Verse 2, in the hand ("${heard.note}")`);
+    await E(() => window.overdub.liveRoom.close());
+    const errs = s.errors.filter((e) => !/Failed to load resource/.test(e));
+    T.ok(!errs.length, `where the streams meet: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
+  } catch (e) {
+    T.ok(false, `where the streams meet: ${String(e?.message || e).split('\n')[0]}`);
   } finally { await s.close(); }
 }

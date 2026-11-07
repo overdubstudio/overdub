@@ -4,7 +4,7 @@
 // there in the front room and never in the club. Nothing is written by opening it (ensure: 'edit'): the first edit, or
 // New verse, makes the paper, one step by you. The tick follows the part's line times a beat early (follow: 'lines');
 // the margin beside each line is the takes' (./sheet-margin.js marginFor(R), stream D); a section with no words offers
-// Sing it (the takes view's record('V', { section }), stream B) and Type the words. W folds the column away and back
+// Sing it (the takes view's record('V', { section }), stream B; the small print where the words are heard, ./heard.js) and Type the words. W folds the column away and back
 // (the width goes back to the stage, the camera refits); Print the words sets the words in Atkinson. Both are this
 // browser's (./prefs.js paperFolded, printWords), never the song's. While a line is being typed the room's keys stand
 // aside (editing(), read by ./keys.js through ./index.js).
@@ -24,6 +24,7 @@ import { isAcousticRoom } from '../../../core/liveroom/guitar/acoustic.js';
 import { lineWords } from '../../../core/liveroom/sheet-text.js';
 import { marginFor } from './sheet-margin.js';
 import { LINES, lineOf } from './sheet-lines.js';
+import { WORDS_CANT, WORDS_HERE } from '../../../input/words.js';
 
 const CSS = `
 .gr-side { flex: none; width: clamp(360px, 42vw, 600px); min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid #000; background: var(--paper); }
@@ -64,7 +65,11 @@ export function mount(R) {
       ? h('button', { type: 'button', onclick: () => { const r = R.parts.takes.record('V', { section: part.id }); if (r && !r.ok && r.error) R.say(r.error); } }, `Sing ${sec.name}`)
       : null;
     const type = h('button', { type: 'button', onclick: () => { const l = sec.lines.find((x) => !lineWords(x.text).trim()) || sec.lines[0]; const row = l && paper.el.querySelector(`.pp-line[data-line="${l.id}"]`); row?.click(); } }, 'Type the words');
-    return h('div.pp-offer', h('p', lineOf('gsheet.offer')), h('div.pp-btns', sing, type));
+    // (the small print: where the words are heard, ./heard.js; this browser can't, and it says so)
+    let st = null;
+    try { st = R.heard?.status?.() ?? null; } catch { st = null; }
+    const small = R.heard ? h('small', st === 'unavailable' ? WORDS_CANT : WORDS_HERE) : null;
+    return h('div.pp-offer', h('p', lineOf('gsheet.offer')), h('div.pp-btns', sing, type), small);
   }
   // the song's part that plays a sheet section: linked, or by name (Verse for Verse 2), the first in the song
   function partOf(sec) {

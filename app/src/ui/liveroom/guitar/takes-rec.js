@@ -12,12 +12,27 @@
 //     frame(pass): from the shell's loop: the count's numeral or the bar, and the strip (the input's level, read now,
 //       laid on the grid where the transport is: what you play, where you play it; the part's end marked; with the
 //       room's voice on, the voice's level under it, dimmer: R.voice.peak())
+//   A voice take (pass.side 'V', the singing sheet's: docs/research/SINGING-SHEET.md §2.4) is the music stand instead
+//   (./sheet-stand.js, drawn from the front room's paper): the line now big at the top of the stage under the laptop's
+//   camera, the next line and the next chord, the part and the bar or the count on its slate; the three keys under it.
 
 import { countAt } from '../../../core/liveroom/guitar/guides.js';
-import { h } from '../../dom.js';
+import { h, css } from '../../dom.js';
+import { createStand } from './sheet-stand.js';
+
+// (a voice take: the stand at the top, the room dimmed under it, the keys and the line under the stand)
+const VOICE_CSS = `
+.gr-over.grt-rec.grt-voice { justify-content: flex-start; padding-top: 22px; }
+.gr-over.grt-voice .gst { order: -1; align-self: flex-start; width: min(820px, calc(100% - 200px)); }
+.gr-over.grt-voice .grt-rec-top { font-size: 15px; }
+@media (max-width: 760px) { .gr-over.grt-rec.grt-voice { padding: 14px 12px; } .gr-over.grt-voice .gst { width: 100%; } }
+`;
 
 export function createRecView(R) {
+  css('grt-voice', VOICE_CSS);
   const over = R.el.over;
+  const stand = createStand(R);
+  stand.el.hidden = true;
   const lamp = h('i.grt-lampx', { 'aria-hidden': 'true' });
   const top = h('span');
   const part = h('p.grt-rec-part');
@@ -30,7 +45,7 @@ export function createRecView(R) {
   const note = h('p.grt-rec-note');
   const sub = h('p.grt-rec-note');
   const box = h('div.grt-rec-box', { role: 'dialog', 'aria-label': 'Recording', style: { display: 'contents' } },
-    h('div.grt-rec-top', lamp, top), part, count, bar, strip, sub, h('div.grt-rec-keys', kStop, kAgain, kToss), note);
+    h('div.grt-rec-top', lamp, top), stand.el, part, count, bar, strip, sub, h('div.grt-rec-keys', kStop, kAgain, kToss), note);
   let on = false, phase = null, cols = [], lastBeat = null, size = { w: 0, h: 0, d: 1 };
 
   function show(P) {
@@ -48,7 +63,7 @@ export function createRecView(R) {
     if (!on) return;
     on = false;
     over.hidden = true;
-    over.classList.remove('grt-rec');
+    over.classList.remove('grt-rec', 'grt-voice');
     delete over.dataset.takes;
   }
   function paint(P, force = false) {
@@ -56,6 +71,12 @@ export function createRecView(R) {
     const b = Number.isFinite(e?.beat) ? e.beat : P.from;
     const counting = R.L.run === 'count' || !e?.playing || b < P.from - 1e-6;
     const ph = counting ? 'count' : 'take';
+    const voice = P.side === 'V';
+    if (voice) {
+      // (the stand: the count's numeral on its slate, the line now, the next; the rest of the view stands aside)
+      const c = ph === 'count' && e?.playing && P.count ? countAt(b, e.counting || { from: P.from - P.count, beats: P.count, pulse: P.pulse || 1 }, P.bpb) : null;
+      stand.paint(P, b, { counting: ph === 'count', count: c ? c.n : null });
+    }
     if (ph !== phase || force) {
       phase = ph;
       lamp.classList.toggle('grt-recl', ph === 'take');
@@ -67,11 +88,18 @@ export function createRecView(R) {
       part.textContent = P.name + (side ? `, ${side}` : '');
       count.hidden = ph !== 'count';
       bar.hidden = strip.hidden = ph !== 'take';
+      over.classList.toggle('grt-voice', voice);
+      stand.el.hidden = !voice;
+      if (voice) {
+        top.textContent = ph === 'count' ? `Counting in: voice take ${P.n}, ${P.name}.` : `Recording voice take ${P.n}`;
+        part.hidden = count.hidden = bar.hidden = strip.hidden = true;
+      } else part.hidden = false;
       kStop.classList.toggle('grt-dim', ph === 'count');
       sub.textContent = ph === 'count' ? (P.countOn ? `The metronome counts ${P.count > P.bpb ? 'two bars' : 'one bar'}. The parts around it play.` : 'The count-in is off (⇧K turns it on). The parts around it play.') : '';
       sub.hidden = !sub.textContent;
-      note.textContent = 'It doesn’t stop itself at the part’s end. Play past it if you like: you trim afterwards.';
+      note.textContent = voice ? 'It doesn’t stop itself at the part’s end. Sing past it if you like: you trim afterwards.' : 'It doesn’t stop itself at the part’s end. Play past it if you like: you trim afterwards.';
     }
+    if (voice) return;
     if (ph === 'count') {
       if (!e?.playing || !P.count) { count.textContent = ''; return; }
       // (one numeral a stick, as the sticks are played: the engine's count when it has one, its pulse 1.5 in the front

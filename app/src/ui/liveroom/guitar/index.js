@@ -27,6 +27,8 @@
 //   ./takes.js    takes    the recording view, the count-in into a part, take review, the other side, hear-back, the
 //                          part line
 //   ./tape.js     tape     the tape machine's zoom (the last minute), the riff tray and library, Claude on the talkback
+//   ./sheet.js    sheet    the front room's paper beside the stage, in the hand (docs/research/SINGING-SHEET.md §2:
+//                          the singing sheet's stream A): W folds it; R.parts.sheet = { paper, editing(), ... }
 //
 // R, the room as a stream sees it (frozen):
 //   R.app, R.ui, R.store, R.deck (ui/liveroom/deck.js), R.lr (the live room's screen ctx: say(lineId, vars), prefs,
@@ -44,6 +46,8 @@
 //     over                               the recording view, over everything but the strip [takes]
 //     callout                            Getting started's slate [start]
 //     strip: { el, talk, tools }         the bottom strip: the talkback [tape] and the strip's buttons [room]
+//     side                               the column beside the stage (under it on a phone), hidden while it's empty:
+//                                        the front room's paper [sheet]
 //     tools                              the header's slot for the screen's own (the way back, Getting started) [room]
 //   }
 //   R.camera             ./camera.js's camera on the two worlds
@@ -62,7 +66,7 @@
 //   R.on(evt, fn) -> off, R.emit(evt, data)   the room's bus: 'cam' ({ to, from, world }), 'overlay' ({ id, was }),
 //                                'rig' (Rig: the chain changed), 'press' ({ id, ok }), and any a stream adds (named
 //                                '<stream>:<what>': 'takes:landed', 'drummer:jam', 'tape:grab')
-//   R.parts = { room, shop, drummer, start, takes, tape }   each stream's API once mounted (null before)
+//   R.parts = { room, shop, drummer, start, takes, sheet, tape }   each stream's API once mounted (null before)
 //   R.voice              singing with the guitar (./voice.js; added beside the frozen R): the input split to Voice and
 //                        the guitar while the room's voice is on, the voice's meter by the mic, a take's voice following it
 //
@@ -93,6 +97,7 @@
 //            'card:<section id>' | 'card:prev' | 'card:next', 'part:new', 'part:before', 'part:remove', 'part:left',
 //            'part:right'
 //   tape     'tape' (G), 'riff:keep', 'snap', 'riffs' (L: the drawer), 'library' (⇧L), 'talk' (/)
+//   sheet    'words' (W: the front room's paper folded away, or back)
 
 import { h, css } from '../../dom.js';
 import { screens } from '../screens.js';
@@ -112,12 +117,13 @@ import * as drummer from './drummer.js';
 import * as start from './start.js';
 import * as takes from './takes.js';
 import * as tape from './tape.js';
+import * as sheetPaper from './sheet.js';
 import { mountFilm } from './film.js';
 import { mountFront } from './front.js';
 import { mountVoice } from './voice.js';
 
-export const ORDER = ['room', 'shop', 'drummer', 'start', 'takes', 'tape'];
-const MODULES = { room, shop, drummer, start, takes, tape };
+export const ORDER = ['room', 'shop', 'drummer', 'start', 'takes', 'sheet', 'tape'];
+const MODULES = { room, shop, drummer, start, takes, sheet: sheetPaper, tape };
 // Esc: who's asked first (a take before anything; then what's typed, what's open, the shop's corner)
 export const BACK = ['takes', 'tape', 'start', 'shop', 'drummer', 'room'];
 // an action's owner, by its id or its prefix (before ':')
@@ -128,6 +134,7 @@ export const OWNER = {
   gs: 'start', 'gs:next': 'start', 'gs:skip': 'start', tuner: 'start',
   record: 'takes', again: 'takes', stop: 'takes', keep: 'takes', toss: 'takes', side: 'takes', hear: 'takes', home: 'takes', play: 'takes', take: 'takes', card: 'takes', part: 'takes',
   tape: 'tape', 'riff:keep': 'tape', snap: 'tape', riffs: 'tape', library: 'tape', talk: 'tape',
+  words: 'sheet',
 };
 export const ownerOf = (id) => OWNER[id] || OWNER[String(id).split(':')[0]] || null;
 // the camera's targets on the stage, by default (a stream re-registers its own with the drawn gear's boxes)
@@ -172,9 +179,10 @@ function mountGuitar(el, ctx) {
   const callout = h('div.gr-callout', { hidden: true });
   const fade = h('div.gr-fade', { 'aria-hidden': 'true' });
   const view = h('div.gr-view', stage.world, shopEl.world, panels, sheets, drawer.el, callout, over, fade);
+  const side = h('div.gr-side', { hidden: true });
   const strip = { el: h('div.gr-strip'), talk: h('div.gr-strip-talk'), tools: h('div.gr-strip-tools') };
   strip.el.append(strip.talk, strip.tools);
-  const root = h('div.gr', view, strip.el);
+  const root = h('div.gr', h('div.gr-main', view, side), strip.el);
   el.append(root);
   // the header's slot (ui/liveroom/index.js), and the talkback in the strip (it goes home when the screen unmounts)
   const lrEl = el.closest('.lr');
@@ -238,7 +246,7 @@ function mountGuitar(el, ctx) {
   window.addEventListener('keydown', wake, true);
 
   /* ------------------------------------------------------------------------------------------- the router */
-  const parts = { room: null, shop: null, drummer: null, start: null, takes: null, tape: null };
+  const parts = { room: null, shop: null, drummer: null, start: null, takes: null, sheet: null, tape: null };
   const views = {};
   const result = (r) => (r == null || r === false ? null : r === true ? { ok: true } : r);
   function toPart(name, id) {
@@ -298,7 +306,7 @@ function mountGuitar(el, ctx) {
   /* ------------------------------------------------------------------------------------------- R, and the streams */
   const R = {
     app, ui, store, deck, lr: ctx, getDevice, gr, L, gprefs,
-    el: { root, view, stage, shop: shopEl, panels, sheets, drawer, over, callout, strip, tools },
+    el: { root, view, stage, shop: shopEl, panels, sheets, drawer, over, callout, strip, tools, side },
     camera, rig, panel, sheet, overlay, drawer: drawerOpen,
     say: (text, o = {}) => app.liveRoom?.say?.(text, o),
     remonitor: monitorTo,
@@ -324,7 +332,7 @@ function mountGuitar(el, ctx) {
   // the front room's setup (./front.js): its header button and sheet, the level button on the meter
   let front = null;
   try { front = mountFront(R); } catch (e) { console.error('guitar room: the front room’s setup', e); }
-  const offKeys = installKeys({ ui, gr: () => gr, run: () => L.run, live: () => !!L.open && L.screen === 'guitar', press: (id) => press(id) });
+  const offKeys = installKeys({ ui, gr: () => gr, run: () => L.run, live: () => !!L.open && L.screen === 'guitar', press: (id) => press(id), editing: () => !!parts.sheet?.editing?.() });
   camera.refit();
 
   return {

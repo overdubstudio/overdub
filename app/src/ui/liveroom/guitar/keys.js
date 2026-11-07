@@ -41,8 +41,10 @@
 //   contextOf(gr, run) -> { rec, review, talk, gs, tape, library, front, shop, stage, any }
 //   typesText(el) -> bool    a field that types text (the shell's rule)
 //   keyTable() -> [{ keys: '⌘G', where, does }]   the table in words, for the keys sheet and the docs
-//   installKeys({ ui, gr: () => state, run: () => liveRoom run, live: () => bool, press(action, e) }) -> off()
-//       declares every row (ui.keys.add, first, group 'Live room') and returns the function that takes them away
+//   installKeys({ ui, gr: () => state, run: () => liveRoom run, live: () => bool, press(action, e), editing?: () => bool })
+//       -> off()   declares every row (ui.keys.add, first, group 'Live room') and returns the function that takes them
+//       away. editing: the front room's paper has a line, its title or a paste being typed (./sheet.js editing()): the
+//       room's keys stand aside, but ⌘G and Esc (docs/research/SINGING-SHEET.md §2.5)
 
 const TEXT_INPUT = /^(text|search|number|email|url|password|tel)$/;
 export const typesText = (t) => !!t && (t.isContentEditable || t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && TEXT_INPUT.test(t.type)) || !!t.closest?.('[data-typing]'));
@@ -148,6 +150,8 @@ export const KEYS = Object.freeze([
   L('KeyN', null, ['front'], 'front:voice:none', 'The front room: no singing', G),
   L('KeyY', null, ['front'], 'front:voice:with', 'The front room: singing with the guitar (the voice on input 1, the guitar on 2)', G),
   L('KeyL', null, ['front'], 'front:level', 'The front room: set the faders from eight seconds of your playing', G),
+  // the front room's paper (./sheet.js; in the club W says the paper's the front room's)
+  L('KeyW', null, ['stage'], 'words', 'The paper: fold it away, or bring it back (the front room)', G),
   L('Enter', null, ['front'], 'front:done', 'The front room’s setup: done'),
   L('NumpadEnter', null, ['front'], 'front:done', 'The front room’s setup: done'),
   // Getting started
@@ -165,7 +169,7 @@ export function keyTable() {
   return KEYS.map((k) => ({ keys: modName(k.mod) + keyName(k.code), where: k.in.join(', '), does: k.label, press: typeof k.press === 'string' ? k.press : '(depends)' }));
 }
 
-export function installKeys({ ui, gr, run, live, press }) {
+export function installKeys({ ui, gr, run, live, press, editing = () => false }) {
   const offs = [];
   // (the table's order is the order they're tried: the shell tries keys with a when() in the order they were added, and
   // `first` puts each ahead of the room's holds; added last-to-first so the first row ends up first)
@@ -177,6 +181,7 @@ export function installKeys({ ui, gr, run, live, press }) {
       const c = contextOf(gr(), run());
       // the talkback's field (and any text field) keeps everything but Esc and Enter, which it handles itself
       if (typesText(a)) return false;
+      if (!k.mod && k.code !== 'Escape' && editing()) return false;
       if (c.talk && k.code !== 'Escape') return false;
       // (Home on the part line is the room's, from the top, as its hint says; the other lists keep it for their first row)
       const homeOnLine = k.code === 'Home' && !!a?.closest?.('.grt-lane');

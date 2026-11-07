@@ -13,7 +13,8 @@ export const CSS = `
 .lr-tools { display: inline-flex; align-items: center; gap: 8px; }
 .lr-tools:empty { display: none; }
 .gr { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; margin: 0 calc(-1 * clamp(16px, 2.4vw, 32px)); }
-.gr-view { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: #0d0c0b; contain: strict; }
+.gr-main { position: relative; flex: 1 1 auto; display: flex; min-height: 0; min-width: 0; }
+.gr-view { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; overflow: hidden; background: #0d0c0b; contain: strict; }
 .gr-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .gr-layer { position: absolute; inset: 0; }
 /* (the stage's layers paint back to front in their order, whatever z-index a stream gives inside one: the amp's loop

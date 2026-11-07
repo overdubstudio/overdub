@@ -208,13 +208,14 @@ export async function run(T, ctx) {
     const tools = await import(pathToFileURL(path.join(ROOT, 'app/src/agent/tools.js')).href);
     const cat = await tools.catalogSchemas();
     const rm = cat.find((x) => x.name === 'render_and_measure'), ap = cat.find((x) => x.name === 'apply_ops'), say = cat.find((x) => x.name === 'say');
-    const TEN = ['room.set', 'room.part.set', 'sheet.set', 'sheet.section.add', 'sheet.section.set', 'sheet.section.remove', 'sheet.line.add', 'sheet.line.set', 'sheet.line.remove', 'section.move'];
+    // (the ten of the live room's spec, and the singing sheet's sheet.line.alts)
+    const TEN = ['room.set', 'room.part.set', 'sheet.set', 'sheet.section.add', 'sheet.section.set', 'sheet.section.remove', 'sheet.line.add', 'sheet.line.set', 'sheet.line.remove', 'section.move', 'sheet.line.alts'];
     const { ROOM_OPS } = await import(pathToFileURL(path.join(ROOT, 'app/src/core/liveroom/room-ops.js')).href);
     const { SHEET_OPS } = await import(pathToFileURL(path.join(ROOT, 'app/src/core/liveroom/sheet-ops.js')).href);
     const theirs = [...Object.keys(ROOM_OPS), ...Object.keys(SHEET_OPS), 'section.move'].sort();
     T.ok(cat.length === 40 && JSON.stringify(theirs) === JSON.stringify([...TEN].sort()) && /section\.move/.test(ap.description) && /sheet\./.test(ap.description) && /room\.\*/.test(ap.description)
       && rm.input_schema.properties.targets.enum.includes('acoustic') && /talkback/.test(say.description),
-      `the agent tools stay 40 (${cat.length}); apply_ops names section.move, sheet.* and room.* (the ten ops: ${theirs.join(' ')}); render_and_measure takes the acoustic targets; say knows the talkback`);
+      `the agent tools stay 40 (${cat.length}); apply_ops names section.move, sheet.* and room.* (the room's ops: ${theirs.join(' ')}); render_and_measure takes the acoustic targets; say knows the talkback`);
   }
 
   // 4. the talkback, in muted Chromium

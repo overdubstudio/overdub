@@ -8,6 +8,36 @@
 //     aside); markTake(): the words as a take used them, for the crossings-out until the next take; paste(text): a
 //     ChordPro or chords-over-words text read onto the paper (one step by you); say(lineId, vars): the talkback
 //
+// The singing sheet's options and slots (docs/research/SINGING-SHEET.md §2.2, §6; frozen in its stream 0, stream A
+// draws them). Every one is additive: the kitchen passes none and sees the paper it had.
+//   createPaper({ app, store, say, look = 'print', margin = null, lines = null, ensure = 'mount', follow = 'even' })
+//     look      'print' (the kitchen's paper as it is) | 'hand' (the front room's: Kalam for the words and chords, the
+//               figures in Atkinson, ruled lines, pencil marks; gprefs.printWords puts the words back in Atkinson)
+//     margin    (sec, line) -> Element | null   the right margin beside a line: sec the sheet section, line one of its
+//               lines; margin(sec, null) is the section's foot, under its lines ("Plays 2, 1, 2, 2."). The front room
+//               passes ui/liveroom/guitar/sheet-margin.js marginFor(R) (the takes, stream D); the kitchen nothing
+//     lines     the talkback's lines for the paper: { table, unknown, blank, capoAfter, read }. table: a lines table
+//               (core/liveroom/lines/*.js LINES: { [id]: { text(vars) } }); the rest, ids in it: unknown (a chord
+//               nobody reads, on its title), blank (a blank paper's hint), capoAfter (say: { takes, capo }), read (say:
+//               { sections, lines, count, chords, capo }). Left out: the kitchen's (lines/kitchen.js, k.unknown,
+//               k.paper.blank, k.capo.after, k.paper.read)
+//     ensure    'mount' (a song with no paper gets a blank one as the paper opens, by the house: the kitchen's) |
+//               'edit' (no step for opening it: the paper is made by the first edit or an offer; the front room's)
+//     follow    'even' (the tick divides a section's bars evenly among its lines) | 'lines' (it moves on the part's
+//               line times, room.parts[part].lines, a beat early; evenly where a part has none)
+//   and, beside the API above:
+//     stand() -> null | { part, section, name, bar, bars, now, next, nextChord, at, empty }   the singing view's model
+//         (the music stand, §2.4) for whoever draws it (takes-rec.js on the V side): part, the song section the
+//         playhead is in; section and name, its sheet section; bar (1-based) and bars, where in the part; now and next,
+//         the line being sung and the one after ({ id, text (the inline form: lineParts reads it), from, to (song
+//         beats) }; next is the next section's first line at a section's last bar, null at the end); nextChord, the
+//         next chord's symbol as written, or null; at, 0..1 through now; empty, the section has no words (its bars
+//         alone). It turns a beat early. null while nothing plays or the paper has no section for the part
+//     draft(sectionId, rows, { keep, fix } = {}) -> void   words heard from singing, drawn in pencil under a section's
+//         lines ("heard: down by the water line", stream C): rows [{ line, text }], line the sheet line id it drafts
+//         (null: an offered new line, after the section's last), text what was heard; Keep and Fix under the section
+//         call keep() and fix(). rows null (or []) clears the section's draft. Drafts are never in the song
+//
 // Every edit is one store.dispatch by 'you': sheet.line.set (the line in its inline form, each chord on its syllable),
 // sheet.line.add, sheet.line.remove, sheet.section.add, sheet.set { capo }. The house's lines (by 'overdub') carry no
 // byline; you carry none on your own paper either; anyone else's line ends with theirs, in the paper's inks.
@@ -67,9 +97,14 @@ const flowWord = (name, n) => {
 };
 const flat = (s) => String(s).replace(/b(?=\d|m|$|\/|s|a|d|M)/g, '♭').replace(/#/g, '♯');
 
-export function createPaper({ app, store, say = () => {} }) {
+export function createPaper({ app, store, say = () => {}, look = 'print', margin = null, lines = null, ensure: making = 'mount', follow: following = 'even' }) {
   css('lr-paper', CSS);
-  const el = h('section.pp.paper', { 'aria-label': 'The paper' });
+  const el = h('section.pp.paper', { 'aria-label': 'The paper', dataset: { look } });
+  // (the talkback's lines for the paper: the kitchen's unless the screen brings its own)
+  const L = { table: LINES, unknown: 'k.unknown', blank: 'k.paper.blank', capoAfter: 'k.capo.after', read: 'k.paper.read', ...(lines || {}) };
+  const said = (id) => { try { return L.table[id] ? String(L.table[id].text({})) : ''; } catch { return ''; } };
+  // (the singing sheet's, drawn by its stream A: kept here so the options are read once)
+  void margin; void following;
   let printed = '', editing = null, ticked = null, takeWords = new Map(), pasting = false;
 
   const sheet = () => sheetOf(store.get());
@@ -87,7 +122,7 @@ export function createPaper({ app, store, say = () => {} }) {
 
   function chordSpan(sym, key) {
     const ok = !!readChord(sym, key);
-    return h(`span.pp-chord${ok ? '' : '.pp-unknown'}`, { title: ok ? null : LINES['k.unknown'].text() }, flat(sym));
+    return h(`span.pp-chord${ok ? '' : '.pp-unknown'}`, { title: ok ? null : said(L.unknown) }, flat(sym));
   }
   function lineEl(sec, line, key) {
     const text = line.text;
@@ -96,11 +131,11 @@ export function createPaper({ app, store, say = () => {} }) {
       const bars = h('span.pp-bars');
       for (const part of text.split(/(\s+)/)) {
         if (!part.trim() || part === '|' || part === '%' || part === '/') bars.append(part);
-        else bars.append(readChord(part, key) ? flat(part) : h('span.pp-unknown', { title: LINES['k.unknown'].text() }, part));
+        else bars.append(readChord(part, key) ? flat(part) : h('span.pp-unknown', { title: said(L.unknown) }, part));
       }
       kids.push(bars);
     } else if (!text.trim()) {
-      kids.push(h('span.pp-hint', sheet()?.sections.length === 1 && sec.lines.length === 1 ? LINES['k.paper.blank'].text() : ' '));
+      kids.push(h('span.pp-hint', sheet()?.sections.length === 1 && sec.lines.length === 1 ? said(L.blank) : ' '));
     } else {
       for (const part of lineParts(text)) {
         const seg = h('span.pp-seg', part.chord != null ? chordSpan(part.chord, key) : null, part.text || (part.chord != null ? ' ' : ''));
@@ -242,7 +277,7 @@ export function createPaper({ app, store, say = () => {} }) {
     if (off.length) {
       const p = store.get();
       const nums = off.map(([id]) => { for (const t of p.tracks) { const k = t.clips.find((x) => x.id === id); if (k) { const m = /take (\d+)/.exec(k.name || ''); return m ? +m[1] : null; } } return null; }).filter((x) => x != null);
-      if (nums.length) say('k.capo.after', { takes: nums, capo: off[0][1].capo || 0 });
+      if (nums.length) say(L.capoAfter, { takes: nums, capo: off[0][1].capo || 0 });
     }
   }
   function addVerse() {
@@ -274,7 +309,7 @@ export function createPaper({ app, store, say = () => {} }) {
     const r = dispatch(ops, 'The paper');
     if (r.ok) {
       const d = describeSheet(parsed);
-      say('k.paper.read', { sections: d.sections, lines: d.lines, count: d.chords.length, chords: d.chords.map(flat).slice(0, 8), capo: parsed.capo || 0 });
+      say(L.read, { sections: d.sections, lines: d.lines, count: d.chords.length, chords: d.chords.map(flat).slice(0, 8), capo: parsed.capo || 0 });
     }
     draw();
     return r;
@@ -304,7 +339,7 @@ export function createPaper({ app, store, say = () => {} }) {
     }
   }
 
-  ensure();
+  if (making !== 'edit') ensure();
   draw();
   const off = store.on('change', () => {
     const p = store.get();
@@ -318,6 +353,9 @@ export function createPaper({ app, store, say = () => {} }) {
     markTake() { takeWords = new Map(); for (const s of sheet()?.sections || []) for (const l of s.lines) takeWords.set(l.id, lineWords(l.text)); },
     paste,
     redraw: draw,
+    // (the singing sheet's slots: stubs until its stream A draws them, the shapes frozen above)
+    stand: () => null,
+    draft: (sectionId, rows, cbs = {}) => { void sectionId; void rows; void cbs; },
     unmount() { try { off?.(); } catch { /* gone */ } el.remove(); },
   };
 }

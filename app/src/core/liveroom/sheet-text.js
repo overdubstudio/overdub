@@ -10,6 +10,13 @@
 // written (the paper marks it; nobody plays it). Chords are letter names (parseChord: slash chords, extensions) or
 // Nashville numbers ("1 4 6- 5", "1/5"), read in the key of the shapes through parseRoman.
 //
+// The singer's marks (docs/research/SINGING-SHEET.md §2.1) are ChordPro annotations, the bracket form ChordPro keeps for
+// text that isn't a chord: [*✓] breathe, [*↑] goes up, [*↓] goes down, [*~] hold, [*_] stress. They sit in the words
+// the way chords do, so setWords keeps them on their syllables: ✓ ↑ ↓ ~ right after the word they mark ("water
+// line[*✓]", "half[*↑]"), _ right before the word it stresses ("[*_]paper"). Any [*…] is an annotation, never a chord
+// (chordsOf, sheetChords, chordRow, describeSheet and the key skip them); one this version doesn't name is kept as
+// written. formatSheet's ChordPro keeps them (the lines as they are); its chords-over-words text leaves them out.
+//
 // The capo keeps the shapes and moves the sounding key (ChordPro's rule): capo 3 on G shapes sounds in Bb. The song's
 // key (project.key) is the sounding one, so the band, the tuner and every tool read one key.
 //
@@ -19,13 +26,18 @@
 //       repeat of a section already on the paper, or a recall like {chorus}, isn't written again); key: the shapes'
 //       key as the file gives it ({ root, scale }); title, artist and tempo from the file's header
 //   formatSheet(sheet, { as: 'chordpro' | 'text', title, artist, key, tempo }) -> text   the paper as a file
-//   lineParts(text) -> [{ text, chord }]   a line in pieces: each [bracketed] chord with the words after it (the first
-//       piece's chord is null when the line starts with words); a bar line is one piece per chord, with bar: its index
+//   lineParts(text) -> [{ text, chord, mark? }]   a line in pieces: each [bracketed] chord with the words after it (the
+//       first piece's chord is null when the line starts with words); a bar line is one piece per chord, with bar: its
+//       index; an annotation is a piece of its own, { text (the words after it), chord: null, mark: '✓' (what's after
+//       the *) }
 //   soundingKey(sheet, p) -> { root, scale } | null   the key it sounds in: the shapes plus the capo (the song's key)
 //   transposeChord(sym, semis, key?) -> sym   a chord symbol moved (one that doesn't parse, or a number, is kept)
 // And, for the paper and the kitchen:
 //   isBars(text), barsOf(text) -> [[sym]] | null       a chords-only line and its bars
-//   lineWords(text) -> the words alone; chordsOf(text) -> [{ sym, at, bar? }] (at: the index in the words)
+//   lineWords(text) -> the words alone; chordsOf(text) -> [{ sym, at, bar? }] (at: the index in the words; no marks)
+//   marksOf(text) -> [{ mark, at }]   the singer's marks (at: the index in the words, as chordsOf's)
+//   MARKS = ['✓', '↑', '↓', '~', '_'], MARK_NAMES { '✓': 'breathe', ... }   the marks the paper offers, and their names
+//       (for a screen reader and the legend); isMark(sym) -> bool   a bracket's inside is an annotation ('*…')
 //   setWords(text, words) -> text    the words changed, each chord kept on its syllable (a diff of the two)
 //   insertChord(text, at, sym) -> text   a chord put in at an index of the words
 //   readChord(sym, key) -> chord | null   a symbol read (core/jam.js parseChord, or a Nashville number in `key`)
@@ -125,6 +137,11 @@ export function transposeChord(sym, semis, key = null) {
 
 /* ------------------------------------------------------------------------------------------------ a line */
 const CHORD_TOKEN = /\[([^\]\n]{0,24})\]/g;
+export const MARKS = Object.freeze(['✓', '↑', '↓', '~', '_']);
+export const MARK_NAMES = Object.freeze({ '✓': 'breathe', '↑': 'goes up', '↓': 'goes down', '~': 'hold', _: 'stress' });
+// what's inside a bracket: an annotation ('*✓') or a chord
+export const isMark = (sym) => String(sym ?? '').trimStart().startsWith('*');
+const markOf = (sym) => String(sym).trim().slice(1).trim();
 // A chords-only line: it starts with a bar line, and every token after is a bar line, a chord or a repeat sign.
 export const isBars = (text) => /^\s*\|/.test(String(text ?? ''));
 export function barsOf(text) {
@@ -149,16 +166,18 @@ export function lineParts(text) {
   const out = [];
   let last = 0, chord = null;
   CHORD_TOKEN.lastIndex = 0;
+  let mark = null;
+  const piece = (text) => (mark != null ? { text, chord: null, mark } : { text, chord });
   for (let m; (m = CHORD_TOKEN.exec(s)); ) {
     const words = s.slice(last, m.index);
-    if (words || chord != null || out.length) out.push({ text: words, chord });
-    chord = m[1].trim();
+    if (words || chord != null || mark != null || out.length) out.push(piece(words));
+    if (isMark(m[1])) { mark = markOf(m[1]); chord = null; } else { chord = m[1].trim(); mark = null; }
     last = m.index + m[0].length;
   }
   const tail = s.slice(last);
-  if (tail || chord != null || !out.length) out.push({ text: tail, chord });
+  if (tail || chord != null || mark != null || !out.length) out.push(piece(tail));
   // (the first piece is words with no chord over them only when the line starts with words)
-  return out.filter((x, i) => i === 0 || x.chord != null || x.text);
+  return out.filter((x, i) => i === 0 || x.chord != null || x.mark != null || x.text);
 }
 
 export const lineWords = (text) => (isBars(text) ? '' : String(text ?? '').replace(CHORD_TOKEN, ''));
@@ -166,6 +185,25 @@ export const lineWords = (text) => (isBars(text) ? '' : String(text ?? '').repla
 /** @returns {{ sym: string, at: number, bar?: number }[]} */
 export function chordsOf(text) {
   if (isBars(text)) return (barsOf(text) || []).flatMap((bar, i) => bar.filter((t) => t !== '%' && t !== '/' && t !== '-' && t !== '.').map((sym) => ({ sym, at: 0, bar: i })));
+  const out = [];
+  let words = 0, last = 0;
+  const s = String(text ?? '');
+  CHORD_TOKEN.lastIndex = 0;
+  for (let m; (m = CHORD_TOKEN.exec(s)); ) {
+    words += m.index - last;
+    last = m.index + m[0].length;
+    const sym = m[1].trim();
+    if (sym && !isMark(sym)) out.push({ sym, at: words });
+  }
+  return out;
+}
+/** @returns {{ mark: string, at: number }[]} */
+export function marksOf(text) {
+  if (isBars(text)) return [];
+  return tokensOf(text).filter((t) => isMark(t.sym)).map((t) => ({ mark: markOf(t.sym), at: t.at }));
+}
+// every bracket in a line, chords and marks, at its index in the words (the sym as written inside the brackets)
+function tokensOf(text) {
   const out = [];
   let words = 0, last = 0;
   const s = String(text ?? '');
@@ -199,7 +237,8 @@ const wordsOf = (s) => { const out = []; const re = /\S+/g; for (let m; (m = re.
 export function setWords(text, words) {
   if (isBars(text)) return String(words ?? '');
   const old = lineWords(text), nw = String(words ?? '');
-  const chords = chordsOf(text);
+  // (the singer's marks ride with the chords: each kept on its syllable)
+  const chords = tokensOf(text);
   if (!chords.length) return nw;
   const A = wordsOf(old), B = wordsOf(nw);
   // the longest common subsequence of the words (lines are short: 200 characters at most)
@@ -210,6 +249,11 @@ export function setWords(text, words) {
     if (A[i].w === B[j].w) { match[i] = j; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
   }
   const moved = chords.map((c) => {
+    // a mark after a word (✓ ↑ ↓ ~) stays after it, while the word is still there
+    if (isMark(c.sym) && markOf(c.sym) !== '_') {
+      const wa = A.findIndex((x) => x.at + x.w.length === c.at);
+      if (wa >= 0 && match[wa] >= 0) { const b = B[match[wa]]; return { ...c, at: b.at + b.w.length }; }
+    }
     // the word the chord is on (the first one starting at or after it, when it sits between words)
     let wi = A.findIndex((x) => c.at >= x.at && c.at < x.at + x.w.length);
     const into = wi >= 0 ? c.at - A[wi].at : 0;
@@ -228,7 +272,7 @@ export function setWords(text, words) {
 export function insertChord(text, at, sym) {
   const s = String(sym ?? '').trim();
   if (isBars(text)) return `${String(text).replace(/\s*\|?\s*$/, '')} | ${s} |`;
-  return withChords(lineWords(text), [...chordsOf(text), { sym: s, at }]);
+  return withChords(lineWords(text), [...tokensOf(text), { sym: s, at }]);
 }
 
 /* ------------------------------------------------------------------------------------------------ keys */
@@ -473,7 +517,7 @@ export function parseSheet(text) {
     if (chordpro && /^\s*#/.test(line)) { notes.push(line.replace(/^\s*#\s?/, '')); continue; }
     // a heading: [Verse 1], Chorus:, (Bridge), VERSE
     const br = /^\s*[[(]([^\])]{1,40})[\])]\s*:?\s*$/.exec(line);
-    if (br && !readChord(br[1].trim())) { open(br[1]); continue; }
+    if (br && !readChord(br[1].trim()) && !isMark(br[1])) { open(br[1]); continue; }
     const colon = /^\s*([A-Za-z][A-Za-z0-9 '-]{0,30}?)\s*:\s*(.*)$/.exec(line);
     if (colon && looksLikeSection(colon[1])) {
       open(colon[1]);

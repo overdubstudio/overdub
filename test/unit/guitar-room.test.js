@@ -43,7 +43,8 @@ const club = () => {
 describe("the room's new fields", () => {
   test("beat, pins and stack come after the old keys (then the front room's source and voice); a part has a beat", () => {
     assert.deepEqual(ORDER.room.slice(-5), ['beat', 'pins', 'stack', 'source', 'voice']);
-    assert.equal(ORDER.part.at(-1), 'beat');
+    // (then the singing sheet's line times and comp marks, after it: docs/research/SINGING-SHEET.md §4.7)
+    assert.deepEqual(ORDER.part.slice(-3), ['beat', 'lines', 'marks']);
     assert.equal(ROOM_LIMITS.pins, 8);
   });
   test('cleanRoom keeps good cards and drops the rest', () => {

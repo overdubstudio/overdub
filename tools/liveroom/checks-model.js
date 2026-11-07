@@ -29,7 +29,7 @@ const APP = '../../app/src/';
 const LINE_FILES = ['soundcheck', 'double', 'stage', 'glass', 'kitchen', 'door', 'shelf'];
 // spec §14.2, with the foundation's additions (each in the spec's table and the foundation's report)
 export const FROZEN = {
-  'core/liveroom/model.js': ['PLACE_IDS', 'RIG_IDS', 'FINISHES', 'FEEL_IDS', 'ROLES', 'ROOM_LIMITS', 'cleanRoom', 'cleanSheet', 'roomOf', 'partOf', 'sheetOf', 'NAMES', 'ORDER', 'putKey', 'placeKey'],
+  'core/liveroom/model.js': ['PLACE_IDS', 'RIG_IDS', 'FINISHES', 'FEEL_IDS', 'ROLES', 'ROOM_LIMITS', 'cleanRoom', 'cleanSheet', 'roomOf', 'partOf', 'sheetOf', 'NAMES', 'ORDER', 'putKey', 'placeKey', 'COMP_MARKS'],
   'core/liveroom/room-ops.js': ['ROOM_OPS'],
   'core/liveroom/sheet-ops.js': ['SHEET_OPS'],
   // (with stream B's additions, each in §14.2's rows)
@@ -125,7 +125,7 @@ export async function run(T, ctx) {
     }
     T.ok(!dup.length && !notFn.length, `every lines/*.js has LINES, each line a text(vars), the ids unique across the ${LINE_FILES.length} files (${seen.size} lines)${dup.length ? '; twice: ' + dup.join(', ') : ''}${notFn.length ? '; not a line: ' + notFn.join(', ') : ''}`);
     const R = loaded['core/liveroom/room-ops.js']?.ROOM_OPS, S = loaded['core/liveroom/sheet-ops.js']?.SHEET_OPS;
-    T.ok(json(Object.keys(R || {}).sort()) === json(['room.part.set', 'room.set']) && json(Object.keys(S || {}).sort()) === json(['sheet.line.add', 'sheet.line.remove', 'sheet.line.set', 'sheet.section.add', 'sheet.section.remove', 'sheet.section.set', 'sheet.set']), `room-ops.js and sheet-ops.js hold the nine room and sheet ops (${Object.keys(R || {}).length} and ${Object.keys(S || {}).length})`);
+    T.ok(json(Object.keys(R || {}).sort()) === json(['room.part.set', 'room.set']) && json(Object.keys(S || {}).sort()) === json(['sheet.line.add', 'sheet.line.alts', 'sheet.line.remove', 'sheet.line.set', 'sheet.section.add', 'sheet.section.remove', 'sheet.section.set', 'sheet.set']), `room-ops.js and sheet-ops.js hold the ten room and sheet ops (the singing sheet's sheet.line.alts the tenth) (${Object.keys(R || {}).length} and ${Object.keys(S || {}).length})`);
   }
 
   /* ---------------------------------------------------------------------------------------------- 2. the ten ops */

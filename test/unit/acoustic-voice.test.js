@@ -7,7 +7,15 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { createProject } from '../../app/src/core/project.js';
 import { createStore } from '../../app/src/core/store.js';
-import { planAcousticRoom, planAcousticVoice } from '../../app/src/core/liveroom/guitar/acoustic.js';
+import {
+  planAcousticRoom,
+  planAcousticVoice,
+  voiceOf,
+  VOICES,
+  VOICE_DB,
+  VOICE_CHAIN,
+} from '../../app/src/core/liveroom/guitar/acoustic.js';
+import { cleanProject } from '../../app/src/core/project.js';
 import { planTake } from '../../app/src/input/recorder.js';
 import { partLine, planNewPart, planPick, planTakeIn, takesIn } from '../../app/src/ui/liveroom/guitar/parts-plans.js';
 import {
@@ -275,5 +283,116 @@ describe('which of a split take is the take (core/liveroom/split-take.js)', () =
     assert.equal(whichTake(takes, 'other', { any: true }).take.clip, 'v');
     assert.deepEqual(whichTake(null, 'guitar', { any: true }), { take: null, judge: [] });
     assert.deepEqual(whichTake([], 'guitar'), { take: null, judge: [] });
+  });
+});
+
+// Singing over what's recorded (docs/research/SINGING-SHEET.md §4.1, stream 0): room.voice 'over' adds a Voice track and
+// touches neither guitar, so it's allowed once the song has takes; 'with' (the split take, the guitars to input 2)
+// stays refused after a take.
+describe('singing over the guitar: room.voice "over"', () => {
+  const bare = (p) => JSON.stringify({ ...p, meta: null });
+  const take = (store, track, id) => {
+    const r = store.dispatch(
+      [
+        { type: 'asset.add', asset: { id, kind: 'audio', name: id, sr: 48000, channels: 1, duration: 8 } },
+        { type: 'clip.add', track, clip: { kind: 'audio', start: 0, length: 8, asset: id } },
+      ],
+      { by: 'you' },
+    );
+    assert.ok(r.ok, r.error);
+  };
+  const inputs = (p) =>
+    [p.room.tracks.guitarL, p.room.tracks.guitarR].map((id) => p.tracks.find((t) => t.id === id).input);
+  test('the value is appended to the ids', () => {
+    assert.deepEqual(VOICES, ['none', 'with', 'over']);
+  });
+  test('allowed with a take: one step by you, a Voice track above the guitars on no channel, the guitars untouched', () => {
+    const store = front();
+    const gl = store.get().room.tracks.guitarL;
+    take(store, gl, 'a_strum1');
+    const before = bare(store.get()),
+      guitarsBefore = JSON.stringify(inputs(store.get()));
+    assert.ok(planAcousticVoice(store.get(), 'with').error, '"with" is refused once there’s a take');
+    const pl = planAcousticVoice(store.get(), 'over');
+    assert.equal(pl.error, undefined);
+    assert.equal(pl.label, 'Singing over the guitar');
+    assert.equal(
+      pl.say,
+      'Singing over the guitar: a Voice track with a low cut, a gentle squeeze and a touch of plate, at +5.1 dB. The guitars stay as they were recorded.',
+    );
+    const r = store.dispatch(pl.ops, { by: 'you', label: pl.label, reason: pl.reason });
+    assert.ok(r.ok, r.error);
+    const p = store.get();
+    assert.equal(p.room.voice, 'over');
+    assert.equal(voiceOf(p), 'over');
+    const vt = p.tracks.find((t) => t.id === p.room.tracks.voice);
+    assert.equal(vt.name, 'Voice');
+    assert.equal(vt.kind, 'audio');
+    assert.deepEqual(vt.input, { device: 'default' });
+    assert.equal(vt.gain, VOICE_DB);
+    assert.deepEqual(
+      vt.inserts.map((x) => x.device),
+      VOICE_CHAIN.map((x) => x.device),
+    );
+    assert.ok(p.tracks.indexOf(vt) < p.tracks.findIndex((t) => t.id === gl), 'above the guitars');
+    assert.deepEqual(p.room.managed[vt.id], { gain: VOICE_DB, pan: 0 });
+    assert.equal(JSON.stringify(inputs(p)), guitarsBefore, 'the guitars’ inputs as they were');
+    assert.deepEqual(planAcousticVoice(p, 'over').ops, [], 'again: nothing to do');
+    assert.ok(planAcousticVoice(p, 'with').error, '"over" to "with" is refused once there’s a take');
+    store.undo();
+    assert.equal(bare(store.get()), before);
+  });
+  test('"over" to "none": allowed while the Voice track has no take, refused once it has one', () => {
+    const store = front();
+    take(store, store.get().room.tracks.guitarL, 'a_strum1');
+    assert.ok(store.dispatch(planAcousticVoice(store.get(), 'over').ops, { by: 'you' }).ok);
+    const over = bare(store.get());
+    const off = planAcousticVoice(store.get(), 'none');
+    assert.equal(off.error, undefined);
+    assert.ok(store.dispatch(off.ops, { by: 'you' }).ok);
+    const q = store.get();
+    assert.equal(q.room.voice, 'none');
+    assert.ok(!q.room.tracks.voice && !q.tracks.some((t) => t.name === 'Voice'));
+    store.undo();
+    assert.equal(bare(store.get()), over);
+    take(store, store.get().room.tracks.voice, 'a_sung1');
+    const kept = planAcousticVoice(store.get(), 'none');
+    assert.ok(kept.error && !kept.ops.length, kept.say);
+    assert.equal(kept.say, 'Singing stays over the guitar: there’s a take, recorded that way.');
+  });
+  test('from "with" with a take it changes nothing: the split takes are the first voice takes', () => {
+    const store = front();
+    sing(store);
+    take(store, store.get().room.tracks.guitarL, 'a_strum1');
+    const pl = planAcousticVoice(store.get(), 'over');
+    assert.equal(pl.error, undefined);
+    assert.deepEqual(pl.ops, []);
+    assert.equal(store.get().room.voice, 'with');
+  });
+  test('from "with" before any take: the Voice track off input 1, the guitars back on input 1; and back to "with"', () => {
+    const store = front();
+    sing(store);
+    const was = bare(store.get());
+    assert.ok(store.dispatch(planAcousticVoice(store.get(), 'over').ops, { by: 'you' }).ok);
+    const p = store.get();
+    assert.equal(p.room.voice, 'over');
+    assert.deepEqual(p.tracks.find((t) => t.id === p.room.tracks.voice).input, { device: 'default' });
+    assert.ok(inputs(p).every((i) => i.channel === 1));
+    const back = planAcousticVoice(p, 'with');
+    assert.equal(back.error, undefined);
+    assert.ok(store.dispatch(back.ops, { by: 'you' }).ok);
+    const q = store.get();
+    assert.equal(q.tracks.find((t) => t.id === q.room.tracks.voice).input.channel, VOICE_CH);
+    assert.ok(inputs(q).every((i) => i.channel === GUITAR_CH));
+    store.undo();
+    store.undo();
+    assert.equal(bare(store.get()), was);
+  });
+  test('a song singing over the guitar loads as it was', () => {
+    const store = front();
+    assert.ok(store.dispatch(planAcousticVoice(store.get(), 'over').ops, { by: 'you' }).ok);
+    const loaded = cleanProject(JSON.parse(JSON.stringify(store.get())));
+    assert.equal(loaded.room.voice, 'over');
+    assert.equal(voiceOf(loaded), 'over');
   });
 });

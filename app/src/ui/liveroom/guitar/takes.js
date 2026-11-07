@@ -46,6 +46,14 @@
 //                                             'takes:parts' with the same whenever it changes
 //     dropAt(clientX, clientY, { final, kind: 'riff' }) -> index | null   where a riff dragged there would land on the
 //                                             part line, lighting that gap (./parts-line.js)
+// The singing sheet's (docs/research/SINGING-SHEET.md §4.2, §4.6; frozen in its stream 0):
+//     record(side, { section, punch } = {}) -> { ok, error? }   a take from a count-in, as R does: side 'L' | 'R' | 'V'
+//                                             (V: the voice, a voice-only take on the room's Voice track, stream B);
+//                                             section: the part (a section id, 'new' for a new part at the end; left
+//                                             out: the selected card); punch: { from, to } in song beats, a line punch
+//                                             (V only, stream D: the room plays from the line before, records from
+//                                             `from` and keeps what's sung up to `to`). Until stream B lands, 'V' is
+//                                             refused and says so
 //
 // The count-in: the deck's (the engine's count on the audio clock, the song's bars before the part pre-rolling under
 // it: "the parts around it play"), with the engine's sticks as its voice when the musician's count-in is on (prefs
@@ -758,5 +766,11 @@ export function mount(R) {
     place,
     summary,
     dropAt: (x, y, o) => line.dropAt(x, y, o || {}),
+    record: (side, { section = undefined, punch = null } = {}) => {
+      // (the voice's side is stream B's, the line punch stream D's: the entry is frozen, the take isn't in yet)
+      if (side === 'V') { void punch; return { ok: false, error: 'Voice takes aren’t in this studio yet.' }; }
+      if (side !== 'L' && side !== 'R') return { ok: false, error: 'A side is L, R or V.' };
+      return record(side, section);
+    },
   };
 }

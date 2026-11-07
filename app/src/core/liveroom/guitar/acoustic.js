@@ -38,18 +38,24 @@
 //     FRONT_ROOM, ACOUSTIC_EQ, ACOUSTIC_DB      the mic'd guitar (below)
 //     PICKUP_ROOM, PICKUP_EQ, PICKUP_DB         the guitar plugged in (a piezo: thin, quacky and spiky, so the body
 //                                  put back, the quack cut, the top tamed, the spikes held harder, a little more plate)
-//   room.voice 'none' | 'with' (absent: 'none')    singing with the guitar: a Voice track (role 'voice', audio, input
-//                                  { device: 'default', channel: 1 }: the mic) with VOICE_CHAIN at VOICE_DB, and the
-//                                  guitars' input channel 2 (the instrument input). A take records both at once
-//                                  (input/audioin.js's split). 'none': no Voice track, the guitar on whichever channel
-//                                  moves (input 1 on the track)
-//   sourceOf(p) -> 'mic' | 'pickup'; voiceOf(p) -> 'none' | 'with'
+//   room.voice 'none' | 'with' | 'over' (absent: 'none')    singing with the guitar: a Voice track (role 'voice',
+//                                  audio, input { device: 'default', channel: 1 }: the mic) with VOICE_CHAIN at
+//                                  VOICE_DB, and the guitars' input channel 2 (the instrument input). A take records
+//                                  both at once (input/audioin.js's split). 'none': no Voice track, the guitar on
+//                                  whichever channel moves (input 1 on the track). 'over' (docs/research/SINGING-SHEET.md
+//                                  §4.1): singing over what's already recorded, a voice take of its own (a part's V
+//                                  side): the Voice track (input { device: 'default' }, no channel: the room opens the
+//                                  voice device for the take), the guitars' inputs as they were
+//   sourceOf(p) -> 'mic' | 'pickup'; voiceOf(p) -> 'none' | 'with' | 'over'
 //   planAcousticSource(p, source) -> { ops, label, reason: 'room:source', say, error? }   the board made the source's
 //       (rig.js planChain, both guitars), Slide Rule's params whole (a band only the other source used goes), the
 //       guitars' fader and room.managed, room.set { source, stack }. Refused once the song has a take
 //   planAcousticVoice(p, voice) -> { ops, label, reason: 'room:voice', say, error? }   'with': the Voice track (before
 //       the guitars), the guitars on input 2, room.set { voice, tracks, managed }; 'none': the Voice track removed, the
-//       guitars on input 1, room.set { voice: 'none', tracks, managed }. Refused once the song has a take
+//       guitars on input 1, room.set { voice: 'none', tracks, managed }; 'over': the Voice track (before the guitars,
+//       no channel) unless it's there, room.set { voice: 'over', tracks, managed }, the guitars untouched. 'with' and
+//       'none' are refused once the song has a take, but for 'over' to 'none' with no take on the Voice track; 'over'
+//       is allowed with takes (from 'with' with a take it changes nothing: the split takes are the first voice takes)
 //     (say: the talkback's line for the step, or why it was refused)
 //   lowCutOf(p, tuning) -> Hz        the guitars' low cut for a tuning: the front room's own (its source's), else the
 //                                    electric places' (places.js lowCut)
@@ -251,10 +257,11 @@ export const SOURCES = Object.freeze({
   mic: Object.freeze({ stack: FRONT_ROOM, eq: ACOUSTIC_EQ, db: ACOUSTIC_DB, peak: -9, slope: 1, lowCut: ACOUSTIC_EQ.b1_freq }),
   pickup: Object.freeze({ stack: PICKUP_ROOM, eq: PICKUP_EQ, db: PICKUP_DB, peak: -9, slope: 0.88, lowCut: PICKUP_EQ.b1_freq }),
 });
-export const VOICES = Object.freeze(['none', 'with']);
+// (the ids are forever: 'over' added for the singing sheet, SINGING-SHEET.md §4.1)
+export const VOICES = Object.freeze(['none', 'with', 'over']);
 
 export const sourceOf = (p) => (roomOf(p)?.source === 'pickup' ? 'pickup' : 'mic');
-export const voiceOf = (p) => (roomOf(p)?.voice === 'with' ? 'with' : 'none');
+export const voiceOf = (p) => { const v = roomOf(p)?.voice; return v === 'with' || v === 'over' ? v : 'none'; };
 
 export function lowCutOf(p, tuning) {
   return isAcousticRoom(p) ? SOURCES[sourceOf(p)].lowCut : lowCut(tuning);
@@ -268,6 +275,7 @@ export function inputsWords({ source = 'mic', voice = 'none' } = {}) {
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const trackOf = (p, id) => (p.tracks || []).find((t) => t.id === id) || null;
 const hasTake = (p) => (p.tracks || []).some((t) => (t.clips || []).some((c) => c.kind === 'audio'));
+const hasTakeOn = (t) => !!t && (t.clips || []).some((c) => c.kind === 'audio');
 const r1 = (x) => Math.round(x * 10) / 10;
 export const fmtDb = (x) => `${r1(x) > 0 ? '+' : r1(x) < 0 ? '−' : ''}${Math.abs(r1(x)).toFixed(1)} dB`;
 const nope = (label, reason, error) => ({ ops: [], label, reason, say: error, error });
@@ -308,9 +316,9 @@ export function planAcousticSource(p, source) {
 }
 
 export function planAcousticVoice(p, voice) {
-  const label = voice === 'with' ? 'Singing with the guitar' : 'No singing', reason = 'room:voice';
+  const label = voice === 'with' ? 'Singing with the guitar' : voice === 'over' ? 'Singing over the guitar' : 'No singing', reason = 'room:voice';
   if (!isAcousticRoom(p)) return nope(label, reason, 'Singing with the guitar is the front room’s.');
-  if (!VOICES.includes(voice)) return nope(label, reason, 'Singing is "none" or "with".');
+  if (!VOICES.includes(voice)) return nope(label, reason, 'Singing is "none", "with" or "over".');
   const room = roomOf(p);
   const roles = isObj(room.tracks) ? { ...room.tracks } : {};
   const managed = isObj(room.managed) ? JSON.parse(JSON.stringify(room.managed)) : {};
@@ -318,9 +326,18 @@ export function planAcousticVoice(p, voice) {
   const guitars = rigTracks(p);
   const input = (ch) => ({ device: 'default', channel: ch });
   const onInput = (ch) => guitars.every((id) => { const i = trackOf(p, id)?.input; return isObj(i) && i.device === 'default' && i.channel === ch; });
-  if (voiceOf(p) === voice && (voice === 'with') === !!vt && onInput(voice === 'with' ? 2 : 1)) return { ops: [], label, reason, say: '' };
-  // (the takes were recorded on the inputs they were: a Voice track with a take on it, or a guitar's, stays as it is)
-  if (hasTake(p)) return nope(label, reason, `Singing stays ${voiceOf(p) === 'with' ? 'on' : 'off'}: there’s a take, recorded that way.`);
+  const now = voiceOf(p);
+  if (voice === 'over') {
+    if (now === 'over' && vt) return { ops: [], label, reason, say: '' };
+    // (from 'with' with a take: the split takes are the first voice takes, and the guitars stay on input 2)
+    if (now === 'with' && hasTake(p)) return { ops: [], label, reason, say: '' };
+  } else {
+    if (now === voice && (voice === 'with') === !!vt && onInput(voice === 'with' ? 2 : 1)) return { ops: [], label, reason, say: '' };
+    // (the takes were recorded on the inputs they were: a Voice track with a take on it, or a guitar's, stays as it is;
+    // a Voice track sung over the guitar with no take on it yet can go)
+    const overEmpty = now === 'over' && voice === 'none' && !hasTakeOn(vt);
+    if (hasTake(p) && !overEmpty) return nope(label, reason, `Singing stays ${now === 'none' ? 'off' : now === 'over' ? 'over the guitar' : 'on'}: there’s a take, recorded that way.`);
+  }
   const ops = [];
   const setInputs = (ch) => {
     for (const id of guitars) {
@@ -337,6 +354,9 @@ export function planAcousticVoice(p, voice) {
       });
       roles.voice = '$voice';
       managed.$voice = { gain: VOICE_DB, pan: 0 };
+    } else if (!(isObj(vt.input) && vt.input.device === 'default' && vt.input.channel === 1)) {
+      // (the Voice track 'over' made, before any take: onto input 1, the mic)
+      ops.push({ type: 'track.set', track: vt.id, patch: { input: { ...(isObj(vt.input) ? vt.input : {}), ...input(1) } } });
     }
     setInputs(2);
     ops.push({ type: 'room.set', patch: { voice: 'with', tracks: roles, managed } });
@@ -344,10 +364,31 @@ export function planAcousticVoice(p, voice) {
     const mic = sourceOf(p) === 'mic' ? ', its mic on a mic input of its own' : '';
     return { ops, label, reason, say: `Singing: your voice on input 1, the mic, the guitar on input 2${mic}. A Voice track with a low cut, a gentle squeeze and a touch of plate, at ${fmtDb(VOICE_DB)}.` };
   }
+  if (voice === 'over') {
+    // a voice sung over what's there: its own takes, on the voice device the room opens for them (no channel here)
+    if (!vt) {
+      const at = guitars.length ? (p.tracks || []).findIndex((t) => t.id === guitars[0]) : -1;
+      ops.push({
+        type: 'track.add', ref: 'voice', ...(at >= 0 ? { index: at } : {}),
+        track: { name: 'Voice', kind: 'audio', inserts: VOICE_CHAIN.map((l) => ({ device: l.device, params: { ...l.params }, on: l.on })), gain: VOICE_DB, pan: 0, input: { device: 'default' }, by: 'you' },
+      });
+      roles.voice = '$voice';
+      managed.$voice = { gain: VOICE_DB, pan: 0 };
+    } else if (now === 'with') {
+      // (from 'with' before any take: the Voice track off input 1, the guitars back on whichever input moves)
+      const { channel: _ch, ...rest } = isObj(vt.input) ? vt.input : {};
+      ops.push({ type: 'track.set', track: vt.id, patch: { input: { ...rest, device: 'default' } } });
+      setInputs(1);
+    }
+    ops.push({ type: 'room.set', patch: { voice: 'over', tracks: roles, managed } });
+    const guitarsSay = now === 'with' ? 'The guitar’s back on whichever input moves.' : 'The guitars stay as they were recorded.';
+    return { ops, label, reason, say: `Singing over the guitar: a Voice track with a low cut, a gentle squeeze and a touch of plate, at ${fmtDb(VOICE_DB)}. ${guitarsSay}` };
+  }
   delete roles.voice;
   if (vt) delete managed[vt.id];
   ops.push({ type: 'room.set', patch: { voice: 'none', tracks: Object.keys(roles).length ? roles : null, managed: Object.keys(managed).length ? managed : null } });
   if (vt) ops.push({ type: 'track.remove', track: vt.id });
-  setInputs(1);
+  // (from 'over' the guitars were never moved, and with their takes they stay where they were recorded)
+  if (now !== 'over') setInputs(1);
   return { ops, label, reason, say: 'Just the guitar: the Voice track’s gone, and the guitar’s on whichever input moves.' };
 }

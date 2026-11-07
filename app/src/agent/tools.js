@@ -1196,6 +1196,7 @@ const OP_EXAMPLES = {
   'sheet.line.add': '{ "type": "sheet.line.add", "section": "Verse 1", "line": { "text": "over the [C]roofs of the [D]town" }, "index": 1 }',
   'sheet.line.set': '{ "type": "sheet.line.set", "section": "Verse 1", "line": "sl_ab12cd", "patch": { "text": "over the [C]roofs" } } (get_project\'s sheet has the line ids)',
   'sheet.line.remove': '{ "type": "sheet.line.remove", "section": "Verse 1", "line": "sl_ab12cd" }',
+  'sheet.line.alts': '{ "type": "sheet.line.alts", "section": "Verse 1", "line": "sl_ab12cd", "alts": [{ "text": "the moths don\'t mind" }] } (the whole list, 3 at most; null takes them out; one already there keeps its author)',
   'room.set': '{ "type": "room.set", "patch": { "finish": "loud" } } (the live room\'s own: get_project\'s room line says what it holds)',
   'room.part.set': '{ "type": "room.part.set", "section": "Verse", "patch": { "feel": "gallop", "busy": 1 } } (the live room\'s own; the band\'s clips don\'t follow it)',
   'time.insert': '{ "type": "time.insert", "at": 16, "length": 8 }',
@@ -1209,7 +1210,7 @@ const OP_EXAMPLES = {
 };
 function hintFor(message, op) {
   const m = String(message);
-  if (/unknown op type/.test(m)) return 'op types: project.set track.add track.remove track.move track.set instrument.set insert.add insert.remove insert.move insert.set clip.add clip.remove clip.set clip.move notes.add notes.remove notes.set notes.replace section.add section.set section.remove section.duplicate section.move time.insert time.remove clip.repeat clip.split clip.trim auto.write auto.clear auto.set tempo.map master.set sheet.set sheet.section.add sheet.section.set sheet.section.remove sheet.line.add sheet.line.set sheet.line.remove room.set room.part.set (devices: the define_device tool; the arrangement moves are also the arrange_song tool; room.* is the live room\'s own)';
+  if (/unknown op type/.test(m)) return 'op types: project.set track.add track.remove track.move track.set instrument.set insert.add insert.remove insert.move insert.set clip.add clip.remove clip.set clip.move notes.add notes.remove notes.set notes.replace section.add section.set section.remove section.duplicate section.move time.insert time.remove clip.repeat clip.split clip.trim auto.write auto.clear auto.set tempo.map master.set sheet.set sheet.section.add sheet.section.set sheet.section.remove sheet.line.add sheet.line.set sheet.line.remove sheet.line.alts room.set room.part.set (devices: the define_device tool; the arrangement moves are also the arrange_song tool; room.* is the live room\'s own)';
   if (/no device/.test(m)) return 'list_devices (or define_device) first; built-ins are core.*, pedal.*, amp.*';
   if (/bad point|points must be/.test(m)) return `points: "beat:value" space separated, e.g. "0:-60 16:-6" (beats; the param's own units), ~curve to bend: "32:400~0.5 48:8000"`;
   if (op && /^auto\./.test(op.type) && /lane|param|insert|no such/.test(m)) return `${OP_EXAMPLES[op.type]}; get_project lists each track's lanes and inserts, list_devices each device's param keys`;

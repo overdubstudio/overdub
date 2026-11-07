@@ -309,8 +309,8 @@ export function songEnd(p) {
 // the tab keeps up. A song that already holds more (an old file) still opens and can be edited; it just can't grow.
 // Automation: lanePoints in one lane, songPoints in all of them (a point is ~20 bytes; recordings are thinned).
 // anchors: the most a tempo map holds (one per bar of a 3-minute song is about 100; music.js MAP_ANCHORS).
-// The live room's (core/liveroom/model.js ROOM_LIMITS): the sheet's sections, lines and characters (its lines, its
-// sections' names and its notes), the room's parts, and the room as JSON. A share link can't carry a novel.
+// The live room's (core/liveroom/model.js ROOM_LIMITS): the sheet's sections, lines and characters (its lines and their
+// alternates, its sections' names and its notes), the room's parts, and the room as JSON. A share link can't carry a novel.
 export const LIMITS = {
   clipNotes: 20000, songNotes: 50000, clips: 4096, beats: 8192, lanePoints: 10000, songPoints: 50000, anchors: MAP_ANCHORS,
   sheetSections: ROOM_LIMITS.sheetSections, sheetLines: ROOM_LIMITS.sheetLines, sheetChars: ROOM_LIMITS.sheetChars, roomParts: ROOM_LIMITS.roomParts, roomBytes: ROOM_LIMITS.roomBytes,
@@ -335,7 +335,12 @@ export function songSize(p) {
     for (const sec of objs(p.sheet.sections)) {
       sheetSections++;
       if (typeof sec.name === 'string') sheetChars += sec.name.length;
-      for (const l of objs(sec.lines)) { sheetLines++; if (typeof l.text === 'string') sheetChars += l.text.length; }
+      for (const l of objs(sec.lines)) {
+        sheetLines++;
+        if (typeof l.text === 'string') sheetChars += l.text.length;
+        // (a line's alternates count as words on the sheet too)
+        for (const x of objs(l.alts)) if (typeof x.text === 'string') sheetChars += x.text.length;
+      }
     }
     Object.assign(out, { sheetSections, sheetLines, sheetChars });
   }
@@ -540,7 +545,7 @@ function roomLine(p, bpb) {
   const r = isObj(p.room) ? p.room : null;
   if (!r) return null;
   const named = (table, id) => (id == null ? null : table[id] || id);
-  const head = [named(NAMES.place, r.place) || 'no place yet', r.rig && `${named(NAMES.rig, r.rig)} rig`, r.tuning && tuningWords(r.tuning), r.finish && named(NAMES.finish, r.finish), r.mic && (r.mic === 'two' ? 'a mic and a pickup' : 'one mic'), r.source && (r.source === 'pickup' ? 'the guitar on its pickup' : 'the guitar on a mic'), r.voice && (r.voice === 'with' ? 'singing with it' : 'no singing')].filter(Boolean).join(', ');
+  const head = [named(NAMES.place, r.place) || 'no place yet', r.rig && `${named(NAMES.rig, r.rig)} rig`, r.tuning && tuningWords(r.tuning), r.finish && named(NAMES.finish, r.finish), r.mic && (r.mic === 'two' ? 'a mic and a pickup' : 'one mic'), r.source && (r.source === 'pickup' ? 'the guitar on its pickup' : 'the guitar on a mic'), r.voice && (r.voice === 'with' ? 'singing with it' : r.voice === 'over' ? 'singing over the guitar' : 'no singing')].filter(Boolean).join(', ');
   const roles = isObj(r.tracks) ? r.tracks : {};
   const trackOf = (id) => p.tracks.find((t) => t.id === id) || null;
   // (a take's clip runs 30 ms into the part before it: a part's own takes overlap it by more than that)

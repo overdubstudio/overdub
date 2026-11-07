@@ -341,6 +341,7 @@ export function describe(ops) {
       case 'sheet.line.add': return 'add a line';
       case 'sheet.line.set': return 'edit a line';
       case 'sheet.line.remove': return 'delete a line';
+      case 'sheet.line.alts': return 'alternates for a line';
       case 'section.move': return 'move section';
       default: return o.type;
     }

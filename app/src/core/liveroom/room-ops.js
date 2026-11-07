@@ -9,7 +9,8 @@
 //                  none. { clear: true } takes the whole room out.
 //                  -> inverse: room.set with each key's old value (null where it was absent), or { clear: true } when
 //                     the song had no room
-//   room.part.set  { section, patch: { feel?, busy?, loud?, reps?, oneSide?, drop?, sheet?, learned?, beat? } }
+//   room.part.set  { section, patch: { feel?, busy?, loud?, reps?, oneSide?, drop?, sheet?, learned?, beat?, lines?,
+//                  marks? } }
 //                  merged into room.parts[section] (null deletes a key; a part left with none goes, and so does an
 //                  empty parts); makes the room when the song has none. { section, remove: true } takes the part out.
 //                  -> inverse: the old values, or { section, remove: true } when the section had no part
@@ -24,14 +25,20 @@
 //   a groove id 'style/slug' or 'pin:<pin id>'; pins: the riser's cards, whole, [{ id, groove, name?, hits? }] (at
 //   most 8; hits [{ t, row, v }], at most 256); stack: { id, name } (the rack stack the chain was loaded from)
 //   The front room's (core/liveroom/guitar/acoustic.js): source: 'mic' | 'pickup' (how the guitar comes in); voice:
-//   'none' | 'with' (singing with the guitar: a Voice track on input 1). The room keeps them; the plans that set them
-//   change the chain, the faders and the tracks in the same step.
+//   'none' | 'with' (singing with the guitar: a Voice track on input 1) | 'over' (singing over what's recorded: a Voice
+//   track, the guitars' inputs as they were). The room keeps them; the plans that set them change the chain, the
+//   faders and the tracks in the same step.
+//   The singing sheet's (docs/research/SINGING-SHEET.md §4.7), on a part, each whole (null or {} deletes it): lines,
+//   { [sheet line id]: beats } where each line of the sheet starts in this part, beats from the part's first beat, 0 to
+//   4096 (a line of the sheet, by id or $ref); marks, { [sheet line id]: { [asset id]: 'no' | 'sharp' | 'flat' |
+//   'unsure' } }, the comp marks on a line's takes (the asset: the take's recording, one the song has). Neither
+//   touches the sheet or a line's author.
 // Track, clip, section and sheet section ids may be $refs made earlier in the same dispatch; a track is also found
 // by its name. false and capo 0 are stored as no key (as clip.set stores mute and capo). Undo, redo and reverts
 // (ctx.restore) put back what was there without holding it to these rules or to the song: a track it names may have
 // gone since. Internal forms, for inverses only: room.set { _restore, _at } and room.part.set { section, _restore, _at }.
 
-import { PLACE_IDS, RIG_IDS, FINISHES, FEEL_IDS, ROLES, ORDER, ROOM_LIMITS, putKey, placeKey } from './model.js';
+import { PLACE_IDS, RIG_IDS, FINISHES, FEEL_IDS, ROLES, ORDER, ROOM_LIMITS, COMP_MARKS, putKey, placeKey } from './model.js';
 
 const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 // (what isn't plain text: control characters and bidi overrides or isolates, core/project.js plainText's rule)
@@ -84,7 +91,7 @@ function roomValue(p, ctx, k, v) {
     case 'finish': if (!ALL_FINISHES.includes(v)) throw new Error(`finish is one of ${Object.entries(FINISHES).map(([pl, fs]) => `${fs.join('/')} (${pl})`).join(', ')}`); return v;
     case 'mic': if (v !== 'one' && v !== 'two') throw new Error('mic is "one" (one mic hears the guitar and the voice) or "two" (a mic and a pickup)'); return v;
     case 'source': if (v !== 'mic' && v !== 'pickup') throw new Error('source is "mic" (a mic on the guitar) or "pickup" (the guitar plugged in)'); return v;
-    case 'voice': if (v !== 'none' && v !== 'with') throw new Error('voice is "none" (just the guitar) or "with" (singing with it, on its own input)'); return v;
+    case 'voice': if (v !== 'none' && v !== 'with' && v !== 'over') throw new Error('voice is "none" (just the guitar), "with" (singing with it, on its own input) or "over" (singing over what\'s recorded)'); return v;
     case 'master': return clipId(p, ctx, v, 'master');
     case 'tracks': {
       const m = mapArg(v, 'tracks');
@@ -200,8 +207,44 @@ function partValue(p, ctx, k, v) {
       }
       return Object.keys(x).length ? { ...(x.from != null ? { from: x.from } : {}), ...(x.thin != null ? { thin: x.thin } : {}) } : null;
     }
+    case 'lines': {
+      const m = mapArg(v, 'lines');
+      if (!m) return null;
+      const out = {};
+      for (const [ref, b] of Object.entries(m)) {
+        const id = sheetLineId(p, ctx, ref, 'lines');
+        if (!(fin(b) && b >= 0 && b <= ROOM_LIMITS.lineBeats)) throw new Error(`lines.${id} is where the line starts in the part, in beats from its first beat: 0 to ${ROOM_LIMITS.lineBeats}`);
+        out[id] = b;
+      }
+      return out;
+    }
+    case 'marks': {
+      const m = mapArg(v, 'marks');
+      if (!m) return null;
+      const out = {};
+      for (const [ref, takes] of Object.entries(m)) {
+        const id = sheetLineId(p, ctx, ref, 'marks');
+        if (!isObj(takes)) throw new Error(`marks.${id} is { [the take's recording, an asset id]: ${COMP_MARKS.map((w) => `"${w}"`).join(' | ')} }`);
+        const t = {};
+        for (const [asset, w] of Object.entries(takes)) {
+          if (!isRef(asset) || !isObj(p.assets) || !Object.hasOwn(p.assets, asset)) throw new Error(`marks.${id}: "${asset}" isn't a recording the song has (a take's asset id)`);
+          if (!COMP_MARKS.includes(w)) throw new Error(`marks.${id}.${asset} is one of ${COMP_MARKS.map((x) => `"${x}"`).join(', ')}`);
+          t[asset] = w;
+        }
+        if (Object.keys(t).length) out[id] = t;
+      }
+      return Object.keys(out).length ? out : null;
+    }
   }
   throw new Error(`room.part.set can't change "${k}" (${list(ORDER.part)})`);
+}
+
+// A line of the sheet, for a part's lines and marks: by id or $ref
+function sheetLineId(p, ctx, ref, what) {
+  const id = resolve(ctx, ref);
+  const secs = isObj(p.sheet) && Array.isArray(p.sheet.sections) ? p.sheet.sections : [];
+  if (!secs.some((s) => Array.isArray(s.lines) && s.lines.some((l) => l.id === id))) throw new Error(`${what} names no line of the sheet: "${id}" (get_project's sheet has the line ids)`);
+  return id;
 }
 
 // The section a part is for: by id, $ref or name. A restore may name one that has gone since.

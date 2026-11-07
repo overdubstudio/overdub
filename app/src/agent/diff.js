@@ -264,6 +264,7 @@ export function opsSummary(ops = [], project = null, { getDevice = null } = {}) 
       case 'sheet.line.add': add('+line', 1); break;
       case 'sheet.line.set': add('edited line', 1); break;
       case 'sheet.line.remove': add('−line', 1); break;
+      case 'sheet.line.alts': add(Array.isArray(o.alts) && o.alts.length ? `${o.alts.length} alternate${o.alts.length === 1 ? '' : 's'} for a line` : 'no alternates for a line'); break;
       case 'clip.repeat': {
         // a clip made in this call, repeated: its copies are new clips with its notes, counted with it
         const times = Number(o.times ?? 2) || 2, ref = typeof o.clip === 'string' && o.clip.startsWith('$') ? o.clip.slice(1) : null;
@@ -351,7 +352,7 @@ function roomSetWords(o) {
     else if (k === 'rig') w.push(`amp ${NAMES.rig[v] || v}`);
     else if (k === 'tuning') w.push(TUNINGS[v]?.name || `tuning ${v}`);
     else if (k === 'source') w.push(v === 'pickup' ? 'the guitar on its pickup' : 'the guitar on a mic');
-    else if (k === 'voice') w.push(v === 'with' ? 'singing with the guitar' : 'no singing');
+    else if (k === 'voice') w.push(v === 'with' ? 'singing with the guitar' : v === 'over' ? 'singing over the guitar' : 'no singing');
     else w.push(ROOM_WORDS[k] || k);
   }
   return w.length ? w : ['the room'];
@@ -369,6 +370,8 @@ function partSetWords(o, project) {
     else if (k === 'drop') w.push(v ? 'the drop into it' : 'no drop');
     else if (k === 'sheet') w.push('plays its section of the sheet');
     else if (k === 'learned') w.push('what the band learned');
+    else if (k === 'lines') w.push(v == null ? 'no line times' : 'where its lines start');
+    else if (k === 'marks') w.push(v == null ? 'no marks on its takes' : 'marks on its takes');
     else w.push(k);
   }
   return [`${s}: ${w.join(', ') || 'the part'}`];

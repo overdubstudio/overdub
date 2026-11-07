@@ -21,6 +21,10 @@ import {
   describeSheet,
   isBars,
   barsOf,
+  marksOf,
+  isMark,
+  MARKS,
+  MARK_NAMES,
 } from '../../app/src/core/liveroom/sheet-text.js';
 import { createStore } from '../../app/src/core/store.js';
 import { createProject } from '../../app/src/core/project.js';
@@ -356,5 +360,71 @@ describe('lined up with a take', () => {
       ['Verse 0-16', 'Chorus 16-32', 'Verse 32-48'],
       changes.map((c) => `${c.sounding}@${c.beat}`).join(' '),
     );
+  });
+});
+
+// The singer's marks (docs/research/SINGING-SHEET.md §2.1, stream 0): ChordPro annotations, [*…], read as marks, never
+// as chords, and kept on their syllables like chords.
+describe('the singer’s marks: [*✓] [*↑] [*↓] [*~] [*_]', () => {
+  const LINE = '[C]Playing [D]half[*↑] a [G]rhyme, down by the [Em]water line[*✓]';
+  test('the five marks have names', () => {
+    assert.deepEqual(MARKS, ['✓', '↑', '↓', '~', '_']);
+    assert.deepEqual(Object.keys(MARK_NAMES), MARKS);
+    assert.equal(MARK_NAMES['✓'], 'breathe');
+    assert.ok(isMark('*✓') && isMark(' *later') && !isMark('Em') && !isMark(''));
+  });
+  test('lineParts gives each one as a { mark } piece; the words read as before', () => {
+    assert.deepEqual(lineParts(LINE), [
+      { text: 'Playing ', chord: 'C' },
+      { text: 'half', chord: 'D' },
+      { text: ' a ', chord: null, mark: '↑' },
+      { text: 'rhyme, down by the ', chord: 'G' },
+      { text: 'water line', chord: 'Em' },
+      { text: '', chord: null, mark: '✓' },
+    ]);
+    assert.deepEqual(lineParts('[*_]Somewhere a [G]paper moon'), [
+      { text: 'Somewhere a ', chord: null, mark: '_' },
+      { text: 'paper moon', chord: 'G' },
+    ]);
+    assert.equal(lineWords(LINE), 'Playing half a rhyme, down by the water line');
+  });
+  test('chordsOf, sheetChords, chordRow and describeSheet skip them; marksOf finds them at their index in the words', () => {
+    assert.deepEqual(
+      chordsOf(LINE).map((c) => c.sym),
+      ['C', 'D', 'G', 'Em'],
+    );
+    assert.deepEqual(marksOf(LINE), [
+      { mark: '↑', at: 12 },
+      { mark: '✓', at: 44 },
+    ]);
+    assert.deepEqual(marksOf('| G | Em |'), []);
+    const sheet = { sections: [{ id: 'ss_v', name: 'Verse', lines: [{ id: 'sl_1', text: LINE }] }] };
+    assert.deepEqual(
+      sheetChords(sheet)[0].chords.map((c) => c.sym),
+      ['C', 'D', 'G', 'Em'],
+    );
+    assert.ok(chordRow(sheet).every((c) => !isMark(c)));
+    assert.deepEqual(describeSheet(sheet).chords, ['C', 'D', 'G', 'Em']);
+  });
+  test('they survive setWords on their syllables: after the word they mark, or before the stressed one', () => {
+    assert.equal(
+      setWords(LINE, 'Playing whole half a rhyme, down by the river line'),
+      '[C]Playing whole [D]half[*↑] a [G]rhyme, down by the [Em]river line[*✓]',
+    );
+    assert.equal(
+      setWords('Somewhere a [*_]paper [G]moon', 'Somewhere up a paper moon'),
+      'Somewhere up a [*_]paper [G]moon',
+    );
+    assert.equal(setWords('just words[*~]', 'just the words'), 'just the words[*~]');
+    assert.equal(insertChord(LINE, 0, 'Am'), '[C][Am]Playing [D]half[*↑] a [G]rhyme, down by the [Em]water line[*✓]');
+  });
+  test('formatSheet’s ChordPro keeps them, and parseSheet reads them back as written; the text layout leaves them out', () => {
+    const sheet = { sections: [{ name: 'Verse', lines: [{ text: LINE }] }] };
+    const cho = formatSheet(sheet, { as: 'chordpro' });
+    assert.ok(cho.includes(LINE));
+    assert.deepEqual(parseSheet(cho).sections, [{ name: 'Verse', lines: [{ text: LINE }] }]);
+    const txt = formatSheet(sheet);
+    assert.ok(!/[*✓↑]/.test(txt), txt);
+    assert.ok(txt.includes('Playing half a rhyme, down by the water line'));
   });
 });

@@ -416,17 +416,25 @@ the room's own, and `get_project` shows them as one line each:
   kitchen's mic, the tracks by role (`guitarL`, `drums`, `bass`, …), each part's feel, busy and loud (−1, 0 or 1),
   repeats and sides, the take the band follows, and the levels the house set. What the band learned from a take is
   written into its clips when the take lands; the room's fields are its memory of how.
-- **`sheet`**: the kitchen table's paper: a capo, a time signature, and sections of lines, each line plain text with
-  its chords as `[bracketed]` tokens on their syllables (`"Somewhere a [G]paper [Em]moon"`), signed by whoever wrote
-  it. `sheet.set`'s capo is the paper's: it doesn't change the song's key.
+- **`sheet`**: the paper (the kitchen table's, and the front room's beside the stage): a capo, a time signature, and
+  sections of lines, each line plain text with its chords as `[bracketed]` tokens on their syllables (`"Somewhere a
+  [G]paper [Em]moon"`), signed by whoever wrote it. The singer's own marks are annotations in the same brackets, never
+  chords: `[*✓]` a breath after a word, `[*↑]` `[*↓]` the melody, `[*~]` hold, `[*_]` before a word to lean on it. A
+  line can keep up to three other versions of itself (`alts`, each signed): suggest one there rather than rewrite a
+  line someone wrote. `sheet.set`'s capo is the paper's: it doesn't change the song's key.
+- **A part's lines** (the front room's voice takes): `room.parts[section].lines` is where each line of the part's sheet
+  section starts, in beats from the part's first beat, and `marks` the singer's comp notes on each voice take (by its
+  recording, the asset id) of a line: `'no'`, `'sharp'`, `'flat'` or `'unsure'`. Which take plays a line is the Voice
+  track's clips (a take folder's pieces, one unmuted per line), as anywhere else.
 
 ```js
 { type: 'section.move', section, before }                         // also the arranger's; before: id or name, null the end
 { type: 'sheet.set', patch: { capo? (0-11), time? ([n, d]), notes? } }   // null deletes a key; { clear: true } the sheet
 { type: 'sheet.section.add', section: { name, lines?: [{ text }] }, index?, ref? }   // sheet.section.set { section, patch: { name } } / .remove { section }
 { type: 'sheet.line.add', section, line: { text }, index?, ref? }   // sheet.line.set { section, line, patch: { text } } / .remove { section, line }
+{ type: 'sheet.line.alts', section, line, alts: [{ text }] | null }  // the whole list (at most 3); a new one is signed by you, a kept one keeps its author
 { type: 'room.set', patch: { place?, rig?, tuning?, finish?, master?, mic?, tracks?, takes?, managed?, source?, voice? } }   // whole values; null deletes
-{ type: 'room.part.set', section, patch: { feel?, busy?, loud?, reps?, oneSide?, drop?, sheet?, learned? } }   // merged; { section, remove: true }
+{ type: 'room.part.set', section, patch: { feel?, busy?, loud?, reps?, oneSide?, drop?, sheet?, learned?, lines?, marks? } }   // merged; { section, remove: true }
 ```
 
 A sheet section is found by id or name and a line by id (`get_project` with `detail: "full"` lists them); a line is

@@ -57,7 +57,8 @@ export function mount(R) {
   // the paper's own tools, under its header: Print the words and the fold (stream B and D add theirs beside them)
   const printBtn = h('button', { type: 'button', 'aria-pressed': 'false', title: 'The words in print instead of the hand (the chords stay in the hand)', onclick: () => printWords() }, 'Print the words');
   const foldBtn = h('button', { type: 'button', title: 'Fold the paper away; W brings it back', onclick: () => fold(true) }, 'Fold it away', h('kbd', 'W'));
-  const head = () => h('span', { style: { display: 'contents' } }, printBtn, foldBtn);
+  // (Hear it line by line, the comp's listen-back, beside them once a part has a voice take: ./sheet-comp.js tool())
+  const head = () => { let comp = null; try { comp = R.parts.comp?.tool?.() || null; } catch (e) { console.error('the paper: the comp’s tool', e); } return h('span', { style: { display: 'contents' } }, comp, printBtn, foldBtn); };
   // under a section with no words: sing it (a voice take of the part that plays it), or type them
   function offer(sec) {
     const part = partOf(sec);

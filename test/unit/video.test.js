@@ -195,3 +195,121 @@ test('cutOf: a split take (the voice and the guitar, filmed once) is one shot, n
   const two = cutOf(p, by).segments[0];
   assert.deepEqual([two.layout, two.shots.join('+')], ['split', 'c_l1+c_v1']);
 });
+
+// the front room's song: a guitar take over two parts, and voice takes sung over it on the Voice track (above the
+// guitars), each filmed; tempo 120, a beat half a second
+const sungOver = (voice) => ({
+  tempo: 120,
+  meter: [4, 4],
+  sections: [
+    { id: 's_v', name: 'Verse', start: 0, length: 16 },
+    { id: 's_c', name: 'Chorus', start: 16, length: 16 },
+  ],
+  tracks: [
+    { id: 't_v', name: 'Voice', kind: 'audio', clips: voice },
+    {
+      id: 't_l',
+      name: 'Guitar L',
+      kind: 'audio',
+      clips: [{ id: 'c_g', kind: 'audio', start: 0, length: 32, asset: 'a_g', offset: 0 }],
+    },
+  ],
+});
+const SUNG = {
+  a_g: { id: 'v_g', at: 1, seconds: 30 },
+  a_v1: { id: 'v_1', at: 2, seconds: 30 },
+  a_v2: { id: 'v_2', at: 1.5, seconds: 30 },
+  a_v3: { id: 'v_3', at: 1, seconds: 30 },
+};
+const sungOf = (a) => SUNG[a] || null;
+// a piece of a voice take, as a comp leaves it: its recording from where the take's clip at beat 0 would be
+const piece = (id, asset, start, end, mute = false) => ({
+  id,
+  kind: 'audio',
+  start,
+  length: end - start,
+  asset,
+  offset: 0.03 + start * 0.5,
+  take: 'tk_comp',
+  ...(mute ? { mute: true } : {}),
+});
+
+test('cutOf: a voice-only take over a guitar take, both filmed, is a split, the voice first', () => {
+  const c = cutOf(sungOver([{ id: 'c_v', kind: 'audio', start: 0, length: 32, asset: 'a_v1', offset: 0.03 }]), sungOf);
+  assert.deepEqual(
+    c.segments.map((s) => [s.from, s.to, s.layout, s.shots.join('+')]),
+    [[0, 16, 'split', 'c_v+c_g']],
+  );
+});
+
+test('cutOf: a comped vocal’s picture follows the sound, cut at the line joins, no shot under half a second', () => {
+  // the verse's lines from takes 1, 2, 1, 3 (joins at beats 3.6, 7.7, 11.6), the chorus all take 2; the others muted
+  const voice = [
+    piece('c_1a', 'a_v1', 0, 3.6),
+    piece('c_2a', 'a_v2', 0, 3.6, true),
+    piece('c_2b', 'a_v2', 3.6, 7.7),
+    piece('c_1b', 'a_v1', 3.6, 7.7, true),
+    piece('c_1c', 'a_v1', 7.7, 11.6),
+    piece('c_3a', 'a_v3', 7.7, 11.6, true),
+    piece('c_3b', 'a_v3', 11.6, 16),
+    piece('c_2c', 'a_v2', 11.6, 32, true),
+    piece('c_2d', 'a_v2', 16, 32),
+  ];
+  const c = cutOf(sungOver(voice), sungOf);
+  assert.deepEqual(
+    c.segments.map((s) => [s.from, s.to, s.shots[0]]),
+    [
+      [0, 1.8, 'c_1a'],
+      [1.8, 3.85, 'c_2b'],
+      [3.85, 5.8, 'c_1c'],
+      [5.8, 8, 'c_3b'],
+      [8, 16, 'c_2d'],
+    ],
+  );
+  assert.ok(
+    c.segments.every((s) => s.layout === 'split' && s.shots[1] === 'c_g'),
+    'each beside the guitar',
+  );
+  // each shot shows its own take's film at the moment that line was sung: footage second = at + offset + into it
+  const s2 = c.shots.find((s) => s.id === 'c_2b');
+  assert.equal(s2.src, 1.5 + 0.03 + 1.8);
+  assert.ok(c.segments.every((s) => s.to - s.from >= 0.5));
+});
+
+test('cutOf: a sliver at a join keeps the shot before it (never a flash under half a second)', () => {
+  // take 2 plays a fifth of a second (0.4 beats) between two runs of take 1
+  const voice = [piece('c_1a', 'a_v1', 0, 8), piece('c_2a', 'a_v2', 8, 8.4), piece('c_1b', 'a_v1', 8.4, 16)];
+  const c = cutOf(sungOver(voice), sungOf);
+  assert.deepEqual(
+    c.segments.map((s) => [s.from, s.to, s.layout, s.shots.join('+')]),
+    [
+      [0, 4.2, 'split', 'c_1a+c_g'],
+      [4.2, 8, 'split', 'c_1b+c_g'],
+      [8, 16, 'one', 'c_g'],
+    ],
+  );
+  assert.equal(c.shots.find((s) => s.id === 'c_1a').to, 4.2, 'take 1’s shot held on over the sliver');
+  // a gap of a quarter second where one take's piece ends and the next begins: the shot before holds over it
+  const gap = cutOf(sungOver([piece('c_1a', 'a_v1', 0, 8), piece('c_2a', 'a_v2', 8.5, 16)]), sungOf);
+  assert.deepEqual(
+    gap.segments.map((s) => [s.from, s.to, s.shots.join('+')]),
+    [
+      [0, 4.25, 'c_1a+c_g'],
+      [4.25, 8, 'c_2a+c_g'],
+      [8, 16, 'c_g'],
+    ],
+  );
+  // a shot of half a second or more is a shot
+  const half = cutOf(
+    sungOver([piece('c_1a', 'a_v1', 0, 8), piece('c_2a', 'a_v2', 8, 9), piece('c_1b', 'a_v1', 9, 16)]),
+    sungOf,
+  );
+  assert.deepEqual(
+    half.segments.filter((s) => s.shots.includes('c_2a')).map((s) => [s.from, s.to]),
+    [[4, 4.5]],
+  );
+  // where the shot before has no picture left for the sliver, the sliver stays as it is
+  const short = { ...SUNG, a_v1: { id: 'v_1', at: 0, seconds: 4.1 } };
+  const no = cutOf(sungOver(voice), (a) => short[a] || null);
+  assert.ok(no.segments.some((s) => s.shots.includes('c_2a')));
+});

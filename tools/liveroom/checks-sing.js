@@ -21,6 +21,14 @@
 //     paper's Sing Verse 2 counts in a voice take of the part (side V, on the MacBook's mic) and the recording view is
 //     the stand reading the paper; the offer's small print says where words are heard; the words heard write on the
 //     front room's paper (this Chromium can't hear on the computer, so a note in pencil, in the hand); no page errors
+//   comping by line (stream D; three voice takes of the first Chorus, each its four lines sung with a breath between,
+//     decoded in the engine): the take margin draws 1 2 3 beside each line, the newest circled, the foot "Plays 3, 3, 3,
+//     3."; a tap on line 2's 1 circles it, one step by you, said in the talkback, the foot "Plays 3, 1, 3, 3.", and ⌘Z
+//     puts the song back exactly; Hear it line by line (the paper's tool) opens on that line and plays it from take 1
+//     with the bar before its join, → steps to take 2, Enter circles it, X and ⇧↓ mark it, ↓ goes to the next line, Esc closes it and stops the
+//     transport, the preview let go (the song is what the steps made, nothing more); R in it sings the line again: a
+//     voice take of the part counted in with the deck's punch from the line's join to the next, the margin's amber dot on
+//     that line alone, Esc tosses it; no page errors. Screenshot tools/.out/sing-comp.png (1440 x 900)
 //   Screenshots: tools/.out/singing-sheet-room-desktop.png, -room-phone.png, -stand.png (beside the mock's
 //   singing-sheet-desktop.png and -phone.png), and tools/.out/liveroom/sing-*.png
 import fs from 'node:fs';
@@ -352,6 +360,7 @@ export async function run(T, ctx) {
     const errs = s.errors.filter((e) => !/Failed to load resource/.test(e));
     T.ok(!errs.length, `the singing sheet's paper: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
   } finally { await s.close(); }  await meets(T, ctx);
+  await comp(T, ctx);
 }
 
 // where the streams meet (the merge's): the paper's Sing Verse 2 (A) starts a voice take of the part that plays it (B),
@@ -408,5 +417,156 @@ async function meets(T, ctx) {
     T.ok(!errs.length, `where the streams meet: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
   } catch (e) {
     T.ok(false, `where the streams meet: ${String(e?.message || e).split('\n')[0]}`);
+  } finally { await s.close(); }
+}
+
+// comping by line (stream D): three voice takes on the first Chorus, decoded in the engine, each line sung with a breath
+// before the next (the chorus's line times are frontRoom's: bars 1, 3, 5 and 7, the first a beat in)
+async function comp(T, ctx) {
+  const wav = writeWav(path.join(ctx.out, 'sing-comp.wav'), strum(Array.from({ length: 16 }, (_, i) => ({ beat: i * 3, notes: [43, 47, 50, 55, 59, 67], beats: 3 })), { bpm: 96, bpb: 3, pattern: [0, 1, 2] }).buf);
+  const init = `(${twoDevices})(${J({ micPeak: -18, out: 'External Headphones' })}); window.__SHEET = ${J(SHEET)};`;
+  const s = await openRoom('/app/?room', { fake: wav, name: 'sing-comp', width: 1440, height: 900, init });
+  const { page, E } = s;
+  try {
+    await E(frontRoom);
+    const set = await E(async () => {
+      const o = window.overdub, st = o.store, R = document.querySelector('.gr').__gr;
+      const A = await import('/app/src/core/liveroom/guitar/acoustic.js');
+      const { planTake } = await import('/app/src/input/recorder.js');
+      const PP = await import('/app/src/ui/liveroom/guitar/parts-plans.js');
+      await o.engine.start?.();
+      const ch = st.get().sections.slice().sort((a, b) => a.start - b.start)[1];
+      // the guitar's take in the chorus, then singing over it
+      st.dispatch([{ type: 'asset.add', asset: { id: 'a_comp_g', name: 'take', sr: 48000, duration: 16, channels: 1 } }, { type: 'clip.add', track: st.get().room.tracks.guitarL, clip: { kind: 'audio', start: ch.start, length: ch.length, asset: 'a_comp_g' } }], { by: 'you' });
+      st.dispatch(A.planAcousticVoice(st.get(), 'over').ops, { by: 'you', label: 'Singing over the guitar' });
+      const v = st.get().room.tracks.voice, sr = 48000, spb = 60 / st.get().tempo;
+      const at = [1, 6, 12, 18];
+      const assets = [];
+      for (let k = 1; k <= 3; k++) {
+        // a sung line: a buzz at a pitch per line for three beats from each line's time (less a hair), a breath after it
+        let seed = 7 * k;
+        const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+        const x = new Float32Array(Math.round((0.03 + 26 * spb) * sr));
+        for (let i = 0; i < x.length; i++) x[i] = (rnd() * 2 - 1) * 0.001;
+        at.forEach((b, li) => {
+          const f = 196 * 2 ** ((li * 2 + k) / 12), i0 = Math.round((0.03 + (b - 0.1 * k) * spb) * sr), n = Math.round(3 * spb * sr);
+          for (let i = 0; i < n && i0 + i < x.length; i++) { const env = Math.min(1, i / 1400, (n - i) / 2800); x[i0 + i] += 0.2 * env * (((f * i) / sr) % 1 - 0.5); }
+        });
+        const id = `a_comp_v${k}`;
+        await o.engine.assets.put(id, { sr, channels: [x] });
+        const plan = planTake(st.get(), { id: `tk_comp${k}x`, parts: [{ track: v, kind: 'audio', mode: 'take', passes: [{ n: 0, audio: { asset: id, offset: 0.03, start: ch.start, length: ch.length } }] }] });
+        const r = st.dispatch([{ type: 'asset.add', asset: { id, kind: 'audio', name: id, sr, channels: 1, duration: x.length / sr } }, ...plan.ops], { by: 'you', label: `Voice take ${k}` });
+        const clip = st.get().tracks.find((t) => t.id === v).clips.find((c) => c.asset === id && !c.mute);
+        const pt = PP.planTakeIn(st.get(), { track: v, clip: clip.id, from: ch.start, section: ch.id });
+        if (pt.ops.length) st.dispatch(pt.ops, { by: 'you', join: r.txn.id });
+        assets.push(id);
+      }
+      R.deck.latency = 0;
+      window.__csaid = [];
+      o.liveRoom.on('say', (e) => window.__csaid.push(e.text));
+      return { part: ch.id, assets, sheet: st.get().sheet.sections[1].id };
+    });
+    await page.waitForTimeout(400);
+    const readMargin = (sid) => E((sid) => {
+      const sec = document.querySelector(`.gr-side .pp-sec[data-section="${sid}"]`);
+      return { rows: [...(sec?.querySelectorAll('.grm') || [])].map((g) => ({ nums: [...g.querySelectorAll('.grm-n')].map((b) => b.dataset.take + (b.classList.contains('grm-pick') ? '*' : '') + (b.querySelector('sup')?.textContent || '')).join(' '), live: g.querySelector('.grm-live')?.textContent || null })), foot: sec?.querySelector('.pp-foot')?.textContent || null, head: !!document.querySelector('.gr-side .pp-colhead') };
+    }, sid);
+    const m0 = await readMargin(set.sheet);
+    T.ok(m0.head && m0.rows.length === 4 && m0.rows.every((r) => r.nums === '1 2 3*') && m0.foot === 'Plays 3, 3, 3, 3.',
+      `the take margin: beside each of the chorus's lines its voice takes, the newest circled (${m0.rows.map((r) => r.nums).join(' | ')}); the foot "${m0.foot}"`);
+    // a tap on line 2's take 1
+    const tap = await E(async ({ sid }) => {
+      const canon = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((kk) => [kk, v[kk]])) : v));
+      const st = window.overdub.store, n0 = st.history.length, song0 = canon({ ...st.get(), meta: null });
+      const row = document.querySelectorAll(`.gr-side .pp-sec[data-section="${sid}"] .grm`)[1];
+      row.querySelector('.grm-n[data-take="1"]').click();
+      await new Promise((r) => setTimeout(r, 120));
+      const last = st.history.at(-1);
+      const out = { steps: st.history.length - n0, by: last.by, label: last.label, said: window.__csaid.at(-1) || '' };
+      st.undo();
+      await new Promise((r) => setTimeout(r, 120));
+      out.back = canon({ ...st.get(), meta: null }) === song0;
+      st.redo();
+      await new Promise((r) => setTimeout(r, 120));
+      return out;
+    }, { sid: set.sheet });
+    const m1 = await readMargin(set.sheet);
+    T.ok(tap.steps === 1 && tap.by === 'you' && tap.label === 'Chorus, line 2: take 1' && /^Chorus, line 2: take 1\./.test(tap.said) && m1.rows[1].nums === '1* 2 3' && m1.foot === 'Plays 3, 1, 3, 3.' && tap.back,
+      `a tap on line 2's take 1 circles it: one step by you ("${tap.label}"), said ("${tap.said}"), the foot "${m1.foot}"; ⌘Z puts the song back exactly (${tap.back})`);
+    // Hear it line by line: the paper's tool
+    const hear0 = await E(async () => {
+      const st = window.overdub.store, R = document.querySelector('.gr').__gr;
+      window.__comp0 = st.history.length;
+      [...document.querySelectorAll('.gr-side .pp-htools button')].find((b) => b.textContent === 'Hear it line by line')?.click();
+      await new Promise((r) => setTimeout(r, 300));
+      const c = R.parts.comp.state();
+      const { lineSpans } = await import('/app/src/core/liveroom/guitar/sing.js');
+      const join = lineSpans(st.get(), c.part, { levels: (await import('/app/src/ui/liveroom/guitar/sheet-margin.js')).levelsFor(R) }).spans.find((x) => x.line === c.line)?.from;
+      return { join, overlay: R.gr.overlay, open: c.open, line: c.line, take: c.take, playing: c.playing && window.overdub.engine.playing, run: window.overdub.ui.state.liveRoom.run, title: document.querySelector('.gr-sheet[data-sheet="comp"] h2')?.textContent, from: window.__lrPlays.at(-1)?.from };
+    });
+    await press(page, 'ArrowRight');
+    await page.waitForTimeout(200);
+    const hear1 = await E(() => {
+      const c = document.querySelector('.gr').__gr.parts.comp.state(), row = [...document.querySelectorAll('.gr-side .pp-sec')][1]?.querySelectorAll('.grm')[1];
+      return { take: c.take, playing: c.playing, meta: document.querySelector('.gr-sheet[data-sheet="comp"] .grt-meta')?.textContent, plays: document.querySelector('.gr-sheet[data-sheet="comp"] .grc-t[data-plays="1"]')?.textContent || null, circled: row?.querySelector('.grm-pick')?.dataset.take || null, hearing: row?.querySelector('.grm-n[data-hearing="1"]')?.dataset.take || null };
+    });
+    await page.screenshot({ path: path.join(ctx.out, 'sing-comp-hear.png') }).catch(() => {});
+    await press(page, 'Enter');
+    await press(page, 'KeyX');
+    await press(page, 'Shift+ArrowDown');
+    await page.waitForTimeout(150);
+    const marked = await E(({ part }) => { const st = window.overdub.store; return { marks: st.get().room.parts[part].marks || null, steps: st.history.length - window.__comp0, labels: st.history.slice(window.__comp0).map((t) => t.label) }; }, { part: set.part });
+    await press(page, 'ArrowDown');
+    await page.waitForTimeout(200);
+    const hear2 = await E(() => document.querySelector('.gr').__gr.parts.comp.state());
+    await press(page, 'Escape');
+    await page.waitForTimeout(300);
+    const shut = await E(async ({ part }) => {
+      const o = window.overdub, R = document.querySelector('.gr').__gr, { lineTakes } = await import('/app/src/core/liveroom/guitar/sing.js');
+      const lt = lineTakes(o.store.get(), part);
+      return { overlay: R.gr.overlay, open: R.parts.comp.state().open, playing: o.engine.playing, run: o.ui.state.liveRoom.run, plays: lt.spans.map((x) => x.plays).join(','), steps: o.store.history.length - window.__comp0 };
+    }, { part: set.part });
+    const lines = await E(() => window.overdub.store.get().sheet.sections[1].lines.map((l) => l.id));
+    T.ok(hear0.overlay === 'comp' && hear0.open && hear0.line === lines[1] && hear0.take === set.assets[0] && hear0.playing && hear0.run === 'play' && /^Chorus, line 2$/.test(hear0.title || '') && hear0.join < 30 && Math.abs(hear0.from - (hear0.join - 3)) < 1e-6,
+      `Hear it line by line opens on the line last tapped ("${hear0.title}"), playing take 1 from the bar before its join (from beat ${hear0.from?.toFixed?.(2)}; the join at ${hear0.join?.toFixed?.(2)}, back from the line's 30 into the breath)`);
+    T.ok(hear1.take === set.assets[1] && hear1.playing && /^Take 2 of 3/.test(hear1.meta || '') && hear1.plays === 'Take 1' && hear1.circled === '1' && hear1.hearing === '2',
+      `→ steps to take 2 ("${hear1.meta}"); while it's only heard, the margin still circles take ${hear1.circled}, the one kept, and marks take ${hear1.hearing} as the one playing`);
+    T.ok(marked.steps === 3 && marked.labels[0] === 'Chorus, line 2: take 2' && marked.marks?.[lines[1]]?.[set.assets[1]] === 'flat' && marked.labels[1] === 'Chorus, line 2: take 2, no' && marked.labels[2] === 'Chorus, line 2: take 2, flat',
+      `Enter circles it, X marks it no and ⇧↓ flat: three steps by you (${marked.labels.join('; ')})`);
+    T.ok(hear2.line === lines[2] && hear2.take === set.assets[2] && hear2.playing, `↓ goes to line 3 and plays it (take ${set.assets.indexOf(hear2.take) + 1}, the one circled there)`);
+    T.ok(shut.overlay === null && !shut.open && !shut.playing && shut.run === 'idle' && shut.plays === '3,2,3,3' && shut.steps === 3,
+      `Esc closes it and stops the transport; the preview let go, the song is what the steps made (plays ${shut.plays}, ${shut.steps} steps)`);
+    // a richer comp for the picture: line 4 from take 2, take 1 of line 3 marked not sure
+    await E(({ part, assets }) => {
+      const R = document.querySelector('.gr').__gr, st = window.overdub.store, ls = st.get().sheet.sections[1].lines.map((l) => l.id);
+      R.parts.comp.pick(part, ls[3], assets[1]);
+      return import('/app/src/core/liveroom/guitar/sing.js').then(({ planLineMark }) => { const pl = planLineMark(st.get(), { part, line: ls[2], take: assets[0], mark: 'unsure' }); st.dispatch(pl.ops, { by: 'you', label: pl.label }); });
+    }, set);
+    await page.waitForTimeout(300);
+    const m2 = await readMargin(set.sheet);
+    await page.screenshot({ path: path.join(OUTDIR, 'sing-comp.png') });
+    T.ok(m2.foot === 'Plays 3, 2, 3, 2.' && m2.rows[1].nums === '1 2*♭ 3' && m2.rows[2].nums === '1? 2 3*' && m2.rows[3].nums === '1 2* 3', `the margin after a comp: ${m2.rows.map((r) => r.nums).join(' | ')}; "${m2.foot}" (tools/.out/sing-comp.png)`);
+    // the line punch: R in the listen-back sings line 3 again
+    await E(({ part }) => { const R = document.querySelector('.gr').__gr, ls = window.overdub.store.get().sheet.sections[1].lines.map((l) => l.id); R.parts.comp.open({ part, line: ls[2] }); }, set);
+    await page.waitForTimeout(200);
+    await press(page, 'KeyR');
+    await page.waitForFunction(() => ['count', 'take'].includes(window.overdub.ui.state.liveRoom.run), null, { timeout: 10000, polling: 50 }).catch(() => {});
+    await page.waitForTimeout(300);
+    const pun = await E(async ({ part }) => {
+      const o = window.overdub, R = document.querySelector('.gr').__gr, { lineSpans } = await import('/app/src/core/liveroom/guitar/sing.js');
+      const sp = lineSpans(o.store.get(), part).spans[2];
+      const rows = [...document.querySelectorAll('.gr-side .pp-sec')][1].querySelectorAll('.grm');
+      return { run: o.ui.state.liveRoom.run, side: o.ui.state.liveRoom.side, punch: R.deck.state.punch, span: [sp.from, sp.to], live: [...rows].map((g) => g.querySelector('.grm-live')?.textContent || '') };
+    }, set);
+    await page.screenshot({ path: path.join(ctx.out, 'sing-comp-punch.png') }).catch(() => {});
+    await press(page, 'Escape');
+    await page.waitForFunction(() => window.overdub.ui.state.liveRoom.run === 'idle', null, { timeout: 10000, polling: 50 }).catch(() => {});
+    T.ok(['count', 'take'].includes(pun.run) && pun.side === 'V' && pun.punch && Math.abs(pun.punch.from - pun.span[0]) < 1e-6 && Math.abs(pun.punch.to - pun.span[1]) < 1e-6 && pun.live.join() === ',,4,',
+      `R in the listen-back sings line 3 again: a voice take (${pun.run}) with the deck's punch ${pun.punch ? `${pun.punch.from}–${pun.punch.to}` : 'none'} (the line's ${pun.span.join('–')}), take 4's amber dot on that line alone (${pun.live.map((x) => x || '·').join(' ')})`);
+    await E(() => window.overdub.liveRoom.close());
+    const errs = s.errors.filter((e) => !/Failed to load resource/.test(e));
+    T.ok(!errs.length, `comping by line: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
+  } catch (e) {
+    T.ok(false, `comping by line: ${String(e?.message || e).split('\n')[0]}`);
   } finally { await s.close(); }
 }

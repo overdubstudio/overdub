@@ -197,14 +197,18 @@ export function takeGroups(p, { section = null, side = 'L', sec = null } = {}) {
   const t = (p?.tracks || []).find((x) => x.id === tid);
   if (!s || !t) return [];
   const ov = (c) => Math.min(c.start + c.length - clipTail(c), s.start + s.length) - Math.max(c.start, s.start);
-  const mine = t.clips.filter((c) => c.kind === 'audio' && ov(c) > 0.25 && (c.start >= s.start - 0.5 || ov(c) > s.length / 2) && !(c.mute && c.length < s.length / 2));
+  const mine = t.clips.filter((c) => c.kind === 'audio' && ov(c) > 0.25 && (c.start >= s.start - 0.5 || ov(c) > s.length / 2));
   const keys = Object.keys(p.assets || {});
   const at = (c) => { const k = keys.indexOf(c.asset); return k < 0 ? Infinity : k; };
   const sorted = mine.map((c, i) => ({ c, i })).sort((a, b) => at(a.c) - at(b.c) || a.i - b.i).map((x) => x.c);
   /** @type {Map<string, any[]>} */
   const by = new Map();
   for (const c of sorted) { const k = c.asset || c.id; if (!by.has(k)) by.set(k, []); by.get(k).push(c); }
-  return [...by.values()].map((clips) => ({ clips, playing: clips.some((c) => !c.mute), clip: clips.find((c) => !c.mute) || clips[0] }));
+  // (a recording all of whose pieces here are muted and short, under half the part, is no take of it: a sliver a later
+  // take left. One with a piece playing keeps all its pieces, the short muted ones a line's pick cut too: SINGING-SHEET.md
+  // §4.6, core/liveroom/guitar/sing.js voiceTakesOf reckons them the same way)
+  const kept = [...by.values()].filter((clips) => clips.some((c) => !c.mute) || clips.reduce((a, c) => a + ov(c), 0) >= s.length / 2);
+  return kept.map((clips) => ({ clips, playing: clips.some((c) => !c.mute), clip: clips.find((c) => !c.mute) || clips[0] }));
 }
 export function takesIn(p, opts = {}) {
   return takeGroups(p, opts).map((g) => g.clip);

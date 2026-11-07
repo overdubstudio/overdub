@@ -17,12 +17,21 @@
 //               the same footage at the same footage second (a split take: the guitar room's voice and guitar, one
 //               performance filmed once) show it once, the first by track order
 //     sections: [{ name, from, to, bar }]   the song's sections in seconds, for cutting on them
+//
+// The picture follows the sound (docs/research/SINGING-SHEET.md §5, §7.6): a vocal comped line by line cuts the singer
+// at every line's join, to the take that sings that line, so the mouth always matches. One guard: no shot flashes for
+// less than MIN_SHOT. A segment that short at a cut (a sliver of a take between two others, a gap where one take's
+// tail meets the next) keeps the segment before it, its shots held on over the sliver (each one's `to` moved to the
+// sliver's end, where its footage has picture there; where one hasn't, the sliver stays as it is). The first segment
+// has nothing before it to keep and stays.
+//   MIN_SHOT = 0.5                      seconds
 
 import { beatToSec, beatsPerBar } from '../core/music.js';
 import { clipTail, songEnd } from '../core/project.js';
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 export const LAYOUTS = { 0: 'none', 1: 'one', 2: 'split' };
+export const MIN_SHOT = 0.5;
 export const layoutOf = (n) => LAYOUTS[n] || 'grid';
 
 export function cutOf(p, footageOf, { from = 0, to = null } = {}) {
@@ -46,7 +55,7 @@ export function cutOf(p, footageOf, { from = 0, to = null } = {}) {
       const base = (+f.at || 0) + (+c.offset || 0) - s0;
       a = Math.max(a, -base); b = Math.min(b, f.seconds - base);
       if (b - a < 1 / 30) return;
-      shots.push({ id: c.id, track: t.id, trackName: t.name || '', order: ti, clip: c.id, clipName: c.name || '', footage: f.id, asset: c.asset, from: r4(a), to: r4(b), src: r4(base + a) });
+      shots.push({ id: c.id, track: t.id, trackName: t.name || '', order: ti, clip: c.id, clipName: c.name || '', footage: f.id, asset: c.asset, from: r4(a), to: r4(b), src: r4(base + a), fsec: +f.seconds });
     });
   });
   // the segments: cut wherever a shot starts or ends
@@ -68,8 +77,23 @@ export function cutOf(p, footageOf, { from = 0, to = null } = {}) {
     if (last && last.layout === layout && last.shots.join() === ids.join()) last.to = r4(b);
     else segments.push({ from: r4(a), to: r4(b), layout, shots: ids });
   }
+  // no shot shorter than MIN_SHOT: a sliver keeps the shots before it, held on over it where their footage has picture
+  const byId = new Map(shots.map((s) => [s.id, s]));
+  for (let i = 1; i < segments.length; i++) {
+    const g = segments[i], prev = segments[i - 1];
+    if (g.to - g.from >= MIN_SHOT - 1e-9) continue;
+    const held = prev.shots.map((id) => byId.get(id));
+    if (!held.every((s) => s && s.src + (g.to - s.from) <= s.fsec + 1e-6)) continue;
+    for (const s of held) s.to = r4(Math.max(s.to, g.to));
+    prev.to = g.to;
+    segments.splice(i, 1);
+    // (the segment after it may be the one before it again: one segment)
+    const nx = segments[i];
+    if (nx && nx.layout === prev.layout && nx.shots.join() === prev.shots.join()) { prev.to = nx.to; segments.splice(i, 1); }
+    i--;
+  }
   const bpb = beatsPerBar(p.meter);
   const sections = (p.sections || []).slice().sort((a, b) => a.start - b.start)
     .map((s) => ({ name: s.name || '', from: r4(sec(s.start)), to: r4(sec(s.start + s.length)), bar: Math.round((s.start / bpb + 1) * 100) / 100 }));
-  return { seconds: r4(end), sections, shots: shots.map(({ order, ...s }) => s), segments };
+  return { seconds: r4(end), sections, shots: shots.map(({ order, fsec, ...s }) => s), segments };
 }

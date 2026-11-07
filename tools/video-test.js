@@ -8,6 +8,14 @@ import { open, tally, OUTDIR } from './pw.js';
 import { openRoom, press } from './liveroom/harness.js';
 import { writeWav, SR } from './fake-wav.js';
 import { rng } from '../app/src/core/transforms.js';
+import { cutOf, MIN_SHOT } from '../app/src/video/cut.js';
+import { createProject } from '../app/src/core/project.js';
+import { createStore } from '../app/src/core/store.js';
+import { planAcousticRoom, planAcousticVoice } from '../app/src/core/liveroom/guitar/acoustic.js';
+import { planLinePick, lineTakes } from '../app/src/core/liveroom/guitar/sing.js';
+import { planTake } from '../app/src/input/recorder.js';
+import { beatToSec } from '../app/src/core/music.js';
+import '../app/src/devices/builtin/index.js';
 
 const T = tally('video');
 
@@ -176,5 +184,47 @@ try {
     const errs = s2.errors.filter((e) => !/Failed to load resource/.test(e));
     T.ok(!errs.length, `the room with the camera: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
   } finally { await s2.close(); }
+}
+// The front room's voice takes on film (Node: the song's own plans, the cut read off it; docs/research/SINGING-SHEET.md
+// §5): a voice-only take over a guitar take, both filmed, cuts as a split, the voice first; with the vocal comped line by
+// line (core/liveroom/guitar/sing.js planLinePick), the picture follows the sound, cut at each line's join to the take
+// that sings it, and no shot is under MIN_SHOT.
+{
+  try {
+    const store = createStore(createProject());
+    const go = (ops, by = 'you') => { const r = store.dispatch(ops, { by }); if (!r.ok) throw new Error(r.error); return r; };
+    go(planAcousticRoom(store.get(), {}).ops);
+    go([{ type: 'project.set', patch: { tempo: 90, meter: [4, 4] } }, { type: 'section.add', ref: 'ch', section: { name: 'Chorus', start: 0, length: 16 } }]);
+    const part = store.get().sections[0].id, g = store.get().room.tracks.guitarL;
+    go([{ type: 'room.part.set', section: part, patch: { reps: 1 } }, { type: 'asset.add', asset: { id: 'a_gtr', kind: 'audio', name: 'gtr', sr: SR, channels: 1, duration: 20 } }, { type: 'clip.add', track: g, clip: { kind: 'audio', start: 0, length: 16, asset: 'a_gtr' } }]);
+    go(planAcousticVoice(store.get(), 'over').ops);
+    go([{ type: 'sheet.set', patch: { capo: 0 } }, { type: 'sheet.section.add', section: { name: 'Chorus', lines: ['Come home the long way', 'Down by the water line', 'I’ll keep the light on', 'One more time'].map((text) => ({ text })) } }]);
+    const sec = store.get().sheet.sections[0], lines = sec.lines.map((l) => l.id);
+    go([{ type: 'room.part.set', section: part, patch: { sheet: sec.id, lines: { [lines[0]]: 0.5, [lines[1]]: 4.5, [lines[2]]: 8.5, [lines[3]]: 12.5 } } }], 'overdub');
+    const v = store.get().room.tracks.voice;
+    const takes = [1, 2, 3].map((k) => {
+      const id = `a_vt${k}`, plan = planTake(store.get(), { id: `tk_vt000${k}`, parts: [{ track: v, kind: 'audio', mode: 'take', passes: [{ n: 0, audio: { asset: id, offset: 0.03, start: 0, length: 16 } }] }] });
+      go([{ type: 'asset.add', asset: { id, kind: 'audio', name: id, sr: SR, channels: 1, duration: 20 } }, ...plan.ops]);
+      return id;
+    });
+    const films = { a_gtr: { id: 'f_gtr', at: 1, seconds: 30 }, a_vt1: { id: 'f_1', at: 0.8, seconds: 30 }, a_vt2: { id: 'f_2', at: 1.2, seconds: 30 }, a_vt3: { id: 'f_3', at: 0.9, seconds: 30 } };
+    const of = (a) => films[a] || null;
+    const one = cutOf(store.get(), of);
+    const vClip = store.get().tracks.find((t) => t.id === v).clips.find((c) => !c.mute);
+    T.ok(one.segments.length === 1 && one.segments[0].layout === 'split' && one.segments[0].shots[0] === vClip.id && one.shots.find((s) => s.id === one.segments[0].shots[1])?.track === g,
+      `a voice-only take over a guitar take, both filmed, cuts as a split, the voice first (${one.segments.map((s) => `${s.layout} ${s.shots.map((id) => one.shots.find((x) => x.id === id)?.trackName).join(' | ')}`).join(', ')})`);
+    // the comp: lines 1-4 from takes 1, 2, 3, 1
+    [[0, 0], [1, 1], [2, 2], [3, 0]].forEach(([i, k]) => { const pl = planLinePick(store.get(), { part, line: lines[i], take: takes[k] }); if (pl.error) throw new Error(pl.error); if (pl.ops.length) go(pl.ops); });
+    const lt = lineTakes(store.get(), part);
+    const c = cutOf(store.get(), of);
+    const voiceOf = (seg) => c.shots.find((s) => s.id === seg.shots[0])?.asset;
+    const joins = lt.spans.slice(1).map((sp) => Math.round(beatToSec(store.get(), sp.from) * 1e4) / 1e4);
+    const cuts = c.segments.slice(1).map((s) => s.from);
+    const short = c.segments.filter((s) => s.to - s.from < MIN_SHOT);
+    T.ok(lt.spans.map((s) => s.plays).join() === '1,2,3,1' && c.segments.map(voiceOf).join() === [0, 1, 2, 0].map((k) => takes[k]).join() && cuts.join() === joins.join() && c.segments.every((s) => s.layout === 'split') && !short.length,
+      `a vocal comped by line (takes ${lt.spans.map((s) => s.plays).join(', ')}) cuts at its joins (${cuts.map((x) => `${x} s`).join(', ')}), each line's shot the take that sings it, none under ${MIN_SHOT} s (shortest ${Math.min(...c.segments.map((s) => s.to - s.from)).toFixed(2)} s)`);
+  } catch (e) {
+    T.ok(false, `the front room's voice takes on film: ${String(e?.message || e).split('\n')[0]}`);
+  }
 }
 T.done();

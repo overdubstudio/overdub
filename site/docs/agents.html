@@ -416,16 +416,23 @@ the room's own, and <code>get_project</code> shows them as one line each:</p>
 kitchen's mic, the tracks by role (<code>guitarL</code>, <code>drums</code>, <code>bass</code>, …), each part's feel, busy and loud (−1, 0 or 1),
 repeats and sides, the take the band follows, and the levels the house set. What the band learned from a take is
 written into its clips when the take lands; the room's fields are its memory of how.</li>
-<li><strong><code>sheet</code></strong>: the kitchen table's paper: a capo, a time signature, and sections of lines, each line plain text with
-its chords as <code>[bracketed]</code> tokens on their syllables (<code>&quot;Somewhere a [G]paper [Em]moon&quot;</code>), signed by whoever wrote
-it. <code>sheet.set</code>'s capo is the paper's: it doesn't change the song's key.</li>
+<li><strong><code>sheet</code></strong>: the paper (the kitchen table's, and the front room's beside the stage): a capo, a time signature, and
+sections of lines, each line plain text with its chords as <code>[bracketed]</code> tokens on their syllables (<code>&quot;Somewhere a [G]paper [Em]moon&quot;</code>), signed by whoever wrote it. The singer's own marks are annotations in the same brackets, never
+chords: <code>[*✓]</code> a breath after a word, <code>[*↑]</code> <code>[*↓]</code> the melody, <code>[*~]</code> hold, <code>[*_]</code> before a word to lean on it. A
+line can keep up to three other versions of itself (<code>alts</code>, each signed): suggest one there rather than rewrite a
+line someone wrote. <code>sheet.set</code>'s capo is the paper's: it doesn't change the song's key.</li>
+<li><strong>A part's lines</strong> (the front room's voice takes): <code>room.parts[section].lines</code> is where each line of the part's sheet
+section starts, in beats from the part's first beat, and <code>marks</code> the singer's comp notes on each voice take (by its
+recording, the asset id) of a line: <code>'no'</code>, <code>'sharp'</code>, <code>'flat'</code> or <code>'unsure'</code>. Which take plays a line is the Voice
+track's clips (a take folder's pieces, one unmuted per line), as anywhere else.</li>
 </ul>
 <div class="code" data-lang="js"><pre><code>{ type: 'section.move', section, before }                         <span class="c">// also the arranger's; before: id or name, null the end</span>
 { type: 'sheet.set', patch: { capo? (0-11), time? ([n, d]), notes? } }   <span class="c">// null deletes a key; { clear: true } the sheet</span>
 { type: 'sheet.section.add', section: { name, lines?: [{ text }] }, index?, ref? }   <span class="c">// sheet.section.set { section, patch: { name } } / .remove { section }</span>
 { type: 'sheet.line.add', section, line: { text }, index?, ref? }   <span class="c">// sheet.line.set { section, line, patch: { text } } / .remove { section, line }</span>
+{ type: 'sheet.line.alts', section, line, alts: [{ text }] | null }  <span class="c">// the whole list (at most 3); a new one is signed by you, a kept one keeps its author</span>
 { type: 'room.set', patch: { place?, rig?, tuning?, finish?, master?, mic?, tracks?, takes?, managed?, source?, voice? } }   <span class="c">// whole values; null deletes</span>
-{ type: 'room.part.set', section, patch: { feel?, busy?, loud?, reps?, oneSide?, drop?, sheet?, learned? } }   <span class="c">// merged; { section, remove: true }</span></code></pre></div>
+{ type: 'room.part.set', section, patch: { feel?, busy?, loud?, reps?, oneSide?, drop?, sheet?, learned?, lines?, marks? } }   <span class="c">// merged; { section, remove: true }</span></code></pre></div>
 <p>A sheet section is found by id or name and a line by id (<code>get_project</code> with <code>detail: &quot;full&quot;</code> lists them); a line is
 200 characters at most. <code>room.set</code> and <code>room.part.set</code> change the room's memory, not the sound: the band's clips
 don't follow them, so to change what the band plays, change its clips, as anywhere else. Each op is one undo step

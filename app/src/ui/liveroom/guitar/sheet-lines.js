@@ -10,7 +10,7 @@
 //          R.say(LINES[id].text(vars)): they're the stream's, so they live beside it, not in the live room's table
 //
 // Vars: takes (take numbers), capo (a fret), sections, lines, count, chords (the paper's reading of a pasted song), part
-// (a part's name).
+// (a part's name), take and n (a take's number, a line's number).
 
 const list = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
@@ -31,6 +31,11 @@ export const LINES = {
   // the music stand (./sheet-stand.js), in pencil under the line
   'gsheet.stand.none': { text: () => 'Nothing’s written for this part yet: sing anything, and the take keeps the timing.' },
   'gsheet.stand.empty': { text: () => 'No words yet: sing anything, la la will do. The take keeps the timing.' },
+  // comping by line (./sheet-comp.js, stream D): Hear it line by line and the take margin
+  'gcomp.none': { text: () => 'Nothing to hear line by line yet: that takes two voice takes of a part.' },
+  'gcomp.untimed': { text: ({ part = 'The part' } = {}) => `${part} has no line times yet: a voice take of it gives them. Until then, ↑ ↓ picks the whole take.` },
+  'gcomp.notsung': { text: ({ take = 1, n = 1 } = {}) => `Take ${take} didn’t sing line ${n}.` },
+  'gcomp.busy': { text: () => 'A take is running: the lines wait until it’s in.' },
 };
 
 export const lineOf = (id, vars = {}) => { const l = LINES[id]; try { return l ? String(l.text(vars)) : ''; } catch { return ''; } };

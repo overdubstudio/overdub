@@ -32,6 +32,8 @@
 //   library  the riff library is open (gr.overlay 'library')
 //   front    the front room's setup is up (gr.overlay 'front', ./front.js: mic'd or plugged in, singing, the level)
 //   phones   the headphones question before a voice take (gr.overlay 'phones', ./takes.js: Y or Space yes, N speakers)
+//   comp     Hear it line by line, the singing sheet's listen-back (gr.overlay 'comp', ./sheet-comp.js): ← → the takes of
+//            a line, ↑ ↓ the lines, Enter or a digit circles one, X ⇧↑ ⇧↓ ? mark it, R sings the line again, Esc
 //   shop     you're in the shop (gr.world 'shop')
 //   stage    you're on the stage (gr.world 'stage'), with nothing above it (no overlay)
 //   any      anywhere in the guitar room
@@ -39,7 +41,7 @@
 // A context missing from a row means the key does nothing there (rec holds every key but Space, R, Esc and ⌘G).
 //
 //   KEYS                     the table: [{ code, mod, in: [contexts], press: action | (ctx) => action, label }]
-//   contextOf(gr, run) -> { rec, review, talk, gs, tape, library, front, phones, shop, stage, any }
+//   contextOf(gr, run) -> { rec, review, talk, gs, tape, library, front, phones, comp, shop, stage, any }
 //   typesText(el) -> bool    a field that types text (the shell's rule)
 //   keyTable() -> [{ keys: '⌘G', where, does }]   the table in words, for the keys sheet and the docs
 //   installKeys({ ui, gr: () => state, run: () => liveRoom run, live: () => bool, press(action, e), editing?: () => bool })
@@ -70,6 +72,7 @@ export function contextOf(gr, run) {
     library: !rec && o === 'library',
     front: !rec && o === 'front',
     phones: !rec && o === 'phones',
+    comp: !rec && o === 'comp',
     shop: !rec && !o && gr?.world === 'shop',
     stage: !rec && !o && gr?.world !== 'shop',
     any: true,
@@ -87,6 +90,22 @@ export const KEYS = Object.freeze([
   // case, the rack and the riff library are lists of buttons: the room takes Space from them too, keyup and all, below)
   // (the headphones question before a voice take: Space is yes, as the kitchen table's is)
   L('Space', null, ['phones'], 'take:phones', 'Headphones on: the voice take counts in', G),
+  // (Hear it line by line, the singing sheet's: its own context, so the stage's arrows, digits and Enter are its while
+  // it's up; ./sheet-comp.js)
+  L('Space', null, ['comp'], 'comp:space', 'Hear it line by line: the line again, or stop', G),
+  L('ArrowLeft', null, ['comp'], 'comp:prev', 'Hear it line by line: the take before'),
+  L('ArrowRight', null, ['comp'], 'comp:next', 'Hear it line by line: the take after'),
+  L('ArrowUp', 'shift', ['comp'], 'comp:mark:sharp', 'Hear it line by line: mark the take playing a little sharp'),
+  L('ArrowDown', 'shift', ['comp'], 'comp:mark:flat', 'Hear it line by line: mark the take playing a little flat'),
+  L('ArrowUp', null, ['comp'], 'comp:up', 'Hear it line by line: the line before'),
+  L('ArrowDown', null, ['comp'], 'comp:down', 'Hear it line by line: the line after'),
+  L('Enter', null, ['comp'], 'comp:pick', 'Hear it line by line: circle the take playing (it plays the line)'),
+  L('NumpadEnter', null, ['comp'], 'comp:pick', 'Hear it line by line: circle the take playing'),
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => L(`Digit${n}`, null, ['comp'], `comp:take:${n}`, `Hear it line by line: circle take ${n} for the line`, G)),
+  L('KeyX', null, ['comp'], 'comp:mark:no', 'Hear it line by line: mark the take playing no', G),
+  L('Slash', 'shift', ['comp'], 'comp:mark:unsure', 'Hear it line by line: mark the take playing not sure', G),
+  L('KeyR', null, ['comp'], 'comp:punch', 'Hear it line by line: sing the line again (a punch, counted in from the bar before)', G),
+  L('Escape', null, ['comp'], 'comp:done', 'Hear it line by line: done'),
   L('Space', null, ['rec', 'review', 'gs', 'tape', 'library', 'front', 'shop', 'stage'], 'space', 'The drummer; stop the take or the song; in a take’s review, hear it', G),
   L('KeyR', null, ['rec'], 'again', 'Start the take again (counted back in)', G),
   L('Escape', null, ['rec'], 'toss', 'Toss the take'),

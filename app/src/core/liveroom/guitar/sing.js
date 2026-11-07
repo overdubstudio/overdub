@@ -4,6 +4,12 @@
 // stream D planLinePick and joinOf. The signatures, the arguments' shapes and the returns' shapes don't change.
 // linesOf is built (stream C): the phrases are the segments split at a breath, matched to the lines by the dynamic
 // programme under it (matchLines); ui/liveroom/guitar/heard.js runs it on each voice take and writes what it gives.
+// joinOf and planLinePick are built (stream D): a line's pick is the take folder's own comp (core/arrangement.js
+// planTakeComp: the folder's lanes cut where the take changes, one lane's piece unmuted in each stretch, cuts that no
+// longer change the take joined up again), run on every folder the line's bars cross, so the ops are clip.set,
+// clip.add and clip.remove with their ids written in, and the store's undo puts the song back exactly. The take folders
+// are the recorder's (input/recorder.js planTake): every voice take is one, and a later take over the same bars joins
+// it, so a part's voice takes are lanes of one folder (or of a few, where a take stopped short cut one at its end).
 //
 //   linesOf(segments, lineCount, part) -> (number | null)[] | null   [stream C]
 //       Where each line of a sheet section starts in the part it was sung in. segments: input/hum.js hear()'s segs,
@@ -36,6 +42,35 @@
 //       Existing ops only, so the store's undo of the step puts the song back exactly. label "Line 2 of the chorus:
 //       take 1"; reason 'room:linepick:<part>'; say: the talkback's line for the step, or why it was refused; error
 //       (with ops []) when it can't: no voice takes in the part, the take isn't one of them, the line has no time.
+//
+// Added beside the frozen three (stream D; the margin, ui/liveroom/guitar/sheet-margin.js, and the listen-back,
+// sheet-comp.js, read the song through them):
+//   voiceTakesOf(p, part) -> [{ asset, clips, playing, n }]   a part's voice takes (the room's Voice track), one per
+//       recording, in the order they were sung (the song's assets, oldest first): n the take's number (1-based), clips
+//       its pieces in the part, playing whether one of them plays. The same takes, in the same order, as the takes
+//       view's ↑ ↓ (ui/liveroom/guitar/parts-plans.js takeGroups side V: test/unit/sing-comp.test.js holds them equal)
+//   sheetSectionOf(p, part) -> sheet section | null   the paper's section a part sings: linked (room.parts[part].sheet),
+//       else the same name, else the same name less its number ("Verse 2" sings "Verse"), as the paper reads it
+//   lineSpans(p, part, { levels } = {}) -> null | { sec, sheet, timed, spans: [{ line, i, from, to, loud }] }   each line's
+//       bars in the part, in song beats: the first line from the part's 1, each later one from its join (joinOf), to the
+//       next line's join (the last to the part's end). A line with no time has from and to null (it's sung inside the
+//       line before it, whose span runs on over it). timed: the part has line times at all (none: no line can be picked
+//       on its own; whole takes with ↑ ↓ are the comp). null when the part sings no section of the paper
+//   lineTakes(p, part, { levels } = {}) -> null | { takes, spans: [{ line, i, from, to, loud, sung: [n], plays: n | null }] }
+//       for each line, the takes that sang it (n, take numbers: a piece of the take covers at least half the line, or a
+//       beat of it) and the one that plays it (the take with the most of its bars unmuted there; null: none)
+//   planLineMark(p, { part, line, take, mark }) -> { ops, label, reason, say, error? }   a comp mark on one take of one
+//       line (COMP_MARKS: 'no' | 'sharp' | 'flat' | 'unsure'), room.part.set { marks } whole; the same mark again takes it
+//       off; mark null takes the take's mark off. They're notes: nothing about what plays changes
+//   levelsOf(data, sr, from, to) -> Float32Array   a recording's level in dBFS every 10 ms (RMS) from `from` to `to`
+//       seconds (-Infinity past its ends): what joinOf's `levels` returns, from a decoded take
+//   QUIET_DB = -45                     a join over this (dBFS, the quietest 50 ms) is loud: it may click
+
+import { roomOf, sheetOf, COMP_MARKS } from '../model.js';
+import { clipBodyEnd } from '../../project.js';
+import { beatToSec, secToBeat } from '../../music.js';
+import { takeFolders, planTakeComp } from '../../arrangement.js';
+import { applyOp } from '../../ops.js';
 
 /**
  * @param {{ t0: number, t1: number, midi?: number, conf?: number, db?: number }[]} segments
@@ -124,23 +159,259 @@ function matchLines(ph, n, length) {
   return out;
 }
 
+
+/* ------------------------------------------------------------------------------------------------ comping by line */
+const EPS = 1e-6;
+const MIN_CLIP = 0.25;          // the shortest clip (ops.js clip.set), so the shortest piece a line can be
+const FRAME = 0.01;             // levels: one value every 10 ms
+const QUIET_W = 5;              // the quietest 50 ms: five frames
+export const QUIET_DB = -45;
+const r4 = (x) => Math.round(x * 10000) / 10000;
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+
+/**
+ * @param {Float32Array | number[]} data @param {number} sr @param {number} from @param {number} to
+ * @returns {Float32Array}
+ */
+export function levelsOf(data, sr, from, to) {
+  const n = Math.max(0, Math.round((to - from) / FRAME));
+  const out = new Float32Array(n);
+  const len = data?.length || 0, w = Math.max(1, Math.round(FRAME * sr));
+  for (let k = 0; k < n; k++) {
+    const i0 = Math.round((from + k * FRAME) * sr), i1 = i0 + w;
+    if (i1 <= 0 || i0 >= len) { out[k] = -Infinity; continue; }
+    let e = 0, m = 0;
+    for (let i = Math.max(0, i0); i < Math.min(len, i1); i++) { e += data[i] * data[i]; m++; }
+    out[k] = m && e > 0 ? 10 * Math.log10(e / m) : -Infinity;
+  }
+  return out;
+}
+
+/** @param {any} p @param {string} part */
+export function sheetSectionOf(p, part) {
+  const sh = sheetOf(p), s = (p?.sections || []).find((x) => x.id === part);
+  if (!sh || !s) return null;
+  const id = roomOf(p)?.parts?.[part]?.sheet;
+  if (id) return sh.sections.find((x) => x.id === id) || null;
+  const base = (n) => String(n || '').replace(/\s+\d+$/, '').toLowerCase();
+  return sh.sections.find((x) => x.name === s.name) || sh.sections.find((x) => base(x.name) === base(s.name)) || null;
+}
+
+const voiceTrackOf = (p) => { const id = roomOf(p)?.tracks?.voice; return (p?.tracks || []).find((t) => t.id === id) || null; };
+
+/** @param {any} p @param {string} part */
+export function voiceTakesOf(p, part) {
+  const s = (p?.sections || []).find((x) => x.id === part), t = voiceTrackOf(p);
+  if (!s || !t) return [];
+  // the pieces in the part's bars (its body: a take's ring past the part before is that part's), as the takes view
+  // reckons them; a recording all of whose pieces here are muted and short (under half the part) is no take of it
+  const ov = (c) => Math.min(clipBodyEnd(c), s.start + s.length) - Math.max(c.start, s.start);
+  const mine = t.clips.filter((c) => c.kind === 'audio' && ov(c) > 0.25 && (c.start >= s.start - 0.5 || ov(c) > s.length / 2));
+  const keys = Object.keys(p.assets || {});
+  const at = (c) => { const k = keys.indexOf(c.asset); return k < 0 ? Infinity : k; };
+  const sorted = mine.map((c, i) => ({ c, i })).sort((a, b) => at(a.c) - at(b.c) || a.i - b.i).map((x) => x.c);
+  /** @type {Map<string, any[]>} */
+  const by = new Map();
+  for (const c of sorted) { const k = c.asset || c.id; if (!by.has(k)) by.set(k, []); by.get(k).push(c); }
+  const groups = [...by.entries()].filter(([, cs]) => cs.some((c) => !c.mute) || cs.reduce((a, c) => a + ov(c), 0) >= s.length / 2);
+  return groups.map(([asset, clips], i) => ({ asset, clips: clips.slice().sort((a, b) => a.start - b.start), playing: clips.some((c) => !c.mute), n: i + 1 }));
+}
+
+// The quietest 50 ms between song beats lo and hi across the takes that cover all of it: { beat (its middle), db }, or
+// null with no levels to read
+function quietest(p, takes, lo, hi, levels) {
+  if (typeof levels !== 'function' || !(hi - lo > EPS)) return null;
+  const s0 = beatToSec(p, lo), s1 = beatToSec(p, hi);
+  const M = Math.floor((s1 - s0) / FRAME + 1e-9);
+  if (M < QUIET_W) return null;
+  const comb = new Float64Array(M).fill(-Infinity);
+  let got = false;
+  for (const tk of takes) {
+    const c = tk.clips.find((x) => x.start <= lo + EPS && clipBodyEnd(x) >= hi - EPS);
+    if (!c) continue;
+    const a0 = (+c.offset || 0) + s0 - beatToSec(p, c.start);
+    let arr = null;
+    try { arr = levels(tk.asset, a0, a0 + M * FRAME); } catch { arr = null; }
+    if (!arr || !arr.length) continue;
+    got = true;
+    for (let k = 0; k < M; k++) { const v = k < arr.length && Number.isFinite(arr[k]) ? arr[k] : -Infinity; if (v > comb[k]) comb[k] = v; }
+  }
+  if (!got) return null;
+  let best = Infinity, bk = 0;
+  for (let k = 0; k + QUIET_W <= M; k++) {
+    let e = 0;
+    for (let j = k; j < k + QUIET_W; j++) e += Number.isFinite(comb[j]) ? 10 ** (comb[j] / 10) : 0;
+    const db = e > 0 ? 10 * Math.log10(e / QUIET_W) : -Infinity;
+    // (the latest of the quietest: nearest the line as written)
+    if (db <= best + 1e-9) { best = db; bk = k; }
+  }
+  return { beat: r4(secToBeat(p, s0 + (bk + QUIET_W / 2) * FRAME)), db: best };
+}
+// the level of the 50 ms around song beat b, the loudest take there (dBFS), or null with no levels
+function levelAt(p, takes, b, levels) {
+  const half = (QUIET_W / 2) * FRAME;
+  const s = beatToSec(p, b);
+  const lo = secToBeat(p, s - half), hi = secToBeat(p, s + half);
+  const q = quietest(p, takes, lo, hi, levels);
+  return q ? q.db : null;
+}
+
 /**
  * @param {any} p
  * @param {{ part: string, line: string, levels?: ((asset: string, from: number, to: number) => Float32Array | null) | null }} where
  * @returns {{ beat: number, loud: boolean } | null}
  */
 export function joinOf(p, { part, line, levels = null }) {
-  void p; void part; void line; void levels;
-  return null;
+  const s = (p?.sections || []).find((x) => x.id === part);
+  const sec = s && sheetSectionOf(p, part);
+  const times = roomOf(p)?.parts?.[part]?.lines;
+  if (!s || !sec || !isObj(times)) return null;
+  const i = sec.lines.findIndex((l) => l.id === line);
+  if (i <= 0 || !Number.isFinite(times[line])) return null;
+  const start = s.start + Math.min(Math.max(0, times[line]), s.length);
+  // the line before it that has a time (the part's 1 for the first): the join never goes back past it
+  let prev = s.start;
+  for (let k = i - 1; k >= 0; k--) if (Number.isFinite(times[sec.lines[k].id])) { prev = Math.max(prev, s.start + times[sec.lines[k].id]); break; }
+  const lo = Math.max(start - 1, prev + MIN_CLIP, s.start + MIN_CLIP), hi = Math.min(start, s.start + s.length - MIN_CLIP);
+  if (!(hi > lo - EPS)) return null;
+  const takes = voiceTakesOf(p, part);
+  // a cut the takes have there already (a line picked before, a take that stopped there): the join stays on it, so a
+  // pick never leaves a sliver of a take between two cuts a few milliseconds apart
+  let cut = null;
+  for (const tk of takes) for (const c of tk.clips) for (const x of [c.start, clipBodyEnd(c)]) {
+    if (x <= s.start + EPS || x >= s.start + s.length - EPS || x < lo - EPS || x > start + MIN_CLIP + EPS) continue;
+    if (cut == null || Math.abs(x - start) < Math.abs(cut - start)) cut = x;
+  }
+  if (cut != null) {
+    const db = levelAt(p, takes, cut, levels);
+    return { beat: r4(cut), loud: db != null && db > QUIET_DB };
+  }
+  const q = quietest(p, takes, lo, hi, levels);
+  if (!q) return { beat: r4(start), loud: false };
+  return { beat: q.beat, loud: q.db > QUIET_DB };
+}
+
+/** @param {any} p @param {string} part @param {{ levels?: any }} [o] */
+export function lineSpans(p, part, { levels = null } = {}) {
+  const s = (p?.sections || []).find((x) => x.id === part);
+  const sec = s && sheetSectionOf(p, part);
+  if (!s || !sec) return null;
+  const times = roomOf(p)?.parts?.[part]?.lines;
+  const timed = isObj(times) && Object.keys(times).length > 0;
+  const spans = sec.lines.map((l, i) => {
+    if (!timed) return { line: l.id, i, from: null, to: null, loud: false };
+    if (i === 0) return { line: l.id, i, from: s.start, to: null, loud: false };
+    const j = joinOf(p, { part, line: l.id, levels });
+    return { line: l.id, i, from: j ? j.beat : null, to: null, loud: !!j?.loud };
+  });
+  // each line runs to the next line that has a time (the part's end for the last)
+  let next = s.start + s.length;
+  for (let k = spans.length - 1; k >= 0; k--) {
+    if (spans[k].from == null) continue;
+    spans[k].to = Math.max(spans[k].from, next);
+    next = spans[k].from;
+  }
+  return { sec: s, sheet: sec, timed, spans };
+}
+
+/** @param {any} p @param {string} part @param {{ levels?: any }} [o] */
+export function lineTakes(p, part, { levels = null } = {}) {
+  const ls = lineSpans(p, part, { levels });
+  if (!ls) return null;
+  const takes = voiceTakesOf(p, part);
+  const over = (c, a, b) => Math.max(0, Math.min(clipBodyEnd(c), b) - Math.max(c.start, a));
+  const spans = ls.spans.map((sp) => {
+    const a = sp.from ?? ls.sec.start, b = sp.to ?? ls.sec.start + ls.sec.length;
+    const len = Math.max(EPS, b - a);
+    const sung = takes.filter((tk) => tk.clips.reduce((x, c) => x + over(c, a, b), 0) >= Math.min(1, len / 2) - EPS).map((tk) => tk.n);
+    let plays = null, most = 0;
+    for (const tk of takes) {
+      const on = tk.clips.filter((c) => !c.mute).reduce((x, c) => x + over(c, a, b), 0);
+      if (on > most + EPS) { most = on; plays = tk.n; }
+    }
+    if (most < Math.min(0.5, len / 4)) plays = null;
+    return { ...sp, sung, plays };
+  });
+  return { takes, timed: ls.timed, sec: ls.sec, sheet: ls.sheet, spans };
 }
 
 /**
  * @param {any} p
  * @param {{ part: string, line: string, take: string, levels?: ((asset: string, from: number, to: number) => Float32Array | null) | null }} pick
- * @returns {{ ops: any[], label: string, reason: string, say: string, error?: string }}
+ * @returns {{ ops: any[], label: string, reason: string, say: string, error?: string, take?: number, from?: number, to?: number, loud?: boolean }}
  */
 export function planLinePick(p, { part, line, take, levels = null }) {
-  void p; void line; void take; void levels;
-  const error = 'Picking a take line by line isn’t in this studio yet.';
-  return { ops: [], label: '', reason: `room:linepick:${part}`, say: error, error };
+  const reason = `room:linepick:${part}`;
+  const no = (error) => ({ ops: [], label: '', reason, say: error, error });
+  const s = (p?.sections || []).find((x) => x.id === part);
+  if (!s) return no('That part isn’t in the song.');
+  const t = voiceTrackOf(p);
+  const takes = voiceTakesOf(p, part);
+  if (!t || !takes.length) return no(`${s.name} has no voice takes to pick from.`);
+  const tk = takes.find((x) => x.asset === take);
+  if (!tk) return no(`That take isn’t one of ${s.name}’s voice takes.`);
+  const ls = lineSpans(p, part, { levels });
+  const sp = ls?.spans.find((x) => x.line === line);
+  if (!ls || !sp) return no(`That line isn’t on ${s.name}’s paper.`);
+  const n = sp.i + 1;
+  if (!ls.timed || sp.from == null) return no(`Line ${n} of ${s.name} has no time yet: a voice take of the part gives it one. Until then, ↑ ↓ picks the whole take.`);
+  const a = sp.from, b = sp.to;
+  // the take folders the line's bars cross, each comped to the take there (on a copy, folder by folder, so each plan
+  // reads the song as the one before left it)
+  const q = JSON.parse(JSON.stringify(p));
+  const ctx = { by: 'you', refs: {}, getDevice: null, doc: q, restore: false, noteSeq: { n: 0 } };
+  /** @type {any[]} */
+  const ops = [];
+  let reached = 0, foldered = 0;
+  const ids = takeFolders(t).filter((f) => f.start < b - EPS && f.end > a + EPS).map((f) => f.id);
+  for (const id of ids) {
+    const tq = q.tracks.find((x) => x.id === t.id);
+    const f = takeFolders(tq).find((x) => x.id === id);
+    if (!f) continue;
+    const li = f.lanes.findIndex((l) => l.clips.some((c) => c.asset === take));
+    const x0 = Math.max(a, f.start), x1 = Math.min(b, f.end);
+    if (x1 - x0 < MIN_CLIP - EPS) continue;
+    foldered++;
+    if (li < 0) continue;
+    const lane = f.lanes[li];
+    const cover = lane.clips.reduce((x, c) => x + Math.max(0, Math.min(clipBodyEnd(c), x1) - Math.max(c.start, x0)), 0);
+    if (cover < MIN_CLIP - EPS) continue;
+    reached += cover;
+    let plan;
+    try { plan = planTakeComp(q, { track: t.id, take: f.id, lane: li, start: x0, end: x1 }, ctx); } catch (e) { return no(String(e?.message || e)); }
+    for (const o of plan.ops) {
+      try { applyOp(q, o, ctx); } catch (e) { return no(String(e?.message || e)); }
+      ops.push(o);
+    }
+  }
+  if (!foldered) return no(`Take ${tk.n} can’t be picked line by line here; ↑ ↓ picks it for the whole of ${s.name}.`);
+  if (reached < Math.min(1, (b - a) / 2) - EPS) return no(`Take ${tk.n} doesn’t reach line ${n} of ${s.name}.`);
+  const loud = sp.loud || !!ls.spans.find((x) => x.i > sp.i && x.from != null)?.loud;
+  const label = `${s.name}, line ${n}: take ${tk.n}`;
+  if (!ops.length) return { ops, label, reason, say: `${s.name}, line ${n} is take ${tk.n} already.`, take: tk.n, from: a, to: b, loud };
+  const say = `${label}.${loud ? ' That line runs into the one before; the join may click.' : ''}`;
+  return { ops, label, reason, say, take: tk.n, from: a, to: b, loud };
+}
+
+const MARK_WORDS = { no: 'no', sharp: 'sharp', flat: 'flat', unsure: 'not sure' };
+/** @param {any} p @param {{ part: string, line: string, take: string, mark: string | null }} m */
+export function planLineMark(p, { part, line, take, mark }) {
+  const reason = `room:linemark:${part}`;
+  const no = (error) => ({ ops: [], label: '', reason, say: error, error });
+  const s = (p?.sections || []).find((x) => x.id === part);
+  if (!s) return no('That part isn’t in the song.');
+  if (mark != null && !COMP_MARKS.includes(mark)) return no(`A mark is one of ${COMP_MARKS.join(', ')}.`);
+  const tk = voiceTakesOf(p, part).find((x) => x.asset === take);
+  if (!tk) return no(`That take isn’t one of ${s.name}’s voice takes.`);
+  const sec = sheetSectionOf(p, part);
+  const i = sec ? sec.lines.findIndex((l) => l.id === line) : -1;
+  if (i < 0) return no(`That line isn’t on ${s.name}’s paper.`);
+  const had = roomOf(p)?.parts?.[part]?.marks || {};
+  const next = JSON.parse(JSON.stringify(isObj(had) ? had : {}));
+  const was = next[line]?.[take] ?? null;
+  const set = mark != null && was !== mark ? mark : null;
+  if (set == null && was == null) return { ops: [], label: '', reason, say: '' };
+  if (set == null) { delete next[line][take]; if (!Object.keys(next[line]).length) delete next[line]; } else (next[line] ||= {})[take] = set;
+  const label = set ? `${s.name}, line ${i + 1}: take ${tk.n}, ${MARK_WORDS[set]}` : `${s.name}, line ${i + 1}: take ${tk.n}, unmarked`;
+  return { ops: [{ type: 'room.part.set', section: part, patch: { marks: Object.keys(next).length ? next : null } }], label, reason, say: `${label}.` };
 }

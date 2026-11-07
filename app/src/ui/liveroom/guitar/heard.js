@@ -317,6 +317,10 @@ export function mountHeard(R, { words: makeWords = createWords, store: db = crea
         const sec = sid && sheetOf(p)?.sections.find((k) => k.id === sid);
         if (!sec) continue;
         const lines = timesOf(segs, p, { part: s.id, clip: c, sheetLines: sec.lines.map((l) => l.id) });
+        // (only the lines the take reached: a take that stopped short, or a line's punch from the part's 1, says nothing
+        // about where the lines past its end fall; SINGING-SHEET.md §4.6)
+        const end = c.start + c.length - (Number(c.tail) > 0 ? Number(c.tail) : 0) - s.start;
+        if (lines) for (const [k, t] of Object.entries(lines)) if (!(t < end - 0.5)) delete lines[k];
         if (!ops.some((o) => o.section === s.id)) ops.push(...planTimes(p, s.id, lines));
       }
     }

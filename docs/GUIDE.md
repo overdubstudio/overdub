@@ -138,6 +138,62 @@ playing back; the talkback says how close it sits to Guitar L. Keep it and the p
 not hard; a part with one take plays in the middle. With the camera on both takes are filmed, and the music video shows
 them side by side.
 
+### The paper, and singing over the guitar
+
+In the front room the song's paper is a column to the right of the stage (under it on a phone): the sections, the
+chords and the words, written in a hand. `W` (or **The paper** at the top) folds it away and brings it back; the choice
+is this browser's. **Print the words** sets the words in print, the chords staying in the hand. Click a line to type
+it: a chord goes in brackets where it changes, `[G]Left the porch light [Em]on`, and Enter starts the next line. **New
+verse** copies the last verse's chords into an empty verse, **Paste a song** reads a chord sheet or ChordPro, and the
+capo's `−` `+` sit in the header beside the key it sounds in. Nothing is written until you write something.
+
+**Your marks**, in pencil: type them in a line in brackets, or press the pencil buttons over the line you're typing.
+`[*✓]` after a word is a breath, `[*↑]` `[*↓]` over a word say the melody goes up or down, `[*~]` is hold it, and
+`[*_]` before a word leans on it (an underline). They stay on their words when you change the words around them, and
+the legend at the foot of the paper says what each one means. Another version of a line (yours, or one Claude
+suggested when you asked) sits in pencil above it, right: click it and it swaps with the line, `⌘Z` swaps back.
+
+**Singing over the guitar.** Once a part has a guitar take, `⇧V` (or **Sing Verse 2** under a section that has chords
+and no words yet) records a voice take of the selected part: counted in, the song playing as it is (the voice takes
+already there held quiet), and the same Keep, Toss and Again as a guitar take. The first one adds a Voice track (a
+low cut, a gentle squeeze, a touch of plate) and sets the room to sing over the guitar, in the same step; the guitars
+stay as they were recorded. The setup's third answer, **Over the guitar** (`V` in the setup, offered once there's a
+take), does the same on its own.
+
+- **The mic.** A voice take uses the MacBook's own mic, and the Scarlett stays on the guitar: the input moves to the
+  mic for the take and back after it. To sing into a mic on the interface's input 1 instead, pick it under **The
+  voice's mic** in the setup; this browser remembers it. **Sing a line** (`S` in the setup) listens for eight seconds
+  on that mic and sets the Voice fader from it.
+- **Headphones.** A voice take needs headphones: on speakers the guitar gets into the mic. Before the first voice take
+  of a visit the room asks *Headphones on?* (`Y` or `Space` yes, `N` speakers), and nothing records until you say yes.
+  It doesn't ask when your output's own name says headphones. You don't hear yourself through the room while you sing.
+- **The stand.** While a voice take rolls, the stage becomes a music stand at the top of the screen, under the camera:
+  the line now, big, with its chords, the next line under it, the next chord and the bar. It turns a beat before the
+  line starts. `Space` stops, `R` starts again, `Esc` tosses it.
+- **Words heard from your singing.** On a Mac in Chrome, what the room hears of a voice take comes back as a pencil
+  draft under each line, *heard down by the water line*: **Keep** writes it (one step, `⌘Z` takes it back), **Fix**
+  lets you correct it first. Heard words never go over words you typed; they go above the line as another version
+  instead. The words are heard on the Mac itself: nothing is sent, not to Google and not to Overdub. The first time,
+  Chrome needs a 60 MB language pack, once (**Get it**). In a browser that can't hear words on the computer, the room
+  says so, and typing works the same. Each take also tells the room where each line starts, which is what comping uses.
+
+**Comping, line by line.** Keep several voice takes of a part: every one stays. The paper's margin, headed *takes*,
+shows beside each line the takes that sang it, the one that plays it circled, and under the section *Plays 2, 1, 2,
+2.* Click a number to circle it: that take plays that line (one step, said in the talkback, `⌘Z` puts it back). The
+cut goes back into the breath before the line, so the join is quiet; if you ran two lines together, the talkback says
+the join may click. Until a part has line times (its first voice take gives them), `↑` `↓` pick the whole take.
+
+**Hear it line by line** (under the paper's header) plays one line, with the bar before it, from each take in turn:
+`←` `→` the takes, `Enter` (or the take's number) circles the one playing, `↑` `↓` the line before or after. Mark a
+take as you go: `X` no, `⇧↑` sharp, `⇧↓` flat, `?` not sure (the same key again takes the mark off). Marks are notes in
+the margin (✗ ♯ ♭ ?): they don't change what plays until you circle. `R` sings the line again: counted in from the bar
+before, the song playing, only that line kept, as a new take for that line alone. `Space` plays the line again, `Esc`
+closes it. While a take is only being heard, the margin still circles the one that's kept.
+
+With the camera on, voice takes are filmed like any take, and a voice take over a guitar take shows side by side,
+the voice first. A comped vocal's picture follows the sound: each line shows the take that sings it, so the mouth
+always matches, and no shot is shorter than half a second (a sliver keeps the shot before it).
+
 ### The drummer
 
 `Space` starts the drummer and stops them: a plain guide beat by default, played where the song has no drums of its

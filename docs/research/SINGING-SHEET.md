@@ -866,6 +866,18 @@ takes,doubles` of `tools/liveroom-test.js` (model and kitchen with pages, the re
   - `ONLY=sing,takes`
 - **Measured:** the level at each join under −45 dBFS on `fake.js` voice. The click test: the peak step at a join is
   no larger than the take's own sample-to-sample peak step.
+- **Built** (on this branch). `sing.js` `joinOf` and `planLinePick` fill the frozen stubs; a line's pick is the take
+  folder's own comp (`arrangement.js planTakeComp`) on each folder the line crosses, so it's `clip.set`, `clip.add` and
+  `clip.remove` with their ids written in, not `clip.split`, and cuts that stop changing the take are joined again.
+  Beside them, additive: `voiceTakesOf`, `sheetSectionOf`, `lineSpans`, `lineTakes`, `planLineMark`, `levelsOf`,
+  `QUIET_DB`. `parts-plans.js takeGroups` keeps a take's short muted pieces once one of its pieces plays. The margin is
+  `sheet-margin.js`; Hear it line by line, the marks and the punch are `sheet-comp.js`, the stream `comp` (after
+  `tape` in `ORDER`). Measured on `fake.js` voice with a −60 dBFS floor (`test/unit/sing-comp.test.js`): joins at
+  −59.8 to −59.9 dBFS; the peak step within 10 ms of a join −38.4 to −39.5 dBFS against the takes' own −30.8 dBFS; a
+  comp renders bit-exact to the same song cut and muted by hand. Where it differs from §4.6: the digits, X, ⇧↑ ⇧↓ and ?
+  live in the listen-back's own key context, not on the stage (1-8 are the stomps there); the line punch is R in the
+  listen-back (R on the stage still records the selected part); a scratch take's pencil number isn't drawn (nothing
+  marks a take scratch yet); *Sing it all the way through* isn't built.
 
 ### Stream E: docs and the camera's check (with D, small)
 
@@ -876,6 +888,8 @@ takes,doubles` of `tools/liveroom-test.js` (model and kitchen with pages, the re
   segment's shots.
 - `tools/video-test.js`: a voice-only take with footage over a guitar take with footage cuts as `'split'`, voice first.
   A comped voice cuts at the line joins, to the take that sings each line, and no segment is shorter than 0.5 s.
+- **Built**: `cut.js MIN_SHOT` (0.5 s; a sliver keeps the segment before it, its shots held on where their film has
+  picture), `test/unit/video.test.js` and the Node block in `tools/video-test.js`; GUIDE, ARCHITECTURE and AGENTS.
 
 ### Order
 

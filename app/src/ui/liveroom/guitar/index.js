@@ -29,6 +29,8 @@
 //   ./tape.js     tape     the tape machine's zoom (the last minute), the riff tray and library, Claude on the talkback
 //   ./sheet.js    sheet    the front room's paper beside the stage, in the hand (docs/research/SINGING-SHEET.md §2:
 //                          the singing sheet's stream A): W folds it; R.parts.sheet = { paper, editing(), ... }
+//   ./sheet-comp.js comp   comping a vocal by line (SINGING-SHEET.md §4.6, stream D): the take margin's picks, Hear it
+//                          line by line (gr.overlay 'comp'), the marks, the line punch; mounted last, after the paper
 //
 // R, the room as a stream sees it (frozen):
 //   R.app, R.ui, R.store, R.deck (ui/liveroom/deck.js), R.lr (the live room's screen ctx: say(lineId, vars), prefs,
@@ -66,7 +68,7 @@
 //   R.on(evt, fn) -> off, R.emit(evt, data)   the room's bus: 'cam' ({ to, from, world }), 'overlay' ({ id, was }),
 //                                'rig' (Rig: the chain changed), 'press' ({ id, ok }), and any a stream adds (named
 //                                '<stream>:<what>': 'takes:landed', 'drummer:jam', 'tape:grab')
-//   R.parts = { room, shop, drummer, start, takes, sheet, tape }   each stream's API once mounted (null before)
+//   R.parts = { room, shop, drummer, start, takes, sheet, tape, comp }   each stream's API once mounted (null before)
 //   R.voice              singing with the guitar (./voice.js; added beside the frozen R): the input split to Voice and
 //                        the guitar while the room's voice is on, the voice's meter by the mic, a take's voice following it
 //   R.heard              the words heard from singing (./heard.js; the singing sheet's stream C, mounted after the
@@ -100,6 +102,7 @@
 //            'part:right'
 //   tape     'tape' (G), 'riff:keep', 'snap', 'riffs' (L: the drawer), 'library' (⇧L), 'talk' (/)
 //   sheet    'words' (W: the front room's paper folded away, or back)
+//   comp     'comp' (Hear it line by line), 'comp:*' (its keys: ./keys.js, the comp context)
 
 import { h, css } from '../../dom.js';
 import { screens } from '../screens.js';
@@ -120,15 +123,16 @@ import * as start from './start.js';
 import * as takes from './takes.js';
 import * as tape from './tape.js';
 import * as sheetPaper from './sheet.js';
+import * as comp from './sheet-comp.js';
 import { mountFilm } from './film.js';
 import { mountFront } from './front.js';
 import { mountVoice } from './voice.js';
 import { mountHeard } from './heard.js';
 
-export const ORDER = ['room', 'shop', 'drummer', 'start', 'takes', 'sheet', 'tape'];
-const MODULES = { room, shop, drummer, start, takes, sheet: sheetPaper, tape };
+export const ORDER = ['room', 'shop', 'drummer', 'start', 'takes', 'sheet', 'tape', 'comp'];
+const MODULES = { room, shop, drummer, start, takes, sheet: sheetPaper, tape, comp };
 // Esc: who's asked first (a take before anything; then what's typed, what's open, the shop's corner)
-export const BACK = ['takes', 'tape', 'start', 'shop', 'drummer', 'room'];
+export const BACK = ['takes', 'comp', 'tape', 'start', 'shop', 'drummer', 'room'];
 // an action's owner, by its id or its prefix (before ':')
 export const OWNER = {
   stomp: 'room', slot: 'room', 'pedal:add': 'room',
@@ -138,6 +142,7 @@ export const OWNER = {
   record: 'takes', again: 'takes', stop: 'takes', keep: 'takes', toss: 'takes', side: 'takes', hear: 'takes', home: 'takes', play: 'takes', take: 'takes', card: 'takes', part: 'takes',
   tape: 'tape', 'riff:keep': 'tape', snap: 'tape', riffs: 'tape', library: 'tape', talk: 'tape',
   words: 'sheet',
+  comp: 'comp',
 };
 export const ownerOf = (id) => OWNER[id] || OWNER[String(id).split(':')[0]] || null;
 // the camera's targets on the stage, by default (a stream re-registers its own with the drawn gear's boxes)
@@ -249,7 +254,7 @@ function mountGuitar(el, ctx) {
   window.addEventListener('keydown', wake, true);
 
   /* ------------------------------------------------------------------------------------------- the router */
-  const parts = { room: null, shop: null, drummer: null, start: null, takes: null, sheet: null, tape: null };
+  const parts = { room: null, shop: null, drummer: null, start: null, takes: null, sheet: null, tape: null, comp: null };
   const views = {};
   const result = (r) => (r == null || r === false ? null : r === true ? { ok: true } : r);
   function toPart(name, id) {

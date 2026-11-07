@@ -799,6 +799,16 @@ takes,doubles` of `tools/liveroom-test.js` (model and kitchen with pages, the re
   - `tools/phone-test.js` and `tools/compat-test.js` (on the build machine, not AJ's): no sideways scroll at 390 px,
     and typing alone works in Safari and Firefox
 
+- **Built** (on `sing/paper`): additive to the frozen seams, two things the other streams can use. `createPaper`
+  takes `slots: { head?() -> Element, offer?(sec) -> Element }`: `head` is drawn under the paper's header (the front
+  room puts *Print the words* and *Fold it away* there; *Sing it all the way through* and *Hear it line by line* go
+  beside them), `offer` under a section with no words (*Sing Verse 2*, which calls `R.parts.takes.record('V', { section
+  })`, and *Type the words*). `stand({ beat })` reads the model at a given beat whether or not anything plays (the
+  count-in reads its part's first line at the part's first beat). The guitar room gains the slot `R.el.side` (the
+  column beside the stage), the key W (`'words'`, the stage only, owned by `sheet`), and `installKeys({ editing })`. The
+  stand is `ui/liveroom/guitar/sheet-stand.js`, drawn by `takes-rec.js` whenever a pass has `side: 'V'`; the paper's
+  words for the front room are `ui/liveroom/guitar/sheet-lines.js`. The Kalam subsets measure 19.8, 20.7 and 20.4 KB.
+
 ### Stream B: voice takes, the input and the headphones
 
 - **Owns:** `core/liveroom/guitar/acoustic.js` (the plan beyond stream 0's seam, its words);

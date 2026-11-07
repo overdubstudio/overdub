@@ -17,6 +17,12 @@
                                    at f61d395, dirt/fonts/webfonts/RubikDirt-Regular.woff2
      silkscreen/                   Silkscreen (the faces' small print), the upstream web build: github.com/googlefonts/silkscreen
                                    at 206ccf3, fonts/webfonts/Silkscreen-Regular.woff2
+     kalam/                        Kalam (the hand: the live room's paper, --font-hand; docs/research/SINGING-SHEET.md §2.3),
+                                   Indian Type Foundry, from github.com/google/fonts ofl/kalam: Light, Regular and Bold, each
+                                   subset to Latin with fontTools' pyftsubset (woff2, about 21 KB each, from about 430 KB:
+                                   the whole files carry Devanagari). The figures are left out of its range on purpose:
+                                   Kalam's 1 is a bare stroke that reads as l or /, so digits fall through to --font-ui,
+                                   Atkinson Hyperlegible Next. ♭ ♯ ✓ ↑ ↓ aren't in Kalam and fall through the same way
    Rubik Dirt and Silkscreen are the device faces' lettering (ui/faces.js, Claw'd-o-Matic's looks): regular only, as
    before (a bold Silkscreen is drawn from the regular), each one file over the ranges Google split it into, fetched
    only where a face draws them. Italic Atkinson is drawn from the upright, as before.
@@ -189,4 +195,29 @@
   font-display: swap;
   src: url(fonts/silkscreen/silkscreen.woff2) format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF, U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* the hand: Kalam, Latin, no digits (above) */
+@font-face {
+  font-family: 'Kalam';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url(fonts/kalam/kalam-light.woff2) format('woff2');
+  unicode-range: U+0020-002F, U+003A-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2010-2027, U+2030-205E;
+}
+@font-face {
+  font-family: 'Kalam';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/kalam/kalam-regular.woff2) format('woff2');
+  unicode-range: U+0020-002F, U+003A-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2010-2027, U+2030-205E;
+}
+@font-face {
+  font-family: 'Kalam';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(fonts/kalam/kalam-bold.woff2) format('woff2');
+  unicode-range: U+0020-002F, U+003A-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2010-2027, U+2030-205E;
 }

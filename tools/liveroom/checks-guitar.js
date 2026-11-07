@@ -43,6 +43,8 @@ export const STREAM_API = {
   start: ['press', 'back', 'frame', 'unmount', 'open', 'done', 'tuner'],
   takes: ['press', 'back', 'frame', 'unmount', 'inReview', 'part', 'place'],
   tape: ['press', 'back', 'frame', 'unmount', 'riffs', 'grab'],
+  // (the singing sheet's: the front room's paper, docs/research/SINGING-SHEET.md §6)
+  sheet: ['press', 'frame', 'unmount', 'paper', 'editing'],
 };
 const TARGETS = ['head', 'cab', 'kit', 'board', 'tuner', 'tape'];
 const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : String(x));

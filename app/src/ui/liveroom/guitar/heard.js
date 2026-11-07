@@ -47,7 +47,7 @@ import { roomOf, sheetOf } from '../../../core/liveroom/model.js';
 import { voiceOf } from '../../../core/liveroom/guitar/acoustic.js';
 import { lineWords } from '../../../core/liveroom/sheet-text.js';
 import { beatToSec } from '../../../core/music.js';
-import { HEARD_LAG, beatAt, fileHeard, draftRows, planKeep, timesOf, planTimes, sheetSectionOf } from './heard-plans.js';
+import { HEARD_LAG, beatAt, fileHeard, draftRows, planKeep, timesOf, planTimes, sheetSectionOf, partsSung, wordless } from './heard-plans.js';
 import { LINES } from './heard-lines.js';
 
 const DB = 'overdub-heard', STORE = 'takes', VERSION = 1;
@@ -152,22 +152,17 @@ export function mountHeard(R, { words: makeWords = createWords, store: db = crea
     if (!asset) return;
     const p = store.get();
     const heard = s.w ? fileHeard(p, s.results, (ms) => beatAt(s.tl, ms)) : [];
-    const sung = sectionsSung(p, res.take);
+    const sung = partsSung(p, res.take);
     if (s.w) {
       await db.put({ id: asset, v: 1, made: Date.now(), song: p.title || '', heard, kept: [] });
       showAll();
       const n = sung.map((id) => ({ id, rows: draftRows(p, id, heard) }));
       const first = n.find((x) => x.rows.length);
       if (first) tell('heard.in', { section: secName(p, first.id), n: first.rows.length });
-      else if (sung[0]) tell('heard.none', { section: secName(p, sung[0]) });
+      // (nothing came back: asked to type only where the paper still has a line with no words; a later take or a line
+      // sung again over lines that have their words says nothing)
+      else if (sung[0] && wordless(p, sung[0])) tell('heard.none', { section: secName(p, sung[0]) });
     } else noteWhy(sung);
-  }
-  // the sheet sections a take sang: the parts its clip covers
-  function sectionsSung(p, take) {
-    const from = +take?.start, to = from + (+take?.length || 0);
-    if (!Number.isFinite(from)) return [];
-    const ids = (p.sections || []).filter((s) => s.start < to && s.start + s.length > from).sort((a, b) => a.start - b.start).map((s) => sheetSectionOf(p, s.id)).filter(Boolean);
-    return [...new Set(ids)];
   }
   // no words this take: the paper says why, under the first section sung (once a visit for each reason)
   function noteWhy(sung) {
@@ -220,7 +215,7 @@ export function mountHeard(R, { words: makeWords = createWords, store: db = crea
     }
     // (with the pack just in: the sections sung with nothing heard yet can be heard again)
     if (offerAgain && status === 'available') {
-      const sung = new Set(takes.flatMap((t) => t.clips.flatMap((c) => sectionsSung(p, c))));
+      const sung = new Set(takes.flatMap((t) => t.clips.flatMap((c) => partsSung(p, c))));
       for (const id of sung) if (!now.has(id)) pp?.draft(id, [], { again: () => hearAgain(id) });
     }
   }

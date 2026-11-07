@@ -460,7 +460,8 @@ export function mount(R) {
     const clip = clipNow(c.track, c.clip);
     // (the voice recorded with it, when the room's voice is on: the same take, its voice clip; a voice take has none)
     const voice = pass.side === 'V' ? null : R.voice?.partner?.(c.track, c.clip) || null;
-    gr.take = { section: plan.section, side: pass.side, track: c.track, clip: c.clip, txn: c.txn, isNew: plan.isNew, take: plan.take, recEnd: clip ? clip.start + clip.length : null, landed: performance.now(), hear: null, pairWords: null, voice };
+    // (punch: a line sung again, its { from, to }: the review says what it covered, and its Again sings the line again)
+    gr.take = { section: plan.section, side: pass.side, track: c.track, clip: c.clip, txn: c.txn, isNew: plan.isNew, take: plan.take, recEnd: clip ? clip.start + clip.length : null, landed: performance.now(), hear: null, pairWords: null, voice, punch: pass.side === 'V' && pass.punch ? { ...pass.punch } : null };
     R.drawer(false);
     R.overlay('review');
     review.render();
@@ -719,7 +720,7 @@ export function mount(R) {
         if (T) {
           const target = T.isNew ? 'new' : T.section;
           tossTake({ quiet: true });
-          return record(T.side, target);
+          return record(T.side, target, T.punch ? { punch: T.punch } : {});
         }
         return record('L');
       }

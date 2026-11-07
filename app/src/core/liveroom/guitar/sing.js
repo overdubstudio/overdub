@@ -62,6 +62,9 @@
 //   planLineMark(p, { part, line, take, mark }) -> { ops, label, reason, say, error? }   a comp mark on one take of one
 //       line (COMP_MARKS: 'no' | 'sharp' | 'flat' | 'unsure'), room.part.set { marks } whole; the same mark again takes it
 //       off; mark null takes the take's mark off. They're notes: nothing about what plays changes
+//   punchLine(p, part, punch) -> number | null   which line of the part a line punch sings (1-based): the line whose
+//       span starts nearest the punch's `from` (song beats), within a beat; null when none does (the recording view's
+//       and the review's words for a line sung again)
 //   levelsOf(data, sr, from, to) -> Float32Array   a recording's level in dBFS every 10 ms (RMS) from `from` to `to`
 //       seconds (-Infinity past its ends): what joinOf's `levels` returns, from a decoded take
 //   QUIET_DB = -45                     a join over this (dBFS, the quietest 50 ms) is loud: it may click
@@ -204,8 +207,11 @@ export function voiceTakesOf(p, part) {
   const s = (p?.sections || []).find((x) => x.id === part), t = voiceTrackOf(p);
   if (!s || !t) return [];
   // the pieces in the part's bars (its body: a take's ring past the part before is that part's), as the takes view
-  // reckons them; a recording all of whose pieces here are muted and short (under half the part) is no take of it
+  // reckons them; a recording all of whose pieces here are muted and short (under half the part) is no take of it when
+  // it began before the part (a sliver of the part before's take a later one cut off); one that began in the part (a
+  // line sung again, the deck's punch) is a take of it however short, so a line can swap back to it
   const ov = (c) => Math.min(clipBodyEnd(c), s.start + s.length) - Math.max(c.start, s.start);
+  const began = (k) => t.clips.reduce((m, c) => ((c.asset || c.id) === k ? Math.min(m, c.start) : m), Infinity);
   const mine = t.clips.filter((c) => c.kind === 'audio' && ov(c) > 0.25 && (c.start >= s.start - 0.5 || ov(c) > s.length / 2));
   const keys = Object.keys(p.assets || {});
   const at = (c) => { const k = keys.indexOf(c.asset); return k < 0 ? Infinity : k; };
@@ -213,7 +219,7 @@ export function voiceTakesOf(p, part) {
   /** @type {Map<string, any[]>} */
   const by = new Map();
   for (const c of sorted) { const k = c.asset || c.id; if (!by.has(k)) by.set(k, []); by.get(k).push(c); }
-  const groups = [...by.entries()].filter(([, cs]) => cs.some((c) => !c.mute) || cs.reduce((a, c) => a + ov(c), 0) >= s.length / 2);
+  const groups = [...by.entries()].filter(([k, cs]) => cs.some((c) => !c.mute) || began(k) >= s.start - 0.5 || cs.reduce((a, c) => a + ov(c), 0) >= s.length / 2);
   return groups.map(([asset, clips], i) => ({ asset, clips: clips.slice().sort((a, b) => a.start - b.start), playing: clips.some((c) => !c.mute), n: i + 1 }));
 }
 
@@ -393,6 +399,16 @@ export function planLinePick(p, { part, line, take, levels = null }) {
   return { ops, label, reason, say, take: tk.n, from: a, to: b, loud };
 }
 
+/** @param {any} p @param {string} part @param {{ from: number, to?: number } | null | undefined} punch */
+export function punchLine(p, part, punch) {
+  const at = +(punch?.from ?? NaN);
+  const ls = Number.isFinite(at) ? lineSpans(p, part) : null;
+  if (!ls) return null;
+  let best = null, d = Infinity;
+  for (const sp of ls.spans) if (sp.from != null && Math.abs(sp.from - at) < d) { d = Math.abs(sp.from - at); best = sp; }
+  return best && d <= 1 + EPS ? best.i + 1 : null;
+}
+
 const MARK_WORDS = { no: 'no', sharp: 'sharp', flat: 'flat', unsure: 'not sure' };
 /** @param {any} p @param {{ part: string, line: string, take: string, mark: string | null }} m */
 export function planLineMark(p, { part, line, take, mark }) {
@@ -407,7 +423,17 @@ export function planLineMark(p, { part, line, take, mark }) {
   const i = sec ? sec.lines.findIndex((l) => l.id === line) : -1;
   if (i < 0) return no(`That line isn’t on ${s.name}’s paper.`);
   const had = roomOf(p)?.parts?.[part]?.marks || {};
-  const next = JSON.parse(JSON.stringify(isObj(had) ? had : {}));
+  // (only the marks on lines still on this part's paper, for recordings the song still has: a line taken off the paper,
+  // or pasted again with new ids, leaves its marks behind, and room.part.set refuses a map that names them. They go in
+  // this step, so its undo puts them back)
+  /** @type {Record<string, Record<string, string>>} */
+  const next = {};
+  const onPaper = new Set(sec.lines.map((l) => l.id));
+  for (const [lid, m] of Object.entries(isObj(had) ? had : {})) {
+    if (!onPaper.has(lid) || !isObj(m)) continue;
+    const kept = Object.entries(m).filter(([asset]) => isObj(p.assets) && Object.hasOwn(p.assets, asset));
+    if (kept.length) next[lid] = Object.fromEntries(kept);
+  }
   const was = next[line]?.[take] ?? null;
   const set = mark != null && was !== mark ? mark : null;
   if (set == null && was == null) return { ops: [], label: '', reason, say: '' };

@@ -15,6 +15,7 @@
 
 import { h } from '../../dom.js';
 import { partLine, playingTake, takeGroups, takesIn } from './parts-plans.js';
+import { punchLine } from '../../../core/liveroom/guitar/sing.js';
 
 const fmt = (x) => { const v = Math.round(x * 10) / 10; return Number.isInteger(v) ? String(v) : v.toFixed(1); };
 const plural = (n, w) => `${fmt(n)} ${w}${Math.abs(n - 1) < 0.05 ? '' : 's'}`;
@@ -79,10 +80,13 @@ export function createReview(R, on) {
     const n = T.take || 1;
     title.textContent = T.side === 'V' ? `${part.name}: voice take ${n}` : `${part.name}${T.side === 'R' ? (p.room?.place === 'acoustic' ? ', the double' : ', the other side') : ''}: take ${n}`;
     const ring = Math.max(0, cout - pe), stopped = Math.floor((recEnd - s0) / bpb) + 1;
+    // (a line sung again: what the punch covered, never the part's bars or a stop nobody pressed)
+    const pl = T.punch ? punchLine(p, part.id, T.punch) : null;
     meta.textContent = T.side === 'R' && T.pairWords ? T.pairWords
+      : T.punch ? `${pl ? `Line ${pl}` : 'A line'} of ${part.name}, sung again: ${plural(Math.max(0, T.punch.to - T.punch.from) / bpb, 'bar')}. The rest of the part stays as it is.`
       : recEnd < pe - 1e-3 ? `You stopped in bar ${Math.max(1, stopped)} of ${fmt(part.bars)}; the rest of the part keeps what it had.`
       : `${plural(part.bars, 'bar')}${ring > 0.05 * bpb ? `, and ${plural(ring / bpb, 'bar')} rang past ${next ? `into ${next.name}` : 'the end'}` : ''}. It’s all on the take.`;
-    note.textContent = T.isNew ? 'The out handle sits where you stopped; the amber one is where the part ends. Drag either.' : 'The out handle sits where you stopped. Drag it back to cut the ring.';
+    note.textContent = T.punch ? 'The handles sit at the line’s edges. Drag either.' : T.isNew ? 'The out handle sits where you stopped; the amber one is where the part ends. Drag either.' : 'The out handle sits where you stopped. Drag it back to cut the ring.';
     const kept = takeGroups(p, { section: part.id, side: T.side }), on1 = playingTake(kept);
     list.replaceChildren(...(kept.length > 1 ? [T.side === 'V' ? 'voice takes: ' : 'takes: ', ...kept.flatMap((x, k) => [h(k === on1 ? 'b' : 'span', `take ${k + 1}`), k < kept.length - 1 ? ' ' : ''])] : [T.side === 'V' ? 'the first voice take of this part' : 'the first take of this part on this side']));
     tl.classList.toggle('grt-two', T.side === 'R' || T.side === 'V' || !!V.voice);

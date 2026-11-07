@@ -556,13 +556,31 @@ async function comp(T, ctx) {
       const o = window.overdub, R = document.querySelector('.gr').__gr, { lineSpans } = await import('/app/src/core/liveroom/guitar/sing.js');
       const sp = lineSpans(o.store.get(), part).spans[2];
       const rows = [...document.querySelectorAll('.gr-side .pp-sec')][1].querySelectorAll('.grm');
-      return { run: o.ui.state.liveRoom.run, side: o.ui.state.liveRoom.side, punch: R.deck.state.punch, span: [sp.from, sp.to], live: [...rows].map((g) => g.querySelector('.grm-live')?.textContent || '') };
+      return { run: o.ui.state.liveRoom.run, side: o.ui.state.liveRoom.side, punch: R.deck.state.punch, span: [sp.from, sp.to], live: [...rows].map((g) => g.querySelector('.grm-live')?.textContent || ''), note: R.el.over.querySelector('.grt-rec-keys + .grt-rec-note')?.textContent || '' };
     }, set);
     await page.screenshot({ path: path.join(ctx.out, 'sing-comp-punch.png') }).catch(() => {});
-    await press(page, 'Escape');
-    await page.waitForFunction(() => window.overdub.ui.state.liveRoom.run === 'idle', null, { timeout: 10000, polling: 50 }).catch(() => {});
     T.ok(['count', 'take'].includes(pun.run) && pun.side === 'V' && pun.punch && Math.abs(pun.punch.from - pun.span[0]) < 1e-6 && Math.abs(pun.punch.to - pun.span[1]) < 1e-6 && pun.live.join() === ',,4,',
       `R in the listen-back sings line 3 again: a voice take (${pun.run}) with the deck's punch ${pun.punch ? `${pun.punch.from}–${pun.punch.to}` : 'none'} (the line's ${pun.span.join('–')}), take 4's amber dot on that line alone (${pun.live.map((x) => x || '·').join(' ')})`);
+    T.ok(pun.note === 'Line 3 again: it stops itself at the line’s end; the rest of the part stays as it is.', `the recording view says the line punch stops itself, not the part's "sing past it" ("${pun.note}")`);
+    // it ends itself at the line's end and lands in the review, which says what the punch covered
+    await page.waitForFunction(() => !!document.querySelector('.gr')?.__gr?.gr.take && window.overdub.ui.state.liveRoom.run === 'idle', null, { timeout: 25000, polling: 100 }).catch(() => {});
+    const landed = await E(async ({ part }) => {
+      const o = window.overdub, R = document.querySelector('.gr').__gr, T = R.gr.take;
+      const { voiceTakesOf } = await import('/app/src/core/liveroom/guitar/sing.js');
+      return { take: !!T, punch: T?.punch || null, meta: document.querySelector('.gr-sheet[data-sheet="review"] .grt-meta')?.textContent || '', takes: voiceTakesOf(o.store.get(), part).length };
+    }, set);
+    await page.screenshot({ path: path.join(ctx.out, 'sing-comp-punch-review.png') }).catch(() => {});
+    T.ok(landed.take && landed.punch && /^Line 3 of Chorus, sung again: [\d.]+ bars?\. The rest of the part stays as it is\.$/.test(landed.meta) && landed.takes === 4,
+      `the punch lands by itself and the review says what it covered ("${landed.meta}"; ${landed.takes} voice takes of the part)`);
+    // Again in the review sings the line again, not the whole part
+    await press(page, 'KeyR');
+    await page.waitForFunction(() => ['count', 'take'].includes(window.overdub.ui.state.liveRoom.run), null, { timeout: 10000, polling: 50 }).catch(() => {});
+    await page.waitForTimeout(200);
+    const again = await E(() => ({ run: window.overdub.ui.state.liveRoom.run, punch: document.querySelector('.gr').__gr.deck.state.punch }));
+    await press(page, 'Escape');
+    await page.waitForFunction(() => window.overdub.ui.state.liveRoom.run === 'idle', null, { timeout: 10000, polling: 50 }).catch(() => {});
+    T.ok(['count', 'take'].includes(again.run) && again.punch && Math.abs(again.punch.from - pun.punch.from) < 1e-6 && Math.abs(again.punch.to - pun.punch.to) < 1e-6,
+      `Again in the punch's review sings line 3 again (${again.run}, the deck's punch ${again.punch ? `${again.punch.from}–${again.punch.to}` : 'none: the whole part'})`);
     await E(() => window.overdub.liveRoom.close());
     const errs = s.errors.filter((e) => !/Failed to load resource/.test(e));
     T.ok(!errs.length, `comping by line: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);

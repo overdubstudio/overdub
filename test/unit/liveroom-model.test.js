@@ -674,7 +674,28 @@ describe('sheet.line.alts: the margin’s alternates', () => {
     );
     assert.ok(swap.ok, swap.error);
     assert.equal(line(store).text, 'the moths don’t mind');
+    assert.equal(line(store).by, 'claude', 'the swapped-in words keep their author');
     assert.deepEqual(line(store).alts, [{ text: 'Down by the [Em]water line', by: 'you' }]);
+    // (and back: each set of words keeps its author, Claude's back in the margin)
+    const back = store.dispatch(
+      [
+        { type: 'sheet.line.alts', section: 'ss_v', line: 'sl_1', alts: [{ text: 'the moths don’t mind' }] },
+        { type: 'sheet.line.set', section: 'ss_v', line: 'sl_1', patch: { text: 'Down by the [Em]water line' } },
+      ],
+      { by: 'you' },
+    );
+    assert.ok(back.ok, back.error);
+    assert.equal(line(store).by, 'you');
+    assert.deepEqual(line(store).alts, [{ text: 'the moths don’t mind', by: 'claude' }]);
+    store.undo();
+    // (a line typed on its own is signed by whoever typed it)
+    assert.ok(
+      store.dispatch([{ type: 'sheet.line.set', section: 'ss_v', line: 'sl_1', patch: { text: 'by the river' } }], {
+        by: 'you',
+      }).ok,
+    );
+    assert.equal(line(store).by, 'you');
+    store.undo();
     store.undo();
     assert.equal(JSON.stringify(store.get().sheet), before);
     store.redo();

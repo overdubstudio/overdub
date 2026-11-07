@@ -198,9 +198,11 @@ export const SHEET_OPS = {
     for (const k of Object.keys(patch)) if (k !== 'text') throw new Error(`sheet.line.set can't change "${k}" (text)`);
     const text = lineText(patch.text, ctx);
     const inv = { type: 'sheet.line.set', section: sec.id, line: line.id, patch: { text: line.text }, _by: line.by };
+    // (the editor signs it; a restore puts back whoever it was; an alternate taken out of this line's margin earlier in
+    // the same step and put on the line, a swap, keeps its author: the paper's ↙ sends sheet.line.alts, then this)
+    const swapped = !ctx.restore && ctx.altsOut?.[line.id]?.find((a) => a.text === text);
     line.text = text;
-    // (the editor signs it; a restore puts back whoever it was)
-    line.by = ctx.restore && typeof op._by === 'string' && op._by ? op._by : ctx.by || 'you';
+    line.by = ctx.restore && typeof op._by === 'string' && op._by ? op._by : swapped ? swapped.by : ctx.by || 'you';
     return { inverse: [inv] };
   },
 
@@ -233,6 +235,11 @@ export const SHEET_OPS = {
         const seen = new Set();
         for (const a of next) { if (seen.has(a.text)) throw new Error(`"${a.text.slice(0, 40)}" is in the alternates twice`); seen.add(a.text); }
       }
+    }
+    // (the alternates this takes out of the margin, with their authors, for a sheet.line.set later in the same step)
+    if (!ctx.restore && old) {
+      const out = old.filter((a) => isObj(a) && typeof a.text === 'string' && typeof a.by === 'string' && a.by && !(next || []).some((x) => x.text === a.text));
+      if (out.length) (ctx.altsOut ||= {})[line.id] = [...(ctx.altsOut[line.id] || []), ...out.map((a) => ({ text: a.text, by: a.by }))];
     }
     if (next) putKey(line, 'alts', next, ORDER.line);
     else delete line.alts;

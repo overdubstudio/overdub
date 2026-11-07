@@ -384,6 +384,45 @@ describe('the comp marks', () => {
     const bad = planLineMark(store.get(), { part, line: lines[2], take: a[0], mark: 'great' });
     assert.ok(bad.error && !bad.ops.length);
   });
+  test('a marked line taken off the paper doesn’t jam the part’s marks; undone, all of it comes back', () => {
+    const { store, part, lines } = chorus();
+    const a = [voiceTake(store, { part }), voiceTake(store, { part })];
+    let pl = planLineMark(store.get(), { part, line: lines[1], take: a[0], mark: 'no' });
+    assert.ok(store.dispatch(pl.ops, { by: 'you' }).ok);
+    const sec = store.get().sheet.sections[0].id;
+    assert.ok(store.dispatch([{ type: 'sheet.line.remove', section: sec, line: lines[1] }], { by: 'you' }).ok);
+    const before = song(store);
+    pl = planLineMark(store.get(), { part, line: lines[2], take: a[1], mark: 'sharp' });
+    const r = store.dispatch(pl.ops, { by: 'you' });
+    assert.ok(r.ok, r.error);
+    assert.deepEqual(store.get().room.parts[part].marks, { [lines[2]]: { [a[1]]: 'sharp' } });
+    // (the stale mark went in the same step: its undo puts it back, and the line's undo after it)
+    const u = store.undo();
+    assert.ok(u.ok, u.error);
+    assert.equal(song(store), before);
+    assert.ok(store.undo().ok);
+    assert.deepEqual(store.get().room.parts[part].marks, { [lines[1]]: { [a[0]]: 'no' } });
+  });
+});
+
+describe('a line sung again (a punch) stays a take of the part', () => {
+  test('swapped from the punch to another take and back, the punch is still in the margin and on ↑ ↓', () => {
+    const { store, part, lines } = chorus();
+    const a = [voiceTake(store, { part }), voiceTake(store, { part })];
+    // line 3 sung again: from its join to the next line's, the deck's punch, with the ring the recorder keeps
+    const p3 = voiceTake(store, { part, start: LINE_AT[2], length: 4, tail: 4 });
+    const asset = (t) => t.asset;
+    assert.deepEqual(voiceTakesOf(store.get(), part).map(asset), [...a, p3]);
+    assert.equal(lineTakes(store.get(), part).spans[2].plays, 3);
+    pick(store, { part, line: lines[2], take: a[0] });
+    assert.equal(lineTakes(store.get(), part).spans[2].plays, 1);
+    assert.deepEqual(voiceTakesOf(store.get(), part).map(asset), [...a, p3], 'the punch is still a take of the part');
+    assert.equal(takeGroups(store.get(), { section: part, side: 'V' }).length, 3);
+    pick(store, { part, line: lines[2], take: p3 });
+    assert.equal(lineTakes(store.get(), part).spans[2].plays, 3);
+    // (a take of the part before, its ring muted in this one, is still no take of it)
+    assert.equal(lineTakes(store.get(), part).spans[0].plays, 2);
+  });
 });
 
 describe('rendered (Node)', () => {

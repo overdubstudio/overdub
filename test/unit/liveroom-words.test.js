@@ -23,6 +23,8 @@ import {
   timesOf,
   wordsUnder,
   sheetSectionOf,
+  partsSung,
+  wordless,
 } from '../../app/src/ui/liveroom/guitar/heard-plans.js';
 import { LINES } from '../../app/src/ui/liveroom/guitar/heard-lines.js';
 import { voice, SR } from '../../tools/liveroom/fake.js';
@@ -339,6 +341,24 @@ describe('the draft: heard phrases filed by when they were sung', () => {
       ],
     );
     assert.equal(sheetSectionOf(p, f[2].part), 'ss_c');
+  });
+  test('the parts a take sang: its body over a beat of each, not the hair of lead before its part’s 1', () => {
+    const p = song().get();
+    // a chorus take as the recorder lands it: 0.05 beats early, sung past the end with a ring
+    assert.deepEqual(partsSung(p, { start: 15.95, length: 18, ringing: 2 }), ['ss_c']);
+    assert.deepEqual(partsSung(p, { start: 15.95, length: 16.05 }), ['ss_c']);
+    // a whole-song pass sings both; a take that runs a beat into the chorus sang it too
+    assert.deepEqual(partsSung(p, { start: -0.05, length: 32 }), ['ss_v', 'ss_c']);
+    assert.deepEqual(partsSung(p, { start: 8, length: 9 }), ['ss_v', 'ss_c']);
+    // the ring isn't singing (a clip's tail, the deck's ringing)
+    assert.deepEqual(partsSung(p, { start: 8, length: 10, tail: 2 }), ['ss_v']);
+    assert.deepEqual(partsSung(p, { start: 'x', length: 4 }), []);
+  });
+  test('wordless: a section with a line that has no words (chords alone count as none)', () => {
+    const p = song().get();
+    assert.equal(wordless(p, 'ss_v'), true);
+    assert.equal(wordless(p, 'ss_c'), false);
+    assert.equal(wordless(p, 'ss_nope'), false);
   });
   test('draftRows: one phrase a line in order, extra phrases offered as new lines', () => {
     const p = song().get();

@@ -13,6 +13,11 @@
 //   partAt(p, beat) -> section | null    the song's part (p.sections) the beat is in
 //   sheetSectionOf(p, part) -> sheet section id | null   the paper's section a part is sung from: room.parts[part].sheet,
 //                             else the sheet section with the part's name (ui/liveroom/paper.js reads it the same way)
+//   partsSung(p, take) -> [sheet section id]   the paper's sections a voice take sang, in time order: the parts its
+//                             body (take: { start, length, ringing? | tail? } in song beats; the ring left out) covers
+//                             by a beat or more, or half of a shorter part. A take that comes in a hair early (the
+//                             recorder's lead) sang the part it came in for, not the one before it
+//   wordless(p, sectionId) -> bool   the sheet section has a line with no words on it (a line of chords alone counts)
 //   fileHeard(p, results, beatOf, { lag }) -> [{ text, at, beat, part, section }]   each result ({ text, at, start? }:
 //                             input/words.js's) under the part the transport was in when it was sung: its start where
 //                             the browser gave one, else its arrival less lag; beatOf(ms) -> song beat | null. A result
@@ -77,6 +82,23 @@ export function sheetSectionOf(p, part) {
   const id = roomOf(p)?.parts?.[s.id]?.sheet;
   const sec = id ? sh.sections.find((x) => x.id === id) : sh.sections.find((x) => x.name === s.name);
   return sec ? sec.id : null;
+}
+
+export function partsSung(p, take) {
+  const from = +take?.start, ring = Math.max(0, +(take?.ringing ?? take?.tail ?? 0) || 0);
+  const to = from + Math.max(0, (+take?.length || 0) - ring);
+  if (!Number.isFinite(from) || !(to > from)) return [];
+  const ids = (p?.sections || [])
+    .filter((s) => Math.min(to, s.start + s.length) - Math.max(from, s.start) >= Math.min(1, s.length / 2) - 1e-6)
+    .sort((a, b) => a.start - b.start)
+    .map((s) => sheetSectionOf(p, s.id))
+    .filter(Boolean);
+  return [...new Set(ids)];
+}
+
+export function wordless(p, sectionId) {
+  const sec = sheetOf(p)?.sections.find((x) => x.id === sectionId);
+  return !!sec && sec.lines.some((l) => !lineWords(l.text).trim());
 }
 
 export function fileHeard(p, results, beatOf, { lag = HEARD_LAG } = {}) {

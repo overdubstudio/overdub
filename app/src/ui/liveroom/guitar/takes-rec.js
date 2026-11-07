@@ -17,6 +17,7 @@
 //   camera, the next line and the next chord, the part and the bar or the count on its slate; the three keys under it.
 
 import { countAt } from '../../../core/liveroom/guitar/guides.js';
+import { punchLine } from '../../../core/liveroom/guitar/sing.js';
 import { h, css } from '../../dom.js';
 import { createStand } from './sheet-stand.js';
 
@@ -98,7 +99,10 @@ export function createRecView(R) {
       kStop.classList.toggle('grt-dim', ph === 'count');
       sub.textContent = ph === 'count' ? (P.countOn ? `The metronome counts ${P.count > P.bpb ? 'two bars' : 'one bar'}. The parts around it play.` : 'The count-in is off (⇧K turns it on). The parts around it play.') : '';
       sub.hidden = !sub.textContent;
-      note.textContent = voice ? 'It doesn’t stop itself at the part’s end. Sing past it if you like: you trim afterwards.' : 'It doesn’t stop itself at the part’s end. Play past it if you like: you trim afterwards.';
+      // (a line sung again, the deck's punch, ends itself at the line's end: it says so, and not the part's words)
+      const pl = voice && P.punch ? punchLine(R.store.get(), P.section, P.punch) : null;
+      note.textContent = voice && P.punch ? `${pl ? `Line ${pl}` : 'The line'} again: it stops itself at the line’s end; the rest of the part stays as it is.`
+        : voice ? 'It doesn’t stop itself at the part’s end. Sing past it if you like: you trim afterwards.' : 'It doesn’t stop itself at the part’s end. Play past it if you like: you trim afterwards.';
     }
     if (voice) return;
     if (ph === 'count') {

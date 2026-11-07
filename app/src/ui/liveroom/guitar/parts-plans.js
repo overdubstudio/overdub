@@ -206,8 +206,10 @@ export function takeGroups(p, { section = null, side = 'L', sec = null } = {}) {
   for (const c of sorted) { const k = c.asset || c.id; if (!by.has(k)) by.set(k, []); by.get(k).push(c); }
   // (a recording all of whose pieces here are muted and short, under half the part, is no take of it: a sliver a later
   // take left. One with a piece playing keeps all its pieces, the short muted ones a line's pick cut too: SINGING-SHEET.md
-  // §4.6, core/liveroom/guitar/sing.js voiceTakesOf reckons them the same way)
-  const kept = [...by.values()].filter((clips) => clips.some((c) => !c.mute) || clips.reduce((a, c) => a + ov(c), 0) >= s.length / 2);
+  // §4.6, core/liveroom/guitar/sing.js voiceTakesOf reckons them the same way. On the voice, a recording that began in
+  // the part, a line sung again, is a take of it however short and however muted: a line can swap back to it)
+  const began = (clips) => t.clips.reduce((m, c) => ((c.asset || c.id) === (clips[0].asset || clips[0].id) ? Math.min(m, c.start) : m), Infinity);
+  const kept = [...by.values()].filter((clips) => clips.some((c) => !c.mute) || (side === 'V' && began(clips) >= s.start - 0.5) || clips.reduce((a, c) => a + ov(c), 0) >= s.length / 2);
   return kept.map((clips) => ({ clips, playing: clips.some((c) => !c.mute), clip: clips.find((c) => !c.mute) || clips[0] }));
 }
 export function takesIn(p, opts = {}) {

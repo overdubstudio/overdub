@@ -227,7 +227,8 @@ function partValue(p, ctx, k, v) {
         if (!isObj(takes)) throw new Error(`marks.${id} is { [the take's recording, an asset id]: ${COMP_MARKS.map((w) => `"${w}"`).join(' | ')} }`);
         const t = {};
         for (const [asset, w] of Object.entries(takes)) {
-          if (!isRef(asset) || !isObj(p.assets) || !Object.hasOwn(p.assets, asset)) throw new Error(`marks.${id}: "${asset}" isn't a recording the song has (a take's asset id)`);
+          // (an undo puts back what was there: a mark for a recording since gone stays as it was)
+          if (!isRef(asset) || (!ctx.restore && (!isObj(p.assets) || !Object.hasOwn(p.assets, asset)))) throw new Error(`marks.${id}: "${asset}" isn't a recording the song has (a take's asset id)`);
           if (!COMP_MARKS.includes(w)) throw new Error(`marks.${id}.${asset} is one of ${COMP_MARKS.map((x) => `"${x}"`).join(', ')}`);
           t[asset] = w;
         }
@@ -239,9 +240,11 @@ function partValue(p, ctx, k, v) {
   throw new Error(`room.part.set can't change "${k}" (${list(ORDER.part)})`);
 }
 
-// A line of the sheet, for a part's lines and marks: by id or $ref
+// A line of the sheet, for a part's lines and marks: by id or $ref. A restore may name one that has gone since.
 function sheetLineId(p, ctx, ref, what) {
   const id = resolve(ctx, ref);
+  // (an undo puts back what was there, a line since taken off the paper included, as partSection does a section)
+  if (ctx.restore && isRef(id)) return id;
   const secs = isObj(p.sheet) && Array.isArray(p.sheet.sections) ? p.sheet.sections : [];
   if (!secs.some((s) => Array.isArray(s.lines) && s.lines.some((l) => l.id === id))) throw new Error(`${what} names no line of the sheet: "${id}" (get_project's sheet has the line ids)`);
   return id;

@@ -308,10 +308,30 @@ describe('the takes’ lines', () => {
     side: 'L',
     where: 'before the chorus',
     tape: true,
+    // (a voice take's: its length, the guitar take under it, the voice device and its input)
+    time: '0:24',
+    guitar: 2,
+    label: 'MacBook Pro Microphone',
+    ch: null,
   };
   for (const id of Object.keys(LINES)) {
     test(`${id}: two sentences at most, no exclamation, no never-words`, () => {
-      for (const v of [vars, { ...vars, ring: 0, next: null, n: 1, tape: false, where: '', side: 'R', take: 1 }]) {
+      for (const v of [
+        vars,
+        {
+          ...vars,
+          ring: 0,
+          next: null,
+          n: 1,
+          tape: false,
+          where: '',
+          side: 'R',
+          take: 1,
+          guitar: null,
+          label: 'Scarlett Solo USB',
+          ch: 1,
+        },
+      ]) {
         const t = lineOf(id, v);
         assert.ok(t.length > 0 && t.length < 160, t);
         assert.ok(!t.includes('!'), t);

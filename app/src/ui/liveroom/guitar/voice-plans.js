@@ -22,13 +22,19 @@
 //   withVoice(p, ops) -> ops              the ops, and the voice following each guitar clip's: its mute (a take picked
 //                                         plays with its voice, the others' go quiet with them), its trim and its tail
 //                                         (onto a voice clip lined up with it). Ops on Voice, or on a clip with no voice,
-//                                         add nothing; computed against p, appended after (one dispatch, one step)
+//                                         add nothing; computed against p, appended after (one dispatch, one step).
+//                                         A guitar picked brings its voice back only where no voice-only take (the V
+//                                         side's, a recording of its own on Voice) plays (underVoiceTake)
+//   underVoiceTake(p, voiceTrackId, clip) -> bool   a voice-only take plays (unmuted) over that voice clip's body
 //   dropVoice(p, txn) -> ops              the other side (D) is the guitar alone: what a split take put on Voice (its
 //                                         clip, what it muted there, its recording's description) taken back out, the
 //                                         txn's own inverse ops for Voice, so the voice sung with the left take stays.
 //                                         Dispatched joined to the take's step; [] when the take put nothing there
 //   voiceWords(p) -> string               a sentence for Claude in the room (talk-room.js): what a take is now, and how
 //                                         many of each part's takes have their voice
+//   voiceDeviceOf(list, { pref, voice }) -> { id, label, channel, kind, why } | null   the voice device for a part's V
+//                                         side (below)
+//   saysHeadphones(label) -> bool         an output's name says headphones
 
 import { roomOf } from '../../../core/liveroom/model.js';
 import { partLine, takeGroups } from './parts-plans.js';
@@ -81,6 +87,18 @@ export function partnersOf(p, { track = null, clip = null } = {}) {
   return (vt?.clips || []).filter((/** @type {any} */ x) => x.kind === 'audio' && sameRecording(x.asset, c.asset) && Math.min(b, x.start + x.length) - Math.max(a, x.start) > 0.25);
 }
 
+// A voice-only take (a part's V side, SINGING-SHEET.md §4.2: a recording of its own on Voice, no guitar's partner) that
+// plays (unmuted) over a voice clip's body: there, a guitar picked doesn't bring the voice sung with it back over it
+/** @param {any} p @param {string} v @param {any} x */
+export function underVoiceTake(p, v, x) {
+  const vt = (p?.tracks || []).find((/** @type {any} */ t) => t.id === v);
+  const guitarAssets = (p?.tracks || []).filter((/** @type {any} */ t) => t.id !== v).flatMap((/** @type {any} */ t) => (t.clips || []).map((/** @type {any} */ c) => c.asset)).filter(Boolean);
+  const own = (/** @type {any} */ c) => c.kind === 'audio' && c.asset && !guitarAssets.some((/** @type {string} */ a) => sameRecording(a, c.asset));
+  const body = (/** @type {any} */ c) => [c.start, c.start + c.length - (Number(c.tail) > 0 ? Number(c.tail) : 0)];
+  const [a, b] = body(x);
+  return (vt?.clips || []).some((/** @type {any} */ c) => c.id !== x.id && !c.mute && own(c) && (() => { const [c0, c1] = body(c); return Math.min(b, c1) - Math.max(a, c0) > 0.25; })());
+}
+
 const lined = (/** @type {any} */ x, /** @type {any} */ c) => Math.abs(x.start - c.start) < EPS && Math.abs(x.length - c.length) < EPS && Math.abs((+x.offset || 0) - (+c.offset || 0)) < 1e-3;
 
 /** @param {any} p @param {any[]} ops */
@@ -99,7 +117,9 @@ export function withVoice(p, ops) {
       for (const x of ps) {
         /** @type {Record<string, any>} */
         const patch = {};
-        if ('mute' in o.patch && !!x.mute !== !!o.patch.mute) patch.mute = o.patch.mute;
+        // (the voice follows the guitar's pick only where no voice-only take plays: picking a guitar take never brings
+        // the scratch voice back over one)
+        if ('mute' in o.patch && !!x.mute !== !!o.patch.mute && !(!o.patch.mute && underVoiceTake(p, v, x))) patch.mute = o.patch.mute;
         if ('tail' in o.patch && lined(x, c) && (x.tail ?? null) !== (o.patch.tail ?? null)) patch.tail = o.patch.tail;
         if (Object.keys(patch).length) more.push({ type: 'clip.set', track: v, clip: x.id, patch });
       }
@@ -118,6 +138,35 @@ export function dropVoice(p, txn) {
   if (!assets.size) return [];
   return txn.inverse.filter((o) => o?.track === v || (o?.type === 'asset.remove' && assets.has(o.id)));
 }
+
+// The voice device for a voice-only take (a part's V side, docs/research/SINGING-SHEET.md §4.3, AJ's answer 2): the one
+// gprefs.voiceInput names, by its label as the browser lists it; else, singing with the guitar too ('with': the split
+// takes were sung into the interface's input 1), the interface's input 1; else the MacBook's own mic, the first input
+// of kind 'mic' (input/audioin.js inputKind) that isn't the browser's "Default - " entry; else the first interface's
+// input 1; else the first input there is. Device ids never leave the browser: they're per origin.
+//   list: audio.devices()'s [{ id, label, kind }]; pref: { label, channel } | null; voice: room.voice
+//   -> { id, label, channel (1-32), kind, why: 'pref' | 'with' | 'mic' | 'interface' | 'any' } | null
+const ALIAS_ID = /^(default|communications)$/;
+const ALIAS_LABEL = /^(default|communications)\s*[-–:]/i;
+/** @param {any[]} list @param {{ pref?: { label: string, channel?: number | null } | null, voice?: string }} o */
+export function voiceDeviceOf(list, { pref = null, voice = 'over' } = {}) {
+  const real = (Array.isArray(list) ? list : []).filter((d) => d && d.id && !ALIAS_ID.test(d.id) && !ALIAS_LABEL.test(String(d.label || '')));
+  const out = (/** @type {any} */ d, /** @type {number} */ channel, /** @type {string} */ why) => ({ id: d.id, label: String(d.label || 'the input'), channel, kind: d.kind || '', why });
+  if (pref && typeof pref.label === 'string') {
+    const d = real.find((x) => x.label === pref.label);
+    if (d) return out(d, Number.isInteger(pref.channel) && /** @type {number} */ (pref.channel) >= 1 ? /** @type {number} */ (pref.channel) : 1, 'pref');
+  }
+  if (voice === 'with') { const d = real.find((x) => x.kind === 'interface'); if (d) return out(d, VOICE_CH, 'with'); }
+  const mic = real.find((x) => x.kind === 'mic');
+  if (mic) return out(mic, 1, 'mic');
+  const iface = real.find((x) => x.kind === 'interface');
+  if (iface) return out(iface, 1, 'interface');
+  return real[0] ? out(real[0], 1, 'any') : null;
+}
+// The output's name says headphones (the kitchen table's rule, ui/liveroom/kitchen.js SAYS_OUTPUT: the MacBook's jack
+// lists as "External Headphones"; AirPods, earbuds, a headset)
+/** @param {string} label */
+export const saysHeadphones = (label) => /headphone|airpods|earbud|buds|headset/i.test(String(label || ''));
 
 /** @param {any} p */
 export function voiceWords(p) {

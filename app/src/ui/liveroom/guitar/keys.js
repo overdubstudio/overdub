@@ -31,6 +31,7 @@
 //   tape     the tape machine's last minute is open (gr.overlay 'tape')
 //   library  the riff library is open (gr.overlay 'library')
 //   front    the front room's setup is up (gr.overlay 'front', ./front.js: mic'd or plugged in, singing, the level)
+//   phones   the headphones question before a voice take (gr.overlay 'phones', ./takes.js: Y or Space yes, N speakers)
 //   shop     you're in the shop (gr.world 'shop')
 //   stage    you're on the stage (gr.world 'stage'), with nothing above it (no overlay)
 //   any      anywhere in the guitar room
@@ -38,7 +39,7 @@
 // A context missing from a row means the key does nothing there (rec holds every key but Space, R, Esc and ⌘G).
 //
 //   KEYS                     the table: [{ code, mod, in: [contexts], press: action | (ctx) => action, label }]
-//   contextOf(gr, run) -> { rec, review, talk, gs, tape, library, front, shop, stage, any }
+//   contextOf(gr, run) -> { rec, review, talk, gs, tape, library, front, phones, shop, stage, any }
 //   typesText(el) -> bool    a field that types text (the shell's rule)
 //   keyTable() -> [{ keys: '⌘G', where, does }]   the table in words, for the keys sheet and the docs
 //   installKeys({ ui, gr: () => state, run: () => liveRoom run, live: () => bool, press(action, e) }) -> off()
@@ -66,6 +67,7 @@ export function contextOf(gr, run) {
     tape: !rec && o === 'tape',
     library: !rec && o === 'library',
     front: !rec && o === 'front',
+    phones: !rec && o === 'phones',
     shop: !rec && !o && gr?.world === 'shop',
     stage: !rec && !o && gr?.world !== 'shop',
     any: true,
@@ -81,6 +83,8 @@ export const KEYS = Object.freeze([
   // the take: the three big words while it records
   // (global: a focused list keeps Space under the shell's rule (OWNS_SPACE, a studio dropdown's), and the shop's wall and
   // case, the rack and the riff library are lists of buttons: the room takes Space from them too, keyup and all, below)
+  // (the headphones question before a voice take: Space is yes, as the kitchen table's is)
+  L('Space', null, ['phones'], 'take:phones', 'Headphones on: the voice take counts in', G),
   L('Space', null, ['rec', 'review', 'gs', 'tape', 'library', 'front', 'shop', 'stage'], 'space', 'The drummer; stop the take or the song; in a take’s review, hear it', G),
   L('KeyR', null, ['rec'], 'again', 'Start the take again (counted back in)', G),
   L('Escape', null, ['rec'], 'toss', 'Toss the take'),
@@ -92,10 +96,12 @@ export const KEYS = Object.freeze([
   L('ArrowUp', null, ['review', 'stage'], 'take:up', 'The kept take before (plays in its place)'),
   L('ArrowDown', null, ['review', 'stage'], 'take:down', 'The kept take after'),
   // the way back out, one step at a time (never a trap)
-  L('Escape', null, ['review', 'talk', 'gs', 'tape', 'library', 'front', 'shop', 'stage'], 'back', 'Step back: close what’s open, then the camera back out'),
+  L('Escape', null, ['review', 'talk', 'gs', 'tape', 'library', 'front', 'phones', 'shop', 'stage'], 'back', 'Step back: close what’s open, then the camera back out'),
   // the stage
   L('KeyR', null, ['stage'], 'record', 'Record the selected part (counted in), or a new one at the end', G),
   L('KeyD', null, ['stage', 'review'], 'side', 'The other side of the selected part, on the same rig', G),
+  // (the front room's voice side, V: a voice take over the selected part's kept guitar, docs/research/SINGING-SHEET.md §4.2)
+  L('KeyV', 'shift', ['stage', 'review'], 'record:V', 'Sing over the selected part: a voice take, counted in (the front room)', G),
   L('Enter', null, ['stage'], 'play', 'Play from the selected part'),
   L('NumpadEnter', null, ['stage'], 'play', 'Play from the selected part'),
   // (global: the shell leaves a focused list its Home, and the part line is one; when() below gives every other list
@@ -147,9 +153,15 @@ export const KEYS = Object.freeze([
   L('KeyP', null, ['front'], 'front:source:pickup', 'The front room: the guitar plugged in (its pickup)', G),
   L('KeyN', null, ['front'], 'front:voice:none', 'The front room: no singing', G),
   L('KeyY', null, ['front'], 'front:voice:with', 'The front room: singing with the guitar (the voice on input 1, the guitar on 2)', G),
+  L('KeyV', null, ['front'], 'front:voice:over', 'The front room: singing over the guitar (voice takes of their own, on the MacBook’s mic, on headphones)', G),
+  L('KeyS', null, ['front'], 'front:sing', 'The front room: set the voice’s fader from a line sung into the voice’s mic', G),
   L('KeyL', null, ['front'], 'front:level', 'The front room: set the faders from eight seconds of your playing', G),
   L('Enter', null, ['front'], 'front:done', 'The front room’s setup: done'),
   L('NumpadEnter', null, ['front'], 'front:done', 'The front room’s setup: done'),
+  // the headphones question before a voice take (./takes.js)
+  L('KeyY', null, ['phones'], 'take:phones', 'Headphones on: the voice take counts in', G),
+  L('KeyN', null, ['phones'], 'take:speakers', 'On speakers: no voice take', G),
+  L('Enter', null, ['phones'], 'take:phones', 'Headphones on: the voice take counts in'),
   // Getting started
   L('Enter', null, ['gs'], 'gs:next', 'Getting started: the next step'),
   L('NumpadEnter', null, ['gs'], 'gs:next', 'Getting started: the next step'),

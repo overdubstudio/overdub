@@ -66,6 +66,22 @@ export const LINES = {
   'gtake.partlen': { text: ({ part, bars: b }) => `${part} is ${bars(b)} now.` },
   'gtake.side': { text: ({ front }) => (front ? 'Keep a take on Guitar L first; the double plays against it.' : 'Play a part on the left first; the other side plays against it.') },
   'gtake.busy': { text: () => 'A take is running. Space stops it.' },
+  // a voice take (side V, the front room's: a voice-only take over the kept guitar, docs/research/SINGING-SHEET.md §4.2-
+  // §4.4). Vars: part, take, time ('0:24': the take's length), guitar (the guitar take playing under it, or null), n,
+  // label (the voice device as the browser names it), ch (its input, or null), tape
+  'gtake.vin': { text: ({ part, take, time, guitar }) => `Voice take ${take} is in: ${part}, ${time}${guitar ? `, over take ${guitar}’s guitar` : ''}. Keep it?` },
+  'gtake.vkept': { text: ({ part, n }) => `Kept: ${part} has ${n} voice ${n === 1 ? 'take' : 'takes'}${n > 1 ? ', and ↑ ↓ picks the one that plays' : ''}.` },
+  'gtake.vfive': { text: ({ part }) => `That’s five voice takes of ${part}. Hear them line by line before a sixth?` },
+  'gtake.vtossed': { text: ({ take, tape }) => `Tossed voice take ${take}. It’s gone from the song${tape ? '; the tape still has it' : ''}.` },
+  'gtake.vpick': { text: ({ part, take }) => `${part}: voice take ${take} plays.` },
+  'gtake.vpart': { text: () => 'Pick a part with a guitar take first; the voice goes over it.' },
+  'gtake.vhere': { text: () => 'Voice takes are the front room’s.' },
+  'gtake.vdevice': { text: ({ label, ch }) => `Singing into ${label}${ch ? `, input ${ch}` : ''}. The guitar’s input comes back after the take.` },
+  'gtake.vnomic': { text: () => 'There’s no mic here for the voice. Plug one in, or pick one in the setup (O).' },
+  'gtake.vmic': { text: () => 'The voice’s mic didn’t open. Pick another in the setup (O), or allow the mic in the address bar.' },
+  // the headphones, before the first voice take of a visit (the kitchen table's question): the take waits for yes
+  'gtake.phones': { text: () => 'Headphones on? On speakers the guitar gets into the mic.' },
+  'gtake.speakers': { text: () => 'A voice take needs headphones: on speakers the guitar gets into the mic.' },
   // the voice (./voice.js): a one-channel input has nothing to split
   'gtake.voice.one': { text: () => 'The voice needs a second input: the mic on 1, the guitar on 2. Takes are the guitar alone until then.' },
   // the part line

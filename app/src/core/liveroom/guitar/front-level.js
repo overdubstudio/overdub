@@ -26,7 +26,9 @@
 //       next (null when no second had you in it); clipped, a peak at full scale; heard, top over −50
 //   planLevel(p, { guitar, voice }) -> { ops, label: 'The level from your playing', reason: 'room:level', say, error?,
 //       moves: { guitar?: dB, voice?: dB } }   guitar, voice: a channel's reading with its input number { ch, peak,
-//       clipped, heard, seconds } (voice: only when the room's voice is 'with'). The faders (both guitars, the Voice)
+//       clipped, heard, seconds } (voice: when the room's voice is 'with', or 'over' and a voice reading is given: the
+//       setup's Sing a line, on the voice device, from VOICE_MIC_DB, VOICE_MIC_PEAK and VOICE_MIC_SLOPE; guitar may then
+//       be left out, and the guitars don't move). The faders (both guitars, the Voice)
 //       set where the reading puts them, at most MAX_MOVE from where the house measured them, and room.managed with
 //       them. A channel that clipped, came in for under MIN_SECONDS of the eight (play or sing right through), came in
 //       too quiet to set from, or was silent moves nothing: say says what to do instead (the interface's gain at most
@@ -35,7 +37,7 @@
 
 import { roomOf } from '../model.js';
 import { rigTracks } from './rig.js';
-import { SOURCES, VOICE_DB, VOICE_PEAK, VOICE_SLOPE, isAcousticRoom, sourceOf, voiceOf } from './acoustic.js';
+import { SOURCES, VOICE_DB, VOICE_PEAK, VOICE_SLOPE, VOICE_MIC_DB, VOICE_MIC_PEAK, VOICE_MIC_SLOPE, isAcousticRoom, sourceOf, voiceOf } from './acoustic.js';
 
 export const LISTEN_MS = 8000;
 export const MAX_MOVE = 12;
@@ -94,7 +96,10 @@ export function planLevel(p, { guitar = null, voice = null } = {}) {
   const S = SOURCES[sourceOf(p)];
   const guitars = rigTracks(p);
   const trackOf = (/** @type {string} */ id) => (p.tracks || []).find((/** @type {any} */ t) => t.id === id) || null;
-  const vt = voiceOf(p) === 'with' && room.tracks?.voice ? trackOf(room.tracks.voice) : null;
+  // (the voice: sung with the guitar, on the interface's input 1; or over it, on the voice device a V take opens, the
+  // MacBook's mic by default: its own measured numbers, acoustic.js VOICE_MIC_*)
+  const vMode = voiceOf(p);
+  const vt = (vMode === 'with' || vMode === 'over') && room.tracks?.voice ? trackOf(room.tracks.voice) : null;
   /** @type {any[]} */
   const ops = [];
   const managed = isObj(room.managed) ? JSON.parse(JSON.stringify(room.managed)) : {};
@@ -134,8 +139,11 @@ export function planLevel(p, { guitar = null, voice = null } = {}) {
     }
     heard.push({ who, peak: r.peak, move: moves[who], capped: Math.abs(free - want) > 0.05, input, hot: r.peak > -3 });
   };
-  if (guitars.length) one(guitar, guitars, S.db, S.peak, S.slope ?? 1, 'guitar');
-  if (vt) one(voice, [vt.id], VOICE_DB, VOICE_PEAK, VOICE_SLOPE, 'voice');
+  if (guitars.length && !(vMode === 'over' && voice && !guitar)) one(guitar, guitars, S.db, S.peak, S.slope ?? 1, 'guitar');
+  if (vt && (vMode === 'with' || voice)) {
+    if (vMode === 'over') one(voice, [vt.id], VOICE_MIC_DB, VOICE_MIC_PEAK, VOICE_MIC_SLOPE, 'voice');
+    else one(voice, [vt.id], VOICE_DB, VOICE_PEAK, VOICE_SLOPE, 'voice');
+  }
   if (!heard.length) return none(told[0]?.line || 'There’s nothing in this room to set.');
   if (ops.length) ops.push({ type: 'room.set', patch: { managed } });
   // the line: what came in, then what moved

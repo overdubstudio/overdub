@@ -55,7 +55,9 @@
 //       guitars on input 1, room.set { voice: 'none', tracks, managed }; 'over': the Voice track (before the guitars,
 //       no channel) unless it's there, room.set { voice: 'over', tracks, managed }, the guitars untouched. 'with' and
 //       'none' are refused once the song has a take, but for 'over' to 'none' with no take on the Voice track; 'over'
-//       is allowed with takes (from 'with' with a take it changes nothing: the split takes are the first voice takes)
+//       is allowed with takes (from 'with' with a take it changes nothing: the split takes are the first voice takes).
+//       The Voice track 'over' makes is at VOICE_MIC_DB (the MacBook's mic: the voice device a V take opens), 'with''s
+//       at VOICE_DB (a mic on the interface's input 1); a switch between them before any take moves its fader too
 //     (say: the talkback's line for the step, or why it was refused)
 //   lowCutOf(p, tuning) -> Hz        the guitars' low cut for a tuning: the front room's own (its source's), else the
 //                                    electric places' (places.js lowCut)
@@ -247,6 +249,18 @@ export const VOICE_PEAK = -9;
 export const VOICE_SLOPE = 0.45;
 // where the voice sits over the guitar, LU (over the kitchen's take level, where the guitars land)
 export const VOICE_OVER = 3;
+// The voice sung over the guitar (room.voice 'over', a part's V side: docs/research/SINGING-SHEET.md §4.3), on the
+// MacBook's own mic: the Voice's fader, dB, measured the same way at a built-in mic's level, the same sung line at a
+// −18 dBFS peak through VOICE_CHAIN, rendered offline in Chromium, BS.1770: -24.1 LUFS at 0 dB, so at this fader it
+// reads -14.0 (peak -5.7 dBTP), VOICE_OVER over the take level, where the split take's voice sits. A quieter line is
+// under the squeeze's threshold, so the loudness follows the peak more closely than VOICE_SLOPE: the same line at −22
+// and −14 read -27.7 and -21.4 at 0 dB (0.79 LU a dB; −26 read -31.7, −12 -20.4). The Voice track 'over' makes starts
+// here, and the setup's Sing a line sets it from your singing as VOICE_MIC_DB + VOICE_MIC_SLOPE × (VOICE_MIC_PEAK −
+// your peak) (front-level.js planLevel): a line peaking from −24 to −14 lands within 1 LU of −14 (at −24, −14.8; at −14,
+// −14.5), past that a little more under (−12: −15.1; −26: −15.2). tools/liveroom/checks-front.js renders it again.
+export const VOICE_MIC_DB = 10.1;
+export const VOICE_MIC_PEAK = -18;
+export const VOICE_MIC_SLOPE = 0.8;
 
 // (peak: the calibration strum's true peak. The level check, front-level.js readPlaying, reads eight seconds of each,
 // anywhere in it, as the analyser hands them over: mic'd −9.0 to −9.6, the pickup −9.0 to −9.4, the same measure.
@@ -269,6 +283,7 @@ export function lowCutOf(p, tuning) {
 
 export function inputsWords({ source = 'mic', voice = 'none' } = {}) {
   if (voice === 'with') return source === 'pickup' ? 'Your voice on input 1, the mic; the guitar plugged into input 2.' : 'Your voice on input 1; the guitar’s mic on input 2.';
+  if (voice === 'over') return 'The guitar stays on the interface; your voice goes on the MacBook’s mic for each voice take, on headphones.';
   return source === 'pickup' ? 'The guitar plugged in, on whichever input moves.' : 'The guitar’s mic, on whichever input moves.';
 }
 
@@ -355,8 +370,9 @@ export function planAcousticVoice(p, voice) {
       roles.voice = '$voice';
       managed.$voice = { gain: VOICE_DB, pan: 0 };
     } else if (!(isObj(vt.input) && vt.input.device === 'default' && vt.input.channel === 1)) {
-      // (the Voice track 'over' made, before any take: onto input 1, the mic)
-      ops.push({ type: 'track.set', track: vt.id, patch: { input: { ...(isObj(vt.input) ? vt.input : {}), ...input(1) } } });
+      // (the Voice track 'over' made, before any take: onto input 1, the mic, at the interface's mic's fader)
+      ops.push({ type: 'track.set', track: vt.id, patch: { input: { ...(isObj(vt.input) ? vt.input : {}), ...input(1) }, ...(now === 'over' && vt.gain !== VOICE_DB ? { gain: VOICE_DB } : {}) } });
+      if (now === 'over') managed[vt.id] = { ...(isObj(managed[vt.id]) ? managed[vt.id] : {}), gain: VOICE_DB, pan: 0 };
     }
     setInputs(2);
     ops.push({ type: 'room.set', patch: { voice: 'with', tracks: roles, managed } });
@@ -370,19 +386,21 @@ export function planAcousticVoice(p, voice) {
       const at = guitars.length ? (p.tracks || []).findIndex((t) => t.id === guitars[0]) : -1;
       ops.push({
         type: 'track.add', ref: 'voice', ...(at >= 0 ? { index: at } : {}),
-        track: { name: 'Voice', kind: 'audio', inserts: VOICE_CHAIN.map((l) => ({ device: l.device, params: { ...l.params }, on: l.on })), gain: VOICE_DB, pan: 0, input: { device: 'default' }, by: 'you' },
+        track: { name: 'Voice', kind: 'audio', inserts: VOICE_CHAIN.map((l) => ({ device: l.device, params: { ...l.params }, on: l.on })), gain: VOICE_MIC_DB, pan: 0, input: { device: 'default' }, by: 'you' },
       });
       roles.voice = '$voice';
-      managed.$voice = { gain: VOICE_DB, pan: 0 };
+      managed.$voice = { gain: VOICE_MIC_DB, pan: 0 };
     } else if (now === 'with') {
-      // (from 'with' before any take: the Voice track off input 1, the guitars back on whichever input moves)
+      // (from 'with' before any take: the Voice track off input 1, the guitars back on whichever input moves, the
+      // voice's fader the MacBook mic's: the voice device the room opens for a V take)
       const { channel: _ch, ...rest } = isObj(vt.input) ? vt.input : {};
-      ops.push({ type: 'track.set', track: vt.id, patch: { input: { ...rest, device: 'default' } } });
+      ops.push({ type: 'track.set', track: vt.id, patch: { input: { ...rest, device: 'default' }, ...(vt.gain !== VOICE_MIC_DB ? { gain: VOICE_MIC_DB } : {}) } });
+      managed[vt.id] = { ...(isObj(managed[vt.id]) ? managed[vt.id] : {}), gain: VOICE_MIC_DB, pan: 0 };
       setInputs(1);
     }
     ops.push({ type: 'room.set', patch: { voice: 'over', tracks: roles, managed } });
     const guitarsSay = now === 'with' ? 'The guitar’s back on whichever input moves.' : 'The guitars stay as they were recorded.';
-    return { ops, label, reason, say: `Singing over the guitar: a Voice track with a low cut, a gentle squeeze and a touch of plate, at ${fmtDb(VOICE_DB)}. ${guitarsSay}` };
+    return { ops, label, reason, say: `Singing over the guitar: a Voice track with a low cut, a gentle squeeze and a touch of plate, at ${fmtDb(VOICE_MIC_DB)} for the MacBook’s mic. ${guitarsSay}` };
   }
   delete roles.voice;
   if (vt) delete managed[vt.id];

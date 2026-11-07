@@ -72,19 +72,20 @@ export function createReview(R, on) {
     const s0 = part.start, pe = part.start + part.length;
     const cin = c.start, cout = c.start + c.length;
     const recEnd = Math.max(cout, T.recEnd || cout);
-    const left = T.side === 'R' ? (takesIn(p, { section: part.id, side: 'L' }).find((x) => !x.mute) || null) : null;
+    // (the other side, and a voice take: Guitar L's take that plays under it, dim above it)
+    const left = T.side === 'R' || T.side === 'V' ? (takesIn(p, { section: part.id, side: 'L' }).find((x) => !x.mute) || null) : null;
     const b0 = s0 - bpb, b1 = Math.max(pe + 2 * bpb, recEnd + bpb / 2);
     V = { T, p, line, part, i, next, c, s0, pe, cin, cout, recEnd, left, voice: clipAny(T.voice), bpb, b0, b1, spb: 60 / (p.tempo || 120) };
     const n = T.take || 1;
-    title.textContent = `${part.name}${T.side === 'R' ? (p.room?.place === 'acoustic' ? ', the double' : ', the other side') : ''}: take ${n}`;
+    title.textContent = T.side === 'V' ? `${part.name}: voice take ${n}` : `${part.name}${T.side === 'R' ? (p.room?.place === 'acoustic' ? ', the double' : ', the other side') : ''}: take ${n}`;
     const ring = Math.max(0, cout - pe), stopped = Math.floor((recEnd - s0) / bpb) + 1;
     meta.textContent = T.side === 'R' && T.pairWords ? T.pairWords
       : recEnd < pe - 1e-3 ? `You stopped in bar ${Math.max(1, stopped)} of ${fmt(part.bars)}; the rest of the part keeps what it had.`
       : `${plural(part.bars, 'bar')}${ring > 0.05 * bpb ? `, and ${plural(ring / bpb, 'bar')} rang past ${next ? `into ${next.name}` : 'the end'}` : ''}. It’s all on the take.`;
     note.textContent = T.isNew ? 'The out handle sits where you stopped; the amber one is where the part ends. Drag either.' : 'The out handle sits where you stopped. Drag it back to cut the ring.';
     const kept = takeGroups(p, { section: part.id, side: T.side }), on1 = playingTake(kept);
-    list.replaceChildren(...(kept.length > 1 ? ['takes: ', ...kept.flatMap((x, k) => [h(k === on1 ? 'b' : 'span', `take ${k + 1}`), k < kept.length - 1 ? ' ' : ''])] : ['the first take of this part on this side']));
-    tl.classList.toggle('grt-two', T.side === 'R' || !!V.voice);
+    list.replaceChildren(...(kept.length > 1 ? [T.side === 'V' ? 'voice takes: ' : 'takes: ', ...kept.flatMap((x, k) => [h(k === on1 ? 'b' : 'span', `take ${k + 1}`), k < kept.length - 1 ? ' ' : ''])] : [T.side === 'V' ? 'the first voice take of this part' : 'the first take of this part on this side']));
+    tl.classList.toggle('grt-two', T.side === 'R' || T.side === 'V' || !!V.voice);
     hPe.hidden = !T.isNew;
     draw();
   }
@@ -139,8 +140,9 @@ export function createReview(R, on) {
       g.fillText(`rings ${V.next ? `under ${V.next.name}` : 'past the end'}`, xe + 16 * d, hh - 6 * d);
     }
     // the waveforms: your left take (dim) when this is the other side, then this take, then the voice sung with it
-    const two = V.T.side === 'R' && V.left;
-    const spec = [...(two ? [[V.left, 'L  your kept take']] : []), [V.c, two ? 'R  this take' : V.voice ? 'guitar' : ''], ...(V.voice ? [[V.voice, 'voice']] : [])];
+    const two = (V.T.side === 'R' || V.T.side === 'V') && V.left;
+    const sung = V.T.side === 'V';
+    const spec = [...(two ? [[V.left, sung ? 'guitar  Guitar L' : 'L  your kept take']] : []), [V.c, two ? (sung ? 'V  this take' : 'R  this take') : V.voice ? 'guitar' : ''], ...(V.voice ? [[V.voice, 'voice']] : [])];
     const laneH = (hh - top - 26 * d) / spec.length;
     const lanes = spec.map(([c, label], k) => [c, top + 18 * d + k * laneH, laneH, label]);
     for (const [c, y0, lh, label] of lanes) {

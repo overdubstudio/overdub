@@ -88,7 +88,7 @@ export const CSS = `
 .grt-rec-note { color: var(--text-3); font-size: 15px; max-width: 64ch; margin: 0; }
 
 /* the take's review: the bar grid, the handles, Keep / Toss / Again */
-.gr-sheet[data-sheet="review"] { margin: 0 16px 12px; border: var(--rule-2); background: var(--bg); box-shadow: var(--shadow-2); padding: 14px 18px; display: flex; flex-direction: column;
+.gr-sheet[data-sheet="review"], .gr-sheet[data-sheet="phones"] { margin: 0 16px 12px; border: var(--rule-2); background: var(--bg); box-shadow: var(--shadow-2); padding: 14px 18px; display: flex; flex-direction: column;
   gap: 12px; max-height: none; overflow: visible; }
 .grt-rv-h { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
 .grt-rv-h h2 { margin: 0; font: 800 24px/1.1 var(--font-display); font-style: italic; font-variation-settings: var(--font-display-vars); color: var(--text); white-space: nowrap; }
@@ -112,6 +112,8 @@ export const CSS = `
 .grt-rv-f { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .grt-rv-f .grt-gap { flex: 1; }
 .grt-rv-f .grt-note { color: var(--text-3); font-size: 13px; }
+/* the headphones question before a voice take (./takes.js): the review's box, a line under its question */
+.gr-sheet[data-sheet="phones"] > p { margin: 0; color: var(--text-2); font-size: 14px; max-width: 64ch; }
 .grt-rv-f .grt-list { font-size: 13px; color: var(--text-3); }
 .grt-rv-f .grt-list b { color: var(--text); }
 .grt-b { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 40px; padding: 0 14px;

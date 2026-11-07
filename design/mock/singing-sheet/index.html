@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Singing sheet mock</title>
+<meta name="description" content="A static mock of the front room's singing sheet (docs/research/SINGING-SHEET.md): a voice take rolling over the guitar already recorded, the line being sung big on the music stand, and the paper beside it with chords over the words, the singer's marks and which take plays each line. Fake state; no sound, no mic.">
+<link rel="icon" href="/app/assets/favicon.svg">
+<link rel="stylesheet" href="/app/style/tokens.css">
+<style>
+/* The hand: Kalam (Indian Type Foundry, SIL OFL 1.1, fonts/kalam/OFL.txt). In the app it would be a Latin subset in
+   woff2 under app/style/fonts/kalam/, declared in fonts.css as --font-hand (SINGING-SHEET.md §2.3). Its digits are
+   left out of the range on purpose: Kalam's 1 is a bare stroke that reads as l or /, so figures (take numbers, Verse 2,
+   bar counts) fall through to Atkinson Hyperlegible Next, the brand's face for telling 1 l I apart. */
+@font-face { font-family: 'Kalam'; src: url(fonts/kalam/Kalam-Light.ttf) format('truetype'); unicode-range: U+0020-002F, U+003A-007E, U+00A0-00FF, U+2010-2027, U+2030-205E, U+2190-21FF; font-weight: 300; font-display: swap; }
+@font-face { font-family: 'Kalam'; src: url(fonts/kalam/Kalam-Regular.ttf) format('truetype'); unicode-range: U+0020-002F, U+003A-007E, U+00A0-00FF, U+2010-2027, U+2030-205E, U+2190-21FF; font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Kalam'; src: url(fonts/kalam/Kalam-Bold.ttf) format('truetype'); unicode-range: U+0020-002F, U+003A-007E, U+00A0-00FF, U+2010-2027, U+2030-205E, U+2190-21FF; font-weight: 700; font-display: swap; }
+
+:root {
+  --font-hand: 'Kalam', var(--font-ui);
+  --lamp: #ffc85a;
+  /* the highlighter on the line being sung: the room's amber lamp, thinned on cream (ink on it stays 13.6:1) */
+  --marker: rgba(255, 200, 90, .5);   /* about #fad998: --ink 13.6:1, --ink-2 7.1:1, --ink-3 only 4.3:1 */
+  --pencil: var(--ink-3);
+  /* fine grain on paper (BRAND.md: "A fine grain sits on both paper and room") */
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .3  0 0 0 0 .25  0 0 0 0 .18  0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 400 14px/1.45 var(--font-ui); overflow: hidden; }
+
+/* ---------------------------------------------------------------- the frame */
+.app { display: grid; grid-template-rows: 44px 1fr; height: 100vh; }
+.top { display: flex; align-items: center; gap: 14px; padding: 0 16px; background: var(--bg-2); border-bottom: var(--rule); min-width: 0; }
+.brand { font: 800 italic 17px/1 var(--font-display); font-variation-settings: var(--font-display-vars); letter-spacing: -.01em; }
+.where { color: var(--text-2); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.where b { color: var(--text); font-weight: 600; }
+.gap { flex: 1; }
+.tool { display: inline-flex; align-items: center; gap: 6px; font: 600 13px/1 var(--font-ui); color: var(--text-2); white-space: nowrap; }
+.tool kbd, .keys kbd { font: 600 10px/1 var(--font-mono); color: var(--text-3); border: 1px solid #3a352c; border-radius: 3px; padding: 2px 4px; }
+.lampdot { width: 8px; height: 8px; border-radius: 50%; background: var(--lamp); box-shadow: 0 0 8px 1px #ffc85acc; flex: none; }
+.rolling { color: var(--text); }
+
+.room { display: grid; grid-template-columns: minmax(0, 1fr) 600px; min-height: 0; }
+
+/* ---------------------------------------------------------------- the stage: the music stand, the camera, the parts */
+.stage { position: relative; display: grid; grid-template-rows: auto 1fr auto auto; min-height: 0; padding: 18px 24px 0;
+  background: radial-gradient(120% 70% at 50% 0%, #2a241c 0%, var(--bg) 70%); }
+.cam { position: absolute; top: 14px; right: 16px; width: 176px; background: #0d0c0a; border: 1px solid #3a352c; border-radius: 4px; overflow: hidden; z-index: 2; }
+.cam .pic { aspect-ratio: 16 / 9; background:
+  radial-gradient(28% 40% at 50% 46%, #3d3326 0 60%, transparent 61%),
+  radial-gradient(48% 50% at 50% 118%, #2c261d 0 70%, transparent 71%), #15130f; }
+.cam .cap { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font: 600 11px/1.3 var(--font-ui); color: var(--text-2); }
+.cam .cap .lampdot { width: 7px; height: 7px; }
+
+/* the stand: the paper again, the line now and the next, at the top of the screen, under the laptop's camera */
+.stand { justify-self: start; width: min(760px, calc(100% - 196px)); }
+.stand-sheet { background: var(--paper) var(--grain); color: var(--ink); padding: 14px 28px 20px; box-shadow: var(--shadow-2); position: relative; }
+.stand-sheet::before { content: ''; position: absolute; left: 50%; top: -7px; width: 90px; height: 14px; transform: translateX(-50%); background: #3a3328; border-radius: 2px; }
+.stand-slate { display: flex; align-items: baseline; gap: 10px; font: 600 12px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.stand-slate .grow { flex: 1; }
+.stand-slate .next-chord { color: var(--ink); }
+.stand-slate .next-chord b { font: 700 18px/1 var(--font-hand); letter-spacing: 0; text-transform: none; }
+.now { margin: 16px 0 0; font: 400 46px/1.15 var(--font-hand); padding-top: .78em; position: relative; }
+.now .w { position: relative; display: inline; }
+.now .c { position: absolute; left: 0; top: -.95em; font: 700 31px/1 var(--font-hand); color: var(--ink); white-space: nowrap; }
+.now .sung { background: linear-gradient(transparent 58%, var(--marker) 58%, var(--marker) 92%, transparent 92%); }
+.now .at { box-shadow: inset 0 -3px 0 var(--ink); }
+.next { margin: 14px 0 0; font: 400 28px/1.2 var(--font-hand); color: var(--ink-2); padding-top: .8em; position: relative; }
+.next .w { position: relative; display: inline; }
+.next .c { position: absolute; left: 0; top: -.95em; font: 700 20px/1 var(--font-hand); color: var(--ink-3); white-space: nowrap; }
+.next-tag { font: 600 11px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-right: 10px; vertical-align: 6px; }
+.keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; margin: 12px 0 0; font: 600 13px/1 var(--font-ui); color: var(--text-2); }
+.keys span { display: inline-flex; gap: 6px; align-items: center; }
+
+.floor { min-height: 0; position: relative; opacity: .5; }
+.floor::after { content: 'The room is dimmed while you sing. You hear guitar take 2 and its double; you don\2019t hear yourself through the room.'; position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font: 400 13px/1.4 var(--font-ui); color: var(--text-3); }
+.talk { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: var(--rule); color: var(--text); font-size: 14px; }
+.talk i { width: 7px; height: 7px; background: var(--lamp); flex: none; }
+.parts { display: flex; gap: 8px; padding: 0 0 14px; overflow: hidden; }
+.card { flex: 1 1 0; min-width: 0; border: var(--rule-2); padding: 8px 10px; background: var(--bg-2); }
+.card.on { border-color: var(--text-2); background: var(--bg-3); }
+.card h4 { margin: 0 0 4px; font: 700 13px/1.2 var(--font-ui); display: flex; justify-content: space-between; gap: 6px; }
+.card h4 small { font: 600 11px/1.2 var(--font-mono); color: var(--text-3); }
+.sides { display: flex; gap: 10px; font: 600 11px/1.4 var(--font-mono); color: var(--text-3); }
+.sides b { color: var(--text-2); font-weight: 600; }
+.sides .v b { color: var(--text); }
+
+/* ---------------------------------------------------------------- the paper */
+.paper { background: var(--paper) var(--grain); color: var(--ink); overflow: auto; position: relative; border-left: 1px solid #000; }
+.paper-in { padding: 18px 20px 26px 0; position: relative; }
+/* the margin rule, hand-ruled: a hairline down the left, where the tick sits */
+.paper-in::before { content: ''; position: absolute; top: 0; bottom: 0; left: 40px; width: 1px; background: var(--paper-rule); }
+.sticky { position: sticky; top: 0; z-index: 2; background: var(--paper) var(--grain); padding: 14px 0 2px; margin-top: -18px; border-bottom: 1px solid var(--paper-rule); }
+.head { padding-left: 54px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.title { margin: 0; font: 700 30px/1.05 var(--font-hand); flex: 1 1 auto; }
+.slate { font: 600 11px/1.6 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); width: 100%; }
+.flow { padding-left: 54px; display: flex; gap: 2px 8px; flex-wrap: wrap; margin: 4px 0 8px; font: 600 13px/1.5 var(--font-mono); color: var(--ink-3); }
+.flow .now-f { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.ptools { padding-left: 54px; display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 10px; font: 400 13px/1.3 var(--font-ui); color: var(--ink-2); }
+.ptools button, .empty button { font: 600 13px/1 var(--font-ui); color: var(--ink); background: none; border: 1px solid var(--ink-3); border-radius: var(--r-press); height: 30px; padding: 0 10px; cursor: pointer; }
+.ptools button[aria-disabled="true"], .empty button[aria-disabled="true"] { color: var(--ink-3); border-style: dashed; cursor: default; }
+
+/* the takes column's head */
+.colhead { display: grid; grid-template-columns: minmax(0, 1fr) 128px; padding-left: 54px; font: 300 14px/1 var(--font-hand); color: var(--pencil); margin-bottom: -6px; }
+.colhead span:last-child { text-align: left; padding-left: 8px; }
+
+.sec { margin: 0 0 6px; }
+.sec h3 { margin: 8px 0 0; padding-left: 54px; font: 700 18px/1.2 var(--font-hand); display: flex; align-items: baseline; gap: 10px; }
+.sec h3 .box { border: 2px solid var(--ink); border-radius: 3px 6px 4px 5px; padding: 0 7px; transform: rotate(-1deg); display: inline-block; }
+.sec h3 small { font: 300 14px/1 var(--font-hand); color: var(--pencil); }
+
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 128px; align-items: end; position: relative; }
+.ln { position: relative; padding: 0 6px 0 54px; font: 400 21px/1.42 var(--font-hand); min-height: 1.5em; border-bottom: 1px solid var(--paper-rule); white-space: pre-wrap; }
+.ln.ch { padding-top: 1.05em; }
+.ln .w { position: relative; display: inline; }
+.ln .c { position: absolute; left: 0; top: -1.05em; font: 700 17px/1 var(--font-hand); color: var(--ink); white-space: nowrap; }
+.ln .m { position: absolute; left: 0; top: -1.05em; font: 700 21px/1 var(--font-hand); color: var(--pencil); white-space: nowrap; }
+.ln .br { font: 400 15px/1 var(--font-ui); color: var(--pencil); margin-left: 5px; position: relative; top: -.45em; }
+.ln .em { text-decoration: underline; text-decoration-color: var(--pencil); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.ln.bars { font: 700 18px/1.5 var(--font-hand); letter-spacing: .02em; word-spacing: .25em; }
+.ln.hl .br, .ln.hl .m { color: var(--ink-2); }   /* pencil on the marker is under AA (4.3:1) */
+.ln.hl { background: linear-gradient(transparent 52%, var(--marker) 52%, var(--marker) 90%, transparent 90%) no-repeat 54px 0 / calc(100% - 60px) 100%; }
+/* the pencil tick: the line under the playhead */
+.ln.tick::before { content: ''; position: absolute; left: 24px; bottom: .6em; width: 12px; height: 2px; background: var(--ink); transform: rotate(-20deg); }
+.struck { display: block; padding-left: 54px; font: 300 15px/1.2 var(--font-hand); color: var(--pencil); text-decoration: line-through; margin-top: 4px; }
+.struck span { text-decoration: none; display: inline-block; font-size: 12px; margin-left: 6px; font-family: var(--font-ui); }
+/* an alternate kept in the margin, in pencil, beside its line */
+.alt { position: absolute; right: 24px; top: 2px; font: 300 15px/1.1 var(--font-hand); color: var(--pencil); transform: rotate(-2.5deg); white-space: nowrap; }
+.alt::before { content: '↙ '; }
+/* a byline: the author's name in their ink, at the size of the text it signs (CLAUDE.md; ui/dom.js byline) */
+.by-agent { color: var(--ink-agent); font-weight: 400; }
+
+/* takes: the margin's take numbers, the circled one plays that line */
+.tk { display: flex; align-items: center; gap: 5px; padding: 0 0 4px 8px; font: 400 18px/1 var(--font-hand); color: var(--ink-2); border-bottom: 1px solid var(--paper-rule); min-height: 100%; align-self: stretch; align-items: flex-end; }
+.tk span { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 26px; }
+.tk .pick { color: var(--ink); font-weight: 700; }
+.tk .pick::before { content: ''; position: absolute; inset: -1px -3px 0 -3px; border: 2px solid var(--ink); border-radius: 52% 46% 50% 44% / 50% 54% 44% 52%; transform: rotate(-8deg); }
+.tk .scr { color: var(--pencil); font-weight: 300; }
+.tk sup { font: 700 19px/1 var(--font-ui); color: var(--ink); position: absolute; right: -14px; top: -6px; }
+.tk span:has(sup) { margin-right: 12px; }
+.tk .live { color: var(--ink); font-weight: 700; }
+.tk .live::after { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--lamp); box-shadow: 0 0 0 1px #8a6a1e; margin-left: 3px; }
+.tk .none { font: 300 14px/1 var(--font-hand); color: var(--pencil); }
+.foot { padding: 4px 0 0 54px; font: 300 15px/1.35 var(--font-hand); color: var(--pencil); }
+
+/* the empty verse: chords, no words, and the offer */
+.empty { margin: 8px 6px 4px 54px; padding: 10px 12px 12px; border: 1.5px dashed var(--ink-3); border-radius: 6px 3px 5px 4px; }
+.empty p { margin: 0 0 8px; font: 400 19px/1.3 var(--font-hand); }
+.empty .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.empty small { display: block; margin-top: 8px; font: 400 12px/1.35 var(--font-ui); color: var(--ink-3); }
+
+.recall { margin: 12px 6px 0 54px; font: 400 17px/1.35 var(--font-hand); color: var(--ink-2); }
+.recall b { font-weight: 700; }
+.legend { margin: 16px 16px 0 54px; padding-top: 8px; border-top: 1px solid var(--paper-rule); font: 400 12px/1.6 var(--font-ui); color: var(--ink-3); }
+.legend b { font: 700 15px/1 var(--font-hand); color: var(--ink); margin-right: 2px; }
+
+/* ---------------------------------------------------------------- phone: the stand on top, the paper under it */
+@media (max-width: 760px) {
+  body { overflow: auto; }
+  .app { height: auto; min-height: 100vh; }
+  .top { gap: 10px; padding: 0 16px; }
+  .top .tool.cam-t, .top .where { display: none; }
+  .room { grid-template-columns: 1fr; }
+  .stage { padding: 12px 16px 0; grid-template-rows: auto auto auto; }
+  .cam { position: static; width: 120px; justify-self: end; margin: 0 0 10px; order: -1; display: none; }
+  .stand { width: 100%; justify-self: stretch; }
+  .stand-sheet { padding: 12px 16px 14px; }
+  .now { font-size: 30px; }
+  .now .c { font-size: 21px; }
+  .next { font-size: 20px; margin-top: 10px; }
+  .next .c { font-size: 15px; }
+  .keys { gap: 6px 14px; font-size: 12px; margin: 10px 0 12px; }
+  .floor, .parts { display: none; }
+  .talk { font-size: 13px; padding: 8px 0; }
+  .paper { border-left: 0; overflow: visible; }
+  .sticky { position: static; border-bottom: 0; }
+  .paper-in { padding: 14px 8px 22px 0; }
+  .paper-in::before { left: 26px; }
+  .head, .flow, .ptools, .colhead, .sec h3, .foot { padding-left: 36px; }
+  .title { font-size: 26px; }
+  .row, .colhead { grid-template-columns: minmax(0, 1fr) 84px; }
+  .ln { padding-left: 36px; font-size: 18px; }
+  .ln .c { font-size: 15px; }
+  .ln .m { font-size: 15px; }
+  .ln.bars { font-size: 16px; word-spacing: .1em; }
+  .ln.hl { background-position: 36px 0; background-size: calc(100% - 40px) 100%; }
+  .ln.tick::before { left: 12px; }
+  .struck { padding-left: 36px; }
+  .alt { position: static; grid-column: 1 / -1; display: block; padding: 2px 0 0 36px; transform: none; font-size: 14px; }
+  .tk { gap: 2px; padding-left: 4px; font-size: 16px; }
+  .tk span { min-width: 17px; }
+  .empty, .recall, .legend { margin-left: 36px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <span class="brand">Overdub</span>
+    <span class="where">The front room · <b>Porch Light Waltz</b></span>
+    <span class="gap"></span>
+    <span class="tool cam-t"><span class="lampdot"></span>Camera <kbd>V</kbd></span>
+    <span class="tool rolling"><span class="lampdot"></span>Voice take 3 · Chorus</span>
+  </header>
+
+  <main class="room">
+    <!-- the stage while a voice take rolls: the stand at eye level under the laptop's camera; nothing else takes a key -->
+    <section class="stage" aria-label="The stage, recording">
+      <div class="cam" aria-label="The camera, mirrored">
+        <div class="pic"></div>
+        <div class="cap"><span class="lampdot"></span><span>Filming take 3</span></div>
+      </div>
+
+      <div class="stand" aria-live="off">
+        <div class="stand-sheet" role="region" aria-label="The line you're singing">
+          <div class="stand-slate">
+            <span>Chorus · bar 3 of 8</span>
+            <span class="grow"></span>
+            <span class="next-chord">next chord <b>Em</b></span>
+          </div>
+          <p class="now" aria-label="Now: Down by the water line">
+            <span class="w sung"><span class="c">D</span>Down by </span><span class="w at">the </span><span class="w"><span class="c">Em</span>water line</span>
+          </p>
+          <p class="next" aria-label="Next: I'll keep the light on"><span class="next-tag">next</span><span class="w"><span class="c">C</span>I'll keep the </span><span class="w"><span class="c">G</span>light on</span></p>
+        </div>
+        <div class="keys">
+          <span><kbd>Space</kbd> stop</span>
+          <span><kbd>R</kbd> start again</span>
+          <span><kbd>Esc</kbd> toss it</span>
+        </div>
+      </div>
+
+      <div class="floor"></div>
+
+      <div class="talk"><i></i>Chorus, voice take 3. You’re hearing guitar take 2 and its double. Headphones on.</div>
+      <nav class="parts" aria-label="The parts">
+        <div class="card"><h4>Verse 1 <small>8 bars</small></h4><div class="sides"><span>L <b>2</b></span><span>R <b>1</b></span><span class="v">V <b>2</b></span></div></div>
+        <div class="card on"><h4>Chorus <small>8 bars</small></h4><div class="sides"><span>L <b>3</b></span><span>R <b>1</b></span><span class="v">V <b>2 +1</b></span></div></div>
+        <div class="card"><h4>Verse 2 <small>8 bars</small></h4><div class="sides"><span>L <b>1</b></span><span>R <b>1</b></span><span class="v">V <b>0</b></span></div></div>
+        <div class="card"><h4>Chorus <small>8 bars</small></h4><div class="sides"><span>L <b>1</b></span><span>R <b>1</b></span><span class="v">V <b>0</b></span></div></div>
+      </nav>
+    </section>
+
+    <!-- the paper: the kitchen's sheet, in the hand, with the takes in its margin -->
+    <section class="paper" aria-label="The singing sheet">
+      <div class="paper-in">
+        <div class="sticky">
+        <div class="head">
+          <h2 class="title">Porch Light Waltz</h2>
+          <div class="slate">Capo 2 · Sounds in A · 3/4 · ~96 BPM</div>
+        </div>
+        <div class="flow" aria-label="The song in order"><span>V1</span>·<span class="now-f">C</span>·<span>V2</span>·<span>C</span></div>
+        </div>
+        <div class="ptools">
+          <button type="button" aria-disabled="true">Sing it all the way through</button>
+          <button type="button" aria-disabled="true">Hear it line by line</button>
+          <button type="button" aria-pressed="false">Print the words</button>
+        </div>
+
+        <div class="colhead" aria-hidden="true"><span></span><span>takes</span></div>
+
+        <!-- VERSE 1: take 1 a scratch (sung with the guitar), take 2 the keeper -->
+        <div class="sec">
+          <h3><span class="box">Verse 1</span><small>2 takes · 1 was scratch</small></h3>
+          <div class="row">
+            <div class="ln ch"><span class="w"><span class="c">G</span>Left the porch light </span><span class="w"><span class="c">Em</span>on for you</span><span class="br" title="breathe">✓</span></div>
+            <div class="tk" aria-label="Takes: 1 scratch, 2 plays"><span class="scr">1</span><span class="pick">2</span></div>
+          </div>
+          <div class="row">
+            <span class="alt">the moths don’t mind <span class="by-agent">· Claude</span></span>
+            <div class="ln ch"><span class="w"><span class="c">C</span>Moths are keeping </span><span class="w"><span class="c">D</span>time</span></div>
+            <div class="tk" aria-label="Takes: 1 scratch, 2 plays, not sure"><span class="scr">1</span><span class="pick">2<sup>?</sup></span></div>
+          </div>
+          <span class="struck">Coffee’s cold, the radio’s low <span>(take 1’s words)</span></span>
+          <div class="row">
+            <div class="ln ch"><span class="w"><span class="c">G</span>Kettle’s cold, the </span><span class="w"><span class="c">Em</span>radio’s low</span></div>
+            <div class="tk" aria-label="Takes: 1 scratch, 2 plays, a little flat"><span class="scr">1</span><span class="pick">2<sup>♭</sup></span></div>
+          </div>
+          <div class="row">
+            <div class="ln ch"><span class="w"><span class="c">C</span>Playing </span><span class="w"><span class="c">D</span><span class="m" style="left:1.6em">↑</span>half a </span><span class="w"><span class="c">G</span>rhyme</span></div>
+            <div class="tk" aria-label="Takes: 1 scratch, 2 plays"><span class="scr">1</span><span class="pick">2</span></div>
+          </div>
+        </div>
+
+        <!-- CHORUS: takes 1 and 2 kept, take 3 rolling, at line 2 -->
+        <div class="sec">
+          <h3><span class="box">Chorus</span><small>2 takes, the third rolling</small></h3>
+          <div class="row">
+            <div class="ln ch"><span class="w"><span class="c">C</span>Come home the </span><span class="w"><span class="c">G</span><span class="em">long</span> way</span></div>
+            <div class="tk" aria-label="Takes: 1, 2 plays, 3 sung"><span>1</span><span class="pick">2</span><span>3</span></div>
+          </div>
+          <div class="row">
+            <div class="ln ch hl tick"><span class="w"><span class="c">D</span>Down by the </span><span class="w"><span class="c">Em</span>water line</span><span class="br" title="breathe">✓</span></div>
+            <div class="tk" aria-label="Takes: 1 plays, 2, 3 recording now"><span class="pick">1</span><span>2</span><span class="live">3</span></div>
+          </div>
+          <div class="row">
+            <div class="ln ch"><span class="w"><span class="c">C</span>I’ll keep the </span><span class="w"><span class="c">G</span>light on</span></div>
+            <div class="tk" aria-label="Takes: 1 no, 2 plays"><span>1<sup>✗</sup></span><span class="pick">2</span></div>
+          </div>
+          <div class="row">
+            <div class="ln ch"><span class="w"><span class="c">D</span>One more </span><span class="w"><span class="c">G</span>time</span><span class="w"><span class="m">~</span> </span></div>
+            <div class="tk" aria-label="Takes: 1 a little sharp, 2 plays"><span>1<sup>♯</sup></span><span class="pick">2</span></div>
+          </div>
+          <div class="foot">Plays 2, 1, 2, 2</div>
+        </div>
+
+        <!-- VERSE 2: the chords copied from verse 1, no words yet -->
+        <div class="sec">
+          <h3><span class="box">Verse 2</span><small>no takes yet</small></h3>
+          <div class="row">
+            <div class="ln bars">| G &nbsp;| Em | C &nbsp;| D &nbsp;|</div>
+            <div class="tk"><span class="none">—</span></div>
+          </div>
+          <div class="row">
+            <div class="ln bars">| G &nbsp;| Em | C &nbsp;| D G |</div>
+            <div class="tk"><span class="none">—</span></div>
+          </div>
+          <div class="empty">
+            <p>No words yet. Sing it, mumbles and all, and what’s heard goes down in pencil. Or type them.</p>
+            <div class="btns">
+              <button type="button" aria-disabled="true">Sing Verse 2</button>
+              <button type="button" aria-disabled="true">Type the words</button>
+            </div>
+            <small>The words are heard on this Mac; nothing is sent. They come in as a pencil draft for you to fix.</small>
+          </div>
+        </div>
+
+        <p class="recall"><b>Chorus</b> again at the end, as written above. Its own takes: none yet.</p>
+
+        <div class="legend">
+          <b>②</b> the take that plays the line &nbsp;·&nbsp; <b>✗</b> no &nbsp;·&nbsp; <b>?</b> not sure &nbsp;·&nbsp; <b>♯ ♭</b> sharp, flat &nbsp;·&nbsp; pencil <b>✓</b> breathe, <b>↑ ↓</b> goes up, goes down, <b>~</b> hold, an underline: lean on it
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+// the paper follows the playhead (paper.js follow): the line being sung sits in the middle of the page
+const follow = () => {
+  const paper = document.querySelector('.paper'), tick = document.querySelector('.ln.tick');
+  if (!paper || !tick || paper.scrollHeight <= paper.clientHeight) return;
+  const a = paper.getBoundingClientRect(), b = tick.getBoundingClientRect();
+  paper.scrollTop += b.top - a.top - paper.clientHeight / 2 + b.height;
+};
+document.fonts.ready.then(follow);
+</script>
+</body>
+</html>

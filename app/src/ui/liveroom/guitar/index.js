@@ -65,6 +65,8 @@
 //   R.parts = { room, shop, drummer, start, takes, tape }   each stream's API once mounted (null before)
 //   R.voice              singing with the guitar (./voice.js; added beside the frozen R): the input split to Voice and
 //                        the guitar while the room's voice is on, the voice's meter by the mic, a take's voice following it
+//   R.heard              the words heard from singing (./heard.js; the singing sheet's stream C, mounted after the
+//                        streams so it finds the paper): drafts in pencil on the paper, a voice take's line times
 //
 // A stream's module: export function mount(R) -> { press?(id) -> { ok, error? } | false, back?() -> bool, frame?(now),
 //   unmount?(), ...its API }. press: the actions it owns (OWNER below); false for one it doesn't know. back: Esc,
@@ -115,6 +117,7 @@ import * as tape from './tape.js';
 import { mountFilm } from './film.js';
 import { mountFront } from './front.js';
 import { mountVoice } from './voice.js';
+import { mountHeard } from './heard.js';
 
 export const ORDER = ['room', 'shop', 'drummer', 'start', 'takes', 'tape'];
 const MODULES = { room, shop, drummer, start, takes, tape };
@@ -324,6 +327,8 @@ function mountGuitar(el, ctx) {
   // the front room's setup (./front.js): its header button and sheet, the level button on the meter
   let front = null;
   try { front = mountFront(R); } catch (e) { console.error('guitar room: the front room’s setup', e); }
+  // the words heard from singing (./heard.js): after the streams, so the paper is there to draw on
+  try { R.heard = mountHeard(R); } catch (e) { console.error('guitar room: the words heard', e); R.heard = null; }
   const offKeys = installKeys({ ui, gr: () => gr, run: () => L.run, live: () => !!L.open && L.screen === 'guitar', press: (id) => press(id) });
   camera.refit();
 
@@ -347,12 +352,14 @@ function mountGuitar(el, ctx) {
       }
       if (front?.frame) { try { front.frame(now); } catch (e) { console.error('guitar room frame: the front room’s setup', e); front.frame = null; } }
       R.voice?.frame(now);
+      if (R.heard?.frame) { try { R.heard.frame(now); } catch (e) { console.error('guitar room frame: the words heard', e); R.heard.frame = null; } }
     },
     unmount() {
       offKeys();
       try { film?.unmount(); } catch (e) { console.error('guitar room unmount: the camera', e); }
       try { front?.unmount(); } catch (e) { console.error('guitar room unmount: the front room’s setup', e); }
       try { R.voice?.unmount(); } catch (e) { console.error('guitar room unmount: the voice', e); }
+      try { R.heard?.unmount(); } catch (e) { console.error('guitar room unmount: the words heard', e); }
       for (const name of [...ORDER].reverse()) { try { views[name]?.unmount?.(); } catch (e) { console.error('guitar room unmount', name, e); } }
       offCam(); offRig(); rig.dispose(); camera.dispose();
       try { app.input?.audio?.monitorVia?.(null); } catch { /* fine */ }

@@ -37,6 +37,13 @@
 //         lines ("heard: down by the water line", stream C): rows [{ line, text }], line the sheet line id it drafts
 //         (null: an offered new line, after the section's last), text what was heard; Keep and Fix under the section
 //         call keep() and fix(). rows null (or []) clears the section's draft. Drafts are never in the song
+//         Drawn (stream C): each row under its line in pencil ("heard: ..."), the offered new lines after the last, then
+//         Keep and Fix. Fix turns the rows into fields in pencil and writes what's typed back into each row object as
+//         it's typed (the rows are the caller's, kept by reference), so keep() reads the words as fixed; Enter in one
+//         keeps, Esc leaves the fields. While a draft is being fixed, editing() is true (the room's keys stand aside).
+//         Additions to the third argument, each optional: note (a pencil line under the rows: why there's no draft, or
+//         where the words are heard), get (a "Get it" button: Chrome's speech pack, input/words.js install(), from that
+//         press), again (a "Hear the words again" button). rows [] with a note or a button shows those alone
 //
 // Every edit is one store.dispatch by 'you': sheet.line.set (the line in its inline form, each chord on its syllable),
 // sheet.line.add, sheet.line.remove, sheet.section.add, sheet.set { capo }. The house's lines (by 'overdub') carry no
@@ -81,6 +88,13 @@ const CSS = `
 .pp-row button { flex: none; font: 700 14px/1 var(--font-mono); color: var(--ink); background: none; border: 1px solid var(--ink-3); min-width: 44px; height: 32px; padding: 0 8px; cursor: pointer; }
 .pp-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .pp-tools button { font: 400 14px/1 var(--font-ui); color: var(--ink); background: none; border: 1px solid var(--ink-3); height: 32px; padding: 0 12px; cursor: pointer; }
+.pp-draft { display: block; padding-left: 18px; color: var(--ink-3); font-size: 15px; line-height: 1.4; margin: 0 0 4px; }
+.pp-draft .pp-heard { font: 600 12px/1.4 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.pp-draft input { width: calc(100% - 8ch); box-sizing: border-box; font: 400 15px/1.4 var(--font-ui); color: var(--ink-2); background: transparent; border: 0; border-bottom: 1px dashed var(--ink-3); padding: 1px 0; outline: none; }
+.pp-draft-note { display: block; padding-left: 18px; color: var(--ink-3); font-size: 15px; line-height: 1.4; margin: 2px 0 4px; }
+.pp-draft-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px 18px; }
+.pp-draft-tools button { font: 400 14px/1 var(--font-ui); color: var(--ink); background: none; border: 1px dashed var(--ink-3); height: 30px; padding: 0 10px; cursor: pointer; }
+.pp-draft-tools button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .pp-paste { width: 100%; min-height: 12em; box-sizing: border-box; font: 400 15px/1.5 var(--font-mono); color: var(--ink); background: transparent; border: 1px solid var(--ink-3); padding: 8px; }
 @media (max-width: 760px) { .pp { font-size: 14px; line-height: 17px; padding: 14px 16px 20px; } .pp-line { min-height: 2em; } .pp-edit input { font-size: 16px; } .pp-row button { height: 44px; } }
 `;
@@ -106,6 +120,8 @@ export function createPaper({ app, store, say = () => {}, look = 'print', margin
   // (the singing sheet's, drawn by its stream A: kept here so the options are read once)
   void margin; void following;
   let printed = '', editing = null, ticked = null, takeWords = new Map(), pasting = false;
+  // (the words heard from singing, by sheet section: { rows, keep, fix, note, get, again, fixing }; never the song's)
+  const drafts = new Map();
 
   const sheet = () => sheetOf(store.get());
   const dispatch = (ops, label) => {
@@ -194,7 +210,8 @@ export function createPaper({ app, store, say = () => {}, look = 'print', margin
     const key = shapesKey(sh, p);
     for (const sec of sh.sections) {
       const box = h('div.pp-sec', { dataset: { section: sec.id } }, h('h3', `[${sec.name}]`));
-      for (const line of sec.lines) box.append(editing && editing.line === line.id ? editorEl(sec, line, key) : lineEl(sec, line, key));
+      for (const line of sec.lines) box.append(editing && editing.line === line.id ? editorEl(sec, line, key) : lineEl(sec, line, key), ...draftEls(sec, line.id));
+      box.append(...draftEls(sec, null));
       el.append(box);
     }
     el.append(h('div.pp-tools',
@@ -203,6 +220,41 @@ export function createPaper({ app, store, say = () => {}, look = 'print', margin
       h('button', { onclick: () => addSection('Bridge') }, 'Bridge'),
       h('button', { onclick: openPaste }, 'Paste a song')));
     if (editing) queueMicrotask(() => { const i = el.querySelector('.pp-edit input'); if (i && document.activeElement !== i) { i.focus(); const at = editing.at ?? i.value.length; i.setSelectionRange(at, at); } });
+  }
+
+  // a section's draft, in pencil: the rows under a line (lineId), or (null) the offered new lines, the note and the
+  // buttons after the last line
+  function draftEls(sec, lineId) {
+    const d = drafts.get(sec.id);
+    if (!d) return [];
+    const known = new Set(sec.lines.map((l) => l.id));
+    const rows = d.rows.filter((r) => (lineId == null ? !r.line || !known.has(r.line) : r.line === lineId));
+    const out = rows.map((r) => {
+      if (!d.fixing) return h('span.pp-draft', { 'aria-label': `heard: ${r.text}` }, h('span.pp-heard', 'heard'), ' ', r.text);
+      const input = h('input', { type: 'text', value: r.text, maxLength: 200, 'aria-label': `${sec.name}: heard`, spellcheck: 'true' });
+      input.addEventListener('input', () => { r.text = input.value; });
+      input.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') { e.preventDefault(); d.fixing = false; d.keep?.(); }
+        else if (e.key === 'Escape') { e.preventDefault(); d.fixing = false; draw(); }
+      });
+      return h('span.pp-draft', h('span.pp-heard', 'heard'), ' ', input);
+    });
+    if (lineId != null) return out;
+    if (d.note) out.push(h('span.pp-draft-note', d.note));
+    const btns = [];
+    if (d.rows.length && d.keep) btns.push(h('button', { onclick: () => { d.fixing = false; d.keep(); } }, 'Keep'));
+    if (d.rows.length && !d.fixing) btns.push(h('button', { onclick: () => { d.fixing = true; draw(); queueMicrotask(() => el.querySelector(`.pp-sec[data-section="${sec.id}"] .pp-draft input`)?.focus()); d.fix?.(); } }, 'Fix'));
+    if (d.get) btns.push(h('button', { onclick: () => d.get() }, 'Get it'));
+    if (d.again) btns.push(h('button', { onclick: () => d.again() }, 'Hear the words again'));
+    if (btns.length) out.push(h('div.pp-draft-tools', { role: 'group', 'aria-label': `${sec.name}: the words heard` }, ...btns));
+    return out;
+  }
+  function draft(sectionId, rows, { keep = null, fix = null, note = null, get = null, again = null } = {}) {
+    const list = Array.isArray(rows) ? rows.filter((r) => r && typeof r.text === 'string') : [];
+    if (!list.length && !note && !get && !again) drafts.delete(sectionId);
+    else drafts.set(sectionId, { rows: list, keep, fix, note: note ? String(note) : null, get, again, fixing: false });
+    if (!editing) draw();
   }
 
   // a line being edited: its inline form ("Somewhere a [G]paper [Em]moon"), the chord row above it
@@ -344,18 +396,18 @@ export function createPaper({ app, store, say = () => {}, look = 'print', margin
   const off = store.on('change', () => {
     const p = store.get();
     const now = JSON.stringify([sheetOf(p), p.title, p.sections, p.tempo, p.meter, roomOf(p)?.parts]);
-    if (now !== printed && !editing) draw();
+    if (now !== printed && !editing && ![...drafts.values()].some((d) => d.fixing)) draw();
   });
   return {
     el,
     frame() { if (!editing && !pasting) follow(); },
-    editing: () => !!editing || pasting,
+    editing: () => !!editing || pasting || [...drafts.values()].some((d) => d.fixing),
     markTake() { takeWords = new Map(); for (const s of sheet()?.sections || []) for (const l of s.lines) takeWords.set(l.id, lineWords(l.text)); },
     paste,
     redraw: draw,
-    // (the singing sheet's slots: stubs until its stream A draws them, the shapes frozen above)
+    // (the singing sheet's slots: stand() a stub until its stream A draws it; draft() drawn, stream C's)
     stand: () => null,
-    draft: (sectionId, rows, cbs = {}) => { void sectionId; void rows; void cbs; },
+    draft,
     unmount() { try { off?.(); } catch { /* gone */ } el.remove(); },
   };
 }

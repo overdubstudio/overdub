@@ -9,10 +9,14 @@
 //   both; a second take kept, ↑ picks take 1 and its voice with it; the other side (D) is the guitar alone, Voice as it
 //   was; a third take tossed takes both out; the film is
 //   filed under both recordings and cuts as one shot; the voice off lets the input go back to one channel; no page
-//   errors. Screenshots tools/.out/liveroom/voice-*.png
+//   errors. Then singing over the guitar, with the two-device shim (fake.js twoDevices: a Scarlett and the MacBook's own
+//   mic): a guitar take on the interface; ⇧V asks for headphones and N records nothing; ⇧V and Y count a voice take in
+//   on the built-in mic, singing set over the guitar in the take's one step, the input back on the Scarlett once it's
+//   in; a second doesn't ask, both kept, ↑ picks take 1; Esc mid-take puts the input back and nothing in; Yes, with the
+//   guitar stays refused after a take. Screenshots tools/.out/liveroom/voice-*.png, voice-over-*.png
 import path from 'node:path';
 import { openRoom, press, history } from './harness.js';
-import { voice, writeWav, rng, mix } from './fake.js';
+import { voice, writeWav, rng, mix, twoDevices } from './fake.js';
 
 export const name = 'voice';
 export const pages = true;
@@ -58,6 +62,11 @@ const SING = () => {
 
 export async function run(T, ctx) {
   if (!ctx.pages) return;
+  await singWith(T, ctx);
+  await singOver(T, ctx);
+}
+
+async function singWith(T, ctx) {
   const secs = 90;
   const wav = writeWav(path.join(ctx.out, 'voice-two.wav'), { sr: SR, channels: [mix([{ buf: sung(secs), at: 0.2 }], { length: secs * SR }), plucks(secs)] });
   const s = await openRoom('/app/?room', { fake: wav, name: 'voice' });
@@ -189,5 +198,187 @@ export async function run(T, ctx) {
   } catch (e) {
     T.ok(false, `singing with it: ${String(e?.message || e).split('\n')[0]}`);
     await shot('fail');
+  } finally { await s.close(); }
+}
+
+// Singing over the guitar (docs/research/SINGING-SHEET.md §4.2-§4.5): the two-device shim (fake.js twoDevices: the
+// Scarlett playing the guitar's plucks, the MacBook's own mic a sung line at −18 dBFS); the front room, a guitar take
+// on the interface, kept; ⇧V asks for headphones first and records nothing on N; ⇧V and Y count a voice take in on the
+// built-in mic (singing set over the guitar in the take's one step), the input back on the Scarlett once it's in;
+// Keep; a second voice take doesn't ask, both kept, the newest playing, ↑ picks take 1; a third tossed with Esc while
+// it records puts the input back and the song as it was; Yes, with the guitar stays refused after a take.
+async function singOver(T, ctx) {
+  const secs = 90;
+  const wav = writeWav(path.join(ctx.out, 'voice-over.wav'), { sr: SR, channels: [plucks(secs, 29)] });
+  const s = await openRoom('/app/?room', { fake: wav, name: 'voice-over', init: [twoDevices, { micPeak: -18 }] });
+  const { page, E } = s;
+  const shot = (n) => page.screenshot({ path: path.join(ctx.out, `voice-over-${n}.png`) }).catch(() => {});
+  const waitFor = (fn, arg, ms = 30000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 50 });
+  const said = () => E(() => (window.__vsaid || []).slice());
+  const lastSaid = async (re) => (await said()).filter((t) => re.test(t)).at(-1) || '';
+  const state = () => E(() => {
+    const o = window.overdub, p = o.store.get(), room = p.room || {}, st = o.input.audio.state, R = document.querySelector('.gr')?.__gr;
+    const clips = (id) => (p.tracks.find((t) => t.id === id)?.clips || []).filter((c) => c.kind === 'audio').map((c) => ({ id: c.id, asset: c.asset, start: c.start, length: c.length, mute: !!c.mute, name: c.name || '' }));
+    return {
+      voice: room.voice || 'none', voiceClips: clips(room.tracks?.voice), guitar: clips(room.tracks?.guitarL), label: st.label, kind: st.inputKind, open: st.open, monitoring: st.monitoring,
+      run: o.ui.state.liveRoom.run, overlay: R?.gr.overlay || null, take: R?.gr.take ? { side: R.gr.take.side, clip: R.gr.take.clip, track: R.gr.take.track } : null,
+      steps: o.store.history.length, mic: window.__twoDevices?.mic || 0, away: !!R?.gr.voiceAway, card: o.ui.state.liveRoom.card,
+      outputs: JSON.parse(localStorage.getItem('overdub:room') || '{}').outputs || {},
+      title: document.querySelector('.gr-sheet[data-sheet="review"] h2')?.textContent || '',
+    };
+  });
+  // a take: the key, a few seconds once it records, Space, the review up
+  async function take(key, ms = 4200) {
+    await press(page, key);
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'take', null, 20000);
+    await page.waitForTimeout(ms);
+    const during = await state();
+    await press(page, 'Space');
+    await waitFor(() => window.overdub.ui.state.liveRoom.gr.overlay === 'review', null, 20000);
+    await page.waitForTimeout(150);
+    return during;
+  }
+  const home = () => waitFor(() => { const st = window.overdub.input.audio.state; return st.open && st.label === 'Scarlett Solo USB' && !document.querySelector('.gr')?.__gr?.gr.voiceAway; }, null, 15000).catch(() => {});
+  try {
+    await E(FRONT);
+    await waitFor(() => window.overdub.ui.state.liveRoom.screen === 'guitar' && !!document.querySelector('.gr')?.__gr?.parts?.takes, null, 15000).catch(() => {});
+    await E(async () => {
+      const o = window.overdub;
+      await o.engine.start?.();
+      await o.input.audio.openBest({ role: 'instrument', capture: true });
+      document.querySelector('.gr').__gr.deck.latency = 0;
+    });
+    const st0 = await state();
+    const devs = await E(async () => (await window.overdub.input.audio.devices()).map((d) => `${d.label} (${d.kind})`));
+    T.ok(st0.open && st0.label === 'Scarlett Solo USB' && st0.kind === 'interface' && devs.includes('MacBook Pro Microphone (mic)'),
+      `two inputs, as a MacBook with a Scarlett has: ${devs.join(', ')}; the guitar opens on ${st0.label} (${st0.kind})`);
+
+    // a guitar take on the interface, kept
+    await take('KeyR');
+    await press(page, 'Enter');
+    await page.waitForTimeout(300);
+    const st1 = await state();
+    T.ok(st1.guitar.length === 1 && st1.voice === 'none' && st1.label === 'Scarlett Solo USB' && st1.mic === 0, `a guitar take on the Scarlett, kept (${st1.guitar.length} on Guitar L), the MacBook’s mic never opened`);
+
+    // ⇧V: headphones first; N records nothing
+    const h0 = st1.steps;
+    await press(page, 'Shift+KeyV');
+    await page.waitForTimeout(300);
+    const ask = await state(), askLine = await lastSaid(/^Headphones on/);
+    await shot('phones');
+    T.ok(ask.overlay === 'phones' && ask.run === 'idle' && ask.mic === 0 && ask.steps === h0 && askLine === 'Headphones on? On speakers the guitar gets into the mic.',
+      `⇧V on the part asks first, and nothing counts in (“${askLine}”; the run ${ask.run}, ${ask.steps - h0} steps)`);
+    await press(page, 'KeyN');
+    await page.waitForTimeout(300);
+    const no = await state(), noLine = await lastSaid(/needs headphones/);
+    T.ok(no.overlay === null && no.run === 'idle' && no.mic === 0 && no.steps === h0 && noLine === 'A voice take needs headphones: on speakers the guitar gets into the mic.' && no.outputs.default === 'speakers',
+      `on speakers nothing records (“${noLine}”), the answer kept for the output as the kitchen keeps it (${JSON.stringify(no.outputs)})`);
+
+    // ⇧V and Y: the voice take, on the built-in mic
+    await press(page, 'Shift+KeyV');
+    await waitFor(() => window.overdub.ui.state.liveRoom.gr.overlay === 'phones', null, 5000).catch(() => {});
+    await press(page, 'KeyY');
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'take', null, 20000);
+    await page.waitForTimeout(4200);
+    const rec1 = await state();
+    await shot('take');
+    await press(page, 'Space');
+    await waitFor(() => window.overdub.ui.state.liveRoom.gr.overlay === 'review', null, 20000);
+    await page.waitForTimeout(200);
+    const rv1 = await state(), in1 = await lastSaid(/^Voice take/);
+    T.ok(rec1.label === 'MacBook Pro Microphone' && rec1.kind === 'mic' && !rec1.monitoring && rec1.mic >= 1 && rec1.voice === 'over' && rec1.outputs.default === 'headphones',
+      `Y counts the voice take in on ${rec1.label} (${rec1.kind}, monitoring ${rec1.monitoring ? 'on' : 'off'}), singing set over the guitar; the output kept as headphones`);
+    T.ok(rv1.take?.side === 'V' && rv1.voiceClips.length === 1 && rv1.voiceClips[0].name.endsWith('· voice 1') && rv1.steps === h0 + 1 && /voice take 1$/.test(rv1.title) && /^Voice take 1 is in: .+, \d:\d\d\. Keep it\?$/.test(in1),
+      `it lands as one step by you, singing over the guitar and the take together (“${rv1.voiceClips[0]?.name}”, the review: “${rv1.title}”; “${in1}”)`);
+    await home();
+    const back1 = await state();
+    T.ok(back1.label === 'Scarlett Solo USB' && back1.kind === 'interface' && !back1.away, `the input goes back to the guitar’s once the take’s in (${back1.label})`);
+    await shot('review');
+    await press(page, 'Enter');
+    await page.waitForTimeout(300);
+    const kept1 = await lastSaid(/^Kept/);
+    T.ok(/voice take\.$/.test(kept1), `Keep (“${kept1}”)`);
+
+    // a second voice take: no question this visit
+    const rec2 = await take('Shift+KeyV');
+    const rv2 = await state();
+    await press(page, 'Enter');
+    await page.waitForTimeout(300);
+    await home();
+    const st2 = await state();
+    const plays = (xs) => xs.filter((c) => !c.mute).map((c) => c.asset);
+    const card = await E(async () => {
+      const { readRoom } = await import('/app/src/core/liveroom/session.js');
+      const v = readRoom(window.overdub.store.get()), c = v.parts[0];
+      return { V: c.takes.V.length, playing: c.playing.V, L: c.takes.L.length };
+    });
+    // (the takes by their names: the clips sit on the track in the order the take folder left them)
+    const named = (xs, k) => xs.find((c) => c.name.endsWith(`· voice ${k}`))?.asset;
+    T.ok(rec2.overlay !== 'phones' && rec2.label === 'MacBook Pro Microphone' && rv2.take?.side === 'V' && st2.voiceClips.length === 2 && plays(st2.voiceClips).length === 1 && plays(st2.voiceClips)[0] === named(st2.voiceClips, 2) && card.V === 2 && card.L === 1 && st2.label === 'Scarlett Solo USB',
+      `a second voice take doesn’t ask; both kept (the part: L ${card.L}, V ${card.V}), the newest playing, the input back on ${st2.label}`);
+    // ↑ on the stage picks voice take 1
+    await press(page, 'ArrowUp');
+    await page.waitForTimeout(300);
+    const st3 = await state(), pick = await lastSaid(/voice take \d plays/);
+    T.ok(plays(st3.voiceClips).length === 1 && plays(st3.voiceClips)[0] === named(st3.voiceClips, 1) && plays(st3.guitar).length === 1, `↑ picks voice take 1, the guitar as it was (“${pick}”)`);
+
+    // a third, tossed with Esc while it records
+    const before = JSON.stringify(st3.voiceClips);
+    await press(page, 'Shift+KeyV');
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'take', null, 20000);
+    await page.waitForTimeout(1500);
+    const rec3 = await state();
+    await press(page, 'Escape');
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle', null, 10000).catch(() => {});
+    await home();
+    const st4 = await state();
+    T.ok(rec3.label === 'MacBook Pro Microphone' && JSON.stringify(st4.voiceClips) === before && st4.label === 'Scarlett Solo USB' && st4.kind === 'interface',
+      `Esc while a voice take records: nothing goes in, the input back on ${st4.label}`);
+
+    // Yes, with the guitar stays refused once there's a take
+    const w = await E(() => { const o = window.overdub, r = o.liveRoom.press('front:voice:with'); return { ok: !!r?.ok, error: r?.error || '', voice: o.store.get().room.voice }; });
+    T.ok(!w.ok && w.voice === 'over' && /there’s a take/.test(w.error), `Yes, with the guitar is refused after a take (“${w.error}”)`);
+    await E(() => window.overdub.liveRoom.close());
+    await page.waitForTimeout(300);
+    const errs = s.errors.filter((e) => !/Failed to load resource/.test(e));
+    T.ok(!errs.length, `singing over it: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
+  } catch (e) {
+    T.ok(false, `singing over it: ${String(e?.message || e).split('\n')[0]}`);
+    await shot('fail');
+  } finally { await s.close(); }
+  await phonesByName(T, ctx);
+}
+
+// an output whose name says headphones (the MacBook's jack lists as External Headphones): no question, the take counts in
+async function phonesByName(T, ctx) {
+  const wav = writeWav(path.join(ctx.out, 'voice-phones.wav'), { sr: SR, channels: [plucks(30, 31)] });
+  const s = await openRoom('/app/?room', { fake: wav, name: 'voice-phones', init: [twoDevices, { micPeak: -18, out: 'External Headphones' }] });
+  const { page, E } = s;
+  try {
+    await E(FRONT);
+    await page.waitForFunction(() => !!document.querySelector('.gr')?.__gr?.parts?.takes, null, { timeout: 15000 }).catch(() => {});
+    await E(async () => {
+      const o = window.overdub, st = o.store, R = document.querySelector('.gr').__gr;
+      await o.engine.start?.();
+      await o.input.audio.openBest({ role: 'instrument', capture: true });
+      R.deck.latency = 0;
+      const PP = await import('/app/src/ui/liveroom/guitar/parts-plans.js');
+      const np = PP.planNewPart(st.get(), { bars: 4 });
+      st.dispatch(np.ops, { by: 'you' });
+      st.dispatch([{ type: 'asset.add', asset: { id: 'a_phones_g', name: 'take', sr: 48000, duration: 6, channels: 1 } }, { type: 'clip.add', track: st.get().room.tracks.guitarL, clip: { kind: 'audio', start: np.start, length: np.length, asset: 'a_phones_g' } }], { by: 'you' });
+      o.ui.state.liveRoom.card = np.section;
+    });
+    await page.waitForTimeout(400);
+    await press(page, 'Shift+KeyV');
+    await page.waitForFunction(() => ['count', 'take'].includes(window.overdub.ui.state.liveRoom.run), null, { timeout: 10000, polling: 50 }).catch(() => {});
+    const r = await E(() => ({ run: window.overdub.ui.state.liveRoom.run, overlay: document.querySelector('.gr').__gr.gr.overlay, asked: (window.__vsaid || []).some((t) => /^Headphones on/.test(t)) }));
+    await press(page, 'Escape');
+    await page.waitForFunction(() => window.overdub.input.audio.state.label === 'Scarlett Solo USB' && !document.querySelector('.gr')?.__gr?.gr.voiceAway, null, { timeout: 10000, polling: 50 }).catch(() => {});
+    const back = await E(() => window.overdub.input.audio.state.label);
+    T.ok(['count', 'take'].includes(r.run) && r.overlay !== 'phones' && !r.asked && back === 'Scarlett Solo USB', `an output named External Headphones: ⇧V counts straight in, no question (${r.run}); Esc and the input’s back on ${back}`);
+    const errs = s.errors.filter((e) => !/Failed to load resource/.test(e));
+    T.ok(!errs.length, `headphones by name: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
+  } catch (e) {
+    T.ok(false, `headphones by name: ${String(e?.message || e).split('\n')[0]}`);
   } finally { await s.close(); }
 }

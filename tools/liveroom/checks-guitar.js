@@ -103,7 +103,7 @@ export async function run(T, ctx) {
   {
     // the key table: one meaning per key per place
     const seen = new Map(), dup = [];
-    const CTX = ['rec', 'review', 'talk', 'gs', 'tape', 'library', 'front', 'shop', 'stage', 'any'];
+    const CTX = ['rec', 'review', 'talk', 'gs', 'tape', 'library', 'front', 'phones', 'shop', 'stage', 'any'];
     for (const k of KEYS) for (const c of k.in) {
       if (!CTX.includes(c)) dup.push(`${k.code} names a place there isn't: ${c}`);
       const id = `${k.mod || ''}+${k.code}@${c}`;

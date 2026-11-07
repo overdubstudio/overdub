@@ -23,12 +23,24 @@
 //     voice.drop(txn id) -> ops                ./voice-plans.js dropVoice for that step (the other side's take: the
 //                                              guitar alone)
 //     voice.frame(now), voice.unmount()   (unmount: an input this module split is one channel again)
+//   The voice device, for a voice-only take (a part's V side, ./takes.js) and the setup's Sing a line (./front.js)
+//   (docs/research/SINGING-SHEET.md §4.3): the room holds one input at a time, so the input reopens on it and back.
+//     voice.device() -> Promise<{ id, label, channel, kind, why } | null>   which one (./voice-plans.js voiceDeviceOf:
+//                                              gprefs.voiceInput, else the MacBook's mic)
+//     voice.devices() -> Promise<[{ id, label, kind }]>   every input the browser lists (the setup's choice)
+//     voice.away({ still }) -> Promise<{ ok, dev?, line?, gone? }>   the input on the voice device (monitoring off for
+//                                              it), the guitar's input as it was remembered once; still(): asked after
+//                                              the device list comes in (false: nothing opens, gone)
+//     voice.home() -> Promise   the guitar's input back as it was (a plugged-in interface on its channel; one that
+//                                              wasn't open: the room's choice, livepath.js chooseInput)
+//     voice.isAway() -> bool    the input is on the voice device (gr.voiceAway: the split above leaves it alone)
 
 import { h, css } from '../../dom.js';
 import { createLevel } from '../../../input/level.js';
 import { rigTracks } from '../../../core/liveroom/guitar/rig.js';
 import { say as sayLine } from './takes-lines.js';
-import { GUITAR_CH, VOICE_CH, voiceOn, splitFor, splitIs, partnersOf, withVoice, dropVoice } from './voice-plans.js';
+import { GUITAR_CH, VOICE_CH, voiceOn, splitFor, splitIs, partnersOf, withVoice, dropVoice, voiceDeviceOf } from './voice-plans.js';
+import { voiceOf } from '../../../core/liveroom/guitar/acoustic.js';
 
 const CSS = `
 .gr-v-meter { gap: 6px; padding: 4px 7px; font-size: 9px; }
@@ -82,7 +94,8 @@ export function mountVoice(R) {
     if (now - lastKeep < 250) return;
     lastKeep = now;
     const a = audio();
-    if (!a?.state?.open || a.state.opening || opening || R.busy() || now - lastTry < 2500) return;
+    // (a voice take's input on the voice device, ./takes.js: the takes stream puts the guitar's back, then this splits it)
+    if (!a?.state?.open || a.state.opening || opening || R.busy() || gr.voiceAway || now - lastTry < 2500) return;
     const p = store.get();
     if (voiceOn(p)) {
       const sp = splitFor(p, guitarNow());
@@ -124,7 +137,41 @@ export function mountVoice(R) {
     if (text !== shown.text) { shown.text = text; dbEl.textContent = text; meter.setAttribute('aria-valuetext', text); meter.setAttribute('aria-valuenow', String(Math.round(Math.max(FLOOR, hold)))); }
   }
 
+  /* ------------------------------------------------------------------------------------------- the voice device */
+  let home = null;   // the guitar's input before the voice device opened: { open, device, channel, monitoring }
+  async function devices() { try { return (await audio()?.devices?.()) || []; } catch { return []; } }
+  async function device() { return voiceDeviceOf(await devices(), { pref: R.gprefs.get().voiceInput, voice: voiceOf(store.get()) }); }
+  async function away({ still = () => true } = {}) {
+    const a = audio();
+    if (!a) return { ok: false, line: 'gtake.input' };
+    const dev = await device();
+    if (!still()) return { ok: false, gone: true };
+    if (!dev) return { ok: false, line: 'gtake.vnomic' };
+    if (!home) home = { open: !!a.state.open, device: a.state.deviceId || '', channel: String(a.state.channel || '1'), monitoring: !!a.state.monitoring };
+    gr.voiceAway = true;
+    const ch = String(dev.channel || 1);
+    if (a.state.open && !a.state.split && a.state.realId === dev.id && String(a.state.channel) === ch) return { ok: true, dev };
+    // (never through the speakers: monitoring off for this open, as a mic's always is; the picker follows it for the
+    // take, so the recorder records what's open, and goes back with the guitar's input)
+    try { await (opening || Promise.resolve()).catch(() => {}); await a.open({ device: dev.id, channel: ch, capture: true, role: 'instrument', monitor: false }); } catch (e) { console.warn('guitar room: the voice’s mic', e?.message || e); }
+    if (!a.state.open || (a.state.realId && a.state.realId !== dev.id)) return { ok: false, line: 'gtake.vmic', dev };
+    return { ok: true, dev };
+  }
+  async function goHome() {
+    const was = home;
+    home = null;
+    const a = audio();
+    if (!a || !was) { gr.voiceAway = false; return; }
+    try {
+      if (was.open && was.device) await a.open({ device: was.device, channel: was.channel, capture: true, role: 'instrument', monitor: was.device === a.state.realId ? was.monitoring : 'auto' });
+      else await a.openBest?.({ role: 'instrument', capture: true });
+    } catch (e) { console.warn('guitar room: the guitar’s input back', e?.message || e); } finally { if (!home) gr.voiceAway = false; }
+    lastTry = performance.now() - 2000;
+    try { R.remonitor?.(); } catch { /* fine */ }
+  }
+
   return {
+    device, devices, away, home: goHome, isAway: () => !!gr.voiceAway,
     on: () => voiceOn(store.get()),
     async arm(track) {
       if (!voiceOn(store.get())) return { ok: true, split: false };
@@ -144,6 +191,6 @@ export function mountVoice(R) {
       try { draw(now); } catch (e) { console.error('guitar room: the voice’s meter', e); }
     },
     // (out of the room, the input is one channel again: the studio records what its tracks ask for)
-    unmount() { meter.remove(); if (mine && audio()?.state?.split) unsplit(); },
+    unmount() { meter.remove(); if (home) goHome(); else if (mine && audio()?.state?.split) unsplit(); },
   };
 }

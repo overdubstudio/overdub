@@ -21,7 +21,10 @@
 //       what joins a landed take's step: for a new part (no section), its section and room.part.set, its length by
 //       newPartLength, and the take's tail (clip.set { tail }: what rang past the part); for an existing part, nothing
 //       (the recorder set its tail from tailFrom) but the label. label "Verse take 2" / "Verse, the other side (take 2)"
-//       (the front room's: "Verse, the double (take 2)")
+//       (the front room's: "Verse, the double (take 2)"). A voice take (the take on the room's Voice track, side V: the
+//       front room's, SINGING-SHEET.md §4.2) goes over a part that's there (an error otherwise), its clip named "Chorus ·
+//       voice 3" in the same step, labelled "Chorus: voice take 3"
+//   roleOfSide(side) -> 'guitarL' | 'guitarR' | 'voice'   the room's role a side's takes are on (L, R, V)
 //   planPartEnd(p, { section, track, clip, bars }) -> { ops, label, reason, length, ring }   a new part's end moved to
 //       `bars` bars (the review's part-end handle): section.set length and the take's tail recomputed (its clip keeps its
 //       length: what's past the part is its ring)
@@ -32,7 +35,8 @@
 //   planPick(p, { section, side, dir }) -> { ops, label, reason, take, n } | { ops: [], edge: 'first' | 'last' | 'one' }
 //       the kept take before (dir -1) or after (dir 1) the one playing, in the order they were played: it plays, the
 //       others are muted (a muted take's ring is muted with it)
-//   takesIn(p, { section, side }) -> [clip]   a part's takes on a side, in the order they were played (one clip each)
+//   takesIn(p, { section, side }) -> [clip]   a part's takes on a side ('L' | 'R' | 'V'), in the order they were played
+//       (one clip each)
 //   takeGroups(p, { section, side }) -> [{ clips, playing, clip }]   the same, each take with all its pieces;
 //       playingTake(groups) -> index   the one that plays (the newest with a piece playing)
 //   planRiffPart(p, { at, riff, track, name, id, sr }) -> { ops, label, reason, section, start, length }   a riff off the
@@ -51,6 +55,9 @@ const EPS = 1e-6;
 const r4 = (x) => Math.round(x * 10000) / 10000;
 export const NEW_BARS = 4;
 const none = (extra = {}) => ({ ops: [], label: '', reason: '', ...extra });
+// a side's role in the room: L and R the guitars, V the voice (the front room's third side, SINGING-SHEET.md §4.2)
+/** @param {string} side */
+export const roleOfSide = (side) => (side === 'R' ? 'guitarR' : side === 'V' ? 'voice' : 'guitarL');
 
 function minter(p) {
   const used = new Set();
@@ -100,8 +107,10 @@ export function planTakeIn(p, { track = null, clip = null, from = 0, section = n
   if (!t || !c) return none({ error: 'The take isn’t in the song.' });
   const line = partLine(p);
   const role = Object.entries(line.roles).find(([, tid]) => tid === track)?.[0] || 'guitarL';
-  const side = role === 'guitarR' ? 'R' : 'L';
+  const side = role === 'guitarR' ? 'R' : role === 'voice' ? 'V' : 'L';
   const existing = section ? line.parts.find((x) => x.id === section) || null : null;
+  // (a voice take is sung over a part that's there: it never makes one)
+  if (side === 'V' && !existing) return none({ error: 'A voice take goes over a part that’s there.' });
   /** @type {any[]} */
   const ops = [];
   let sid, nm, start, length, ring;
@@ -124,7 +133,12 @@ export function planTakeIn(p, { track = null, clip = null, from = 0, section = n
   }
   // which take of the part this is, on its side (counting the one that landed)
   const n = takesIn(p, { section: sid, side, sec: { start, length } }).length || 1;
-  const label = side === 'R' ? `${nm}, ${p?.room?.place === 'acoustic' ? 'the double' : 'the other side'}${n > 1 ? ` (take ${n})` : ''}` : `${nm} take ${n}`;
+  // (a voice take is named for its part and its number: "Chorus · voice 3", SINGING-SHEET.md §4.2)
+  if (side === 'V') {
+    const name = `${nm} · voice ${n}`;
+    if (c.name !== name) ops.push({ type: 'clip.set', track: t.id, clip: c.id, patch: { name } });
+  }
+  const label = side === 'R' ? `${nm}, ${p?.room?.place === 'acoustic' ? 'the double' : 'the other side'}${n > 1 ? ` (take ${n})` : ''}` : side === 'V' ? `${nm}: voice take ${n}` : `${nm} take ${n}`;
   return { ops, label, reason: `room:take:${sid}`, section: sid, start, length, ring, isNew: !existing, take: n, side };
 }
 
@@ -179,7 +193,7 @@ export function planMovePart(p, { section = null, to = null } = {}) {
 export function takeGroups(p, { section = null, side = 'L', sec = null } = {}) {
   const line = partLine(p);
   const s = sec || line.parts.find((x) => x.id === section);
-  const tid = line.roles[side === 'R' ? 'guitarR' : 'guitarL'];
+  const tid = line.roles[roleOfSide(side)];
   const t = (p?.tracks || []).find((x) => x.id === tid);
   if (!s || !t) return [];
   const ov = (c) => Math.min(c.start + c.length - clipTail(c), s.start + s.length) - Math.max(c.start, s.start);
@@ -201,7 +215,7 @@ export const playingTake = (groups) => groups.findLastIndex((g) => g.playing);
 export function planPick(p, { section = null, side = 'L', dir = 1 } = {}) {
   const line = partLine(p);
   const s = line.parts.find((x) => x.id === section);
-  const tid = line.roles[side === 'R' ? 'guitarR' : 'guitarL'];
+  const tid = line.roles[roleOfSide(side)];
   if (!s || !tid) return none({ edge: 'one' });
   const order = takeGroups(p, { section, side });
   if (order.length < 2) return none({ edge: 'one', n: order.length });
@@ -218,7 +232,7 @@ export function planPick(p, { section = null, side = 'L', dir = 1 } = {}) {
   order.forEach((g, k) => { for (const x of g.clips) if (k !== j && !x.mute && under(x)) ops.push({ type: 'clip.set', track: tid, clip: x.id, patch: { mute: true } }); });
   for (const x of order[j].clips) if (x.mute) ops.push({ type: 'clip.set', track: tid, clip: x.id, patch: { mute: false } });
   if (!ops.length) ops.push({ type: 'clip.set', track: tid, clip: order[j].clip.id, patch: { mute: false } });
-  return { ops, label: `${s.name}: take ${j + 1}`, reason: `room:takepick:${s.id}`, take: j + 1, n: order.length, clip: order[j].clip.id };
+  return { ops, label: `${s.name}: ${side === 'V' ? 'voice ' : ''}take ${j + 1}`, reason: `room:takepick:${s.id}`, take: j + 1, n: order.length, clip: order[j].clip.id };
 }
 
 export function planRiffPart(p, { at = null, riff = null, track = null, name = null, id = null } = {}) {

@@ -7,6 +7,16 @@
 // (store.dispatch of acoustic.js planAcousticSource / planAcousticVoice):
 //   Your guitar   Mic'd | Pickup                       room.source: the board, Slide Rule and the faders for it
 //   Singing       No | Yes, with the guitar            room.voice: a Voice track on input 1, the guitars on input 2
+//                 | Over the guitar                    room.voice 'over' (docs/research/SINGING-SHEET.md §4.1): a Voice
+//                                                      track of its own takes, the guitars untouched; shown once
+//                                                      there's a take (allowed then), or while it's the answer
+// Singing over the guitar, the voice's mic (§4.3): every input the browser lists, the one a voice take opens pressed
+// (./voice-plans.js voiceDeviceOf: the MacBook's mic until you pick another); a press is this browser's choice
+// (gprefs.voiceInput { label, channel }, never the song's: a device's id means nothing anywhere else), an interface at
+// its input 1. Sing a line ('front:sing', S): eight seconds on that mic (the input reopens on it and back, ./voice.js
+// away / home), read as the level from your playing is (readPlaying), and the Voice's fader set from it (planLevel
+// from acoustic.js VOICE_MIC_*: one step by you), said in a line ("Your voice peaks at −16 dB. The voice comes up 1.6
+// dB.").
 // They're asked where you set up: the door's walk-in into the front room (this sheet, up by itself for a visitor whose
 // Getting started is done; Getting started's own first visit asks them on its Plug in, ./start.js), and any time on the
 // stage: the header's Setup button (O) opens the sheet. Once the song has a take they're refused, plainly (the takes
@@ -22,16 +32,19 @@
 //   mountFront(R) -> { press(id) -> { ok, error? } | false, back() -> bool, frame(now), unmount(), isOpen() -> bool,
 //                      listening() -> seconds left | 0 }
 //     ids: 'front' (the sheet up or down), 'front:source' | 'front:source:mic' | 'front:source:pickup',
-//          'front:voice' | 'front:voice:none' | 'front:voice:with', 'front:level', 'front:done' (the sheet down)
+//          'front:voice' | 'front:voice:none' | 'front:voice:with' | 'front:voice:over', 'front:level', 'front:sing'
+//          (Sing a line), 'front:mic:<n>' (the voice's mic: the nth input listed), 'front:done' (the sheet down)
 //     (./index.js routes them here, and asks back() first on Esc; the keys are ./keys.js's: O on the stage, and in the
-//     sheet M, P, N, Y, L, Enter, Esc)
-//   optionsEl(R, { source, voice }) -> Element   the two questions as buttons (Getting started's Plug in uses it)
+//     sheet M, P, N, Y, V, L, S, Enter, Esc)
+//   optionsEl(R, { source, voice, took }) -> Element   the two questions as buttons (Getting started's Plug in uses it);
+//                                                 took: the song has a take (Over the guitar is offered)
 //   FRONT_WORDS                                   the fixed words (tools/liveroom/checks-front.js holds them to the
 //                                                 room's copy rules)
 // The door marks the walk-in (ui.state.liveRoom.walkIn = 'acoustic', ../door.js); this takes it on mount.
 
 import { h, css } from '../../dom.js';
 import { isAcousticRoom, sourceOf, voiceOf, planAcousticSource, planAcousticVoice, inputsWords } from '../../../core/liveroom/guitar/acoustic.js';
+import { voiceDeviceOf } from './voice-plans.js';
 import { readPlaying, planLevel, LISTEN_MS } from '../../../core/liveroom/guitar/front-level.js';
 import { hasTakes } from '../../../core/liveroom/guitar/beats-grid.js';
 
@@ -44,6 +57,15 @@ export const FRONT_WORDS = Object.freeze({
   voice: 'Singing',
   no: 'No',
   yes: 'Yes, with the guitar',
+  over: 'Over the guitar',
+  voiceMic: 'The voice’s mic',
+  micIs: 'Each voice take opens this mic, on headphones; the guitar goes back to the interface after it.',
+  noMics: 'No mic listed yet: plug one in, or allow the mic in the address bar.',
+  singBtn: 'Sing a line',
+  singWhy: 'Eight seconds of singing on the voice’s mic sets the Voice’s fader.',
+  singGo: 'Sing the way you will for the take. Eight seconds, from now.',
+  singNoMic: 'The voice’s mic didn’t open, so there was nothing to listen to. Pick another, then try it again.',
+  singOff: 'Sing a line is for singing over the guitar: pick Over the guitar first.',
   locked: 'There’s a take, so these stay as it was recorded.',
   levelBtn: 'Set the faders from your playing',
   levelWhy: 'Eight seconds of you playing the way you will for the take.',
@@ -98,15 +120,21 @@ const CSS = `
 const opt = (label, key, pressed, onclick) => h('button.gr-fo-o', { type: 'button', 'aria-pressed': String(!!pressed), onclick }, label, key ? h('kbd', key) : null);
 
 /** The two questions, as buttons: each press is the room's ('front:source:<x>', 'front:voice:<x>') */
-export function optionsEl(R, { source = 'mic', voice = 'none' } = {}, { keys = false } = {}) {
+export function optionsEl(R, { source = 'mic', voice = 'none', took = false } = {}, { keys = false } = {}) {
   const press = (id) => (e) => { e?.currentTarget?.blur?.(); R.press(id); };
+  // (the third answer once there's a take, or while it's the one: singing over what's recorded)
+  const over = took || voice === 'over';
   return h('div.gr-fo-qs',
     h('div.gr-fo-q', h('span', W.guitar), h('div.gr-fo-g', { role: 'group', 'aria-label': W.guitar },
       opt(W.mic, keys ? 'M' : '', source !== 'pickup', press('front:source:mic')), opt(W.pickup, keys ? 'P' : '', source === 'pickup', press('front:source:pickup')))),
     h('div.gr-fo-q', h('span', W.voice), h('div.gr-fo-g', { role: 'group', 'aria-label': W.voice },
-      opt(W.no, keys ? 'N' : '', voice !== 'with', press('front:voice:none')), opt(W.yes, keys ? 'Y' : '', voice === 'with', press('front:voice:with')))),
+      opt(W.no, keys ? 'N' : '', voice === 'none', press('front:voice:none')), opt(W.yes, keys ? 'Y' : '', voice === 'with', press('front:voice:with')),
+      over ? opt(W.over, keys ? 'V' : '', voice === 'over', press('front:voice:over')) : null)),
     h('p.gr-fo-small', inputsWords({ source, voice })));
 }
+// the voice's mic, as the setup offers it: an interface by its input 1 (where a mic plugs in), anything else by name
+const micName = (d) => (d.kind === 'interface' ? `${d.label}, input 1` : d.label);
+const isAliasDev = (d) => !d.id || d.id === 'default' || d.id === 'communications' || /^(default|communications)\s*[-–:]/i.test(String(d.label || ''));
 
 const visitor = () => { try { return !navigator.webdriver; } catch { return true; } };
 
@@ -117,7 +145,7 @@ export function mountFront(R) {
   const here = () => isAcousticRoom(song());
   const audio = () => R.app.input?.audio || null;
   const fail = (error) => ({ ok: false, error });
-  R.gr.front = { level: null };
+  R.gr.front = { level: null, sing: null };
   let gone = false;
   const timers = new Set();
   const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); if (!gone) fn(); }, ms); timers.add(t); };
@@ -139,16 +167,45 @@ export function mountFront(R) {
   let sheetKey = '';
   function paint() {
     if (R.gr.overlay !== 'front') return;
-    const p = song(), source = sourceOf(p), voice = voiceOf(p), took = hasTakes(p), left = listening();
-    const key = JSON.stringify([source, voice, took, left]);
+    const p = song(), source = sourceOf(p), voice = voiceOf(p), took = hasTakes(p), left = listening(), sing = singing();
+    const over = voice === 'over';
+    if (over && !mics.list && !mics.asking) refreshMics();
+    const chosen = over ? voiceDeviceOf(mics.list || [], { pref: R.gprefs.get().voiceInput, voice }) : null;
+    const key = JSON.stringify([source, voice, took, left, sing, over ? (mics.list || []).map((d) => `${d.id}|${d.label}|${d.kind}`) : 0, chosen?.id || '', chosen?.channel || 0]);
     if (key === sheetKey && sheet.childNodes.length) return;
     sheetKey = key;
+    const listed = (mics.list || []).filter((d) => !isAliasDev(d));
+    const micRow = over ? h('div.gr-fo-q', h('span', W.voiceMic), listed.length
+      ? h('div.gr-fo-g', { role: 'group', 'aria-label': W.voiceMic }, ...listed.map((d) => opt(micName(d), '', chosen?.id === d.id, (e) => { e?.currentTarget?.blur?.(); R.press(`front:mic:${(mics.list || []).indexOf(d)}`); })))
+      : h('p.gr-fo-small', W.noMics)) : null;
     sheet.replaceChildren(h('div.gr-fo', { role: 'dialog', 'aria-label': W.title },
-      h('h2', W.title), h('p', W.ask), optionsEl(R, { source, voice }, { keys: true }), took ? h('p.gr-fo-small', W.locked) : null,
+      h('h2', W.title), h('p', W.ask), optionsEl(R, { source, voice, took }, { keys: true }), micRow, over ? h('p.gr-fo-small', W.micIs) : null, took && !over ? h('p.gr-fo-small', W.locked) : null,
       h('div.gr-fo-acts',
-        h('button.gr-fo-act', { type: 'button', disabled: left ? true : null, onclick: () => R.press('front:level') }, left ? `${W.listening} ${left} s` : W.levelBtn, left ? null : h('kbd', 'L')),
+        h('button.gr-fo-act', { type: 'button', disabled: left || sing ? true : null, onclick: () => R.press('front:level') }, left ? `${W.listening} ${left} s` : W.levelBtn, left || sing ? null : h('kbd', 'L')),
+        over ? h('button.gr-fo-act', { type: 'button', disabled: left || sing ? true : null, onclick: () => R.press('front:sing') }, sing ? `${W.listening} ${sing} s` : W.singBtn, left || sing ? null : h('kbd', 'S')) : null,
         h('button.gr-fo-act.go', { type: 'button', onclick: () => R.press('front:done') }, W.done, h('kbd', 'Enter'))),
-      h('p.gr-fo-small', W.levelWhy, ' ', h('kbd', 'Esc'), ' closes this.')));
+      h('p.gr-fo-small', over ? `${W.levelWhy} ${W.singWhy}` : W.levelWhy, ' ', h('kbd', 'Esc'), ' closes this.')));
+  }
+  // the inputs the browser lists, for the voice's mic (asked when the sheet shows it, and again when they change)
+  const mics = { list: null, asking: false };
+  function refreshMics() {
+    mics.asking = true;
+    Promise.resolve(R.voice?.devices?.() || []).then((l) => { if (gone) return; mics.list = Array.isArray(l) ? l : []; mics.asking = false; sheetKey = ''; paint(); }, () => { mics.asking = false; });
+  }
+  const offDevices = R.app.input?.on?.('devices', () => { if (mics.list) refreshMics(); }) || null;
+  async function pickMic(n) {
+    if (!here()) return fail(W.elsewhere);
+    if (!mics.list) { await new Promise((ok) => { refreshMics(); const t = setInterval(() => { if (!mics.asking) { clearInterval(t); ok(); } }, 20); }); }
+    const d = (mics.list || [])[n];
+    if (!d || isAliasDev(d)) return fail('That input isn’t listed.');
+    // (the MacBook's mic, the default, is no choice at all: the pref goes back to null)
+    const auto = voiceDeviceOf(mics.list || [], { pref: null, voice: voiceOf(song()) });
+    const pick = auto && auto.id === d.id && d.kind !== 'interface' ? null : { label: String(d.label).slice(0, 200), channel: d.kind === 'interface' ? 1 : null };
+    R.gprefs.set({ voiceInput: pick });
+    R.say(`Voice takes go on ${micName(d)}.`);
+    sheetKey = '';
+    paint();
+    return { ok: true };
   }
   function open() {
     if (!here()) return fail(W.elsewhere);
@@ -180,7 +237,7 @@ export function mountFront(R) {
     if (R.busy()) { R.say(W.waits); return fail(W.waits); }
     const p = song();
     const now = kind === 'source' ? sourceOf(p) : voiceOf(p);
-    const to = value || (kind === 'source' ? (now === 'pickup' ? 'mic' : 'pickup') : now === 'with' ? 'none' : 'with');
+    const to = value || (kind === 'source' ? (now === 'pickup' ? 'mic' : 'pickup') : now === 'none' ? 'with' : 'none');
     const pl = kind === 'source' ? planAcousticSource(p, to) : planAcousticVoice(p, to);
     if (pl.error) { R.say(pl.error); paint(); return fail(pl.error); }
     if (!pl.ops.length) { paint(); return { ok: true }; }
@@ -211,6 +268,55 @@ export function mountFront(R) {
     R.say(voiceOf(song()) === 'with' ? W.levelGoSing : W.levelGo);
     paint();
     return { ok: true };
+  }
+  // Sing a line: eight seconds on the voice's mic (R.gr.front.sing = { at, from, frames, ch, open } while it listens)
+  function singing() {
+    const S = R.gr.front.sing;
+    if (!S) return 0;
+    return S.from == null ? Math.round(LISTEN_MS / 1000) : Math.max(1, Math.ceil((S.from + LISTEN_MS - performance.now()) / 1000));
+  }
+  async function singLine() {
+    if (!here()) return fail(W.elsewhere);
+    if (voiceOf(song()) !== 'over') { R.say(W.singOff); return fail(W.singOff); }
+    if (R.busy()) { R.say(W.levelWaits); return fail(W.levelWaits); }
+    if (R.gr.front.sing || R.gr.front.level) return { ok: true };
+    const S = (R.gr.front.sing = { at: performance.now(), from: null, frames: [], ch: 1, open: false });
+    paint();
+    const v = R.voice?.away ? await R.voice.away({ still: () => R.gr.front.sing === S }) : { ok: false };
+    if (R.gr.front.sing !== S) { R.voice?.home?.(); return { ok: false }; }
+    if (!v.ok) { R.gr.front.sing = null; R.voice?.home?.(); R.say(W.singNoMic); paint(); return fail(W.singNoMic); }
+    S.ch = v.dev.kind === 'interface' ? v.dev.channel || 1 : 1;
+    S.open = true;
+    R.say(W.singGo);
+    paint();
+    return { ok: true };
+  }
+  function singFinish() {
+    const S = R.gr.front.sing;
+    R.gr.front.sing = null;
+    R.voice?.home?.();
+    if (!S) return;
+    // (the picked channel's level: a mic's own, or the interface's input the voice is on)
+    const read = readPlaying(S.frames)[0] || null;
+    const pl = planLevel(song(), { voice: read ? { ...read, ch: S.ch } : { ch: S.ch, heard: false } });
+    if (pl.ops.length) {
+      const r = store.dispatch(pl.ops, { by: 'you', label: pl.label, reason: pl.reason });
+      if (!r.ok) { R.say(r.error); paint(); return; }
+    }
+    R.say(pl.say);
+    paint();
+  }
+  function singFrame(now) {
+    const S = R.gr.front.sing;
+    if (!S || !S.open) return;
+    if (R.busy() || !here()) { R.gr.front.sing = null; R.voice?.home?.(); paint(); return; }
+    const a = audio();
+    if (!a?.state.open) return;
+    if (S.from == null) S.from = now;
+    let lv = [];
+    try { const x = a.level?.(); lv = x && Number.isFinite(x.db) ? [x.db] : []; } catch { lv = []; }
+    if (lv.length) S.frames.push({ t: now, db: lv });
+    if (now - S.from >= LISTEN_MS) singFinish();
   }
   function finish() {
     const L = R.gr.front.level;
@@ -264,7 +370,10 @@ export function mountFront(R) {
       if (id === 'front') return R.gr.overlay === 'front' ? (close(), { ok: true }) : open();
       if (id === 'front:done') { close(); return { ok: true }; }
       if (id === 'front:level') return level();
-      const m = /^front:(source|voice)(?::(mic|pickup|none|with))?$/.exec(String(id));
+      if (id === 'front:sing') { singLine(); return { ok: true }; }
+      const mm = /^front:mic:(\d+)$/.exec(String(id));
+      if (mm) { pickMic(Number(mm[1])); return { ok: true }; }
+      const m = /^front:(source|voice)(?::(mic|pickup|none|with|over))?$/.exec(String(id));
       if (m) return choose(m[1], m[2] || null);
       return false;
     },
@@ -277,7 +386,7 @@ export function mountFront(R) {
       if (on) {
         const p = song();
         const k = `${sourceOf(p)}|${voiceOf(p)}`;
-        if (k !== chipKey) { chipKey = k; chipText.textContent = `${sourceOf(p) === 'pickup' ? 'Pickup' : 'Mic’d'} · ${voiceOf(p) === 'with' ? 'singing' : 'no singing'}`; }
+        if (k !== chipKey) { chipKey = k; chipText.textContent = `${sourceOf(p) === 'pickup' ? 'Pickup' : 'Mic’d'} · ${voiceOf(p) === 'with' ? 'singing' : voiceOf(p) === 'over' ? 'singing over it' : 'no singing'}`; }
       }
       // the LEVEL button, at the right end of the input meter (where the stage drew it: no amp, so on the wall)
       const m = on && R.gr.world === 'stage' ? R.parts.room?.rect?.('meter') : null;
@@ -291,6 +400,7 @@ export function mountFront(R) {
         if (left) lvBtn.dataset.on = ''; else delete lvBtn.dataset.on;
       }
       levelFrame(now);
+      singFrame(now);
       if (R.gr.overlay === 'front') paint();
     },
     unmount() {
@@ -300,6 +410,8 @@ export function mountFront(R) {
       offOverlay?.();
       if (R.gr.overlay === 'front') R.overlay(null);
       R.gr.front.level = null;
+      if (R.gr.front.sing) { R.gr.front.sing = null; R.voice?.home?.(); }
+      offDevices?.();
       chip.remove();
       lvBtn.remove();
       sheet.replaceChildren();

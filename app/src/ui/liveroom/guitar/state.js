@@ -11,7 +11,7 @@
 //                                                   'board', 'tuner', 'tape'; in the shop 'shop' (its overview),
 //                                                   'wall', 'case', 'tryout-head', 'tryout-cab'
 //     trail: [target id]                            [camera] the way back, newest last
-//     overlay: null | 'gs' | 'review' | 'talk' | 'tape' | 'library' | 'front'   [whoever opened it] what has the keys above
+//     overlay: null | 'gs' | 'review' | 'talk' | 'tape' | 'library' | 'front' | 'phones'   [whoever opened it] what has the keys above
 //                                                   the room (./keys.js contextOf); one at a time: open one by
 //                                                   R.overlay(id), close by R.overlay(null) (./index.js)
 //     drawer: false                                 [tape, takes] the riffs and the part line are up over the board
@@ -20,6 +20,8 @@
 //     tuner: { on: false }                          [start] the tuner pedal: on holds the monitor (audio.hold('tuner'))
 //     monitorSide: null | track id                  [takes] the side a take records, while it isn't Guitar L: the
 //                                                   monitor plays through it (./index.js's monitorVia resolver)
+//     voiceAway: false                              [takes] a voice take (a part's V side) has the input on the voice
+//                                                   device, until the guitar's is back (./voice.js leaves it alone)
 //     jam: { on: false, release: null }             [drummer] the drummer is playing past the song's end (release: the
 //                                                   jam's store.preview release)
 //     take: null | { section, side, clip, track, txn, from, to, landed }   [takes] the take in review
@@ -44,6 +46,7 @@ export function createState() {
     slot: null,
     tuner: { on: false },
     monitorSide: null,
+    voiceAway: false,
     jam: { on: false, release: null },
     take: null,
     tape: { open: false, sel: null, snap: true },

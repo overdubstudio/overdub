@@ -81,10 +81,11 @@ export function createRecView(R) {
       phase = ph;
       lamp.classList.toggle('grt-recl', ph === 'take');
       // (the front room's other side is the double: the same part again on Guitar R, Guitar L playing under it)
-      const side = P.side !== 'R' ? '' : P.front ? 'the double' : 'the other side';
+      // (a voice take, side V: the voice over the kept guitar, on the voice device)
+      const side = P.side === 'V' ? 'the voice' : P.side !== 'R' ? '' : P.front ? 'the double' : 'the other side';
       top.textContent = ph === 'count'
-        ? side ? (P.front ? 'Counting in: the double, on Guitar R. Guitar L plays under it.' : 'Counting in: the other side. Your left take plays under it.') : P.count && P.prev ? `Counting in over the end of ${P.prev}` : P.count ? 'Counting in' : P.prev ? `In over the end of ${P.prev}` : 'Straight in'
-        : `Recording ${side ? `${side}, ` : ''}take ${P.n}`;
+        ? P.side === 'V' ? 'Counting in: a voice take. The guitar plays under it.' : side ? (P.front ? 'Counting in: the double, on Guitar R. Guitar L plays under it.' : 'Counting in: the other side. Your left take plays under it.') : P.count && P.prev ? `Counting in over the end of ${P.prev}` : P.count ? 'Counting in' : P.prev ? `In over the end of ${P.prev}` : 'Straight in'
+        : P.side === 'V' ? `Recording voice take ${P.n}` : `Recording ${side ? `${side}, ` : ''}take ${P.n}`;
       part.textContent = P.name + (side ? `, ${side}` : '');
       count.hidden = ph !== 'count';
       bar.hidden = strip.hidden = ph !== 'take';
@@ -116,7 +117,7 @@ export function createRecView(R) {
     // the strip: the input's level where the transport is
     let pk = 0, vk = null;
     try { pk = R.deck.level()?.peak || 0; } catch { pk = 0; }
-    try { vk = R.voice?.peak?.() ?? null; } catch { vk = null; }
+    try { vk = P.side === 'V' ? null : (R.voice?.peak?.() ?? null); } catch { vk = null; }
     if (lastBeat == null || b > lastBeat + 1e-6) { cols.push([b, pk, vk]); lastBeat = b; if (cols.length > 6000) cols.splice(0, cols.length - 6000); }
     draw(P, b);
   }

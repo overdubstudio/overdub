@@ -11,7 +11,8 @@
 //       roles: the room's tracks, a role whose track has gone re-bound by the name its place gives it (places.js
 //       setupOf names), else left out. cards: the song's sections in start order (a section made behind the glass is a
 //       card too); a card's takes per side are the clips on Guitar L and Guitar R within its bars (a take's clip runs
-//       30 ms into the part before it, so its own takes overlap it by more than a quarter beat), the playing one first;
+//       30 ms into the part before it, so its own takes overlap it by more than a quarter beat), the playing one first
+//       (in the front room also takes.V and playing.V: the clips on the room's Voice track, a part's V side);
 //       its band is the clips on Drums and Bass there, house: still the house's (by 'overdub'). managed: what the
 //       house set (room.managed) where the mixer now differs.
 //     and, beside those (additions, for the stage and the press counts):
@@ -74,7 +75,9 @@ function nextPartName(place, parts) {
 }
 
 // the sides a place records on: the role each side's takes are on
-const sidesOf = (place) => (place === 'bluesbar' ? { L: 'guitar', R: null, lead: 'lead' } : place === 'kitchen' ? { L: 'take', R: null, lead: null } : { L: 'guitarL', R: 'guitarR', lead: null });
+// (the front room's third side, V: the voice, a voice take over the kept guitar on the room's Voice track, docs/research/
+// SINGING-SHEET.md §4.2; the split take's voice ('with') is there too, the part's first voice takes)
+const sidesOf = (place) => (place === 'bluesbar' ? { L: 'guitar', R: null, lead: 'lead', V: null } : place === 'kitchen' ? { L: 'take', R: null, lead: null, V: null } : { L: 'guitarL', R: 'guitarR', lead: null, V: place === 'acoustic' ? 'voice' : null });
 
 // What the cards say on top of a song's own (readRoom) or the press counts' miniature one (press): the parts, the End,
 // whether the song has a form, its shape, the next part's name.
@@ -84,7 +87,7 @@ function derive(view) {
   const taken = parts.filter((c) => !c.empty).length;
   const stems = parts.map((c) => stem(c.name));
   const laidOut = stems.some((s, i) => s && stems.indexOf(s) !== i) || parts.some((c) => c.part?.oneSide === true);
-  const shape = parts.map((c) => `${c.id}:${c.start}:${c.length}:${c.playing?.L || ''}:${c.playing?.R || ''}:${(c.takes?.lead || [])[0] || ''}`).join('|');
+  const shape = parts.map((c) => `${c.id}:${c.start}:${c.length}:${c.playing?.L || ''}:${c.playing?.R || ''}:${(c.takes?.lead || [])[0] || ''}${c.playing?.V ? `:${c.playing.V}` : ''}`).join('|');
   const end = cards.find((c) => c.end)?.id || null;
   return { ...view, parts, taken, laidOut, shape, end, next: nextPartName(view.place, parts) };
 }
@@ -132,6 +135,8 @@ export function readRoom(p) {
     // (the End is the band's: the ring of the last part's take runs into it, and that isn't a take of the End)
     const takes = end ? { L: [], R: [], lead: [] } : { L: clipsIn(side.L, s), R: clipsIn(side.R, s), lead: clipsIn(side.lead, s) };
     const playing = end ? { L: null, R: null } : { L: playingIn(side.L, s) || playingIn(side.lead, s), R: playingIn(side.R, s) };
+    // (the front room's voice side: beside the guitars', never what makes a part a take or empty)
+    if (side.V) { takes.V = end ? [] : clipsIn(side.V, s); playing.V = end ? null : playingIn(side.V, s); }
     let by = null;
     for (const role of [side.L, side.R, side.lead, 'drums', 'bass']) {
       const t = role ? byId(roles[role]) : null;

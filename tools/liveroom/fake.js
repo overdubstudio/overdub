@@ -31,6 +31,16 @@
 //       timeline: { bar1 (s into the file), spb, bpb, parts: [{ kind, bar, at (s), length (s), notes }] }, so a check
 //       lines the file up with the count (harness.js alignCount) and knows where each note should land
 //   writeWav(file, wav, sr?) -> file      16-bit PCM, any number of channels: wav a Float32Array or { sr, channels }
+//   twoDevices(opts)                      a page init script (openRoom's init: [twoDevices, opts]): two inputs, as a
+//       MacBook with a Scarlett plugged in has (docs/research/SINGING-SHEET.md §4.3). The interface is Chromium's fake
+//       capture (the WAV the check plays), renamed "Scarlett Solo USB" (the browser's default entry "Default - Scarlett
+//       Solo USB"; its other fake inputs left out); beside it a built-in mic, "MacBook Pro Microphone" (id
+//       'fake-builtin-mic', kind 'mic' by input/audioin.js inputKind), whose getUserMedia is a sung line made in the
+//       page (a seeded glottal buzz through two formants, phrases of 3.2 s with 1.2 s rests, looping), peaking at
+//       micPeak dBFS (−18: a built-in mic's level), one channel, the voice processing reported off. opts: { iface, mic,
+//       micPeak, out (an output's name to list as the default output: 'External Headphones'; '' leaves the outputs as
+//       they are) }. window.__twoDevices = { opens: [the deviceId each getUserMedia asked for, 'default' for none],
+//       mic: how many times the built-in mic opened }
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -205,4 +215,83 @@ export function writeWav(file, wav, sr = SR) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, b);
   return file;
+}
+
+export function twoDevices(o) {
+  const opt = Object.assign({ iface: 'Scarlett Solo USB', mic: 'MacBook Pro Microphone', micId: 'fake-builtin-mic', micGroup: 'fake-builtin', micPeak: -18, out: '' }, o || {});
+  const log = (window.__twoDevices = { opens: [], mic: 0 });
+  const dev = (deviceId, groupId, kind, label) => ({ deviceId, groupId, kind, label, toJSON() { return { deviceId, groupId, kind, label }; } });
+  try {
+    const rename = (l) => (/fake default/i.test(l) ? `Default - ${opt.iface}` : /fake audio input 1/i.test(l) ? opt.iface : l);
+    const mine = new WeakSet();
+    const P = MediaStreamTrack.prototype;
+    const lab = Object.getOwnPropertyDescriptor(P, 'label');
+    Object.defineProperty(P, 'label', { configurable: true, get() { if (mine.has(this)) return opt.mic; const l = lab.get.call(this); return this.kind === 'audio' ? rename(l) : l; } });
+    const gs = P.getSettings, gc = P.getCapabilities, ac = P.applyConstraints;
+    P.getSettings = function () { const x = gs.call(this); return mine.has(this) ? { ...x, deviceId: opt.micId, groupId: opt.micGroup, channelCount: 1, sampleRate: 48000, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : x; };
+    P.getCapabilities = function () { return mine.has(this) ? { channelCount: { min: 1, max: 1 } } : gc ? gc.call(this) : {}; };
+    P.applyConstraints = function (c) { return mine.has(this) ? Promise.resolve() : ac.call(this, c); };
+    const en = MediaDevices.prototype.enumerateDevices;
+    MediaDevices.prototype.enumerateDevices = async function () {
+      const out = [];
+      let outputs = 0;
+      for (const d of await en.call(this)) {
+        if (d.kind === 'audioinput') { if (!/fake audio input [2-9]/i.test(d.label)) out.push(dev(d.deviceId, d.groupId, d.kind, rename(d.label))); continue; }
+        if (d.kind === 'audiooutput' && opt.out) { outputs++; out.push(dev(d.deviceId, d.groupId, d.kind, d.deviceId === 'default' ? `Default - ${opt.out}` : opt.out)); continue; }
+        out.push(d);
+      }
+      out.push(dev(opt.micId, opt.micGroup, 'audioinput', opt.mic));
+      if (opt.out && !outputs) out.push(dev('default', 'fake-out', 'audiooutput', `Default - ${opt.out}`));
+      return out;
+    };
+    // the built-in mic: a sung line made here, seeded, looping
+    let buf = null;
+    function line(sr) {
+      const n = Math.round(4.4 * sr), x = new Float32Array(n);
+      let s = 7;
+      const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+      const notes = [[0, 0.7, 220], [0.75, 1.5, 247], [1.55, 2.4, 262], [2.45, 3.2, 247]];
+      const F = [[700, 90], [1150, 110]];
+      for (const [t0, t1, f0] of notes) {
+        const a = Math.round(t0 * sr), b = Math.round(t1 * sr);
+        const src = new Float32Array(b - a);
+        let ph = 0;
+        for (let i = 0; i < src.length; i++) { ph += (f0 * (1 + 0.004 * Math.sin((2 * Math.PI * 5 * i) / sr)) * (1 + (r() * 2 - 1) * 0.002)) / sr; if (ph >= 1) ph -= 1; src[i] = 1 - 2 * ph; }
+        for (const [fc, bw] of F) {
+          const R = Math.exp((-Math.PI * bw) / sr), c1 = 2 * R * Math.cos((2 * Math.PI * fc) / sr), c2 = -R * R, g = 1 - R;
+          let y1 = 0, y2 = 0;
+          for (let i = 0; i < src.length; i++) { const v = g * src[i] + c1 * y1 + c2 * y2; y2 = y1; y1 = v; const env = Math.min(1, i / (0.03 * sr), (src.length - i) / (0.06 * sr)); x[a + i] += v * env; }
+        }
+      }
+      let pk = 0;
+      for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(x[i]));
+      const k = pk ? 10 ** (opt.micPeak / 20) / pk : 0;
+      for (let i = 0; i < n; i++) x[i] *= k;
+      return x;
+    }
+    function micStream() {
+      const ctx = new AudioContext({ sampleRate: 48000 });
+      if (!buf) { buf = ctx.createBuffer(1, Math.round(4.4 * 48000), 48000); buf.copyToChannel(line(48000), 0); }
+      const src = ctx.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      const dest = ctx.createMediaStreamDestination();
+      dest.channelCount = 1;
+      src.connect(dest);
+      src.start();
+      ctx.resume?.();
+      const t = dest.stream.getAudioTracks()[0];
+      mine.add(t);
+      t.addEventListener?.('ended', () => { try { ctx.close(); } catch { /* gone */ } });
+      const stop = t.stop.bind(t);
+      t.stop = () => { stop(); try { ctx.close(); } catch { /* gone */ } };
+      return dest.stream;
+    }
+    const um = MediaDevices.prototype.getUserMedia;
+    MediaDevices.prototype.getUserMedia = async function (c) {
+      const a = c && c.audio, id = a && typeof a === 'object' && a.deviceId ? (typeof a.deviceId === 'string' ? a.deviceId : a.deviceId.exact || a.deviceId.ideal || '') : '';
+      log.opens.push(String(id || 'default'));
+      if (id === opt.micId) { log.mic++; return micStream(); }
+      return um.call(this, c);
+    };
+  } catch (e) { console.warn('twoDevices: the shim', e); }
 }

@@ -1,4 +1,4 @@
-// The beginner's tour speaks plainly, read as source (moved from tools/onboard-test.js, which has the tour with real
+// The beginner's tour speaks plainly, read as source (moved from tools/onboard-test.js, now tools/start-test.js, which has the tour with real
 // clicks and keys).
 import { test } from 'node:test';
 import fs from 'node:fs';

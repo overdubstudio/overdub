@@ -1,4 +1,4 @@
-// ?view=round is the simple view for that load, round: true, never written down. Moved from tools/round-test.js.
+// ?view=round is the simple view for that load, round: true, never written down. Moved from tools/round-test.js, now in tools/start-test.js.
 import { test } from 'node:test';
 import { decideView } from '../../app/src/ui/workspace-view.js';
 import { T } from './_t.js';

@@ -194,6 +194,65 @@ test('a studio that goes quiet, a part that isn’t one and a full disk each cos
   assert.ok(p.got.m.has('a'));
 });
 
+test('someone else’s audio under a take’s name is not taken, and a studio knows when the host hasn’t got its take', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
+  const song = { tracks: [{ clips: [{ kind: 'audio', asset: 'a_take', by: 'sam' }] }] };
+  const real = take(4);
+  const fake = buffer(48000, [new Float32Array(real.length).fill(0.25)]);
+  const studios = [];
+  let bus = [];
+  const join = (peer, had, mine) => {
+    const s = { peer, assets: store(had), given: 0 };
+    s.audio = createLiveAudio({
+      peer,
+      song: () => song,
+      assets: s.assets,
+      session: peer !== 'ann',
+      hostPeer: () => 'ann',
+      goes: (who, p) => who === p,
+      on: (type) => type === 'given' && s.given++,
+      send: (m, done = () => {}) => {
+        bus.push(m);
+        done();
+      },
+    });
+    studios.push(s);
+    s.audio.look(mine);
+    return s;
+  };
+  // (Mal's answers always arrive first, and Mal answers for parts Sam was asked for)
+  const run = async (steps, until = () => false) => {
+    for (let i = 0; i < steps && !until(); i++) {
+      await tick();
+      const now = bus.sort((a, b) => (b.peer === 'mal') - (a.peer === 'mal'));
+      bus = [];
+      for (const m of now)
+        for (const s of studios)
+          if (s.peer !== m.peer) s.audio.receive(s.peer === 'mal' && m.from === 'sam' ? { ...m, from: 'mal' } : m);
+      t.mock.timers.tick(100);
+      if (i % 15 === 0) for (const s of studios) s.audio.check();
+    }
+  };
+  const mal = join('mal', { a_take: fake }, true);
+  const ann = join('ann', {}, false);
+  await run(20);
+  assert.equal(ann.audio.coming, null, 'Sam isn’t here yet, and Mal is no one to ask');
+  const sam = join('sam', { a_take: real }, true);
+  assert.equal(sam.audio.owing, 1);
+  ann.audio.met();
+  await run(600, () => sam.given);
+  const got = ann.assets.m.get('a_take').getChannelData(0);
+  assert.ok(got.every((v, i) => Math.abs(v - real.getChannelData(0)[i]) < 1e-3));
+  assert.deepEqual([sam.audio.owing, sam.given, ann.audio.owing], [0, 1, 0]);
+  // Kit joins, and Ann ends before Kit has it; then Kit goes
+  const kit = join('kit', {}, false);
+  await run(3);
+  assert.equal(ann.audio.owing, 1);
+  ann.audio.gone('kit');
+  assert.deepEqual([ann.audio.owing, ann.given, mal.assets.m.get('a_take') === fake], [0, 1, true]);
+  kit.audio.stop();
+});
+
 test('a recording someone else’s clip names is not handed out from your other songs', async () => {
   const song = { tracks: [{ clips: [] }] };
   const said = [];

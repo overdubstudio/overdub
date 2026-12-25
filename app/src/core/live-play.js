@@ -10,7 +10,8 @@
 //     hostPeer() -> the host's peer;  person(peer) -> who that is, or null (host: only who has joined is listened to)
 //     on(type): 'state' (someone started or stopped)
 //   play.receive(msg)     -> true when the message was one of these
-//   play.connected()      the wire is up (again)      play.met()   host: someone joined
+//   play.connected()      the wire is up (again)      play.met()   the song or who is in it has come: a host tells them where
+//                         it is, and a guest whose host has another clock now (their page was reloaded) reads that one
 //   play.check()          now and then (1.5 s)
 //   play.on = true|false  in step with the others, or on your own
 //   play.now              -> { who (a peer), by (a person), on } | null       play.spread -> ms this studio last heard itself off the others, or null
@@ -28,7 +29,8 @@
 import { beatToSec, secToBeat } from './music.js';
 
 const KEEP_MS = 90000, ASK_MS = 10000, TELL_MS = 5000, STALE_MS = 20000;
-const OFF_S = 0.04;   // further from the others than this, twice running, and this studio finds its place again
+const OFF_S = 0.04;   // further from the others than this, twice running, and this studio finds its place again (just after a start, once)
+const SOON_MS = [700, 1400];   // a page's first sound starts before its clock has settled, so a press is told again soon after
 const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi;
 
 // Where the song is `secs` after `beat` was heard, round the loop as the engine goes (engine/schedule.js)
@@ -54,6 +56,7 @@ export function createLivePlay({ host, peer, engine, song, busy = () => false, h
   let waiting = null;    // guest: a press sent and not back in the host's order yet
   let gen = null;        // the engine's run that is in step (engine.gen), or null: it's playing for this person alone, or not at all
   let started = 0, off = 0, spread = null, told = 0, askedAt = 0, burst = 0;
+  let clock = null;      // guest: whose clock the pings are of
   let pings = [];        // { rtt, shift, at }: shift takes this clock to the host's
   const post = (m, last = null) => { if (open) send({ ...m, peer }, last); };
   const shift = () => (host ? 0 : pings.length ? pings.reduce((a, b) => (b.rtt < a.rtt ? b : a)).shift : null);
@@ -68,6 +71,7 @@ export function createLivePlay({ host, peer, engine, song, busy = () => false, h
     const x = { id: m.id, on: m.on, beat: m.beat, at: m.at + by, ...(m.again ? { again: true } : {}), ...(m.end ? { end: true } : {}) };
     if (host) order(x, peer); else { if (!m.again) waiting = m.id; post({ t: 'go', to: hostPeer(), ...x }); }
   }
+  const retell = () => tell({ id: mine, on: true, ...engine.anchor, again: true });
   // Host: a press takes its place, and everyone hears of it
   function order(m, from) {
     const by = person(from);
@@ -92,7 +96,7 @@ export function createLivePlay({ host, peer, engine, song, busy = () => false, h
   const place = (perf) => { const s = /** @type {NonNullable<typeof st>} */ (st); return beatAfter(song(), s.beat, (perf + (shift() || 0) - s.at) / 1000); };
   let joining = 0;
   function join() {
-    if (!st?.on || shift() === null) return;
+    if (!st?.on || shift() === null || !free()) return;
     const j = ++joining, id = st.id;
     started = now(); off = 0;
     Promise.resolve(engine.play(null, { follow: place })).then(() => {
@@ -109,11 +113,19 @@ export function createLivePlay({ host, peer, engine, song, busy = () => false, h
     return d;
   }
   function settle() {
-    if (now() - started < 1000) return;
+    const since = now() - started;
+    if (!free() || since < 500) return;
     const d = drift();
     spread = d * 1000;
     off = Math.abs(d) > OFF_S ? off + 1 : 0;
-    if (off > 1) join();
+    if (off > (since < 3000 ? 0 : 1)) join();
+  }
+
+  // (what an earlier host's clock said, and when it said the song played, mean nothing on another)
+  function connected() {
+    pings = []; burst = 5; waiting = null;
+    if (hostPeer() !== clock) { clock = hostPeer(); st = null; }
+    ask();
   }
 
   const offTransport = engine.on('transport', (e) => {
@@ -135,6 +147,8 @@ export function createLivePlay({ host, peer, engine, song, busy = () => false, h
       mine = `${peer}:${++n}`; started = now();
       if (!host && shift() === null) waiting = mine;
       tell({ id: mine, on: true, ...a });
+      const id = mine;
+      for (const ms of SOON_MS) setTimeout(() => { if (open && mine === id && !waiting && inStep() && free()) retell(); }, ms);
     } else if (e.why === 'rate' && engine.rate !== 1) { gen = null; mine = null; }
   });
 
@@ -161,15 +175,15 @@ export function createLivePlay({ host, peer, engine, song, busy = () => false, h
       }
       return true;
     },
-    connected() { pings = []; burst = 5; waiting = null; ask(); },
-    met() { if (host && st?.on) post({ t: 'play', id: st.id, on: true, beat: st.beat, at: st.at, who: st.who, by: st.by, again: true }); },
+    connected,
+    met() { if (!host && hostPeer() !== clock) connected(); if (host && st?.on) post({ t: 'play', id: st.id, on: true, beat: st.beat, at: st.at, who: st.who, by: st.by, again: true }); },
     check() {
       if (!open) return;
       const t = now();
       if (!host && t - askedAt > (pings.length ? ASK_MS : 2000)) ask();
-      if (mine && !waiting && inStep() && free() && t - told > TELL_MS) tell({ id: mine, on: true, ...engine.anchor, again: true });
+      if (mine && !waiting && inStep() && free() && t - told > TELL_MS) retell();
       // (whoever pressed has gone, or is on their own now: the host says where it is, while it's still playing there)
-      else if (host && st?.on && t - st.heard > STALE_MS) { if (inStep()) { mine = st.id; tell({ id: mine, on: true, ...engine.anchor, again: true }); } else { st = null; on('state'); } }
+      else if (host && st?.on && t - st.heard > STALE_MS) { if (inStep()) { mine = st.id; retell(); } else { st = null; on('state'); } }
     },
     get on() { return step; },
     set on(v) {

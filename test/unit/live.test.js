@@ -37,8 +37,8 @@ function room(names, song = demoProject(), ids = []) {
       if (type === 'lost') s.lost.push(...d.labels);
       if (type === 'end') s.ended = d.why;
     };
-    s.open = (peer = `p${i}`, taken = []) =>
-      createLive({ store, host: i === 0, me, peer, taken, fromHost: (p) => p[1] === '0', send, on });
+    s.open = (peer = `p${i}`, taken = [], owners = []) =>
+      createLive({ store, host: i === 0, me, peer, taken, owners, fromHost: (p) => p[1] === '0', send, on });
     s.live = s.open();
     return s;
   });
@@ -263,6 +263,112 @@ test('nobody joins as someone else, speaks for the host, or signs a part as a pe
   assert.deepEqual([forged(ann), forged(sam)], ['guest:sam-111111', 'you'], 'it goes in, signed by who sent it');
 });
 
+test('a part comes back under someone’s name only as they made it: code, words, lanes and what an op calls itself', () => {
+  const [ANN, SAM, JO] = ['guest:ann-000000', 'guest:sam-111111', 'guest:jo-222222'];
+  const r = room(['Ann', 'Sam', 'Jo']);
+  const [ann, sam, jo] = r.studios;
+  const track = ann.store.get().tracks.find((t) => t.instrument).id;
+  const whistle = (more, o) => ({
+    id: 'guest.whistle',
+    name: 'W',
+    kind: 'instrument',
+    params: [],
+    kernel: KERNEL + more,
+    ...o,
+  });
+  const verse = (id, lines) => ({ type: 'sheet.section.add', section: { id, name: 'V', lines } });
+  const pan = (v, by) => ({ type: 'auto.write', track, param: 'pan', points: [{ t: 0, v }], from: 0, to: 4, ...by });
+  jo.store.dispatch([
+    { type: 'device.define', device: whistle('//jo') },
+    verse('ss_jo', [{ id: 'sl_jo', text: 'la' }]),
+  ]);
+  r.settle();
+  sam.store.live.tap(null);
+  let n = 0;
+  const forge = (...ops) => {
+    ann.live.receive({ t: 'edit', peer: 'p1', n: ++n, after: n - 1, by: SAM, label: 'x', key: `k${n}`, ops });
+    r.settle();
+  };
+  const song = () => ann.store.get();
+  const device = (id) => [song().devices[id].by, song().devices[id].via];
+  forge({ type: 'device.define', device: whistle('//sam', { by: JO }) });
+  assert.deepEqual(device('guest.whistle'), [SAM, undefined], 'new code under an old id');
+  forge({ type: 'device.define', device: whistle('//jo', { by: JO }) });
+  assert.deepEqual(device('guest.whistle'), [JO, undefined], 'Jo’s own code, put back');
+  for (const more of [{ type: 'note' }, { p: 60, t: 0 }, { by: 'claude', via: JO }, { by: 'claude', via: ANN }]) {
+    forge({ type: 'device.define', device: whistle(`//${n}`, { id: 'guest.other', by: JO, ...more }) });
+    assert.deepEqual(device('guest.other'), more.via ? ['claude', SAM] : [SAM, undefined], JSON.stringify(more));
+  }
+  forge(verse('ss_1', [{ id: 'sl_1', text: 'Jo says this', by: JO }]));
+  forge({ type: 'sheet.line.set', section: 'ss_1', line: 'sl_1', patch: { text: 'and this' }, _by: JO });
+  forge(verse('ss_2', [{ id: 'sl_2', text: 'la', by: JO }]));
+  assert.deepEqual(
+    song().sheet.sections.map((s) => s.lines[0].by),
+    [JO, SAM, JO],
+  );
+  forge(pan(0.5, { _by: JO }));
+  assert.equal(ann.store.track(track).auto.pan.by, SAM);
+  const before = songSum(song(), ann.live.me);
+  for (const by of [[JO], { a: 1 }, 7, true])
+    forge({ type: 'track.add', track: { id: 't_z', name: 'Z', kind: 'audio', by, clips: [] } });
+  assert.equal(songSum(song(), ann.live.me), before, 'a signature that isn’t text is no signature');
+  assert.equal(jo.ended, null);
+});
+
+test('an edit that is turned away leaves nothing behind, even when its undo would fail', () => {
+  const r = room(['Ann', 'Sam']);
+  const [ann] = r.studios;
+  const t = ann.store.get().tracks.find((x) => x.clips.some((c) => c.notes?.length));
+  const clip = t.clips.find((c) => c.notes?.length);
+  const before = JSON.stringify(ann.store.get());
+  const restore = (id, more) => ({
+    type: 'notes.restore',
+    track: t.id,
+    clip: clip.id,
+    notes: [{ id, p: 60, t: 0, d: 1, v: 0.5, ...more }],
+  });
+  const junk = {
+    type: 'instrument.set',
+    track: t.id,
+    _restore: { device: 'core.drums', params: {}, look: { x: 1 }, junk: 'url(https://x.example)' },
+  };
+  const color = { type: 'track.set', track: t.id, patch: { color: 'url(https://x.example/a.png)' } };
+  const twice = { ...restore('nzz'), notes: [restore('nzz').notes[0], restore('nzz', { by: 'claude' }).notes[0]] };
+  [
+    [junk, restore(clip.notes[0].id)],
+    [color, restore('nzz', { p: 'zz' })],
+    [color, twice],
+  ].forEach((ops, i) =>
+    ann.live.receive({ t: 'edit', peer: 'p1', n: i + 1, after: i, by: 'you', label: 'x', key: 'k', ops }),
+  );
+  assert.equal(JSON.stringify(ann.store.get()), before);
+  assert.equal(ann.store.history.length, 0);
+});
+
+test('undo says what it can’t take back past someone else’s change, once, and goes on to the step before', () => {
+  const r = room(['Ann', 'Sam']);
+  const [ann, sam] = r.studios;
+  const t = ann.store.get().tracks.find((x) => x.clips.some((c) => c.notes?.length));
+  const at = { track: t.id, clip: t.clips.find((c) => c.notes?.length).id };
+  const tempo = ann.store.get().tempo;
+  ann.store.dispatch({ type: 'project.set', patch: { tempo: 77 } });
+  ann.store.dispatch({ type: 'notes.replace', ...at, notes: 'C4@0:1 E4@1:1' }, { label: 'my riff' });
+  r.settle();
+  sam.store.dispatch({ type: 'notes.add', ...at, notes: 'G4@2:1' });
+  r.settle();
+  assert.match(ann.store.undo().error, /my riff.*stays/);
+  assert.equal(ann.store.get().tempo, 77);
+  assert.ok(ann.store.undo().ok);
+  assert.equal(ann.store.get().tempo, tempo);
+  ann.store.dispatch({ type: 'project.set', patch: { tempo: 78 } });
+  ann.store.dispatch({ type: 'track.set', track: t.id, patch: { gain: -3 } }, { label: 'my fader' });
+  r.settle();
+  sam.store.dispatch({ type: 'track.set', track: t.id, patch: { gain: -9 } });
+  r.settle();
+  const older = ann.store.undo();
+  assert.deepEqual([older.ok, older.passed.label], [true, 'my fader'], 'and says so when it went past one');
+});
+
 test('a host’s reload takes a guest’s change once, even when the answer to it never arrived', () => {
   const r = room(['Ann', 'Sam']);
   const [ann, sam] = r.studios;
@@ -363,6 +469,38 @@ test('the host’s song coming again is not another song: what is armed, tried a
   assert.ok(sam.store.track(trying.created.k));
 });
 
+test('one browser is one person: taken out under every name, three tabs at most, and its names stay its own', () => {
+  const of = (key, tab) => `${key.repeat(22)}-tab0000${tab}`;
+  const said = [];
+  const host = (tab, owners) => {
+    const store = createStore(undefined, { getDevice: devices.getDevice });
+    return createLive({
+      store,
+      host: true,
+      me: { id: 'guest:ann-000000', name: 'Ann' },
+      peer: of('a', tab),
+      owners,
+      send: (m) => said.push(m),
+    });
+  };
+  let ann = host(1, []);
+  const join = (peer, name) => {
+    const was = ann.people.length;
+    ann.receive({ t: 'join', peer, who: { id: `guest:${name}-111111`, name }, pk: 'k', at: -1, ep: null, next: 1 });
+    return ann.people.length - was;
+  };
+  assert.deepEqual([join(of('s', 1), 'sam'), join(of('j', 1), 'jo'), join(of('s', 2), 'samuel')], [1, 1, 1]);
+  assert.deepEqual([join(of('s', 3), 'sammy'), join(of('s', 4), 'samson')], [1, 0]);
+  assert.deepEqual(
+    ann.expel('guest:sam-111111').map((x) => x.peer),
+    [of('j', 1)],
+  );
+  assert.equal(said.filter((m) => m.t === 'out').length, 3);
+  // (Ann's page is reloaded, and someone else is there first with Jo's name)
+  ann = host(2, ann.owners);
+  assert.deepEqual([join(of('m', 1), 'jo'), join(of('j', 1), 'jo')], [0, 1]);
+});
+
 test('someone taken out is told, the others keep their place, and one who never turns up in the new room is let go', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
   const r = room(['Ann', 'Sam', 'Jo', 'Kit']);
@@ -445,7 +583,7 @@ test('the relay passes sealed messages between the studios in a room, and only t
     };
     return { next, close: () => ac.abort() };
   };
-  const send = (peer, body) => fetch(at('send', peer), { method: 'POST', body });
+  const send = (peer, body, own = '') => fetch(at('send', peer, own), { method: 'POST', body });
   const a = await listen('peer-aaaa');
   const b = await listen('peer-bbbb');
   assert.deepEqual(
@@ -454,6 +592,12 @@ test('the relay passes sealed messages between the studios in a room, and only t
       { ready: true, others: 0 },
       { ready: true, others: 1 },
     ],
+  );
+  // (someone else in the room, in Ann's place)
+  const other = [await listen('peer-aaaa&own=x'), await send('peer-aaaa', 'QUJD', '&own=x')];
+  assert.deepEqual(
+    other.map((x) => x.status),
+    [403, 403],
   );
   const sealed = await ann.seal(key, name, { t: 'join', title: 'Night Shift' });
   assert.ok((await send('peer-aaaa', sealed)).ok);

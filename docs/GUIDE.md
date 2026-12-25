@@ -871,7 +871,8 @@ signed by whoever played it. Up to eight people fit in one session.
   its clip does.
 - Which tracks you've armed and where your start marker sits are yours; mutes, solos and the loop are shared.
 - **Recordings follow their clips.** A take shows up at once and sounds as soon as its audio has crossed; the strip under
-  the top bar says how far along it is. Keep your tab open until it's there. If you're a guest, **Keep a copy** keeps
+  the top bar says how far along it is. Keep your tab open until it's there: **Leave**, **Keep a copy** and **End** wait for
+  it, unless you press again. If you're a guest, **Keep a copy** keeps
   the recordings too.
 - A device someone writes during the session is off on your computer until you press **Play it**, as with any song from
   outside.

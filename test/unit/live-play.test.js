@@ -17,9 +17,10 @@ function room(t, studios) {
     return seed / 2 ** 32;
   };
   const line = [];
+  let hostPeer = 'p0';
   const all = studios.map(({ start = 0, out = 20, rtt = 60, jitter = 0 }, i) => {
     const s = { inbox: 0, busy: false, starts: 0 };
-    const now = () => clock + start;
+    const now = () => clock + start + (s.turn || 0);
     let run = null; // { beat, at }: when that beat is heard, on this clock
     const heard = [];
     const say = (e) => {
@@ -60,10 +61,14 @@ function room(t, studios) {
       });
     };
     s.hears = () => (run ? s.engine.beatAt(now()) : null);
-    s.live = createLivePlay({
-      ...{ host: i === 0, peer: `p${i}`, engine: s.engine, song: () => SONG, busy: () => s.busy, now, send },
-      ...{ hostPeer: () => 'p0', person: (p) => (p === 'p9' ? null : p) },
-    });
+    s.open = (peer) => {
+      if (i === 0) hostPeer = peer;
+      return createLivePlay({
+        ...{ host: i === 0, peer, engine: s.engine, song: () => SONG, busy: () => s.busy, now, send },
+        ...{ hostPeer: () => hostPeer, person: (p) => (p === 'p9' ? null : p) },
+      });
+    };
+    s.live = s.open(`p${i}`);
     return s;
   });
   const wait = async (ms) => {
@@ -103,6 +108,35 @@ test('whoever presses Play, everyone hears the same beat at the same moment, rou
   ann.engine.stop();
   await r.wait(500);
   assert.deepEqual(r.playing(), [false, false, false]);
+});
+
+test('a punch-in while it plays in step is left alone, and a host’s reload starts from the new clock', async (t) => {
+  const r = room(t, [{ start: 70000 }, {}, { rtt: 300, jitter: 60 }]);
+  const [ann, sam, jo] = r.all;
+  await r.wait(2000);
+  await ann.engine.play(0);
+  await r.wait(3000);
+  const starts = sam.starts;
+  sam.busy = true;
+  await jo.engine.play(12);
+  await r.wait(20000);
+  assert.deepEqual([sam.starts, sam.engine.playing], [starts, true], 'nothing cuts Sam’s take');
+  sam.busy = false;
+  await r.wait(8000);
+  assert.ok(r.apart() < 40, `${r.apart()} ms apart once it’s done`);
+  for (const s of [ann, jo, sam]) s.engine.stop();
+  await r.wait(1000);
+  // Ann's page is reloaded: another studio, whose clock starts from nothing
+  ann.live.stop();
+  ann.turn = -60000;
+  ann.live = ann.open('p0-again');
+  ann.live.connected();
+  for (const s of [ann, sam, jo]) s.live.met();
+  await r.wait(1500);
+  await ann.engine.play(4);
+  await r.wait(1000);
+  assert.deepEqual(r.playing(), [true, true, true]);
+  assert.ok(r.apart() < 40, `${r.apart()} ms apart after the reload`);
 });
 
 test('a take, a studio playing on its own and a stranger in the room leave each other’s playheads alone', async (t) => {

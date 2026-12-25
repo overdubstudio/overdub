@@ -283,7 +283,7 @@ async function boot() {
   try { installWorkspace(app.ui, app, workspace); } catch (e) { console.error('overdub: the workspace failed to start', e); }
 
   // undo / redo (everyone's, newest first): before the panels, so ⌘Z works while they load
-  const undo = () => { const r = store.undo(); if (!r.ok) app.ui.toast(r.error); else app.ui.toast(`Undid "${r.txn.label}"${store.isAgent(r.txn.by) ? ` (by ${store.author(r.txn.by).name})` : ''}`); };
+  const undo = () => { const r = store.undo(); if (!r.ok) app.ui.toast(r.error); else app.ui.toast(`Undid "${r.txn.label}"${store.isAgent(r.txn.by) ? ` (by ${store.author(r.txn.by).name})` : ''}${r.passed ? `. “${r.passed.label}” stays: someone here has changed it since.` : ''}`); };
   const redo = () => { const r = store.redo(); if (!r.ok) app.ui.toast(r.error); };
   app.ui.keys.add({ key: 'KeyZ', mod: 'mod', run: undo, label: 'Undo', group: 'Edit' });
   app.ui.keys.add({ key: 'KeyZ', mod: 'mod+shift', run: redo, label: 'Redo', group: 'Edit', feature: 'redo' });

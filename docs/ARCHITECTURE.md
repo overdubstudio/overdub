@@ -2190,13 +2190,21 @@ local relay instead).
   the room's name and the AES-GCM key are both made from the secret one way, so the relay carries only sealed text. Each
   message is signed too (`identity`): a studio's id is made from its public key, so only the studio the link names is
   the host, an id belongs to the first key that joins with it, and a part signed as someone who never played such a part
-  is signed by its sender instead. While others are in the song the host's agents' deletions wait for Keep, as a guest's do. One tab hosts a session (a Web Lock), and what the host had taken from each guest is saved with
+  is signed by its sender instead: what kind of part it is goes by where it sits in the op, and a device is known by its
+  whole code and a lyric by its words. Taking someone out takes out every studio with their key, and one key has three
+  at most. The relay lets a stream be opened, or sent for, only with the token it was first opened with (`own`). An
+  edit that's turned away puts the song back from a copy, never by undoing it. While others are in the song, and after
+  the session for as long as it stays open in that tab, the host's agents' deletions wait for Keep, as a guest's do.
+  Undo says once what it can't take back past someone else's change, then goes on to the step before. One tab hosts a session (a Web Lock), and what the host had taken from each guest, and whose id is whose, are saved with
   the song, so a reload takes nothing twice. A
   guest is `app.share.listening` (nothing autosaves; agents' deletions wait for Keep). `test/unit/live.test.js` runs
   whole sessions over a connection that drops.
 - **Recordings in a live session** (`core/live-audio.js`, `app.live.coming`). A clip's edit crosses at once; a studio
   without its samples asks the room who has them and then asks for them a part at a time (131,072 samples), three
-  ahead, and everyone who needs a part takes it as it goes by. They cross as 16 bits under the recording's own peak,
+  ahead, and everyone who asked the same studio takes a part as it goes by. They believe the host, or the studio whose
+  person put the recording in the song; anyone else only when that one has gone or nobody answers for 15 seconds. A guest
+  knows when the host has its take (`give`, `got`), so leaving, keeping a copy and ending the session wait while a
+  recording is still crossing (`audio.owing`); a second press doesn't. They cross as 16 bits under the recording's own peak,
   packed losslessly from there (fixed prediction and Rice coding, `pack`), so a copy of a copy is the same copy.
   Parts have their own lane in the wire (`live-wire.js`) and leave spare room at the relay (`bigSpare`), so edits
   never wait behind one. A studio hands out only a recording it put in the song itself or got here (`look(mine)`): a

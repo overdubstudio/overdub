@@ -663,6 +663,8 @@ export const OPS = {
   'notes.restore'(p, op, ctx) {
     const t = findTrack(p, ctx, op.track);
     const c = findClip(t, ctx, op.clip);
+    const here = new Set(c.notes.map((n) => n.id)), twice = op.notes.find((n) => here.has(n.id));
+    if (twice) throw new Error(`note ${twice.id} is in clip ${c.id} already`);
     c.notes.push(...clone(op.notes));
     idNotes(c, ctx.noteSeq); // (they all have ids: this keeps the clip's counter past them, and sorts)
     const bys = new Set(op.notes.map((n) => n.by));

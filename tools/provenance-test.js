@@ -260,6 +260,13 @@ const T = tally('provenance');
     T.ok(got.light && asked.includes(light) && !asked.includes(full), `a phone opening a shared song with Red Light fetches the light kit only (${asked.length} requests)`);
     T.ok(!got.error && got.lufs > -40 && /lighter version of Red Light/.test(got.owed) && /on a computer/.test(got.owed), `what it renders plays, and says so ("${String(got.owed).trim().slice(0, 130)}")`);
     T.ok(!got.song.includes(light), 'the song still names only the device');
+    const swapped = await page.evaluate(async () => {
+      const app = window.overdub, d = app.devices.playFull('core.redlight');
+      for (let i = 0; i < 100 && app.engine.instance(app.store.get().tracks.find((t) => t.instrument?.device === 'core.redlight').id, 'instrument')?.data?.hashes.kit !== d.data.kit; i++) await new Promise((r) => setTimeout(r, 100));
+      const r = await app.exporter.releaseRender({ bits: 16 });
+      return { hash: d.data.kit, lufs: r.lufs, owed: r.owed };
+    });
+    T.ok(asked.includes(full) && swapped.hash.endsWith(full) && swapped.lufs > -40 && !/lighter/.test(swapped.owed), `the full version can be chosen there, and plays (${Math.round(10 * swapped.lufs) / 10} LUFS)`);
     await phone.close();
   } catch (e) {
     T.ok(false, 'phone checks threw: ' + (e && e.stack || e));

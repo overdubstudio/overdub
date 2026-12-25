@@ -82,9 +82,9 @@ function tx(d, mode, fn) {
 
 // Let go of a buffer's memory now instead of at the next collection, which a tab with little script garbage puts off for
 // minutes: a big kit left 270 MB behind it (the pieces it arrived in, and its packed copy). Only for bytes nothing else
-// holds. (An engine without transfer() collects them in its own time.)
+// holds, and never a part of a larger buffer. (An engine without transfer() collects them in its own time.)
 /** @param {Uint8Array} b */
-function drop(b) { try { /** @type {any} */ (b.buffer).transfer(0); } catch { /* the collector's */ } }
+function drop(b) { if (b.byteLength !== b.buffer.byteLength) return; try { /** @type {any} */ (b.buffer).transfer(0); } catch { /* the collector's */ } }
 
 async function sha256(bytes) {
   const s = globalThis.crypto && globalThis.crypto.subtle;

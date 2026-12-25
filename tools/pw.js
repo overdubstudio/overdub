@@ -27,7 +27,7 @@ fs.mkdirSync(OUTDIR, { recursive: true });
 
 function findPlaywright() {
   const tries = [process.env.PLAYWRIGHT_CORE, 'playwright-core', path.join(os.homedir(), 'Code/xenobotany/node_modules/playwright-core')].filter(Boolean);
-  for (const t of tries) { try { return require(t); } catch { /* next */ } }
+  for (const t of tries) { try { const pw = require(t); globalThis.__suiteTrace?.(pw); return pw; } catch { /* next */ } } // (tools/suite-trace.js, when run-all is tracing)
   throw new Error('playwright-core not found: set PLAYWRIGHT_CORE or `npm i --no-save playwright-core`');
 }
 function findChromium() {

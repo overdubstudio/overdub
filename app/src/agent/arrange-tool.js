@@ -16,6 +16,7 @@ import { installTools, isRecording } from './tools.js';
 import { ARRANGE_SCHEMA } from './extra-schemas.js';
 import { planArrangement, STYLES, STYLE_IDS, PARTS, findStyle, balanceGains } from '../core/arrange.js';
 import { createStore } from '../core/store.js';
+import { isDrumDevice } from '../core/transforms.js';
 import { beatsPerBar } from '../core/music.js';
 import { measure } from '../audio/measure.js';
 import { h, css, icon } from '../ui/dom.js';
@@ -200,7 +201,7 @@ function installUI(app) {
     close();
     const tgt = resolveSeed(app, target);
     if (tgt.error) { app.ui.toast(tgt.error === 'no clip to build around' ? 'Select a clip with notes first (a hum, a riff, chords or a beat), then build the band.' : `${tgt.error}.`, { kind: 'bad' }); return null; }
-    const kind = /drum/i.test(tgt.track.instrument?.device || '') ? 'drums' : null;
+    const kind = isDrumDevice(tgt.track.instrument?.device) ? 'drums' : null;
     let style = findStyle(readPref(STYLE_KEY, 'pop')) || 'pop';
     let parts = new Set(readPref(PARTS_KEY, ['chords', 'bass', 'drums']).filter((p) => PARTS.includes(p)));
     if (!parts.size) parts = new Set(['chords', 'bass', 'drums']);

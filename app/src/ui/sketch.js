@@ -52,6 +52,7 @@ import { ROWS } from '../input/tap.js';
 import { transcribe, keyChosen } from '../input/hum.js';
 import { spellNote, keyLabel, scalePcs, parsePc, beatsPerBar, DRUM_MAP } from '../core/music.js';
 import { barsOf, isDrumTrack as isDrumT, leanWords } from '../input/recorder.js';
+import { isDrumDevice } from '../core/transforms.js';
 import { snapGentle } from '../input/timing.js';
 
 const MODES = [
@@ -264,7 +265,7 @@ function mount(el, app) {
 
   /* ---------------------------------------------------------------- shared bits */
   const instrumentTracks = () => store.get().tracks.filter((t) => t.kind === 'instrument');
-  const isDrumTrack = (t) => t && /drum/i.test(t.instrument?.device || '');
+  const isDrumTrack = (t) => t && isDrumDevice(t.instrument?.device);
   // this song's takes (another song's are listed apart, never as this one's)
   const ofSong = (p) => !!p && !!p.song && p.song === store.get().id;
   // where a take is kept now: the last keep whose clip is still in the song (an undone keep doesn't count)

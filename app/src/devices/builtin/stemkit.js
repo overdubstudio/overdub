@@ -21,7 +21,8 @@
 // piece's hardest layer: the stroke is still the one a drummer would play at that velocity, only its level moves.
 //
 // The room has its own bus: CRUSH runs a stereo-linked compressor on the room microphones alone (no attack time, so nothing slips past it; a
-// release in time with the room), and its makeup holds the room's level as it closes.
+// release in time with the room), and its makeup holds the room's level as it closes. The host can't hear that bus in a
+// voice, so a voice is `busy` while any of its stems still sounds.
 //
 // Params: tune, decay, level, dynamics, damp, view, close, over, room, crush, tone and each `<name>_level`. The output
 // runs through the sampled kits' stereo-linked true-peak limiter (drumsampler.js). A missing kit plays nothing.
@@ -125,7 +126,7 @@ ${LIMITER_SETUP}
       let nr = 0, piece = '', rate = 1, gain = 1, env1 = 1, hold = 0, k = 1, fade = 0, fadeN = 0, on = false, t = 0;
       const SL = new Float64Array(1024), SR = new Float64Array(1024);
       const self = {
-        piece: '', SL, SR, b: -1, c: 0, st: -1,
+        piece: '', SL, SR, b: -1, c: 0, st: -1, busy: false,
         choke(ms) { if (!on) return; const n = Math.max(1, Math.round(ms * 0.001 * sr)); if (!fadeN || n < fade) { fade = n; fadeN = n; } },
         start(pitch, vel, p) {
           piece = NOTE[pitch] || ''; self.piece = piece; on = false; nr = 0; fade = 0; fadeN = 0; t = 0; env1 = 1;
@@ -192,6 +193,7 @@ ${LIMITER_SETUP}
           for (let i = 0; i < n; i++) { if (hold - t <= 0) env1 *= k; t++; if (fadeN && fade > 0) fade--; }
           if ((fadeN && fade <= 0) || env1 < 1e-4) alive = false;
           if (!alive) self.stop();
+          self.busy = alive;
           return alive;
         },
       };

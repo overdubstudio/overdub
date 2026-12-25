@@ -11,6 +11,7 @@
 
 import { h, css, icon, esc, byline, rawHtml } from '../ui/dom.js';
 import { createStore } from '../core/store.js';
+import { isDrumDevice } from '../core/transforms.js';
 import { installPresence } from './presence.js';
 import { installTools, scopeLabel, isRecording, cancelRequest } from './tools.js';
 import { itemsText, whoseIds } from './keep.js';
@@ -638,7 +639,7 @@ function mountPanel(el, app) {
     const t = f?.track || (sel.track && p.tracks.find((x) => x.id === sel.track));
     let pool;
     if (sel.insert && t) pool = ['Make this warmer', 'What is this pedal doing?', 'Build me a pedal like this, but…', 'More space'];
-    else if (t && /drum/.test(t.instrument?.device || '')) pool = ['Make the hats busier', 'Lazier snare', 'Give me a fill into the next section', 'Four on the floor', 'More space'];
+    else if (t && isDrumDevice(t.instrument?.device)) pool = ['Make the hats busier', 'Lazier snare', 'Give me a fill into the next section', 'Four on the floor', 'More space'];
     else if (t && /bass/i.test(t.name + ' ' + (t.instrument?.device || ''))) pool = ['Make this groove more', 'Double it an octave up', 'Write a counter-melody', 'Warmer', 'More space'];
     else if (t && t.kind === 'audio') pool = ['Build me a pedal for this', 'More space', 'Make it sit in the mix', 'Warmer'];
     else if (t) pool = ['Play over this', 'Make this groove more', 'Warmer', 'More space', 'Brighter'];

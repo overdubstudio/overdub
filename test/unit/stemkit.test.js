@@ -2,11 +2,16 @@
 // a sine of its own, so what plays can be read back from the output. Shop Kit (core.shopkit) is the device that runs it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import '../../app/src/devices/builtin/index.js';
+import { planArrangement } from '../../app/src/core/arrange.js';
+import { createProject } from '../../app/src/core/project.js';
+import { isDrumDevice } from '../../app/src/core/transforms.js';
 import shopkit, { KIT_OPTIONS, LEVEL_OF, NOTE_MAP, PIECES } from '../../app/src/devices/builtin/shopkit.js';
+import { listDevices } from '../../app/src/devices/registry.js';
 import { decodeOdk, encodeOdk } from '../../app/src/kernel/odk.js';
 import { RECIPE } from '../../tools/kits/virtuosity-mics.js';
 import { stemFiles } from '../../tools/kits/stems.js';
-import { amp, db, on, play, rms, SR, tone } from './_sampler-kit.js';
+import { amp, db, off, on, play, rms, SR, tone } from './_sampler-kit.js';
 
 // a piece of three layers, `n` strokes each: stroke i plays 300 + 40i Hz close, 2000 + 40i over, 5000 + 40i in the room,
 // the layers 10 dB apart. The close microphone is mono, the overheads are on the left alone, the room on the right
@@ -183,4 +188,29 @@ test("Shop Kit's map, levels and recipe name the same pieces, and every file is 
   assert.equal(new Set(files).size, files.length, 'no file twice');
   assert.deepEqual(Object.keys(RECIPE.files).sort(), [...files].sort());
   assert.ok(Object.values(RECIPE.files).every((h) => /^[0-9a-f]{64}$/.test(h)));
+});
+
+// ---- the room, which the host can't hear in the voice (stemkit.js)
+const ROOM_ONLY = { close: -40, over: -40, room: 0 };
+test('with only the room up, a stroke rings on after its note ends, as it does while the note is held', () => {
+  const short = hit([on(36, 1), off(36, 0.05)], ROOM_ONLY, { secs: 1 });
+  const held = hit([on(36, 1)], ROOM_ONLY, { secs: 1 });
+  const at = (r, t) => db(rms(r.channels[1], t, t + 0.05));
+  for (const t of [0.2, 0.4, 0.6, 0.7]) {
+    const [a, b] = [at(short, t), at(held, t)];
+    assert.ok(b > -80 && Math.abs(a - b) < 0.01, `${t} s: ${a.toFixed(1)} dB against ${b.toFixed(1)} held`);
+  }
+  assert.equal(short.core.cur.live(), 0, 'and its voice is free once the recording ends');
+});
+
+test('every drum kit of ours is known by its id, so Arrange never adds a second drum part to a beat', () => {
+  for (const d of listDevices().filter((x) => x.kind === 'instrument' && /^core\./.test(x.id)))
+    assert.equal(isDrumDevice(d.id), d.cat === 'drums', d.id);
+  const instrument = { device: 'core.shopkit', params: {} };
+  const notes = [0, 1, 2, 3].map((t) => ({ id: `n${t}`, p: t % 2 ? 38 : 36, t, d: 0.25, v: 0.8 }));
+  const clips = [{ id: 'c1', kind: 'notes', start: 0, length: 8, notes }];
+  const beat = { id: 't1', name: 'Shop', kind: 'instrument', instrument, clips };
+  const r = planArrangement({ ...createProject(), tracks: [beat] }, { track: 't1', clip: 'c1' });
+  assert.equal(r.kind, 'drums');
+  assert.ok(!r.tracks.some((t) => t.part === 'drums'));
 });

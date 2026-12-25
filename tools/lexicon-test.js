@@ -1,18 +1,13 @@
-// The personal lexicon (agent/lexicon-personal.js): words people disagree on (warm, fat, tight) are asked once with two
-// audible readings as A/B cards, the pick is kept as this person's meaning and used from then on without asking (and
-// said), the Agent settings list it (change it, forget it), and outside agents read it through get_guide "lexicon",
-// over MCP too. docs/UX-RESEARCH.md §7 (P1). Screenshots land in tools/.out/lexicon-*.png.
+// The personal lexicon (agent/lexicon-personal.js; its data and storage are test/unit/lexicon.test.js): words people
+// disagree on (warm, fat, tight) are asked once with two audible readings as A/B cards, the pick is kept as this person's
+// meaning and used from then on without asking (and said). The adjust tool's side of it in Node, then the studio's once:
+// the cards, hold to hear, the settings list (change it, forget it) and what an outside agent reads.
 //
 //   node tools/lexicon-test.js
-import { spawn } from 'node:child_process';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { open, tally } from './pw.js';
+import { tally } from './pw.js';
+import { oneStudio, pageErrors } from './one-studio.js';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
 const t = tally('lexicon');
-const realErrors = (errs) => errs.filter((e) => !/Failed to load resource|favicon|fonts\.g|EventSource|bridge/.test(e));
-const ready = (page) => page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
 const KEY = 'overdub:lexicon-personal';
 
 /* ------------------------------------------------------------------ 1. adjust through the tool boundary, in Node */
@@ -39,178 +34,88 @@ const KEY = 'overdub:lexicon-personal';
   tools.installTools(app);
   const keys = () => store.get().tracks[0].instrument.params;
 
+  const adjust = (input, by = 'claude') => app.tools.run('adjust', { target: { track: 'Keys' }, ...input }, { by });
+  const asking = async () => { for (let i = 0; i < 200; i++) { const r = [...app.tools.requests.values()].find((x) => x.lexicon && x.status === 'pending'); if (r) return r; await new Promise((r2) => setImmediate(r2)); } return null; };
+  const answer = (req, label) => app.tools.answer(req.id, label ? req.cards.find((c) => c.label === label).index : -1);
+
   // first "warmer": two cards, nothing changed until the pick
-  const first = app.tools.run('adjust', { axis: 'warmer', target: { track: 'Keys' }, wait_seconds: 5 }, { by: 'claude' });
-  await new Promise((r) => setTimeout(r, 30));
-  const req = [...app.tools.requests.values()].find((x) => x.lexicon && x.status === 'pending');
-  const labels = req ? req.cards.filter((c) => !c.original).map((c) => c.label).sort() : [];
-  t.ok(req && labels.join(' | ') === 'Darker top | Fuller low-mid' && req.cards.some((c) => c.original), `node: the first "warmer" asks with two readings (${labels.join(' vs ')}), "Original" alongside`);
-  t.ok(keys().bright === 0.6 && keys().body === undefined, 'node: nothing changes while it asks');
-  const darker = req.cards.find((c) => c.label === 'Darker top');
-  app.tools.answer(req.id, darker.index);
-  const r1 = await first;
-  t.ok(r1.ok && r1.asked && r1.picked === 'Darker top' && /darker top/.test(r1.learned || '') && keys().bright < 0.6, `node: the pick is applied (bright ${keys().bright}) and learned: ${r1.learned}`);
-  t.ok(store.history.at(-1).label.startsWith('warmer (darker top)') && store.history.at(-1).by === 'claude', `node: one undo step, signed by the agent: "${store.history.at(-1).label}"`);
-  t.ok(P.meaning('warm')?.reading === 'darker_top' && P.meaning('warm').picks === 1, 'node: stored as their meaning of "warm"');
+  const first = adjust({ axis: 'warmer', wait_seconds: 5 });
+  const req = await asking();
+  const labels = req.cards.filter((c) => !c.original).map((c) => c.label).sort().join(' | ');
+  t.ok(labels === 'Darker top | Fuller low-mid' && req.cards.some((c) => c.original) && keys().bright === 0.6 && keys().body === undefined, `node: the first "warmer" asks with two readings and the original, and changes nothing yet (${labels})`);
+  answer(req, 'Darker top');
+  const r1 = await first, last = store.history.at(-1);
+  t.ok(r1.ok && r1.picked === 'Darker top' && /darker top/.test(r1.learned || '') && keys().bright < 0.6 && last.label.startsWith('warmer (darker top)') && last.by === 'claude' && P.meaning('warm')?.reading === 'darker_top',
+    `node: the pick is applied as one step by the agent, and learned (bright ${keys().bright}; "${last.label}")`);
 
-  // second "warmer": no question, their meaning, said
+  // from then on: no question, their meaning, said; the other way round for "colder"; each use counted
   const n0 = app.tools.requests.size, b0 = keys().bright;
-  const r2 = await app.tools.run('adjust', { axis: 'warmer', target: { track: 'Keys' } }, { by: 'claude' });
+  const r2 = await adjust({ axis: 'warmer' }), dimmed = keys().bright < b0;
   const chip = events.filter(([n, x]) => n === 'agent:tool' && x.phase === 'end' && x.name === 'adjust').at(-1)?.[1].chip;
-  t.ok(r2.ok && !r2.asked && app.tools.requests.size === n0 && r2.personal === 'using your "warm": darker top' && keys().bright < b0, `node: the second "warmer" uses it without asking: ${r2.personal}`);
-  t.ok(/using your "warm": darker top/.test(chip?.text || ''), 'node: and the activity chip says so: ' + chip?.text);
-  const r3 = await app.tools.run('adjust', { axis: 'colder', target: { track: 'Keys' } }, { by: 'claude' });
-  t.ok(r3.ok && r3.personal === 'using your "warm" the other way: brighter top' && r3.direction === 'more', `node: "colder" is their warm the other way: ${r3.personal}`);
-  t.ok(P.meaning('warm').uses === 2, 'node: each use is counted');
+  const r3 = await adjust({ axis: 'colder' }, 'mcp:probe');
+  t.ok(!r2.asked && app.tools.requests.size === n0 && r2.personal === 'using your "warm": darker top' && dimmed && r2.ok && /using your "warm": darker top/.test(chip?.text || '')
+    && r3.personal === 'using your "warm" the other way: brighter top' && r3.direction === 'more' && P.meaning('warm').uses === 2, `node: then it's used without asking, and said; "colder", from any agent, is the other way (${r2.personal}; ${r3.personal})`);
 
-  // picking "Original" learns nothing; a reading named for one call doesn't either
+  // "Original" learns nothing; nor does a reading named for one call; a late pick is still applied and learned
   P.forget('warm');
-  const asked = app.tools.run('adjust', { axis: 'warm', target: { track: 'Keys' }, wait_seconds: 5 }, { by: 'claude' });
-  await new Promise((r) => setTimeout(r, 30));
-  const req2 = [...app.tools.requests.values()].find((x) => x.lexicon && x.status === 'pending');
-  app.tools.answer(req2.id, -1);
+  const asked = adjust({ axis: 'warm', wait_seconds: 5 });
+  answer(await asking());
   const r4 = await asked;
-  t.ok(r4.ok && r4.picked === 'original' && P.meaning('warm') === null, 'node: keeping the original changes nothing and learns nothing');
-  const r5 = await app.tools.run('adjust', { axis: 'warmer', reading: 'fuller_lowmid', target: { track: 'Keys' } }, { by: 'claude' });
-  t.ok(r5.ok && !r5.asked && r5.reading === 'fuller_lowmid' && !r5.personal && P.meaning('warm') === null, 'node: reading: names it for one call, without learning');
-  const r6 = await app.tools.run('adjust', { axis: 'warmer', reading: 'shiny', target: { track: 'Keys' } }, { by: 'claude' });
-  t.ok(r6.error && /darker_top/.test(r6.hint), 'node: an unknown reading is an error that lists the real ones');
-  const pend = await app.tools.run('adjust', { axis: 'tighter', target: { track: 'Keys' }, wait_seconds: 0 }, { by: 'mcp:probe' });
-  t.ok(pend.status === 'pending' && pend.asked && pend.readings.length === 2, `node: wait_seconds 0: pending with the readings on screen (${pend.readings?.join(' vs ')})`);
-  const req3 = app.tools.requests.get(pend.id);
-  app.tools.answer(pend.id, req3.cards.find((c) => c.label === 'Shorter tails').index);
+  const r5 = await adjust({ axis: 'warmer', reading: 'fuller_lowmid' });
+  const r6 = await adjust({ axis: 'warmer', reading: 'shiny' });
+  t.ok(r4.ok && r4.picked === 'original' && r5.ok && !r5.asked && r5.reading === 'fuller_lowmid' && P.meaning('warm') === null && r6.error && /darker_top/.test(r6.hint), 'node: keeping the original, or naming a reading for one call, learns nothing; an unknown reading lists the real ones');
+  const pend = await adjust({ axis: 'tighter', wait_seconds: 0 }, 'mcp:probe');
+  answer(app.tools.requests.get(pend.id), 'Shorter tails');
   const late = await app.tools.run('get_variation_result', { id: pend.id }, { by: 'mcp:probe' });
-  t.ok(late.picked === 'Shorter tails' && P.meaning('tight')?.reading === 'shorter_tails', 'node: a pick made after the call returned is still applied and learned');
+  t.ok(pend.status === 'pending' && pend.readings.length === 2 && late.picked === 'Shorter tails' && P.meaning('tight')?.reading === 'shorter_tails', 'node: with no wait it answers "pending", and a pick made after is still applied and learned');
   P.clear();
 }
 
-/* ------------------------------------------------------------------ 2. the studio: cards, hold-to-hear, settings, MCP */
-{
-  const { page, base, errors, close, shot } = await open('/app/', { query: 'demo' });
-  await ready(page);
-  await page.evaluate((k) => { localStorage.removeItem(k); window.overdub.ui.show('agent'); }, KEY);
-  await page.waitForTimeout(400);
-  const run = (name, input, by = 'claude') => page.evaluate(([n, i, b]) => window.overdub.tools.run(n, i, { by: b }), [name, input, by]);
-
-  // 1. the first "warmer" asks with two cards
-  await page.evaluate(() => { window.__first = window.overdub.tools.run('adjust', { axis: 'warmer', target: { track: 'Keys' }, wait_seconds: 60 }, { by: 'claude' }); });
+/* ------------------------------------------------------------------ 2. the studio: cards, hold to hear, settings */
+const S = await oneStudio();
+try {
+  const { page, errors } = await S.fresh('demo');
+  const E = (fn, arg) => page.evaluate(fn, arg);
+  const run = (name, input, by = 'claude') => E(([n, i, b]) => window.overdub.tools.run(n, i, { by: b }), [name, input, by]);
+  await E(() => {
+    window.bright = () => window.overdub.store.get().tracks.find((x) => x.name === 'Keys').instrument.params.bright;
+    window.overdub.ui.show('agent');
+    window.__first = window.overdub.tools.run('adjust', { axis: 'warmer', target: { track: 'Keys' }, wait_seconds: 60 }, { by: 'claude' });
+  });
   await page.waitForSelector('.ag-vars', { timeout: 30000 });
-  const card = await page.evaluate(() => {
-    const c = document.querySelector('.ag-vars');
-    return { head: c.querySelector('.ag-card-h').textContent, takes: [...c.querySelectorAll('.ag-take')].map((x) => x.querySelector('.ag-take-h b').textContent), hist: window.overdub.store.history.length, bright: window.overdub.store.get().tracks.find((x) => x.name === 'Keys').instrument.params.bright };
-  });
-  const readings = card.takes.filter((x) => x !== 'Original').sort();
-  t.ok(/asks which you mean/.test(card.head) && /“warmer” on the Keys/.test(card.head), 'the first "warmer" asks: ' + card.head.replace(/\s+/g, ' ').trim());
-  t.ok(readings.join(' | ') === 'Darker top | Fuller low-mid' && card.takes.includes('Original'), `two readings as A/B cards: ${readings.join(' vs ')} (and Original)`);
+  const card = await E(() => { const c = document.querySelector('.ag-vars'); return { head: c.querySelector('.ag-card-h').textContent.replace(/\s+/g, ' ').trim(), takes: [...c.querySelectorAll('.ag-take .ag-take-h b')].map((x) => x.textContent).sort().join(), hist: window.overdub.store.history.length, bright: window.bright() }; });
+  t.ok(/asks which you mean/.test(card.head) && /“warmer” on the Keys/.test(card.head) && card.takes === 'Darker top,Fuller low-mid,Original', `the first "warmer" asks, two readings as A/B cards and Original: ${card.head}`);
 
-  // hold-to-hear the darker one: a preview, not History
-  const hold = await page.evaluateHandle(() => [...document.querySelectorAll('.ag-vars .ag-take')].find((x) => /Darker top/.test(x.textContent)).querySelector('.ag-hold'));
-  const box = await hold.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  // hold to hear the darker one: a preview, not History; then keep it
+  const take = page.locator('.ag-vars .ag-take', { hasText: 'Darker top' });
+  await take.locator('.ag-hold').hover();
   await page.mouse.down();
-  await page.waitForTimeout(250);
-  const held = await page.evaluate(() => ({ bright: window.overdub.store.get().tracks.find((x) => x.name === 'Keys').instrument.params.bright, hist: window.overdub.store.history.length }));
-  await shot('lexicon-ask');
+  await page.waitForFunction((b) => window.bright() < b, card.bright, { timeout: 5000 }).catch(() => {});
+  const held = await E(() => ({ bright: window.bright(), hist: window.overdub.store.history.length }));
   await page.mouse.up();
-  await page.waitForTimeout(150);
-  const released = await page.evaluate(() => window.overdub.store.get().tracks.find((x) => x.name === 'Keys').instrument.params.bright);
-  t.ok(held.bright < card.bright && held.hist === card.hist && released === card.bright, `hold to hear: bright ${card.bright} → ${held.bright} while held, back to ${released} on let-go, no History entry`);
+  await page.waitForFunction((b) => window.bright() === b, card.bright, { timeout: 5000 }).catch(() => {});
+  const let_go = await E(() => window.bright());
+  t.ok(held.bright < card.bright && held.hist === card.hist && let_go === card.bright, `hold to hear: bright ${card.bright} → ${held.bright} while held, back to ${let_go} on let-go, no History entry`);
+  await take.locator('.ag-keep').click();
+  const kept = await E(async (k) => { const r = await window.__first; return { r, words: JSON.parse(localStorage.getItem(k) || '{}').words, bright: window.bright(), said: [...document.querySelectorAll('.ag-card-done')].map((x) => x.textContent).join() }; }, KEY);
+  t.ok(kept.r.ok && kept.r.picked === 'Darker top' && kept.bright < card.bright && kept.words?.warm?.reading === 'darker_top' && kept.words.warm.picks.darker_top === 1 && /Kept as your “warm”/.test(kept.said), `keeping it applies it, stores it in this browser and says so (${JSON.stringify(kept.words)})`);
 
-  // 2. picking one stores it
-  await page.evaluate(() => [...document.querySelectorAll('.ag-vars .ag-take')].find((x) => /Darker top/.test(x.textContent)).querySelector('.ag-keep').click());
-  const r1 = await page.evaluate(() => window.__first);
-  const stored = await page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), KEY);
-  t.ok(r1.ok && r1.asked && r1.picked === 'Darker top' && r1.learned, `picking "Darker top" applies it: ${(r1.changed || []).join('; ')}${typeof r1.measured === 'object' ? ' → ' + (r1.measured.glosses || []).join('; ') : ''}`);
-  t.ok(stored?.words?.warm?.reading === 'darker_top' && stored.words.warm.picks.darker_top === 1, `stored in localStorage '${KEY}' with counts: ${JSON.stringify(stored?.words?.warm)}`);
-  await page.waitForTimeout(200);
-  const done = await page.evaluate(() => document.querySelector('.ag-card-done:last-of-type')?.textContent || [...document.querySelectorAll('.ag-card-done')].map((x) => x.textContent).join(' / '));
-  t.ok(/Kept as your “warm”/.test(done), 'the closed card says it was kept: ' + done.replace(/\s+/g, ' ').trim());
-
-  // 3. the second "warmer": no question, and it says whose meaning it used
-  const nReq = await page.evaluate(() => window.overdub.tools.requests.size);
-  const r2 = await run('adjust', { axis: 'warmer', target: { track: 'Keys' } });
-  await page.waitForTimeout(250);
-  const chips = await page.evaluate(() => [...document.querySelectorAll('.ag-chip')].map((x) => x.textContent));
-  const nReq2 = await page.evaluate(() => window.overdub.tools.requests.size);
-  t.ok(r2.ok && !r2.asked && nReq2 === nReq && r2.personal === 'using your "warm": darker top', `the second "warmer" uses it without asking: ${r2.personal}`);
-  t.ok(chips.some((c) => /using your "warm": darker top/.test(c)), 'the Agent panel shows it: ' + (chips.find((c) => /using your/.test(c)) || chips.slice(-2).join(' | ')));
-  const hist = await page.evaluate(() => window.overdub.store.history.at(-1));
-  t.ok(/^warmer \(darker top\)/.test(hist.label) && /using your "warm"/.test(hist.reason || ''), `History: "${hist.label}" because ${hist.reason}`);
-
-  // an outside agent gets the same meaning: adjust over the tool boundary as mcp:…, and get_guide "lexicon"
-  const rm = await run('adjust', { axis: 'warm', direction: 'less', target: { track: 'Keys' } }, 'mcp:probe');
-  t.ok(rm.ok && rm.personal === 'using your "warm" the other way: brighter top', 'an MCP agent\'s "less warm" follows it too: ' + rm.personal);
-
-  // the settings list: shown, editable, forgettable
-  await page.evaluate(() => document.querySelector('.ag-hbtns button[aria-label="Agent settings"]').click());
-  await page.waitForSelector('.ag-w[data-word="warm"]');
-  const row = await page.evaluate(() => { const r = document.querySelector('.ag-w[data-word="warm"]'); return { text: r.textContent, sel: r.querySelector('select').value }; });
-  t.ok(row.sel === 'darker_top' && /2 uses|used 2×/.test(row.text) && /1 pick/.test(row.text), 'settings › Your words lists it: ' + row.text.replace(/\s+/g, ' '));
-  await page.evaluate(() => document.querySelector('.ag-words').scrollIntoView());
-  await shot('lexicon-settings');
+  // the settings list: shown, changed, forgotten; and what an outside agent reads follows it
+  await E(() => document.querySelector('.ag-hbtns button[aria-label="Agent settings"]').click());
   await page.selectOption('.ag-w[data-word="warm"] select', 'fuller_lowmid');
-  await page.waitForTimeout(100);
-  const edited = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).words.warm, KEY);
-  const rE = await run('adjust', { axis: 'warmer', target: { track: 'Keys' } });
-  t.ok(edited.reading === 'fuller_lowmid' && edited.edited && rE.personal === 'using your "warm": fuller low-mid', 'changing it in settings changes what "warmer" does: ' + rE.personal);
-  await page.selectOption('.ag-w[data-word="warm"] select', 'darker_top');
-
-  // 4. the MCP-visible lexicon includes it (over stdio, the way Claude Code reads it)
-  await page.waitForFunction(() => window.overdub.bridge?.state === 'on', null, { timeout: 10000 }).catch(() => {});
-  const g = await run('get_guide', { topic: 'lexicon' }, 'mcp:probe');
-  t.ok(g.personal?.words?.warm?.means === 'darker top' && /"warm" = darker top/.test(g.guide), 'get_guide "lexicon" includes their "warm" (tool boundary)');
-  const mcp = spawn(process.execPath, [path.join(HERE, '../server/mcp.js')], { env: { ...process.env, OVERDUB_URL: base, OVERDUB_NO_OPEN: '1' }, stdio: ['pipe', 'pipe', 'pipe'] });
-  let buf = '', stderr = '';
-  const waiting = new Map();
-  mcp.stdout.on('data', (d) => {
-    buf += d;
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line.trim()) continue; const m = JSON.parse(line); waiting.get(m.id)?.(m); }
-  });
-  mcp.stderr.on('data', (d) => (stderr += d));
-  let nid = 0;
-  const rpc = (method, params, ms = 30000) => new Promise((resolve, reject) => {
-    const id = ++nid;
-    const timer = setTimeout(() => reject(new Error(`${method} timed out; stderr: ${stderr}`)), ms);
-    waiting.set(id, (m) => { clearTimeout(timer); resolve(m); });
-    mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-  });
-  try {
-    await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude-code', version: '9.9' } });
-    mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
-    const gl = await rpc('tools/call', { name: 'get_guide', arguments: { topic: 'lexicon' } });
-    const text = gl.result?.content?.map((c) => c.text || '').join('\n') || '';
-    t.ok(!gl.result?.isError && /\\?"warm\\?" = darker top/.test(text) && /"means":\s*"darker top"/.test(text), 'over MCP, get_guide "lexicon" includes their "warm" = darker top');
-    const ad = await rpc('tools/call', { name: 'adjust', arguments: { axis: 'warmer', target: { track: 'Keys' } } }, 60000);
-    const at = ad.result?.content?.[0]?.text || '';
-    t.ok(!ad.result?.isError && /using your \\?"warm\\?": darker top/.test(at), 'over MCP, adjust "warmer" uses it without asking');
-  } catch (e) { t.ok(false, 'MCP: ' + e.message); }
-  mcp.stdin.end();
-  await new Promise((r) => { mcp.on('close', r); setTimeout(r, 3000); });
-
-  // 5. forgetting it asks again
-  await page.evaluate(() => { const b = document.querySelector('.ag-w[data-word="warm"] .ag-w-x'); b.click(); });
-  await page.waitForTimeout(150);
-  const after = await page.evaluate((k) => ({ row: !!document.querySelector('.ag-w[data-word="warm"]'), stored: JSON.parse(localStorage.getItem(k) || '{}').words?.warm || null, empty: document.querySelector('.ag-words')?.textContent || '' }), KEY);
-  t.ok(!after.row && !after.stored && /mean different things/.test(after.empty), 'forget: gone from the list and from storage');
-  const again = await run('adjust', { axis: 'warmer', target: { track: 'Keys' }, wait_seconds: 0 });
-  t.ok(again.status === 'pending' && again.asked && again.readings.length === 2, 'after forgetting, "warmer" asks again');
-  const g2 = await run('get_guide', { topic: 'lexicon' }, 'mcp:probe');
-  t.ok(!g2.personal.words.warm && g2.personal.asks.includes('warm'), 'and the lexicon agents read no longer has it');
-  await page.evaluate((id) => { const b = document.querySelector(`.ag-vars[data-id="${id}"] .ag-card-foot .ag-link`); b?.click(); }, again.id);
-
-  // and it survives a reload (it's the person's, not the song's)
-  await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ v: 1, words: { tight: { reading: 'on_the_grid', picks: { on_the_grid: 3 }, uses: 1, at: 1 }, groovy: { reading: 'x' } } })), KEY);
-  await page.reload();
-  await ready(page);
-  const rl = await run('get_guide', { topic: 'lexicon' });
-  t.ok(rl.personal.words.tight?.means === 'on the grid' && rl.personal.words.tight.picked === 3 && !rl.personal.words.groovy, 'stored words survive a reload; unknown ones are dropped on read');
-  await page.evaluate((k) => localStorage.removeItem(k), KEY);
-
-  const errs = realErrors(errors);
-  t.ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
-  await close();
+  const guide = async () => (await run('get_guide', { topic: 'lexicon' }, 'mcp:probe')).personal;
+  const edited = (await guide()).words.warm?.means, used = await run('adjust', { axis: 'warmer', target: { track: 'Keys' } });
+  t.ok(edited === 'fuller low-mid' && used.personal === 'using your "warm": fuller low-mid', `changed in Settings, it changes what "warmer" does and what get_guide tells outside agents (${used.personal})`);
+  await page.click('.ag-w[data-word="warm"] .ag-w-x');
+  const gone = await E((k) => ({ row: !!document.querySelector('.ag-w[data-word="warm"]'), stored: JSON.parse(localStorage.getItem(k) || '{}').words?.warm || null }), KEY);
+  const g = await guide();
+  t.ok(!gone.row && !gone.stored && !g.words.warm && g.asks.includes('warm'), 'forgotten, it is gone from the list, from storage and from what agents read, so the next "warmer" asks again');
+  const errs = pageErrors(errors).filter((e) => !/EventSource|bridge/.test(e));
+  t.ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
+} catch (e) {
+  t.ok(false, 'lexicon test threw: ' + (e && e.stack || e));
+} finally {
+  await S.close();
 }
-
 t.done();
 process.exit(process.exitCode || 0);

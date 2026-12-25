@@ -317,7 +317,7 @@ export async function run(T, ctx) {
       o.liveRoom.open({ screen: 'door' });
     });
     await page.waitForTimeout(300);
-    await press(page, 'Digit2');
+    await press(page, 'Digit4');
     await waitFor(() => document.querySelector('.gr')?.__gr?.gr.overlay === 'front', null, 8000).catch(() => {});
     const walk = await sheetNow();
     await shot('walk-in');

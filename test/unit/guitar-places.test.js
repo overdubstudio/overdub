@@ -8,6 +8,7 @@ import { createStore } from '../../app/src/core/store.js';
 import { getGroove } from '../../app/src/core/grooves.js';
 import { planPlace } from '../../app/src/core/liveroom/plans.js';
 import { readRoom } from '../../app/src/core/liveroom/session.js';
+import { labelOf } from '../../app/src/core/liveroom/label.js';
 import {
   ROOMS,
   GUITAR_PLACES,
@@ -102,6 +103,46 @@ describe('the rooms', () => {
     assert.ok(!isGuitarPlace({ place: 'kitchen' }) && !isGuitarPlace(null));
   });
 
+  test('a room with its Guitar L deleted is still the guitar room, saved and loaded', () => {
+    for (const place of Object.keys(ROOMS)) {
+      const { store, p } = into(place);
+      assert.ok(store.dispatch([{ type: 'track.remove', track: p.room.tracks.guitarL }], { by: 'you' }).ok);
+      const back = createStore(JSON.parse(JSON.stringify(store.get()))).get();
+      assert.equal(back.room.tracks.guitarL, undefined);
+      assert.ok(isGuitarPlace(back.room), place);
+    }
+  });
+
+  test('the tape box: a part with one side in wants its other', () => {
+    for (const place of Object.keys(ROOMS)) {
+      const { store, p } = into(place);
+      const take = (role) => ({
+        type: 'clip.add',
+        track: p.room.tracks[role],
+        clip: { kind: 'audio', asset: `a_${role}`, start: 0, length: 16 },
+      });
+      const verse = { type: 'section.add', section: { name: 'Verse', start: 0, length: 16 } };
+      const r = store.dispatch([verse, take('guitarL')], { by: 'you' });
+      assert.ok(r.ok, r.error);
+      assert.deepEqual(
+        [labelOf(store.get()).note, labelOf(store.get()).finished],
+        ['Verse wants its other side.', false],
+      );
+      store.dispatch([take('guitarR')], { by: 'you' });
+      assert.deepEqual([labelOf(store.get()).note, labelOf(store.get()).finished], ['Verse doubled.', true]);
+    }
+    // (a blues bar song from the old stage has one Guitar: its take is the part)
+    const old = createStore(createProject());
+    old.dispatch(planPlace(old.get(), { place: 'bluesbar' }).ops, { by: 'you' });
+    const clip = { kind: 'audio', asset: 'a_g', start: 0, length: 16 };
+    const ops = [
+      { type: 'section.add', section: { name: 'Head', start: 0, length: 16 } },
+      { type: 'clip.add', track: old.get().room.tracks.guitar, clip },
+    ];
+    assert.ok(old.dispatch(ops, { by: 'you' }).ok);
+    assert.deepEqual([labelOf(old.get()).note, labelOf(old.get()).finished], ['Head in.', true]);
+  });
+
   test('the shop’s house shelf starts with the room’s own amp', () => {
     assert.equal(houseRack('metal')[0], 'house.metal.club');
     assert.equal(houseRack('basement')[0], 'house.basement.room');
@@ -134,5 +175,17 @@ describe('a shuffle on twelve steps', () => {
     const pins = store.get().room.pins.map((x) => (x.id === 'p2' ? { ...x, hits: straight } : x));
     assert.ok(store.dispatch([{ type: 'room.set', patch: { pins } }], { by: 'you' }).ok);
     assert.equal(stepsOf(grooveOfBeat(store.get(), 'pin:p2')), 12);
+  });
+  test('a card edited when every bar had sixteen steps is drawn on the sixteen it was edited on', () => {
+    const store = into('bluesbar').store;
+    const hits = [
+      ...stepped(shuffle, 'snare', 5).filter((x) => Math.abs(x.t - 5 / 3) > 0.01),
+      { t: 2.75, row: 'snare', v: 0.8 },
+    ];
+    const pins = store.get().room.pins.map((x) => (x.id === 'p2' ? { ...x, hits } : x));
+    assert.ok(store.dispatch([{ type: 'room.set', patch: { pins } }], { by: 'you' }).ok);
+    const cells = rowsOf(grooveOfBeat(store.get(), 'pin:p2')).find((r) => r.row === 'snare').cells;
+    assert.equal(cells.length, 16);
+    assert.equal(cells[11], 1);
   });
 });

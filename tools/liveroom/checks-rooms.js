@@ -131,18 +131,36 @@ export async function run(T, ctx) {
       const jam = await E(() => { const o = window.overdub, p = o.store.get(); return { on: document.querySelector('.gr').__gr.gr.jam.on, steps: o.store.history.length, clips: p.tracks.reduce((n, t) => n + t.clips.length, 0) }; });
       T.ok(on && !jam.on && jam.steps === 1 && jam.clips === 0, `${place}: Space starts the drummer and stops them, nothing left in the song (${JSON.stringify(jam)})`);
 
+      if (place === 'bluesbar') {
+        // a card in 4/4 edited in a 3/4 song: the step you click is the step that turns, and its fourth beat stays
+        const ed = await E(async () => {
+          const o = window.overdub, R = document.querySelector('.gr').__gr, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          o.store.dispatch([{ type: 'project.set', patch: { meter: [3, 4] } }], { by: 'you', label: '3/4' });
+          R.press('cam:kit'); await wait(600);
+          const row = () => [...document.querySelectorAll('.grd-pin[data-pin="p2"] .grd-grid button[data-k^="step:p2:snare:"]')].map((b) => (/h[12]/.test(b.className) ? 'x' : '.')).join('');
+          const was = row();
+          document.querySelector('.grd-grid button[data-k="step:p2:snare:7"]')?.click(); await wait(200);
+          const now = row();
+          while (o.store.history.length > 1) o.store.undo();
+          R.press('cam:home');
+          return { was, now };
+        });
+        T.ok(ed.was.length === 12 && ed.now === `${ed.was.slice(0, 7)}x${ed.was.slice(8)}` && ed.was !== ed.now && ed.was.slice(9).includes('x'), `a shuffle card edited in a 3/4 song: the step clicked turns, the rest stay (snare ${ed.was} to ${ed.now})`);
+      }
+
       // the shop's shelf: this room's amp first
       await E(() => { const R = document.querySelector('.gr').__gr; R.press('shop'); R.press('rack'); });
       const first = await page.waitForFunction(() => document.querySelector('.grs-unit')?.dataset.id || null, null, { timeout: 8000 }).then((x) => x.jsonValue(), () => null);
       T.ok(first === D.stack.id, `${place}: the shop's house shelf starts with this room's amp (${first})`);
     }
 
-    // the song saved in the blues bar opens there again
+    // the song saved in the blues bar opens there again, its Guitar L deleted or not
+    await E(() => { const o = window.overdub; o.store.dispatch([{ type: 'track.remove', track: o.store.get().room.tracks.guitarL }], { by: 'you', label: 'Guitar L deleted' }); });
     await page.waitForTimeout(900);
     await page.goto(page.url().replace(/\/app\/.*/, '/app/'));
     await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
     const back = await page.waitForFunction(() => window.overdub?.ui.state.liveRoom?.screen === 'guitar' && window.overdub.store.get().room?.place, null, { timeout: 10000 }).then((x) => x.jsonValue(), () => null);
-    T.ok(back === 'bluesbar', `a blues bar song comes back to the guitar room (${back})`);
+    T.ok(back === 'bluesbar', `a blues bar song with its Guitar L deleted comes back to the guitar room (${back})`);
     T.ok(!s.errors.length, `the rooms: no page errors${s.errors.length ? ': ' + s.errors.slice(0, 2).join(' | ') : ''}`);
   } finally { await s.close(); }
 }

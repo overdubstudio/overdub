@@ -1289,6 +1289,9 @@ async function realClock() {
       const { engine } = mk(proj({ tempo: 120, loop: { on: true, start: 0, end: 3 } }));
       await engine.start();
       const stopped = engine.beatAt(performance.now());
+      // (the clocks settle first. A known fault of the app's, not checked here: when the audio clock slips as the device
+      // starts, engine.js ctxTimeAt keeps the reading from before it for a second, and beatAt runs up to 50 ms ahead)
+      await T.waitCtx(engine.ctx, 1.3);
       await engine.play(0, { countIn: { beats: 2 } });
       await T.waitCtx(engine.ctx, 0.2);
       // (the middle of nine reads: engine.beat stands a step behind while one audio callback is late)

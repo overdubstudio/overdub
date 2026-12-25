@@ -8,8 +8,12 @@
 // They run one after another in ORDER, then any others by name; one that fails to load or throws is a FAIL line and the
 // rest still run. A new checks-*.js is found by its name; LIBRARIES are the ones other checks import, with no run().
 //
-//   node tools/liveroom-test.js                    every check
-//   ONLY=tape,stage node tools/liveroom-test.js    some, by name
+// Three suites run them, so tools/run-all.js can run the parts side by side: tools/liveroom-door-test.js and
+// tools/liveroom-kitchen-test.js the modules PARTS names (they still play in real time and render levels, so they are
+// long), and tools/liveroom-test.js every other, a new one included.
+//
+//   node tools/liveroom-test.js                    that suite's checks
+//   ONLY=tape,stage node tools/liveroom-test.js    some, by name, whichever suite has them
 //   PAGES=0                                        no browser: the Node checks only
 //   LEVELS=0                                       no level renders
 //
@@ -22,6 +26,7 @@ import { tally, OUTDIR } from '../pw.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ORDER = ['tape', 'stage', 'club', 'library', 'shelf', 'door', 'guitar', 'kitchen'];
+const PARTS = { 'liveroom-door': ['door', 'guitar'], 'liveroom-kitchen': ['kitchen'] };
 const LIBRARIES = ['copy', 'pixels'];
 
 export async function runSuite(label) {
@@ -32,9 +37,11 @@ export async function runSuite(label) {
   const T = tally(label);
   const rank = (n) => (ORDER.includes(n) ? ORDER.indexOf(n) : ORDER.length);
   const all = fs.readdirSync(HERE).map((f) => /^checks-([a-z0-9-]+)\.js$/.exec(f)?.[1]).filter((n) => n && !LIBRARIES.includes(n)).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const elsewhere = Object.values(PARTS).flat();
+  const mine = (n) => (only.length ? only.includes(n) : PARTS[label] ? PARTS[label].includes(n) : !elsewhere.includes(n));
   for (const n of only.length ? only : ORDER) if (!all.includes(n)) T.ok(false, `${n}: there is no tools/liveroom/checks-${n}.js to run`);
 
-  for (const n of all.filter((x) => !only.length || only.includes(x))) {
+  for (const n of all.filter(mine)) {
     let mod;
     try { mod = await import(pathToFileURL(path.join(HERE, `checks-${n}.js`)).href); } catch (e) { T.ok(false, `checks-${n}.js loads: ${String(e?.message || e).split('\n')[0]}`); continue; }
     if (typeof mod.run !== 'function') { T.ok(false, `checks-${n}.js exports run(T, ctx)`); continue; }

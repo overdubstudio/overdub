@@ -8,7 +8,7 @@
 //               the controls lock and unlock, the click sounds for the take only; while playing, a whole bar to come
 //               in on; R again calls it off; on a blank song the same press makes the track
 //   the bar     holds everything at 1280, 1366 and 1440
-// The first minute: onboard-test, pick-sound-test. Where a take lands in real time, passes and punches: record-test.
+// The first minute: start-test, pick-sound-test. Where a take lands in real time, passes and punches: record-test.
 //   node tools/transport-rec-test.js
 import { open, tally } from './pw.js';
 import { fast, lightBand } from './fast-clock.js';

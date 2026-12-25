@@ -258,6 +258,11 @@ async function phone(b) {
   const v = await E(() => { const n = document.querySelector('.jm-neck-scroll'), r = n.getBoundingClientRect(); window.__notes = 0; window.overdub.input.on('note', () => { window.__notes++; }); return { x: r.left + 160, y: r.top + r.height / 2, seen: r.top >= document.querySelector('.jm-now-name').getBoundingClientRect().top && r.bottom <= document.querySelector('.ew-region-bottom').getBoundingClientRect().top, sideways: n.scrollWidth > n.clientWidth + 300, page: document.documentElement.scrollWidth }; });
   await swipe(v.x, v.y, 0, -260);
   const sw = await E(() => { const p = document.querySelector('[data-panel="jam"]'), top = p.scrollTop; p.scrollTop = 0; return { top, notes: window.__notes, keys: !!window.overdub.jam.guitars().keys }; });
+  // (a fling runs on in the browser's compositor, in real time whatever the page's clock: back at the top, and still there)
+  for (let i = 0, still = 0; i < 100 && still < 4; i++) {
+    still = (await E(() => { const p = document.querySelector('[data-panel="jam"]'), at = p.scrollTop; p.scrollTop = 0; return at === 0; })) ? still + 1 : 0;
+    await new Promise((r) => setTimeout(r, 40));
+  }
   await frames();
   const a = await E(() => { const c = document.querySelector('.jm-neck-cv').getBoundingClientRect(), n = window.overdub.jam.neck.at(3, 2); return { x: c.left + n.x, y: c.top + n.y }; });
   await page.touchscreen.tap(a.x, a.y);

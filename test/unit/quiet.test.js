@@ -145,7 +145,8 @@ test('every tool that launches a browser goes through it', () => {
   const loud = launching.filter(
     (f) =>
       !/(import|imp)\b[^\n]*['"/](pw|quiet)\.js'/.test(fs.readFileSync(path.join(TOOLS, f), 'utf8')) &&
-      f !== 'quiet.js',
+      f !== 'quiet.js' &&
+      f !== 'suite-trace.js', // wraps the launches quiet.js has already muted; starts none itself
   );
   assert.deepEqual(loud, [], 'these launch a browser without tools/quiet.js');
 });

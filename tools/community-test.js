@@ -11,7 +11,7 @@
 //   - live (served as overdub.test, tools/community-live.js): ?community=http://localhost:... is never fetched; code
 //     allowed and then revoked is forgotten and held on the next load, and Try refuses it with the reason
 //   - the deploy, dry (a stub aws, a fixture overdub-devices repo, two pages for a site): the pinned shelf is staged with its types, and a pin
-//     that doesn't match deploys nothing; the frame headers, from the local server and in Terraform
+//     that doesn't match, or no checkout, deploys nothing; the frame headers, from the local server and in Terraform
 // The reader, the URL policy and the copy's words are test/unit/community-index.test.js; the pull and its pins are
 // test/unit/community-pull.test.js; what the tool tells an agent on the live site is tools/agent-test.js, part 5.
 //   node tools/community-test.js
@@ -199,10 +199,10 @@ const S = await oneStudio();
   git('add', '.');
   git('commit', '-q', '-m', 'two pages');
   fs.symlinkSync(path.join(ROOT, 'app/src'), path.join(tree, 'app/src'));   // (the pull reads the shelf's own reader)
-  const run = (sha, args = []) => {
+  const run = (sha, { args = [], devices = repo.dir } = {}) => {
     const pin = path.join(tmp, 'pin.json');
     fs.writeFileSync(pin, JSON.stringify({ repo: 'overdubstudio/overdub-devices', commit: repo.c2, index_sha256: sha }));
-    const r = spawnSync(path.join(tree, 'deploy/deploy.sh'), ['--skip-tests', ...args], { cwd: tree, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, DRY_RUN: '1', AWS_CONFIG_FILE: '/dev/null', AWS_SHARED_CREDENTIALS_FILE: '/dev/null', SITE_CONFIG: '/dev/null', COMMUNITY_PIN: pin, OVERDUB_DEVICES_DIR: repo.dir } });
+    const r = spawnSync(path.join(tree, 'deploy/deploy.sh'), ['--skip-tests', ...args], { cwd: tree, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, DRY_RUN: '1', AWS_CONFIG_FILE: '/dev/null', AWS_SHARED_CREDENTIALS_FILE: '/dev/null', SITE_CONFIG: '/dev/null', COMMUNITY_PIN: pin, OVERDUB_DEVICES_DIR: devices } });
     return { status: r.status, out: (r.stdout || '') + (r.stderr || '') };
   };
   const ship = run(repo.sha('index/community-index.json')), staged = ship.out.split('\n').filter((l) => /^ {2}app\/community\//.test(l));
@@ -212,6 +212,11 @@ const S = await oneStudio();
     `the deploy, dry, ships the pinned shelf with its types and no-cache, no WAV, and calls no AWS (exit ${ship.status}, ${staged.length} files)${ship.status ? ': ' + ship.out.slice(-300) : ''}`);
   const bad = run('0'.repeat(64));
   T.ok(bad.status !== 0 && /not deploying: tools\/community-pull\.js/.test(bad.out) && !/\+ aws s3/.test(bad.out), `a pin whose index doesn't match deploys nothing (exit ${bad.status})`);
+  // (an empty shelf would also take the deny list off the live site)
+  const good = repo.sha('index/community-index.json'), devices = path.join(tmp, 'nowhere');
+  const none = run(good, { devices }), preview = run(good, { devices, args: ['--next'] });
+  T.ok(none.status !== 0 && /not deploying: no checkout/.test(none.out) && !/\+ aws s3/.test(none.out), `a live deploy with no overdub-devices checkout deploys nothing (exit ${none.status})`);
+  T.ok(preview.status === 0 && /app\/community: none on this preview: no checkout/.test(preview.out) && !/^ {2}app\/community\//m.test(preview.out), `--next with no checkout goes on without the shelf and says so (exit ${preview.status})${preview.status ? ': ' + preview.out.slice(-300) : ''}`);
 }
 
 await S.close();

@@ -190,7 +190,7 @@ export async function run(T, ctx) {
     const sticks = await E(() => {
       const lr = window.__lr, k = window.overdub.engine.lastCount, sr = window.overdub.engine.ctx.sampleRate;
       lr.tapM.off();
-      return { pdc: window.overdub.engine.latency?.total || 0, voice: k.voice, beats: k.beats, spb: k.spb, startT: k.startT, pdc: window.__lr.counts.at(-1).pdc, err: Array.from({ length: k.beats }, (_, i) => { const at = (k.startT + i * k.spb + (window.overdub.engine.latency?.total || 0)) * sr; for (const [d, f] of lr.tapM.got) for (let j = 0; j < d.length; j++) if (f + j >= at - 0.03 * sr && Math.abs(d[j]) > 0.02) return Math.round(f + j - at); return null; }) };
+      return { pdc: window.overdub.engine.latency?.total || 0, voice: k.voice, beats: k.beats, spb: k.spb, startT: k.startT, err: Array.from({ length: k.beats }, (_, i) => { const at = (k.startT + i * k.spb + (window.overdub.engine.latency?.total || 0)) * sr; for (const [d, f] of lr.tapM.got) for (let j = 0; j < d.length; j++) if (f + j >= at - 0.03 * sr && Math.abs(d[j]) > 0.02) return Math.round(f + j - at); return null; }) };
     });
     T.ok(r.run !== 'idle' && r.primary === 'That’s a take' && r.count.from === 0 && r.count.bars === 1 && r.take.track === gL && sticks.voice === 'sticks' && sticks.beats === 4 && Math.abs(sticks.startT - r.count.at) < 1e-4 && sticks.err.every((e) => e != null && Math.abs(e) <= 128),
       `Space counts in (asked for ${fmtMs(sticks.startT - r.count.at)} off): a bar of sticks from when it was asked for, each heard on its beat (${sticks.err.join(', ')} samples off, 128 or under), the take on Guitar L`);

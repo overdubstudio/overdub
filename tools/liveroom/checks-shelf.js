@@ -5,7 +5,7 @@
 //      asked for once, at the first kept take; two room songs and two Recent songs show as boxes, newest first; a box
 //      opens its song in the room, with where you left it; Take it off the shelf asks first and deletes only the
 //      recordings no other song here uses
-import { openRoom, history } from './harness.js';
+import { openRoom } from './harness.js';
 import { riffDI } from './fake.js';
 import { state, until, loadSong } from './checks-door.js';
 import { labelOf, titleDice } from '../../app/src/core/liveroom/label.js';

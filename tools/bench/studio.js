@@ -53,7 +53,7 @@ export async function openStudio(song, { by = 'claude', person = { card: () => 0
   const app = {
     store, devices,
     ui: {
-      state: { selection: {} }, keys: { add() {} }, toast() {},
+      state: { selection: {}, presence: [] }, keys: { add() {} }, toast() {},
       emit(type, e) {
         if (type !== 'agent:request' || e.req.status !== 'pending' || e.req._seen) return;
         e.req._seen = true; asked++;
@@ -61,6 +61,7 @@ export async function openStudio(song, { by = 'claude', person = { card: () => 0
         setTimeout(() => app.tools.answer(e.id, answer), 20);
       },
     },
+    presence: { highlight: () => true, status() {}, clear() {}, waiting: () => false },   // pointing works; nobody is looking
     engine: {
       silent: false, playing: false, beat: 0, assets: {}, renderProject,
       checkDevice: (def, o = {}) => checkDeviceNode(def, o),

@@ -268,6 +268,7 @@ export default function (app) {
       under: S.under?.clip && store.findClip(S.under.clip) ? { track: S.under.track, clip: S.under.clip } : null };
     S.step = null; S.kind = null; S.asking = false; S.hum = null; S.over = null; S.everLanded = null; S.choice = null;
     unmount();
+    tuck();
     if (!quiet) emit('close', info);
   }
   function keepInTakes() {
@@ -1066,13 +1067,12 @@ export default function (app) {
   // A blank song on a phone: the bottom sheet covered all but the door's first way in, so it starts tucked away (its tabs
   // stay; whatever opens a panel there brings it up), and comes back with a song that has something in it
   const isBlank = () => store.get().tracks.length === 0;
-  let tucked = false;
-  const tuck = () => {
-    if (isBlank() && window.matchMedia('(max-width: 640px)').matches && ui.isOpen?.('bottom')) { ui.setOpen?.('bottom', false, { save: false }); tucked = true; }
-    else if (!isBlank() && tucked) { tucked = false; if (!ui.isOpen?.('bottom')) ui.setOpen?.('bottom', true, { save: false }); }
-  };
+  function tuck() {
+    if (!isBlank()) ui.giveBack?.('bottom');
+    else if (window.matchMedia('(max-width: 640px)').matches && ui.isOpen?.('bottom')) ui.setOpen?.('bottom', false, { lend: true });
+  }
   tuck();
-  store.on('change', (e) => { if (e.kind === 'load') tuck(); });
+  store.on('change', (e) => { if (e.kind === 'load' || (!S.step && !isBlank())) tuck(); });
   // Play on a song with nothing in it: the playhead runs and nothing sounds, so it says why, once
   let saidEmpty = false;
   engine.on?.('transport', (e) => {

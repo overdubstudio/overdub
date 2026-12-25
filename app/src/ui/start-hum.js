@@ -510,8 +510,8 @@ export function humStage(app, ctx) {
       if (empty) empty.hidden = k > 0;
       const doneB = body.querySelector('.st-done');
       if (doneB) { doneB.classList.toggle('btn-go', k > 0); doneB.firstChild.textContent = k > 0 ? 'Done ' : H.keys ? 'Play something ' : 'Hum something '; doneB.setAttribute('aria-disabled', String(!k)); }
-      // (playing on answers Leave or Stay?, as a tap does on the beat's stage)
-      if (S.asking && k > H.k) S.asking = false;
+      // (playing on answers Leave or Stay?, as a tap does on the beat's stage; the mic hears a cough as a note, so it doesn't)
+      if (S.asking && H.keys && k > H.k) S.asking = false;
       if (told && (k !== told.k || performance.now() > told.until)) told = null;
       H.k = k;
       // (not listening and not opening: whatever said why stays)
@@ -522,8 +522,6 @@ export function humStage(app, ctx) {
       const rec = inp()?.recorder, lv = rec?.live?.() || null, counting = rec?.state === 'count';
       const n = lv ? (lv.pass || 0) + 1 : 1;
       if (rounds) rounds.textContent = counting ? '' : `round ${n}`;
-      if (S.asking && n > H.n) S.asking = false;   // (gone round again: that's Keep going)
-      H.n = n;
       const c = body.querySelector('.st-count');
       if (c) c.hidden = !counting;
       if (!S.asking && !H.busy) ctx.say(counting ? 'Come in on 1.' : `Round ${n}. ${H.mode === 'keys' ? 'Play it' : 'Hum it'} each time round; Done stops, and the steadiest round is kept.`, { tally: !counting && n > 1 });

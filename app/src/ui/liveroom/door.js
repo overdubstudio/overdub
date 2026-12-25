@@ -161,7 +161,8 @@ const CSS = `
 .lrd-link { background: none; border: 0; padding: 10px 6px; min-height: 44px; color: var(--text-2); font: inherit; font-size: 15px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .lrd-link:hover, .lrd-link:focus-visible { color: var(--text); outline: none; text-decoration-color: currentColor; }
 .lrd-small { margin: 0; font-size: 13px; color: var(--text-3); }
-@media (max-width: 1100px) { .lrd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* (the places in two rows push the ways in with no guitar off a tablet's screen: they go over them) */
+@media (max-width: 1100px) { .lrd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lrd-cards:not([data-n="1"]) ~ .lrd-start { order: -1; } .lr-h { order: -2; } }
 .lrd-cards[data-n="1"] { grid-template-columns: minmax(0, 440px); justify-content: center; }
 @media (max-width: 640px) { .lrd-cards { grid-template-columns: 1fr; } .lrd-num { display: none; } .lrd-card { padding: 12px; } .lrd-start { order: -1; padding: 14px 0; } .lr-h { order: -2; } .lrd-start-acts, .lrd-start-acts .btn { width: 100%; } }
 `;

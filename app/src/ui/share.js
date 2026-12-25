@@ -190,7 +190,7 @@ export default function (app) {
       ok ? h('div.sh-row', field, copyBtn) : (app.exporter ? h('div.sh-row', h('button.ew-btn.ew-btn-small', { onclick: () => app.exporter.saveProject() }, 'Save the project file')) : null),
       status,
       ok ? h('small.sh-note', 'Notes, devices, the mix and the sections travel, each part signed by whoever played it. ', droppedLine(r?.dropped || shareable(p).dropped)) : null,
-      ok && navigator.share ? h('button.ew-btn.ew-btn-small.sh-native', { onclick: async () => { callIt(); share.name = nameIn.value; const n = await link({ name: share.name }); if (!n.ok) return; field.value = n.url; navigator.share({ title: n.title, text: `“${n.title}” in Overdub`, url: n.url }).catch(() => {}); } }, icon('send', { size: 13 }), 'Share…') : null);
+      ok && navigator.share ? h('button.ew-btn.ew-btn-small.sh-native', { onclick: async () => { callIt(); share.name = nameIn.value; const n = await link({ name: share.name }); if (!n.ok) return; field.value = n.url; navigator.share({ title: n.title, text: `“${n.title}” in Overdub`, url: n.url }).then(() => ui.emit('share:made', { how: 'shared' }), () => {}); } }, icon('send', { size: 13 }), 'Share…') : null);
     const pop = popover(anchor, body, { align: 'end', className: 'sh-pop' });
     // asked first: the name field has focus (Enter copies); else the link is selected, ready to copy by hand
     setTimeout(() => { try { if (asked) { const f = songIn || nameIn; f.focus(); f.select(); } else if (r.ok) field.select(); } catch { /* ok */ } }, 0);

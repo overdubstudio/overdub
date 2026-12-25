@@ -126,7 +126,7 @@ describe('the pulse in free playing', () => {
     for (let i = 0; i < r.starts.length; i++) assert.ok(r.ends[i] > r.starts[i]);
   });
   test('fitSegs: a bass note held under a melody keeps its length, and legato fingers still end on the next note', () => {
-    const tune = [0, 1, 2, 3, 4].map((i) => ({ t0: i * 0.5, t1: i * 0.5 + 0.55 }));
+    const tune = [0, 1, 2, 3, 4].map((i) => ({ t0: i * 0.5, t1: i * 0.5 + 0.7 }));
     const r = fitSegs([{ t0: 0, t1: 2 }, ...tune]);
     assert.ok(r);
     assert.equal(r.ends[0], r.starts[5]);

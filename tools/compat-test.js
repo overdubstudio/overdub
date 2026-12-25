@@ -1,16 +1,20 @@
-// Overdub outside Chrome [compat]: the studio and the landing page in WebKit (Safari) and Firefox, and the core loop on
-// a phone (Chromium at 390x844 with touch). Per browser: it boots without errors, every device instantiates and
-// renders, the demo renders offline and plays live, kernels compile, the guitar track and the faces work, the agent
-// panel and Sketch work (Web MIDI and fake mics differ: they degrade, never throw), a take records from the fake input,
-// the CSS the studio leans on is there, the FFT and the convolver compute Node's doubles, and the landing page's film plays (Range requests). The studio, the library,
-// the gallery and the community shelf's gallery (a clip from a blob: URL) run under their content security policies with no violation; every AudioWorklet module is a file on the
-// studio's origin; and markup can't run script there: an injected inline script and an <iframe srcdoc> with a data:
-// script don't run, and a worklet module from a data: or blob: URL is refused. And the simple view (?view=simple, clean
-// storage) boots in each with no errors, on a blank song, and its Find opens and closes.
+// Overdub outside Chrome [compat]: what a browser's engine can break, in Chromium, WebKit (Safari) and Firefox at once.
+// What is the same JavaScript in all three is checked once, in Chromium, by the other suites. In each engine:
+//   the studio    boots with no errors, its CSS and colours there; the first gesture starts the audio; every pane opens;
+//                 the FFT and the convolver compute Node's doubles; every device with nothing to download, and one with
+//                 a sampled kit, renders finite sound; a new kernel compiles; the song plays, on its meter, while a take
+//                 records from the fake input; a share link is packed there and read in Node; a reload brings back the
+//                 song, the kernel and the recording; Sketch says so where there is no Web MIDI
+//   its policy    (docs/SECURITY.md) no violation in all of that, every worklet module a file on the site, no other host
+//                 asked for anything; an injected inline script, an <iframe srcdoc> with a data: script and a worklet
+//                 from a data: or blob: URL are refused
+//   the pages     the landing page and its film (Range requests); the community shelf's gallery, a clip from a blob: URL.
+//                 library.html and gallery.html under their policies: Chromium
+// And an iPhone's engine (webkit-phone: WebKit, touch, 390x664 and on its side): the sizes tools/phone-test.js holds
+// Chromium to (tools/phone-kit.js), the sheet's handle, play by finger, a share link's ask. The journeys are phone-test's.
 //
-//   node tools/compat-test.js                        all four: chromium, webkit, firefox, chromium-phone
+//   node tools/compat-test.js                        all four: chromium, webkit, firefox, webkit-phone
 //   node tools/compat-test.js webkit firefox         some of them (also BROWSERS=webkit,firefox)
-//   node tools/compat-test.js webkit-phone           an extra: the phone loop in WebKit (iPhone's engine)
 //
 // WebKit and Firefox come from Playwright's cache (~/Library/Caches/ms-playwright/webkit-*, firefox-*). Missing one?
 //   node <playwright-core>/cli.js install webkit firefox      (the playwright-core tools/pw.js resolves)
@@ -23,7 +27,12 @@ import { createRequire } from 'node:module';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { startServer, ready, byteRange, addRoute } from '../server/serve.js';
 import { OUTDIR, tally, QUIET, TEXT } from './pw.js';
+import { band, floor, short, topBar } from './phone-kit.js';
 import { FIXED_TWIDDLES_SHA, FIXED_CONVOLUTION_SHA } from './fixtures/convolve-fixed.js';
+import * as Share from '../app/src/core/share.js';
+import '../app/src/devices/builtin/index.js';
+import '../app/src/devices/library/index.js';
+import { demoProject } from '../app/src/core/demo.js';
 
 const require = createRequire(import.meta.url);
 // The browsers run side by side (each its own browser, context and pages; they share only the server). What each one
@@ -36,7 +45,7 @@ const T = {
   done: () => tallied.done(),
 };
 const flush = (h) => { for (const [k, ...a] of h) tallied[k](...a); };
-const ALL = ['chromium', 'webkit', 'firefox', 'chromium-phone'];
+const ALL = ['chromium', 'webkit', 'firefox', 'webkit-phone'];
 const want = (process.argv.slice(2).length ? process.argv.slice(2) : (process.env.BROWSERS || ALL.join(',')).split(',')).map((s) => s.trim()).filter(Boolean);
 const HEADED = !!process.env.HEADED;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -100,8 +109,9 @@ async function launch(kind) {
   return { browser, context, phone, engine, ctxOpts };
 }
 
-async function openPage(b, base, route) {
+async function openPage(b, base, route, size = null) {
   const page = await b.context.newPage();
+  if (size) await page.setViewportSize(size);
   const errors = [], warns = [];
   // every request the page makes to a host other than the site's: none (fonts included: they're the site's own)
   const offsite = [];
@@ -168,33 +178,27 @@ async function policy(page) {
 const probes = (pol) => `an <iframe srcdoc> with a data: script ${pol.srcdoc ? 'RAN' : pol.srcdocLoaded ? 'loaded and did not run' : 'did not run (it never loaded)'}; a worklet module from a data: URL ${pol.wdata ? 'loaded' : 'refused'}, from a blob: URL ${pol.wblob ? 'loaded' : 'refused'}`;
 
 // ------------------------------------------------------------------------------------------------ the studio, desktop
+const until = (page, fn, arg, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).then(() => true, () => false);
+const booted = (page) => page.waitForSelector('html[data-ready="1"]', { state: 'attached', timeout: 45000 }).then(() => true, () => false);
+const awake = (page) => until(page, () => window.overdub.engine.ctx?.state === 'running');
 async function studio(b, base, tag) {
-  const { page, errors, warns, offsite } = await openPage(b, base, '/app/?demo&autostart&agent=mock&fast');
-  const shot = (n) => page.screenshot({ path: path.join(OUTDIR, `compat-${tag}-${n}.png`) });
+  const { page, errors, warns, offsite } = await openPage(b, base, '/app/?demo&agent=mock&fast');
   const E = (fn, arg) => page.evaluate(fn, arg);
-  let booted = true;
-  try { await page.waitForSelector('html[data-ready="1"]', { timeout: 45000 }); } catch { booted = false; }
-  T.ok(booted, `${tag}: the studio boots (/app/?demo&autostart)`);
-  if (!booted) { T.ok(false, `${tag}: boot errors${list(real(errors))}`); await page.close(); return; }
-  await page.waitForTimeout(600);
-  T.ok(!warns.length, `${tag}: every studio module loaded and started${list(warns)}`);
+  if (!await booted(page)) { T.ok(false, `${tag}: the studio boots${list([...warns, ...real(errors)])}`); await page.close(); return; }
+  const look = await E(async () => {
+    const k = await import('/app/src/ui/arrange-kit.js'), cols = window.overdub.store.get().tracks.map((t) => k.resolveColor(t.color));
+    const css = [['selector(:has(a))'], ['container-type: inline-size'], ['color', 'color-mix(in srgb, red 50%, blue)']].filter((a) => !CSS.supports(...a)).map(String);
+    // (the tokens' colours and not the fallback: the stylesheets were in before the canvases read them)
+    return { css, tokens: new Set(cols).size >= 4 && !cols.includes('#b190f2') };
+  });
+  T.ok(!warns.length && !look.css.length && look.tokens, `${tag}: the studio boots, every module started, its CSS supported and its colours read from the tokens${list([...warns, ...look.css, ...(look.tokens ? [] : ['the fallback colours'])])}`);
 
-  // the first gesture (WebKit leaves a context made without one "interrupted"): close the welcome card
-  if (await page.isVisible('.ar-welcome')) await page.click('.ar-welcome button', { timeout: 5000 }).catch(() => {});
+  // the first gesture (WebKit leaves a context made without one "interrupted")
+  if (await page.isVisible('.ar-welcome-x')) await page.click('.ar-welcome-x', { timeout: 5000 }).catch(() => {});
   else await page.mouse.click(700, 880);
-  await page.waitForFunction(() => window.overdub.engine.ctx && window.overdub.engine.ctx.state === 'running', null, { timeout: 15000 }).catch(() => {});
+  const runs = await awake(page);
   const st = await E(() => ({ state: window.overdub.engine.ctx?.state, sr: window.overdub.engine.ctx?.sampleRate, worklet: !!window.overdub.engine.ctx?.audioWorklet }));
-  T.ok(st.state === 'running' && st.worklet, `${tag}: audio runs after the first gesture (${st.state}, ${st.sr} Hz, AudioWorklet ${st.worklet ? 'yes' : 'no'})`);
-
-  const css = await E(() => ({
-    has: CSS.supports('selector(:has(a))'), container: CSS.supports('container-type: inline-size'), mix: CSS.supports('color', 'color-mix(in srgb, red 50%, blue)'),
-    nesting: (() => { try { const s = new CSSStyleSheet(); s.replaceSync('.a { .b { color: red } }'); return s.cssRules[0].cssRules?.length === 1; } catch { return false; } })(),
-    sketchQuery: (() => { const el = document.querySelector('[data-panel="sketch"]'); return el ? getComputedStyle(el).containerType : 'none'; })(),
-  }));
-  T.ok(css.has && css.container && css.mix, `${tag}: the CSS the studio uses is supported (:has() ${css.has}, container queries ${css.container}, color-mix() ${css.mix}, nesting ${css.nesting})`);
-  const clipCols = await E(async () => { const k = await import('/app/src/ui/arrange-kit.js'); return window.overdub.store.get().tracks.map((t) => k.resolveColor(t.color)); });
-  T.ok(new Set(clipCols).size >= 4 && !clipCols.includes('#b190f2'), `${tag}: track colours come from the tokens, not the fallback (${[...new Set(clipCols)].join(' ')})`);
-  await shot('studio');
+  T.ok(runs && st.worklet, `${tag}: audio runs after the first gesture (${st.state}, ${st.sr} Hz)`);
 
   // dsp.fft and dsp.convolver: the same doubles in this engine as in Node (the pinned hashes, tools/convolver-test.js)
   const conv = await E(async () => {
@@ -204,193 +208,129 @@ async function studio(b, base, tag) {
   });
   T.ok(conv.tw === FIXED_TWIDDLES_SHA && conv.cv === FIXED_CONVOLUTION_SHA, `${tag}: the FFT's twiddles and a fixed convolution hash as they do in Node (${conv.tw.slice(0, 12)}, ${conv.cv.slice(0, 12)})`);
 
-  // every device instantiates on an OfflineAudioContext (its worklet modules load there too) and renders finite audio
+  // the devices, on an OfflineAudioContext, where their worklet modules load too: every built-in, showcase and library one
+  // that brings no samples, and the flute (its kit's download, hash and unpacking are the browser's); of the guitar gear,
+  // a pedal for each of its worklet modules and three amps (all of it, at its levels: tools/guitar-test.js)
   const devs = await E(async () => {
     const R = await import('/app/src/devices/registry.js');
-    const all = R.listDevices();
-    const bad = [], silent = [], kinds = { instrument: 0, effect: 0 };
-    const SR = 44100, N = Math.round(SR * 0.6);
+    const mods = new Set(), amps = [];
+    const all = R.listDevices().filter((d) => {
+      if (d.data) return d.id === 'core.flute';
+      if (d.id.startsWith('amp.')) return amps.push(d.id) <= 3;
+      if (!d.id.startsWith('pedal.')) return true;
+      const news = Object.keys(d.worklets || {}).filter((n) => !mods.has(n));
+      for (const n of news) mods.add(n);
+      return news.length > 0;
+    }), bad = [], quiet = [], SR = 44100, t0 = performance.now();
     let i = 0;
     async function one(d) {
-      const c = new OfflineAudioContext(2, N, SR);
-      const inst = await R.instantiate(c, d.id, { uid: 'compat-' + (i++), params: {} });
+      const c = new OfflineAudioContext(2, Math.round(SR * 0.4), SR), inst = await R.instantiate(c, d.id, { uid: 'compat-' + (i++), params: {} });
       await inst.ready;
-      if (d.kind === 'instrument') { inst.noteOn(57, 0.8, 0.02); inst.noteOn(64, 0.8, 0.02); inst.noteOff?.(57, 0.4); inst.noteOff?.(64, 0.4); inst.output.connect(c.destination); }
+      if (d.kind === 'instrument') { for (const p of [38, 69]) { inst.noteOn(p, 0.8, 0.02); inst.noteOff?.(p, 0.2); } inst.output.connect(c.destination); }
       else {
         const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 110; g.gain.value = 0.25;
-        o.connect(g); g.connect(inst.input); inst.output.connect(c.destination); o.start(0); o.stop(0.35);
+        o.connect(g); g.connect(inst.input); inst.output.connect(c.destination); o.start(0);
       }
       const r = await c.startRendering();
-      let pk = 0, nan = 0;
-      for (let ch = 0; ch < 2; ch++) { const x = r.getChannelData(ch); for (let k = 0; k < x.length; k++) { const v = x[k]; if (!Number.isFinite(v)) nan++; else if (Math.abs(v) > pk) pk = Math.abs(v); } }
+      let pk = 0;
+      for (let ch = 0; ch < 2; ch++) for (const v of r.getChannelData(ch)) if (!Number.isFinite(v)) return NaN; else if (Math.abs(v) > pk) pk = Math.abs(v);
       try { inst.dispose(); } catch { /* fine */ }
-      return { nan, pk };
+      return pk;
     }
     const queue = all.slice();
     await Promise.all(Array.from({ length: 6 }, async () => {
       while (queue.length) {
         const d = queue.shift();
         try {
-          const r = await Promise.race([one(d), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out')), 20000))]);
-          kinds[d.kind]++;
-          if (r.nan) bad.push(d.id + ' NaN×' + r.nan); else if (r.pk < 1e-5) silent.push(d.id);
+          const go = () => Promise.race([one(d), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out')), 20000))]);
+          // (silent: once more. A render waits 2 s at most for a kernel to have its notes, kernel/host.js offlineBarrier)
+          const pk = await go().then((v) => (v < 1e-5 ? go() : v));
+          if (Number.isNaN(pk)) bad.push(d.id + ' NaN'); else if (pk < 1e-5) quiet.push(d.id);
         } catch (e) { bad.push(d.id + ' ' + (e && e.message || e)); }
       }
     }));
-    return { n: all.length, kinds, bad, silent, pedals: all.filter((d) => d.id.startsWith('pedal.')).length, amps: all.filter((d) => d.id.startsWith('amp.')).length, kernels: all.filter((d) => !d.build).length };
+    return { n: all.length, bad, quiet, ms: Math.round(performance.now() - t0) };
   });
-  T.ok(devs.n > 150 && !devs.bad.length, `${tag}: all ${devs.n} devices instantiate and render finite audio (${devs.kinds.instrument} instruments, ${devs.kinds.effect} effects; ${devs.pedals} pedals, ${devs.amps} amps, ${devs.kernels} kernels)${list(devs.bad, 6)}`);
-  if (devs.silent.length) T.note(`${tag}: silent on a 110 Hz saw (by design for gates and the like?): ${devs.silent.slice(0, 12).join(' ')}${devs.silent.length > 12 ? ' …' : ''}`);
+  T.ok(devs.n > 70 && !devs.bad.length && !devs.quiet.length, `${tag}: ${devs.n} devices render finite sound${list([...devs.bad, ...devs.quiet.map((d) => d + ' is silent')], 6)} (${devs.ms} ms)`);
 
-  // the demo renders offline (engine.render) through the same graph, guitar track and all
-  const rend = await E(async () => {
-    const M = await import('/app/src/audio/measure.js');
-    const app = window.overdub, t0 = performance.now();
-    const buf = await app.engine.render({ from: 0, to: 16, tail: 1 });
-    const m = M.measure(buf);
-    // the guitar track (live input through gate, chorus, an amp and an agent-built reverb): the DI strum through its rig
-    const g = app.store.get().tracks.find((t) => t.name === 'Guitar');
-    let gm = null;
-    if (g) {
-      const R = await import('/app/src/devices/registry.js'), TS = await import('/app/src/audio/testsignals.js');
-      const SR = 48000, x = TS.diStrum(4, SR), c = new OfflineAudioContext(2, x.length, SR), src = c.createBufferSource(), b = c.createBuffer(1, x.length, SR);
-      b.copyToChannel(x, 0); src.buffer = b;
-      let at = src;
-      for (const s of g.inserts) { const inst = await R.instantiate(c, s.device, { uid: 'gt-' + s.id, params: s.params || {}, on: s.on !== false }); await inst.ready; at.connect(inst.input); at = inst.output; }
-      at.connect(c.destination); src.start(0);
-      gm = M.measure(await c.startRendering());
-    }
-    return { lufs: m.lufs, tp: m.truePeak, secs: buf.duration, ms: performance.now() - t0, guitar: gm && gm.lufs, gdev: g ? g.inserts.map((x) => x.device).join(' → ') : null };
-  });
-  T.ok(Number.isFinite(rend.lufs) && rend.lufs > -30 && rend.lufs < -6 && rend.tp < 1, `${tag}: the demo renders offline: 16 beats, ${rend.lufs.toFixed(1)} LUFS, ${rend.tp.toFixed(1)} dBTP (${Math.round(rend.ms)} ms)`);
-  T.ok(rend.gdev == null || (Number.isFinite(rend.guitar) && rend.guitar > -60), `${tag}: the guitar track's rig plays the DI strum (${rend.gdev}): ${rend.guitar?.toFixed?.(1)} LUFS`);
-
-  // and plays live: the transport moves and the master meter moves
-  await E(() => window.overdub.engine.play(0));
-  await page.waitForTimeout(2200);
-  const live = await E(() => ({ playing: window.overdub.engine.playing, beat: window.overdub.engine.beat, peak: window.overdub.engine.meters.master.peak }));
-  await E(() => window.overdub.engine.stop());
-  T.ok(live.playing && live.beat > 1 && live.peak > -50, `${tag}: the demo plays live (beat ${live.beat.toFixed(2)} after 2.2 s, master peak ${live.peak.toFixed(1)} dBFS)`);
-  const insts = await E(() => {
-    const app = window.overdub, out = [];
-    for (const t of app.store.get().tracks) {
-      if (t.instrument && !app.engine.instance(t.id, 'instrument')) out.push(t.name + ':instrument');
-      for (const x of t.inserts) if (!app.engine.instance(t.id, x.id)) out.push(t.name + ':' + x.device);
-    }
-    return out;
-  });
-  T.ok(!insts.length, `${tag}: every instrument and insert in the song has a live instance${list(insts)}`);
-
-  // kernels compile: the device check on a built-in and on a fresh kernel through define_device
+  // a kernel written now, onto the bass: compiled, checked and run by this engine
   const kern = await E(async () => {
-    const { checkDevice } = await import('/app/src/kernel/check.js');
-    const R = await import('/app/src/devices/registry.js');
-    const r1 = await checkDevice(R.getDevice('core.verb'), { quick: true });
-    const src = { id: 'claude.compat-tilt', name: 'Compat Tilt', kind: 'effect', cat: 'eq', blurb: 'a one-pole tilt, for the compat check',
+    const o = window.overdub, r = await o.tools.run('define_device', { device: { id: 'claude.compat-tilt', name: 'Compat Tilt', kind: 'effect', cat: 'eq', blurb: 'a one-pole tilt, for the compat check',
       params: [{ key: 'tilt', label: 'TILT', min: -1, max: 1, def: 0.3 }],
-      kernel: '({ create({ sr, dsp }) { let zl = 0, zr = 0; return { process(L, R, n, p) { const a = 0.2; for (let i = 0; i < n; i++) { zl += a * (L[i] - zl); zr += a * (R[i] - zr); L[i] = L[i] + p.tilt * (L[i] - zl); R[i] = R[i] + p.tilt * (R[i] - zr); } } }; } })' };
-    const r2 = await window.overdub.tools.run('define_device', { device: src }, { by: 'claude' });
-    return { ok1: r1.ok, e1: (r1.errors || []).join('; '), ok2: !r2.error && (r2.ok !== false), e2: r2.error || (r2.report?.errors || r2.errors || []).join?.('; ') || '' };
+      kernel: '({ create({ sr, dsp }) { let zl = 0, zr = 0; return { process(L, R, n, p) { const a = 0.2; for (let i = 0; i < n; i++) { zl += a * (L[i] - zl); zr += a * (R[i] - zr); L[i] = L[i] + p.tilt * (L[i] - zl); R[i] = R[i] + p.tilt * (R[i] - zr); } } }; } })' } }, { by: 'claude' });
+    const t = o.store.get().tracks.find((x) => x.name === 'Bass'), put = o.store.dispatch({ type: 'insert.add', track: t.id, insert: { device: 'claude.compat-tilt' } }, { by: 'you' });
+    await o.engine.settled?.();
+    return { ok: !r.error && r.ok !== false && put.ok, e: r.error || put.error || (r.report?.errors || r.errors || []).join?.('; ') || '' };
   });
-  T.ok(kern.ok1, `${tag}: core.verb passes the device check${kern.e1 ? ': ' + kern.e1 : ''}`);
-  T.ok(kern.ok2, `${tag}: a new kernel compiles through define_device${kern.e2 ? ': ' + kern.e2 : ''}`);
+  T.ok(kern.ok, `${tag}: a new kernel compiles through define_device, onto a track${kern.e ? ': ' + kern.e : ''}`);
 
-  // the faces: the guitar track's rig in the Devices tab
-  await E(() => { const app = window.overdub, g = app.store.get().tracks.find((t) => t.inserts.length > 1) || app.store.get().tracks[0]; app.ui.select({ track: g.id }); app.ui.show('rack'); });
-  await page.waitForTimeout(700);
-  const faces = await E(() => {
-    const el = document.querySelector('[data-panel="rack"]');
-    const cards = [...el.querySelectorAll('.rk-card')];
-    const drawn = cards.filter((c) => { const r = c.getBoundingClientRect(); return r.width > 40 && r.height > 40; });
-    const svgs = el.querySelectorAll('svg, canvas').length;
-    return { cards: cards.length, drawn: drawn.length, svgs };
-  });
-  T.ok(faces.cards >= 2 && faces.drawn === faces.cards && faces.svgs > 0, `${tag}: device faces render in the Devices tab (${faces.drawn}/${faces.cards} cards)`);
-  await shot('devices');
-
-  // the agent panel: the demo agent, end to end
-  await E(() => { window.overdub.ui.setOpen('right', true); window.overdub.ui.show('agent'); const p = window.overdub.store.get(); const b = p.tracks.find((x) => x.name === 'Bass'); window.overdub.ui.select({ track: b.id, clip: b.clips[0].id, notes: [] }); });
-  await page.waitForTimeout(300);
-  let agentOk = false;
-  try {
-    await page.click('.ag-input');
-    await page.keyboard.type('Make this groove more');
-    await page.keyboard.press('Enter');
-    await page.waitForSelector('.ag-vars .ag-take', { timeout: 20000 });
-    await page.click('.ag-take[data-index="0"] .ag-keep');
-    await page.waitForFunction(() => !window.overdub.agent.busy, null, { timeout: 30000 });
-    agentOk = await E(() => window.overdub.store.history.some((x) => x.by === 'claude'));
-  } catch (e) { T.note(`${tag}: agent: ${e.message.split('\n')[0]}`); }
-  T.ok(agentOk, `${tag}: the agent panel works (the demo agent offers takes; keeping one lands in the song as Claude's)`);
-  await shot('agent');
-
-  // Sketch: hum with the fake mic, then the MIDI mode (absent in Safari: says so, never throws)
-  await E(() => window.overdub.ui.show('sketch'));
-  await page.waitForTimeout(300);
-  const hum = await E(async () => {
-    const inp = window.overdub.input, out = { hum: null, err: null };
+  // live: the song plays, heard on its meter, while the input's worklet (src/input/cap-worklet.js) records the fake mic
+  const live = await E(async () => {
+    const o = window.overdub, out = {}, w = (ms) => new Promise((r) => setTimeout(r, ms));
     try {
-      if (inp?.hum?.start) { await Promise.race([inp.hum.start(), new Promise((r) => setTimeout(r, 4000))]); await new Promise((r) => setTimeout(r, 700)); out.hum = 'started'; await inp.hum.stop?.(); out.hum = 'stopped'; }
-      else out.hum = 'no hum api';
-    } catch (e) { out.err = e && e.message || String(e); }
-    out.midi = { supported: !!navigator.requestMIDIAccess, state: inp?.midi?.state ? JSON.stringify(inp.midi.state).slice(0, 120) : String(inp?.midi?.supported) };
+      await Promise.race([o.input.audio.open(), w(5000)]);
+      const t = o.store.get().tracks.find((x) => x.kind === 'audio');
+      await o.input.audio.record({ track: t.id, countIn: 0 });
+      out.peak = -200;
+      let got = 0;
+      const off = o.input.audio.listen((m) => { got += m.d?.[0]?.length || 0; }), t0 = performance.now();
+      // (till 1.8 s has come in from the input: a take is as long as what arrived, however busy the machine is)
+      while (got < 1.8 * o.engine.ctx.sampleRate && performance.now() - t0 < 20000) { await w(50); out.peak = Math.max(out.peak, o.engine.meters.master.peak); }
+      out.playing = o.engine.playing; out.beat = o.engine.beat;
+      out.missing = o.store.get().tracks.flatMap((x) => [...(x.instrument && !o.engine.instance(x.id, 'instrument') ? [`${x.name}: its instrument`] : []), ...x.inserts.filter((f) => !o.engine.instance(x.id, f.id)).map((f) => `${x.name}: ${f.device}`)]);
+      const res = await o.input.audio.stopRecord();
+      off();
+      o.engine.stop();
+      out.asset = res?.asset;
+    } catch (e) { out.err = String(e?.message || e); }
+    out.said = o.input.audio.state.error || '';
     return out;
   });
-  T.ok(!hum.err || /mic|microphone|allow|input|permission/i.test(hum.err), `${tag}: Sketch: humming with the fake mic ${hum.hum}${hum.err ? ' (says: ' + hum.err + ')' : ''}`);
-  const modes = await E(() => [...document.querySelectorAll('.sk-mode')].map((b) => b.textContent.trim()));
-  let midiText = '';
-  for (const m of modes) {
-    await page.click(`.sk-mode:has-text("${m}")`).catch(() => {});
-    await page.waitForTimeout(250);
-    if (/Play/.test(m)) midiText = await E(() => document.querySelector('[data-panel="sketch"]')?.innerText || '');
-  }
-  T.ok(modes.length >= 3 && (hum.midi.supported || /computer keys|musical typing/i.test(midiText)), `${tag}: Sketch's modes all open (${modes.join(', ')}); Web MIDI ${hum.midi.supported ? 'present' : 'absent'}${!hum.midi.supported ? ' and the Play mode ' + (/computer keys|musical typing/i.test(midiText) ? 'offers the computer keys' : 'says nothing about it') : ''}`);
-  await shot('sketch');
+  const heard = (asset) => E(async (a) => { const buf = a && await window.overdub.engine.assets.get(a); if (!buf) return { secs: 0, db: -200 }; let pk = 0; for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) pk = Math.max(pk, Math.abs(v)); return { secs: buf.duration, db: pk > 0 ? 20 * Math.log10(pk) : -200 }; }, asset);
+  const take = await heard(live.asset);
+  T.ok(live.playing && live.beat > 1 && live.peak > -50 && !live.missing.length, `${tag}: the song plays live, every device in it up (beat ${live.beat?.toFixed(2)}, master peak ${live.peak?.toFixed(1)} dBFS)${list(live.missing || [])}${live.err ? ' ' + live.err : ''}`);
+  T.ok(take.secs > 1.5 && take.db > -60, `${tag}: and a take records from the fake input beside it (${take.secs.toFixed(1)} s, peak ${take.db.toFixed(1)} dBFS)${live.said ? ' (says: ' + live.said + ')' : ''}`);
 
-  // a take from the fake input, through the input recorder (its worklet, src/input/cap-worklet.js, captures it)
-  const take = await E(async () => {
-    const app = window.overdub, out = {};
-    try {
-      app.engine.stop();
-      await Promise.race([app.input.audio.open(), new Promise((r) => setTimeout(r, 5000))]);
-      const t = app.store.get().tracks.find((x) => x.kind === 'audio');
-      out.track = t ? t.name : 'a new audio track';
-      await app.input.audio.record({ track: t ? t.id : null, countIn: 0 });
-      await new Promise((r) => setTimeout(r, 2500));
-      const res = await app.input.audio.stopRecord();
-      app.engine.stop();
-      if (res) {
-        const buf = await app.engine.assets.get(res.asset);
-        let pk = 0;
-        for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i])); }
-        out.secs = buf.duration; out.peak = pk > 0 ? 20 * Math.log10(pk) : -Infinity;
-      }
-      out.ok = !!res; out.said = app.input.audio.state.error || '';
-    } catch (e) { out.err = e && e.message || String(e); }
-    return out;
+  // every pane opens; Sketch's Play it says what to do where the browser has no Web MIDI (Safari)
+  const panes = await E(async () => {
+    const o = window.overdub, bad = [], frame = () => new Promise((r) => requestAnimationFrame(r));
+    for (const r of ['left', 'right', 'bottom']) o.ui.setOpen(r, true);
+    o.ui.select({ track: o.store.get().tracks.find((t) => t.inserts.length > 1).id });
+    const ids = [...document.querySelectorAll('.ew-tab')].map((t) => t.id.replace('ew-tab-', ''));
+    for (const id of ids) { o.ui.show(id); await frame(); await frame(); const r = document.querySelector(`[data-panel="${id}"]`)?.getBoundingClientRect(); if (!r || r.width < 100 || r.height < 60) bad.push(`${id} is ${r ? `${Math.round(r.width)}x${Math.round(r.height)}` : 'missing'}`); }
+    if (document.documentElement.scrollWidth > innerWidth) bad.push('the page scrolls sideways');
+    o.ui.show('arranger'); o.ui.show('sketch'); document.querySelector('.sk-mode[data-mode="play"]').click(); await frame(); await frame();
+    return { n: ids.length, bad, midi: !!navigator.requestMIDIAccess, says: /computer keys|musical typing/i.test(document.querySelector('[data-panel="sketch"]').innerText) };
   });
-  T.ok(take.ok && take.secs > 1.5 && take.peak > -60, `${tag}: records from the fake input: a ${take.secs ? take.secs.toFixed(1) + ' s' : 'no'} take on ${take.track} (peak ${Number.isFinite(take.peak) ? take.peak.toFixed(1) + ' dBFS' : 'silent'})${take.err || take.said ? ' (says: ' + (take.err || take.said) + ')' : ''}`);
+  T.ok(panes.n >= 10 && !panes.bad.length && (panes.midi || panes.says), `${tag}: all ${panes.n} panes open; Web MIDI is ${panes.midi ? 'there' : `absent, and Sketch ${panes.says ? 'offers the computer keys' : 'says nothing'}`}${list(panes.bad)}`);
 
-  // every worklet module the session loaded (the kernels' processor, the pedals' and amps' processors behind the kit's
-  // END, the input recorder's) is a file on the studio's own origin, none made from a string
-  const mods = await E(() => {
-    const all = [...new Set(window.__worklets)];
-    const here = (u) => { try { const x = new URL(u, location.href); return x.origin === location.origin && x.pathname.startsWith('/app/'); } catch { return false; } };
-    const path = (u) => new URL(u, location.href).pathname.replace(/^\/app\//, '');
-    return { n: all.length, off: all.filter((u) => !here(u)).map((u) => u.slice(0, 60)), paths: all.filter(here).map(path) };
-  });
-  const has = (p) => mods.paths.includes(p);
-  const pedalMods = mods.paths.filter((p) => p.startsWith('src/devices/guitar/gear/worklets/')).length;
-  const own = ['src/kernel/processor.js', 'src/devices/worklets/end.js', 'src/input/cap-worklet.js'];
-  T.ok(!mods.off.length && own.every(has) && pedalMods >= 40,
-    `${tag}: every worklet module loaded is a file on the studio's origin: ${mods.n - mods.off.length} of ${mods.n} (${own.filter(has).join(', ') || 'none of the studio\'s own'}${own.some((p) => !has(p)) ? '; not ' + own.filter((p) => !has(p)).join(', ') : ''}; ${pedalMods} from src/devices/guitar/gear/worklets/)${list(mods.off, 4)}`);
+  // a share link: packed by this browser's own deflate, read by Node's
+  const packed = await E(async () => { const S = await import('/app/src/core/share.js'), p = window.overdub.store.get(); return { hash: (await S.encodeShare(p, { from: { name: 'Sam' } })).hash, notes: p.tracks.flatMap((t) => t.clips.flatMap((c) => c.notes || [])).length }; });
+  const got = await Share.decodeShare(packed.hash).catch((e) => ({ err: String(e?.message || e) }));
+  const notes = (got.song || got.project)?.tracks?.flatMap((t) => t.clips.flatMap((c) => c.notes || [])).length;
+  T.ok(notes === packed.notes && got.from?.name === 'Sam', `${tag}: a share link packed here opens in Node, all ${packed.notes} notes${got.err ? ': ' + got.err : ''}`);
+
+  // what this session loaded and tripped, before the reload wipes the page's own record of it
+  const mods = await E(() => { const all = [...new Set(window.__worklets)].map((u) => new URL(u, location.href)); return { off: all.filter((u) => u.origin !== location.origin || !u.pathname.startsWith('/app/')).map((u) => u.href.slice(0, 60)), paths: all.map((u) => u.pathname.replace('/app/', '')), csp: window.__csp.slice() }; });
+  const gone = ['src/kernel/processor.js', 'src/devices/worklets/end.js', 'src/input/cap-worklet.js'].filter((p) => !mods.paths.includes(p)), pedals = mods.paths.filter((p) => p.startsWith('src/devices/guitar/gear/worklets/')).length;
+  T.ok(!mods.off.length && !gone.length && pedals >= 40, `${tag}: every worklet module loaded is a file on the studio's origin (${mods.paths.length}, ${pedals} of them the pedals')${list([...mods.off, ...gone.map((p) => 'not ' + p)], 4)}`);
+
+  // the reload: this browser's storage gives back the song exactly, the kernel and the recording (IndexedDB)
+  const song = () => E(() => JSON.stringify(window.overdub.store.get()));
+  await E(() => window.overdub.store.dispatch({ type: 'project.set', patch: { title: 'Kept Here', tempo: 101 } }, { by: 'you' }));
+  const was = await song();
+  await page.goto(base + '/app/', { waitUntil: 'load' });
+  const up = await booted(page);
+  await page.mouse.click(700, 880);
+  await awake(page);
+  const back = await heard(live.asset), kept = await E(() => window.overdub.devices.getDevice('claude.compat-tilt')?.source || 'none'), now = await song();
+  T.ok(up && now === was && kept === 'project' && Math.abs(back.secs - take.secs) < 0.001 && Math.abs(back.db - take.db) < 0.1, `${tag}: a reload brings back the song exactly ("${JSON.parse(now).title}", ${now.length} characters${now === was ? '' : `, was ${was.length}`}), its kernel (${kept}) and the recording (${back.secs.toFixed(1)} s, ${back.db.toFixed(1)} dBFS)`);
+  await page.screenshot({ path: path.join(OUTDIR, `compat-${tag}-studio.png`) });
 
   const errs = real(errors);
-  T.ok(!errs.length, `${tag}: no console or page errors in the studio${list(errs, 5)}`);
-  const pol = await policy(page);
-  T.ok(!pol.seen.length, `${tag}: booting, playing live, every device, a render, a new kernel, the faces, the agent, Sketch and a take raise no content security policy violation${list(pol.seen, 5)}`);
-  T.ok(pol.first && !pol.ran && pol.refused, `${tag}: the studio's policy is in force, first in its head: a script injected inline is refused (${pol.ran ? 'it ran' : pol.refused ? 'refused' : 'not run, no violation'})`);
-  T.ok(pol.srcdocLoaded && !pol.srcdoc && !pol.wdata && !pol.wblob, `${tag}: markup in the studio can't run script through its policy: ${probes(pol)}`);
+  T.ok(!errs.length, `${tag}: no console or page errors in the studio, before or after the reload${list(errs, 5)}`);
+  const pol = await policy(page), seen = [...mods.csp, ...pol.seen];
+  T.ok(!seen.length && pol.first && !pol.ran && pol.refused && pol.srcdocLoaded && !pol.srcdoc && !pol.wdata && !pol.wblob, `${tag}: the studio's policy: no violation in all of that; a script injected inline ${pol.ran ? 'RAN' : pol.refused ? 'refused' : 'not run, no violation'}; ${probes(pol)}${list(seen, 5)}`);
   T.ok(!offsite.length, `${tag}: the whole session asked no host but the site for anything, its fonts included${offsite.length ? ' (asked ' + hostsOf(offsite) + ')' : ''}`);
   await page.close();
 }
@@ -479,7 +419,6 @@ async function shelf(b, base, tag) {
 // ------------------------------------------------------------------------------------------------ the landing page
 async function landing(b, base, tag) {
   const { page, errors, offsite } = await openPage(b, base, '/');
-  await page.waitForTimeout(1500);
   const r = await page.evaluate(async () => {
     const v = document.querySelector('video.demo-film');
     const w = document.querySelector('canvas');
@@ -488,7 +427,7 @@ async function landing(b, base, tag) {
       v.scrollIntoView();
       v.muted = true;
       try { await Promise.race([v.play(), new Promise((r) => setTimeout(r, 5000))]); } catch (e) { out.playErr = e.name; }
-      await new Promise((r) => setTimeout(r, 1500));
+      for (let i = 0; i < 100 && out.canPlay && !v.error && !(v.readyState >= 2 && v.currentTime > 0.2); i++) await new Promise((r) => setTimeout(r, 50));
       out.ready = v.readyState; out.t = v.currentTime; out.err = v.error && v.error.code;
     }
     return out;
@@ -504,208 +443,69 @@ async function landing(b, base, tag) {
   await page.close();
 }
 
-// ------------------------------------------------------------------------------------------------ the phone loop
-// Touch input: Chromium gets real touch points over CDP (Input.dispatchTouchEvent → touch + pointer events with
-// pointerType "touch"); elsewhere synthetic PointerEvents with pointerType "touch".
-async function toucher(page, engine) {
-  if (engine === 'chromium') {
-    const cdp = await page.context().newCDPSession(page);
-    const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y]) => ({ x, y, radiusX: 4, radiusY: 4, force: 1, id: 1 })) });
-    return {
-      async tap(x, y) { await send('touchStart', [[x, y]]); await sleep(40); await send('touchEnd', []); await sleep(60); },
-      async drag(x0, y0, x1, y1, steps = 10) {
-        await send('touchStart', [[x0, y0]]); await sleep(30);
-        for (let i = 1; i <= steps; i++) { await send('touchMove', [[x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps]]); await sleep(16); }
-        await send('touchEnd', []); await sleep(80);
-      },
-    };
-  }
-  // a synthetic pointer isn't one the browser tracks, so capturing it would throw: let capture of that id pass
-  await page.evaluate(() => {
-    for (const k of ['setPointerCapture', 'releasePointerCapture']) {
-      const real = Element.prototype[k];
-      Element.prototype[k] = function (id) { if (id === 7) return; return real.call(this, id); };
-    }
-  });
-  const fire = (type, x, y) => page.evaluate(([type, x, y]) => {
-    const el = window.__touchTarget && type !== 'pointerdown' ? window.__touchTarget : document.elementFromPoint(x, y);
-    if (type === 'pointerdown') window.__touchTarget = el;
-    el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1 }));
-    if (type === 'pointerup') { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y })); window.__touchTarget = null; }
-  }, [type, x, y]);
-  return {
-    async tap(x, y) { await page.touchscreen.tap(x, y); await sleep(60); },
-    async drag(x0, y0, x1, y1, steps = 10) {
-      await fire('pointerdown', x0, y0);
-      for (let i = 1; i <= steps; i++) { await fire('pointermove', x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps); await sleep(16); }
-      await fire('pointerup', x1, y1); await sleep(80);
-    },
-  };
-}
-
-async function phoneLoop(b, base, tag) {
-  const { page, errors, warns, offsite } = await openPage(b, base, '/app/?demo');
-  const shot = (n) => page.screenshot({ path: path.join(OUTDIR, `compat-${tag}-${n}.png`) });
+// ------------------------------------------------------------------------------------------------ an iPhone's engine
+// Safari's visible page on an iPhone 13 is 390x664 upright and 750x342 on its side. Playwright's WebKit takes real taps,
+// so these are taps; a finger's drags and holds are tools/phone-test.js's (Chromium's touch points).
+async function iphone(b, base, tag) {
+  const { page, errors, warns, offsite } = await openPage(b, base, '/app/?demo', { width: 390, height: 664 });
   const E = (fn, arg) => page.evaluate(fn, arg);
-  await page.waitForSelector('html[data-ready="1"]', { timeout: 45000 });
-  await page.waitForTimeout(600);
-  T.ok(!warns.length, `${tag}: every studio module loaded${list(warns)}`);
-  const touch = await toucher(page, b.engine);
-  const box = async (sel) => { const r = await page.locator(sel).first().boundingBox(); return r; };
-  const center = (r) => [r.x + r.width / 2, r.y + r.height / 2];
+  const drawn = () => E(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r)); });
+  const tap = async (sel) => { const r = await page.locator(sel).first().boundingBox({ timeout: 8000 }); await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); await drawn(); };
+  const clean = (bad, msg) => T.ok(!bad.length, `${tag}: ${msg}${list(bad, 5)}`);
+  if (!await booted(page)) { T.ok(false, `${tag}: the studio boots${list([...warns, ...real(errors)])}`); await page.close(); return; }
+  await drawn();
+  const card = await short(page, [['.ar-welcome-x', 40]]);
+  await tap('.ar-welcome-x');
+  const shut = await until(page, () => !document.querySelector('.ar-welcome'));
+  const bar = [['.tp-play', 40], ['.sm-btn', 40], ['.tp-g-play .tp-btn:first-child', 44], ['.tp-rec', 44], ['.ew-brand', 44], ['.ew-t-panelLeft', 40], ['.ew-t-panelRight', 40]];
+  clean([...warns, ...card, ...(shut ? [] : ['the welcome stayed']), ...await topBar(page, { keys: bar }), ...await short(page, [['.ew-region-bottom .ew-tab', 44, { all: true }], ['.ar-head .ar-hb-mute', 40], ['.ar-tool.ar-follow', 44]])], 'boots at 390x664; a tap puts the welcome away; the top bar, the sheet’s tabs and the track keys are on screen, 40 and 44 px, nothing over anything');
+  await tap('.tp-play');
+  const plays = await until(page, () => window.overdub.engine.playing && window.overdub.engine.beat > 0.5 && window.overdub.engine.meters.master.peak > -50);
+  await tap('.tp-play');
+  T.ok(plays && await until(page, () => !window.overdub.engine.playing), `${tag}: a tap on play wakes the audio and plays the song, heard on its meter; another stops it`);
 
-  // the welcome card closes with a tap (the first gesture wakes the audio)
-  if (await page.isVisible('.ar-welcome')) { const r = await box('.ar-welcome button'); if (r) await touch.tap(...center(r)); }
-  await page.waitForTimeout(300);
-  T.ok(!(await page.isVisible('.ar-welcome')), `${tag}: a tap closes the welcome card`);
-  const wide = await E(() => document.documentElement.scrollWidth);
-  T.ok(wide <= 392, `${tag}: no sideways page scroll (${wide} px)`);
-  await shot('open');
-
-  // play and stop from the transport
-  const pb = await box('.tp-play');
-  await touch.tap(...center(pb));
-  await page.waitForFunction(() => window.overdub.engine.playing, null, { timeout: 8000 }).catch(() => {});
-  await page.waitForTimeout(1200);
-  const p1 = await E(() => ({ playing: window.overdub.engine.playing, beat: window.overdub.engine.beat, state: window.overdub.engine.ctx?.state }));
-  await touch.tap(...center(await box('.tp-play')));
-  await page.waitForTimeout(300);
-  const p2 = await E(() => window.overdub.engine.playing);
-  T.ok(p1.playing && p1.beat > 0.5 && !p2, `${tag}: tap play, the song plays (beat ${p1.beat.toFixed(2)}, audio ${p1.state}); tap again, it stops`);
-
-  // select a clip with a tap, then open its notes with a double tap
-  const target = await E(() => {
-    const app = window.overdub, p = app.store.get(), t = p.tracks.find((x) => x.name === 'Bass'), c = t.clips[0];
-    const sc = document.querySelector('.ar-scroll'), r = sc.getBoundingClientRect();
-    const zoom = app.ui.state.zoom, i = p.tracks.indexOf(t);
-    const x = r.left + (c.start + Math.min(c.length, 4) / 2) * zoom.pxPerBeat - sc.scrollLeft, y = r.top + i * zoom.trackH + zoom.trackH * 0.6 - sc.scrollTop;
-    return { track: t.id, clip: c.id, x: Math.min(x, r.right - 20), y, visible: y > r.top && y < r.bottom };
-  });
-  if (!target.visible) await E(() => { document.querySelector('.ar-scroll').scrollTop = 0; });
-  await touch.tap(target.x, target.y);
-  await page.waitForTimeout(250);
-  const sel1 = await E(() => window.overdub.ui.state.selection);
-  T.ok(sel1.clip === target.clip, `${tag}: a tap on the Bass clip selects it`);
-  await touch.tap(target.x, target.y); await sleep(30); await touch.tap(target.x, target.y);
-  await page.waitForTimeout(500);
-  const rollOpen = await E(() => !document.querySelector('[data-panel="pianoroll"]').hidden);
-  T.ok(rollOpen, `${tag}: a double tap opens its notes in the Notes tab`);
-  if (!rollOpen) { await E(() => { window.overdub.ui.select({ track: window.overdub.store.get().tracks.find((x) => x.name === 'Bass').id }); window.overdub.ui.show('pianoroll'); }); await page.waitForTimeout(400); }
-  await shot('notes');
-
-  // draw a note with a tap on an empty spot, then move it with a drag
-  const spot = await E(({ track, clip }) => {
-    const app = window.overdub, c = app.store.clip(track, clip), p0 = app.store.get();
-    const sc = document.querySelector('[data-panel="pianoroll"] .pr-scroll'), r = sc.getBoundingClientRect(), sp = sc.firstElementChild;
-    // the roll's geometry (ui/pianoroll.js): 128 rows of rowH, 127 at the top; the spacer spans whole bars past the clip
-    const bpb = p0.meter[0] * 4 / p0.meter[1], beats = Math.ceil((c.length + bpb * 2) / bpb) * bpb;
-    const rowH = sp.offsetHeight / 128, ppb = sp.offsetWidth / beats;
-    const used = new Set(c.notes.filter((n) => n.t < 1.5).map((n) => n.p));
-    const pTop = 127 - Math.floor(sc.scrollTop / rowH), pBot = 127 - Math.floor((sc.scrollTop + sc.clientHeight) / rowH);
-    let p = Math.round((pTop + pBot) / 2);
-    while ((used.has(p) || used.has(p + 1) || used.has(p - 1)) && p > pBot + 2) p--;
-    const y = r.top + (127 - p) * rowH + rowH / 2 - sc.scrollTop;
-    return { p, y, x0: r.left, rowH, ppb, count: c.notes.length, ids: c.notes.map((n) => n.id), w: sc.clientWidth, h: sc.clientHeight, top: r.top, sl: sc.scrollLeft };
-  }, target);
-  const tx = spot.x0 + 0.5 * spot.ppb + 3 - spot.sl; // half a beat in
-  await touch.tap(tx, spot.y);
-  await page.waitForTimeout(300);
-  const drawn = await E(({ track, clip, before }) => { const c = window.overdub.store.clip(track, clip); return { n: c.notes.length, last: c.notes.find((x) => !before.includes(x.id)), hist: window.overdub.store.history.at(-1)?.label }; }, { ...target, before: spot.ids });
-  T.ok(drawn.n === spot.count + 1 && drawn.last?.by === 'you' && Math.abs(drawn.last.p - spot.p) <= 1, `${tag}: a tap on an empty spot draws a note (${drawn.hist}; pitch ${drawn.last?.p}, wanted ${spot.p})`);
-  if (drawn.n === spot.count + 1) {
-    const n = drawn.last;
-    const nx = spot.x0 + (n.t + Math.min(n.d, 0.5) / 2) * spot.ppb - spot.sl, ny = spot.y;
-    await touch.drag(nx, ny, nx + spot.ppb * 1, ny - spot.rowH * 2, 12);
-    await page.waitForTimeout(300);
-    const moved = await E(({ track, clip, id }) => window.overdub.store.clip(track, clip).notes.find((x) => x.id === id), { ...target, id: n.id });
-    T.ok(moved && (moved.t !== n.t || moved.p !== n.p), `${tag}: dragging the note moves it (t ${n.t} → ${moved?.t}, pitch ${n.p} → ${moved?.p})`);
-  } else T.ok(false, `${tag}: dragging the note moves it (no note to drag)`);
-
-  // a finger drag on empty grid scrolls the roll (it doesn't draw)
-  const pan0 = await E(() => { const sc = document.querySelector('[data-panel="pianoroll"] .pr-scroll'); return { l: sc.scrollLeft, t: sc.scrollTop }; });
-  const nNotes = (await E((t) => window.overdub.store.clip(t.track, t.clip).notes.length, target));
-  const gx = spot.x0 + spot.w * 0.7, gy = spot.top + spot.h * 0.3;
-  await touch.drag(gx, gy, gx - 120, gy + 90, 12);
-  await page.waitForTimeout(250);
-  const pan1 = await E(() => { const sc = document.querySelector('[data-panel="pianoroll"] .pr-scroll'); return { l: sc.scrollLeft, t: sc.scrollTop }; });
-  const nNotes2 = (await E((t) => window.overdub.store.clip(t.track, t.clip).notes.length, target));
-  T.ok((pan1.l !== pan0.l || pan1.t !== pan0.t) && nNotes2 === nNotes, `${tag}: a finger drag on empty grid scrolls the roll (left ${Math.round(pan0.l)} → ${Math.round(pan1.l)}, top ${Math.round(pan0.t)} → ${Math.round(pan1.t)}) and draws nothing`);
-  await shot('notes-edited');
-
-  // the arranger pans with a finger too
-  const ar0 = await E(() => { const sc = document.querySelector('.ar-scroll'); return { l: sc.scrollLeft, t: sc.scrollTop, r: sc.getBoundingClientRect().toJSON() }; });
-  const emptyY = await E(() => { const app = window.overdub, sc = document.querySelector('.ar-scroll'), r = sc.getBoundingClientRect(), p = app.store.get(); const i = p.tracks.findIndex((t) => !t.clips.some((c) => c.start < 2)); return i < 0 ? null : r.top + (i + 0.5) * app.ui.state.zoom.trackH - sc.scrollTop; });
-  if (emptyY != null && emptyY < ar0.r.y + ar0.r.height - 10) {
-    await touch.drag(ar0.r.x + 60, emptyY, ar0.r.x + 60 - 150, emptyY, 10);
-    await page.waitForTimeout(250);
-    const ar1 = await E(() => { const sc = document.querySelector('.ar-scroll'); return { l: sc.scrollLeft, sel: window.overdub.ui.state.selection.range }; });
-    T.ok(ar1.l > ar0.l && !ar1.sel, `${tag}: a finger drag on an empty lane scrolls the arrangement (left ${Math.round(ar0.l)} → ${Math.round(ar1.l)})`);
-  } else T.note(`${tag}: no empty lane on screen to pan from`);
-
-  // Sketch and Devices open from their tabs
-  for (const [name, id] of [['Sketch', 'sketch'], ['Devices', 'rack']]) {
-    const tab = page.locator('.ew-tab', { hasText: name }).first();
-    await tab.scrollIntoViewIfNeeded().catch(() => {});
-    const r = await tab.boundingBox();
-    if (r) await touch.tap(...center(r));
-    await page.waitForTimeout(400);
-    const vis = await E((id) => { const el = document.querySelector(`[data-panel="${id}"]`); if (!el || el.hidden) return null; const r = el.getBoundingClientRect(); return { w: r.width, h: r.height, over: el.scrollWidth - el.clientWidth }; }, id);
-    T.ok(vis && vis.w > 300 && vis.h > 100, `${tag}: a tap on ${name} opens it (${vis ? Math.round(vis.w) + '×' + Math.round(vis.h) : 'hidden'})`);
-    await shot(id);
+  const bad = [], tabs = await E(() => [...document.querySelectorAll('.ew-region-bottom .ew-tab')].map((t) => t.id));
+  for (const id of tabs) { await tap('#' + id); bad.push(...await floor(page, '.ew-region-bottom')); }
+  await tap('#ew-tab-mixer');
+  bad.push(...await short(page, [['.mx-strip:not(.mx-master) .mx-mute', 44], ['.mx-strip:not(.mx-master) .mx-solo', 44], ['.mx-strip:not(.mx-master) .mx-arm', 44]]));
+  // (WebKit sends no click after a pointerdown the drag took: the handle's tap has a way of its own, ui/shell.js)
+  await tap('.ew-grip');
+  const tucked = await E(() => !window.overdub.ui.isOpen('bottom'));
+  await tap('.ew-grip');
+  const again = await E(() => window.overdub.ui.isOpen('bottom'));
+  clean([...bad, ...(tucked && again ? [] : [`the handle: tucked ${tucked}, back ${again}`])], `each of the sheet’s ${tabs.length} tabs opens and reads; the mixer’s keys are 44 px; a tap on the handle tucks the sheet away and brings it back`);
+  const sheets = [];
+  for (const [key, side] of [['.ew-t-panelRight', 'right'], ['.ew-t-panelLeft', 'left']]) {
+    await tap(key);
+    await until(page, (s) => { const x = document.querySelector(`.ew-region-${s} .ew-sheet-x`), r = x?.getBoundingClientRect(); return !!r?.width && x.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }, side);
+    // (Safari zooms the whole page into a field under 16 px)
+    sheets.push(...await short(page, [[`.ew-region-${side} .ew-sheet-x`, 44]]), ...await floor(page, `.ew-region-${side}`), ...await E((s) => [...document.querySelectorAll(`.ew-region-${s} :is(input, textarea)`)].filter((f) => f.getClientRects().length && !/checkbox|radio|range/.test(f.type) && parseFloat(getComputedStyle(f).fontSize) < 16).map((f) => `a ${getComputedStyle(f).fontSize} field: ${f.className}`), side));
+    await tap(`.ew-region-${side} .ew-sheet-x`);
+    if (!await until(page, (s) => !window.overdub.ui.isOpen(s), side)) sheets.push(`the ${side} sheet didn’t close`);
   }
-  // Sketch at 390: the Takes column sits below the stage, never over "Hum it."
-  await E(() => window.overdub.ui.show('sketch'));
-  await page.waitForTimeout(250);
-  const cover = await E(() => {
-    const hd = [...document.querySelectorAll('[data-panel="sketch"] h1, [data-panel="sketch"] h2, [data-panel="sketch"] h3, [data-panel="sketch"] .sk-title')].find((x) => /Hum it|Tap it|Play it|Record/.test(x.textContent));
-    const ideas = document.querySelector('[data-panel="sketch"] .sk-ideas');
-    if (!hd || !ideas) return { miss: !hd ? 'heading' : 'takes' };
-    const a = hd.getBoundingClientRect(), b = ideas.getBoundingClientRect();
-    const ov = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-    return { ov, head: hd.textContent.trim(), a: [a.left, a.top, a.right, a.bottom].map(Math.round), b: [b.left, b.top, b.right, b.bottom].map(Math.round) };
-  });
-  T.ok(!cover.miss && cover.ov === 0, `${tag}: Sketch's Takes column doesn't cover the "${cover.head || cover.miss}" heading${cover.ov ? ` (heading ${cover.a}, takes ${cover.b})` : ''}`);
+  clean(sheets, 'the agent and the browser open as sheets with a 44 px close and 16 px fields, and close');
+
+  const song = demoProject();
+  song.title = 'Late Bus';
+  song.devices['sam.half'] = { id: 'sam.half', name: 'Half Measure', kind: 'effect', cat: 'utility', blurb: 'half', params: [], kernel: '({ create() { return { process(L, R, n) { for (let i = 0; i < n; i++) { L[i] *= 0.5; R[i] *= 0.5; } } }; } })', by: 'you', version: 1 };
+  song.tracks[0].inserts = [{ id: 'fx_half01', device: 'sam.half', on: true, params: {}, by: 'you' }];
+  const { hash } = await Share.encodeShare(song, { from: { name: 'Sam' } });
+  await E((h) => { document.querySelectorAll('.ew-toast').forEach((t) => t.remove()); location.hash = h; }, hash);
+  const asked = await until(page, () => !!document.querySelector('.sh-banner .sh-play') && window.overdub.store.get().title === 'Late Bus');
+  await drawn();
+  const link = asked ? await short(page, [['.sh-play', 40], ['.sh-off', 40]]) : ['the link didn’t open'];
+  link.push(...await E(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), px = Math.min(r('.ar-lanewrap').bottom, r('.ew-region-bottom').top) - Math.max(r('.ar-lanewrap').top, document.querySelector('.sh-banner')?.getBoundingClientRect().bottom ?? 0); return px >= 40 ? [] : [`${Math.round(px)} px of lanes in view`]; }));
+  await tap('.sh-play');
+  const on = await until(page, () => !window.overdub.trust.held().length && window.overdub.devices.getDevice('sam.half')?.source === 'project');
+  clean([...link, ...(on ? [] : ['Play them didn’t let the device in'])], 'a share link unpacks here and asks, both answers on screen with the lanes in view; a tap on Play them lets its device in');
+
+  await page.setViewportSize({ width: 750, height: 342 });
+  await drawn();
+  const bd = await band(page);
+  clean([...await topBar(page, { title: 13 }), ...(bd.center >= 100 && bd.lanes >= 24 ? [] : [`the song has ${bd.center} px, its lanes ${bd.lanes}`])], 'turned on its side: one row, the title whole, 40 px keys, the song in view over the sheet');
   const errs = real(errors);
-  T.ok(!errs.length, `${tag}: no console or page errors on the phone${list(errs, 5)}`);
-  const pol = await policy(page);
-  T.ok(!pol.seen.length && pol.first && !pol.ran && pol.refused, `${tag}: on the phone too the policy is in force (an injected inline script is refused) and the loop above raised no violation${list(pol.seen, 5)}`);
-  T.ok(pol.srcdocLoaded && !pol.srcdoc && !pol.wdata && !pol.wblob, `${tag}: and markup can't run script through it: ${probes(pol)}`);
-  T.ok(!offsite.length, `${tag}: on the phone too, no host but the site was asked for anything${offsite.length ? ' (asked ' + hostsOf(offsite) + ')' : ''}`);
+  T.ok(!errs.length && !offsite.length, `${tag}: no console or page errors, and no host but the site asked for anything${list([...errs, ...offsite], 5)}`);
   await page.close();
-}
-
-// ------------------------------------------------------------------------------------------------ the simple view
-// A clean context (the passes above left a song and a layout in theirs), ?view=simple: it boots with no errors on a
-// blank song, Find opens and closes, and the page never scrolls sideways.
-async function simple(b, base, tag) {
-  const context = await b.browser.newContext(b.ctxOpts);
-  const page = await context.newPage();
-  page.setDefaultTimeout(30000);
-  const errors = [], warns = [];
-  page.on('pageerror', (e) => errors.push('pageerror: ' + (e && (e.stack || e.message) || e)));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); else if (m.type() === 'warning' && /^overdub:/.test(m.text())) warns.push(m.text()); });
-  const E = (fn, arg) => page.evaluate(fn, arg);
-  try {
-    await page.goto(base + '/app/?view=simple', { waitUntil: 'load' });
-    let booted = true;
-    try { await page.waitForSelector('html[data-ready="1"]', { timeout: 45000 }); } catch { booted = false; }
-    T.ok(booted && !warns.length, `${tag}: the simple view boots, every module started (/app/?view=simple)${list(warns)}`);
-    if (!booted) return;
-    await page.waitForTimeout(500);
-    const st = await E(() => ({ view: window.overdub.ui.workspace?.view?.() || null, tracks: window.overdub.store.get().tracks.length, wide: document.documentElement.scrollWidth, vw: innerWidth }));
-    T.ok(st.view === 'simple' && st.tracks === 0 && st.wide <= st.vw, `${tag}: it opens simple, on a blank song, no sideways scroll (${st.view}, ${st.tracks} tracks, ${st.wide} px in ${st.vw})`);
-    const more = page.locator('.ew-ws button.ws-find-btn').first();
-    const can = await more.isVisible().catch(() => false);
-    if (can) await more.click({ timeout: 5000 }).catch(() => {});
-    await page.waitForTimeout(300);
-    const opened = await E(() => [...document.querySelectorAll('input')].some((i) => /^Find anything/.test(i.placeholder || '') && i.getClientRects().length));
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(300);
-    const closed = await E(() => ![...document.querySelectorAll('input')].some((i) => /^Find anything/.test(i.placeholder || '') && i.getClientRects().length));
-    T.ok(can && opened && closed, `${tag}: Find opens and closes (button ${can}, opened ${opened}, closed ${closed})`);
-    await page.screenshot({ path: path.join(OUTDIR, `compat-${tag}-simple.png`) }).catch(() => {});
-    T.ok(!real(errors).length, `${tag}: the simple view raises no errors${list(real(errors))}`);
-  } finally { await context.close().catch(() => {}); }
 }
 
 // ------------------------------------------------------------------------------------------------ the server
@@ -782,10 +582,13 @@ async function one(kind) {
   }
   const t0 = Date.now();
   try {
-    if (b.phone) await phoneLoop(b, srv.url, kind);
-    else { await studio(b, srv.url, kind); await landing(b, srv.url, kind); await pages(b, srv.url, kind); await shelf(b, srv.url, kind); }
+    if (b.phone) await iphone(b, srv.url, kind);
+    else {
+      // (the other pages after the studio: they would share its audio device and its storage)
+      await studio(b, srv.url, kind);
+      await Promise.all([landing, shelf, ...(kind === 'chromium' ? [pages] : [])].map((f) => f(b, srv.url, kind)));
+    }
   } catch (e) { T.ok(false, `${kind}: the run finished (${String(e && e.stack || e).split('\n').slice(0, 3).join(' ')})`); }
-  try { await simple(b, srv.url, kind); } catch (e) { T.ok(false, `${kind}: the simple view's run finished (${String(e && e.stack || e).split('\n').slice(0, 3).join(' ')})`); }
   T.note(`${kind}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   await b.browser.close().catch(() => {});
 }

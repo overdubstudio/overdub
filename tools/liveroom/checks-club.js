@@ -10,7 +10,8 @@
 //   2. the gear: a knob dragged, a digit's stomp with the knob focused, a pedal dragged, one step each on both guitars,
 //      undone exactly; the shop: a try that's never kept, an amp carried, refused during a take, the rack saved and loaded
 //   3. the drummer: the jam leaves nothing in the song; the swap at a bar line; the tempo; a step in the book
-//   4. takes: counted in, reviewed, trimmed, tossed, kept, done again, the other side, the part line, Esc
+//   4. takes: counted in, reviewed, trimmed, tossed, kept, done again, the other side, the part line, Esc,
+//      under a bar, a punch
 //   5. the tape: the last minute picked on its bars, kept as a riff, placed as a part; the library finds it
 //   6. Claude on the talkback: the field takes the typing, the question goes with the room, the reply is signed; and
 //      leaving stops what the room started
@@ -332,6 +333,14 @@ export async function run(T, ctx) {
     await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle');
     await settle(300);
     T.ok(JSON.stringify(await history(page)) === JSON.stringify(he) && (await READ()).overlay !== 'review', `Esc in a take tosses it: nothing in History ("${await said('.')}")`);
+    // stopped with less than a bar played: not kept, and said
+    await press(page, 'KeyR');
+    await rolling(2);
+    await press(page, 'Space');
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle');
+    await settle(300);
+    const under = await READ(), why = await said('.');
+    T.ok(JSON.stringify(await history(page)) === JSON.stringify(he) && under.overlay !== 'review' && under.L.length === n1.L.length && /less than a bar/.test(why), `a take stopped inside its first bar isn't kept: nothing in History, no review, and the room says so ("${why}")`);
     // a punch ends itself and keeps only its bar, from 30 ms before the 1 (a pick just ahead of the beat isn't cut)
     const pun = await E(async (track) => {
       const o = window.overdub, st = o.store, { deck, sleep } = window.__ck, n = st.history.length;

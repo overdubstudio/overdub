@@ -2,13 +2,14 @@
 // muted headless Chromium (tools/pw.js), a fake session lined up with the count, History read, keys pressed. Nothing
 // here reaches a speaker: pw.js launches with --mute-audio, and the fake input is a file.
 //
-//   openRoom(route = '/app/?room', { fake, name, width, height, webdriver, init, ready }) -> session
+//   openRoom(route = '/app/?room', { fake, name, width, height, webdriver, init, ready, clock }) -> session
 //       tools/pw.js open's session ({ page, errors, close, shot, ... }) once the studio is ready, plus E(fn, arg)
 //       (page.evaluate) and plays() (every engine.play call since the studio was ready: [{ from, opts, now }], now on
 //       the audio clock). fake: a WAV file, or fake.js session()'s { wav } (written to tools/.out/liveroom/<name>.wav);
 //       webdriver: false reads navigator.webdriver as false, as a visitor's browser does (the first-run coach and the
 //       first screens behave as they do for one); init: pw.js open's, run after that; ready: false returns before the
-//       studio is ready. Under PAGES=0 it throws: no check opens a browser then.
+//       studio is ready; clock: 'fast' puts the page on tools/fast-clock.js, the fake with
+//       it. Under PAGES=0 it throws: no check opens a browser then.
 //   withMark(fake, { at, peak }) -> fake   the fake with its mark: one sample at `peak` dBFS (-12), `at` s (1) into a
 //       file silent for a second either side of it (it throws if it isn't), on the first channel; fake.mark is `at`
 //   hearMark(page, { at, level }) -> before the input opens, the page listens for the mark: window.__lrFile.t0 becomes
@@ -34,6 +35,7 @@
 
 import path from 'node:path';
 import { open, OUTDIR } from '../pw.js';
+import { fast } from '../fast-clock.js';
 import { writeWav } from './fake.js';
 
 export const OUT = path.join(OUTDIR, 'liveroom');
@@ -41,7 +43,7 @@ export const OUT = path.join(OUTDIR, 'liveroom');
 // navigator.webdriver as a visitor's browser has it (before any of the page's own scripts)
 const NOT_WEBDRIVER = () => { try { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }); } catch { /* fine */ } };
 
-export async function openRoom(route = '/app/?room', { fake = null, name = 'fake', width = 1440, height = 900, webdriver = true, init = null, ready = true } = {}) {
+export async function openRoom(route = '/app/?room', { fake = null, name = 'fake', width = 1440, height = 900, webdriver = true, init = null, ready = true, clock = 'real' } = {}) {
   if (process.env.PAGES === '0') throw new Error('PAGES=0: no browser');
   let fakeAudio = null;
   if (typeof fake === 'string') fakeAudio = fake;
@@ -53,6 +55,7 @@ export async function openRoom(route = '/app/?room', { fake = null, name = 'fake
   else if (typeof init === 'function') scripts.push(`(${init})();`);
   else if (Array.isArray(init)) scripts.push(`(${init[0]})(${JSON.stringify(init[1] ?? null)});`);
   const s = await open(route, { width, height, fakeAudio, init: scripts.length ? scripts.join('\n') : null });
+  if (clock === 'fast') await fast(s, { fakeAudio });
   const E = (fn, arg) => s.page.evaluate(fn, arg);
   if (ready) {
     await s.page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });

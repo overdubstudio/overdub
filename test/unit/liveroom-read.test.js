@@ -1,6 +1,6 @@
 // The live room's read, band and pair (core/liveroom/read.js, band.js, tight.js, double.js, lines/double.js; the
-// velocity house rules in core/grooves.js): the rules on small inputs, fast. tools/liveroom/checks-band.js holds them on
-// the full fixtures and measures the levels.
+// velocity house rules in core/grooves.js): the rules on small inputs, fast. (The levels are the
+// golden scene room:metal's: tools/golden-scenes.js.)
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readTake, riffOf, attacksOf, SNAP, THIN_ONSETS } from '../../app/src/core/liveroom/read.js';
@@ -25,6 +25,7 @@ import { setupOf, grooveOf, feelsOf, guitarChain, finishChain, RIGS } from '../.
 import { createStore } from '../../app/src/core/store.js';
 import { createProject } from '../../app/src/core/project.js';
 import { riffDI, SR } from '../../tools/liveroom/fake.js';
+import { readFixtures } from '../../tools/liveroom/band-scene.js';
 
 const EPS = 1e-6;
 // two bars of palm-muted eighths on the low E with a G5 on the 4 of each bar, at 132
@@ -346,6 +347,18 @@ describe('the plans', () => {
   });
 });
 
+// (tools/liveroom/band-scene.js: seeded riffs, ±10 ms of jitter and an 8 ms latency error, eight bars each)
+test('chords and tremolo at 160: the kick on the chugs and never elsewhere, the roots, the key', () => {
+  for (const x of readFixtures({ kinds: ['chords', 'tremolo'], tempos: [160] })) {
+    assert.ok(
+      x.kick >= 0.95 && x.wrong === 0,
+      `${x.kind} in ${x.tuning}: the kick on ${x.ok} of ${x.n} chugs, ${x.wrong} wrong`,
+    );
+    assert.ok(x.roots / x.beats >= 0.9, `${x.kind}: the root on ${x.roots} of ${x.beats} beats`);
+    assert.equal(x.key, x.want, x.kind);
+  }
+});
+
 describe('measurePair', () => {
   test('the same take is tight; a bar 30 ms late is named', () => {
     const base = RIFF.notes,
@@ -365,6 +378,19 @@ describe('measurePair', () => {
     assert.ok(Math.abs(late.worst.ms - 30) <= 5, `${late.worst.ms}`);
     assert.equal(late.line.id, 'side.drift');
     assert.equal(LIMIT_MS, 20);
+  });
+  test('a side that drifts further out bar by bar wanders: no one bar is named', () => {
+    const spb = 60 / 132,
+      off = [2, 24, 34, 46];
+    const four = [0, 1, 2, 3].flatMap((b) => RIFF.notes.filter(([t]) => t < 4).map(([t, p, d]) => [t + 4 * b, p, d]));
+    const mk = (offs, seed) =>
+      riffDI(
+        { ...RIFF, beats: 16, notes: four.map(([t, p, d]) => [t + offs[Math.floor(t / 4)] / 1000 / spb, p, d]) },
+        { passes: 1, seed, jitter: 0.001, tail: 0.4, solid: true },
+      ).buf;
+    const m = measurePair(mk([0, 0, 0, 0], 3), mk(off, 5), { sr: SR, tempo: 132, start: 0, bars: 4, grid: 4 });
+    assert.equal(m.verdict, 'loose');
+    assert.equal(m.line.id, 'side.wander');
   });
   test('too little to measure: no verdict', () => {
     assert.equal(

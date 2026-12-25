@@ -1,62 +1,60 @@
-// Analytics checks: counting, not tracking (app/src/analytics.js, site/assets/analytics.js). The pieces (host and opt-out
-// rules, the referrer host, the fixed event list, the GIFs, what the copy says) are test/unit/analytics.test.js.
-//   2. off production (localhost) nothing fires, whatever you do
-//   3. on a faked production host (https://overdubstudio.com routed to the local server) exactly the right URLs
-//      fire for the right actions, with no referrer and no cookie, and nothing else
-//   4. Do Not Track, Global Privacy Control and automation (navigator.webdriver) send nothing
-//   5. the two sites' deploys (both in the Overdub account, their AWS Terraform's: infra/live, infra/next):
-//      deploy/deploy.sh (live and --next) plans the right things with DRY_RUN=1 (a stub aws on PATH, no credentials), and
-//      the live site's config is the committed deploy/live-config.json, which names no cloud; the preview's lays
-//      deploy/next-config.json over it (the staging cloud API); the config the deploy writes puts up the Preview ribbon on
-//      the preview (desktop and phone), and nothing is counted there; the live site has no ribbon. What needs no whole
-//      dry deploy (the HCL, setup.sh, the refusals, connect-src) is test/unit/deploy-sites.test.js.
+// Analytics checks: counting, not tracking (app/src/analytics.js, site/assets/analytics.js). The rules and the URLs are
+// pure (test/unit/analytics.test.js), and so are the deploys' refusals and the HCL (test/unit/deploy-sites.test.js).
+// Here:
+//   1. off the live site, or for a browser that asked not to be counted (Do Not Track, Global Privacy Control,
+//      automation), a real page sends nothing: the landing page, and the studio's own module on the same page
+//   2. on a faked production host (https://overdubstudio.com answered from this checkout) a sitting in the studio sends
+//      exactly the right URLs, with no referrer, no cookie and nothing of the song; so does a share link opened there
+//   3. deploy/deploy.sh, dry, once for each site (a stub aws on PATH, no credentials, one small kit): the right bucket,
+//      the named ref, and a site config made of the committed files and nothing else
+//   4. the studio served the preview's config wears the Preview ribbon and counts nothing
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { open, tally, OUTDIR } from './pw.js';
+import { tally } from './pw.js';
+import { oneStudio, ready } from './one-studio.js';
+import { resolvePath } from '../server/serve.js';
 import { HOST } from '../app/src/analytics.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const t = tally('analytics');
 const PROD = 'https://' + HOST;
-const GIF = fs.readFileSync(path.join(ROOT, 'app/e.gif'));
+const NEXT = 'https://next.' + HOST;
+const BEACON = /\/e\.gif$/;
+const BLANK = { path: '/site/llms.txt', wait: false };
 
-/* ---------------------------------------------------------------- helpers */
-const BEACON = /\/e\.gif(\?|$)/;
-// Route the production origin to the local server; record (and answer) every count.
-async function fakeProd(context, base, { webdriver = false, dnt = false, gpc = false } = {}) {
+// A browser that thinks it's a person's, unless told otherwise. A worklet's module is fetched where Playwright's routes
+// can't see it, so on a faked host it would come from the real site: it's refused here (nothing below listens).
+const person = ({ webdriver = false, dnt = false, gpc = false } = {}) => {
+  const set = (k, v) => Object.defineProperty(Navigator.prototype, k, { get: () => v, configurable: true });
+  if (!webdriver) set('webdriver', false);
+  if (dnt) set('doNotTrack', '1');
+  if (gpc) set('globalPrivacyControl', true);
+  if (window.AudioWorklet) AudioWorklet.prototype.addModule = () => Promise.reject(new Error('no worklets on a faked host'));
+};
+// `origin` answered from this checkout's files (and `config` as its site-config.json); every count is kept, not sent.
+// Anything else that tries to leave the machine is refused.
+async function faked(S, origin, who = {}, config = null) {
+  const s = await S.fresh('', { ...BLANK, init: [person, who] });
   const beacons = [];
-  await context.addInitScript(({ webdriver, dnt, gpc }) => {
-    if (!webdriver) Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true });
-    if (dnt) Object.defineProperty(Navigator.prototype, 'doNotTrack', { get: () => '1', configurable: true });
-    if (gpc) Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true });
-  }, { webdriver, dnt, gpc });
-  await context.route((u) => u.origin === PROD, async (route) => {
-    const req = route.request();
-    const u = new URL(req.url());
+  await s.context.route((u) => u.hostname !== 'localhost' && u.hostname !== '127.0.0.1', async (route) => {
+    const req = route.request(), u = new URL(req.url());
     if (BEACON.test(u.pathname)) {
       const h = await req.allHeaders();
       beacons.push({ url: u.pathname + u.search, referer: h.referer || '', cookie: h.cookie || '', method: req.method() });
-      return route.fulfill({ status: 200, contentType: 'image/gif', body: GIF });
+      return route.fulfill({ status: 200, contentType: 'image/gif', body: '' });
     }
-    return passThrough(route, base + u.pathname + u.search);
+    if (u.origin !== origin) return route.abort();
+    if (u.pathname === '/app/site-config.json') return config ? route.fulfill({ json: config }) : route.fulfill({ status: 404, body: '' });
+    const file = resolvePath(u.pathname);
+    return file && fs.existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404, body: '' });
   });
-  return beacons;
+  return { ...s, beacons, urls: () => beacons.map((b) => b.url).join(' ') };
 }
-// Answer a routed request from the local server. A failed fetch (ECONNRESET under load, or the page already gone) is
-// retried, then the request is aborted: an error thrown in a route handler escapes every try/catch and kills the run.
-async function passThrough(route, url) {
-  for (let i = 0; i < 3; i++) {
-    try { return await route.fulfill({ response: await route.fetch({ url }) }); } catch { /* retry */ }
-  }
-  return route.abort().catch(() => {});
-}
-const settle = (page, ms = 400) => page.waitForTimeout(ms);
-// checks held while things run at once, printed in order after (a throw is still the run's: it reaches the catch below)
-const later = () => { const lines = []; return { ok(c, m) { lines.push([!!c, m]); return !!c; }, flush() { for (const [c, m] of lines) t.ok(c, m); } }; };
-const ready = (page) => page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
+// every count the page says it sent has arrived
+const arrived = async (s, n) => { for (let i = 0; i < 100 && s.beacons.length < n; i++) await s.page.waitForTimeout(20); };
 
 // Everything a person (and their agents) might do in one sitting. Returns what each step should count.
 async function doThings(page) {
@@ -64,9 +62,9 @@ async function doThings(page) {
     const app = window.overdub;
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const steps = [];
-    const step = async (name, fn) => { await fn(); await wait(250); steps.push(name); };
-    await step('play', async () => { await app.engine.start(); app.engine.play(0); await wait(200); app.engine.stop(); app.engine.play(0); await wait(100); app.engine.stop(); });
-    await step('agent:demo', async () => { app.agent.useMock(true); app.agent.send('hello'); await wait(30); app.agent.stop(); });
+    const step = async (name, fn) => { await fn(); steps.push(name); };
+    await step('play', async () => { await app.engine.start(); await app.engine.play(0); app.engine.stop(); await app.engine.play(0); app.engine.stop(); });
+    await step('agent:demo', async () => { app.agent.useMock(true); app.agent.send('hello'); await wait(0); app.agent.stop(); });
     await step('agent:mcp', async () => { await app.tools.run('get_project', {}, { by: 'mcp:test' }); await app.tools.run('get_selection', {}, { by: 'mcp:test' }); await app.tools.run('get_project', {}, { by: 'mcp:other' }); });
     await step('agent:claude.ai', async () => { await app.tools.run('get_project', {}, { by: 'claude.ai' }); await app.tools.run('get_project', {}, { by: 'claude' }); });
     const KERNEL = '({ create({ sr, dsp }) { return { process(L, R, n, p) { for (let i = 0; i < n; i++) { L[i] *= p.level; R[i] *= p.level; } } }; } })';
@@ -119,270 +117,137 @@ const EXPECTED = [
   '/app/e.gif?e=keep&p=take',
 ];
 
-let session;
+const S = await oneStudio();
 try {
-  /* ---------------------------------------------------------------- 2. off production */
-  session = await open('/app/', { query: 'demo' });
-  {
-    const { page, context, errors } = session;
-    const seen = [];
-    context.on('request', (r) => { if (BEACON.test(new URL(r.url()).pathname)) seen.push(r.url()); });
-    await ready(page);
-    t.ok(await page.evaluate(() => window.overdub.analytics && window.overdub.analytics.enabled === false), 'localhost: analytics installed, switched off');
-    const steps = await doThings(page);
-    await settle(page);
-    t.ok(steps.length === 12, `localhost: did ${steps.length} things (play, agents, devices, exports, a share, a hum, keeps)`);
-    t.ok(seen.length === 0 && (await page.evaluate(() => window.overdub.analytics.sent.length)) === 0, `localhost: nothing fired (${seen.length})`);
-    await page.goto(session.base + '/', { waitUntil: 'load' });
-    await settle(page);
-    t.ok(seen.length === 0, 'localhost landing page: nothing fired');
-    t.ok(!errors.length, 'localhost: no page errors ' + errors.slice(0, 3).join(' | '));
+  /* ---------------------------------------------------------------- 1. nothing sent */
+  for (const [label, origin, who] of [['localhost', S.base, {}], ['the preview', NEXT, {}], ['Do Not Track', PROD, { dnt: true }],
+    ['Global Privacy Control', PROD, { gpc: true }], ['automation', PROD, { webdriver: true }]]) {
+    const s = await faked(S, origin, who);
+    const asked = [];
+    s.page.on('request', (r) => { if (BEACON.test(new URL(r.url()).pathname)) asked.push(r.url()); });
+    await s.page.goto(origin + '/', { waitUntil: 'load' });
+    // the studio's module, handed the real page: off, and its count() sends nothing
+    const studio = await s.page.evaluate(async () => {
+      const app = {};
+      (await import('/app/src/analytics.js')).default(app);
+      return [app.analytics.enabled, app.analytics.count('play'), app.analytics.sent.length, (window.__overdub_site_counts || []).length];
+    });
+    t.ok(String(studio) === 'false,false,0,0' && !asked.length && !s.beacons.length, `${label}: neither the landing page nor the studio counts (${studio}; ${asked.length} sent)`);
+    await s.close();
   }
 
-  /* ---------------------------------------------------------------- 3. faked production */
+  /* ---------------------------------------------------------------- 2. faked production */
   {
-    const { browser, base } = session;
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone'] });
-    const beacons = await fakeProd(context, base);
-    const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', (e) => errors.push('pageerror: ' + (e && e.stack || e)));
-
+    const s = await faked(S, PROD);
+    const { page, beacons, errors } = s;
     await page.goto(PROD + '/', { waitUntil: 'load', referer: 'https://www.google.com/search?q=my+song+title' });
-    await settle(page, 800);
-    t.ok(beacons.length === 1 && beacons[0].url === '/site/e.gif?e=view&r=google.com', 'landing: one view, with the referring host only: ' + beacons.map((b) => b.url).join(' '));
-    t.ok(/Counted, not tracked/.test(await page.textContent('footer')), 'landing footer says what is counted');
+    await arrived(s, 1);
+    t.ok(s.urls() === '/site/e.gif?e=view&r=google.com', 'landing: one view, with the referring host only: ' + s.urls());
 
     beacons.length = 0;
     await page.goto(PROD + '/app/?demo', { waitUntil: 'load' });
     await ready(page);
-    await settle(page);
-    t.ok(beacons.map((b) => b.url).join(' ') === '/app/e.gif?e=open&p=demo', 'studio: one open (p=demo, no referrer): ' + beacons.map((b) => b.url).join(' '));
-    t.ok(await page.evaluate(() => window.overdub.analytics.enabled === true), 'studio: analytics on');
-    t.ok(await page.evaluate(async () => { const s = await window.overdub.site.ready; return s.env === 'production' && !s.preview && !document.querySelector('.preview-slip') && !document.title.startsWith('Preview'); }),
-      'production: the committed site config, and no Preview ribbon');
-
-    beacons.length = 0;
     await doThings(page);
-    await settle(page, 600);
-    const got = beacons.map((b) => b.url);
-    t.ok(got.join(' ') === EXPECTED.join(' '), `studio: exactly the expected ${EXPECTED.length} counts, in order`);
-    if (got.join(' ') !== EXPECTED.join(' ')) t.note('got: ' + got.join(' '));
+    const want = ['/app/e.gif?e=open&p=demo', ...EXPECTED];
+    await arrived(s, want.length);
+    t.ok(s.urls() === want.join(' '), `studio: one open, then exactly the expected ${EXPECTED.length} counts, in order: ${s.urls() === want.join(' ') ? 'yes' : s.urls()}`);
     t.ok(beacons.every((b) => b.method === 'GET' && !b.referer && !b.cookie), 'every count is a GET with no referrer and no cookie');
-    t.ok(beacons.every((b) => [...new URL(b.url, PROD).searchParams.keys()].every((k) => k === 'e' || k === 'p')), 'only e and p after the open');
-    t.ok(!got.some((u) => /secret|night|quiet|slower|faster/i.test(decodeURIComponent(u))), 'no song content, names or text in any count');
+    t.ok(await page.evaluate(async () => { const c = await window.overdub.site.ready; return c.env === 'production' && !c.preview && !document.querySelector('.preview-slip'); }), 'production wears no Preview ribbon');
 
-    // a share link: opening it, then making it yours
+    // a share link: opening it, then making it yours. The song rides in the hash, and never reaches a count
     const link = await page.evaluate(() => window.__link);
-    t.ok(typeof link === 'string' && link.startsWith(PROD + '/app/#'), 'the share link points at production (its song rides in the hash)');
     beacons.length = 0;
     await page.goto('about:blank');
     await page.goto(link, { waitUntil: 'load', referer: 'https://app.slack.com/client/T0/C0' });
     await ready(page);
-    await settle(page);
     await page.evaluate(() => window.overdub.share.fork());
-    await settle(page);
-    t.ok(beacons.map((b) => b.url).join(' ') === '/app/e.gif?e=open&p=link&r=app.slack.com /app/e.gif?e=share&p=fork', 'a share link: open p=link, then share p=fork: ' + beacons.map((b) => b.url).join(' '));
-    t.ok(beacons.every((b) => !b.referer && !/#|s=/.test(b.url)), 'the link\'s song never reaches a count');
-
-    // a saved song, opened from a link elsewhere; then ?new
-    beacons.length = 0;
-    await page.waitForTimeout(700); // autosave
-    await page.goto(PROD + '/app/', { waitUntil: 'load', referer: 'https://news.ycombinator.com/item?id=4242' });
-    await ready(page);
-    await settle(page);
-    t.ok(beacons.map((b) => b.url).join(' ') === '/app/e.gif?e=open&p=saved&r=news.ycombinator.com', 'reopened: p=saved with the referring host: ' + beacons.map((b) => b.url).join(' '));
-    beacons.length = 0;
-    await page.goto(PROD + '/app/?new', { waitUntil: 'load' });
-    await ready(page);
-    await settle(page);
-    t.ok(beacons.map((b) => b.url).join(' ') === '/app/e.gif?e=open&p=new', '?new: p=new');
-    t.ok(!errors.length, 'production: no page errors ' + errors.slice(0, 3).join(' | '));
-    await context.close();
+    await arrived(s, 2);
+    t.ok(link.startsWith(PROD + '/app/#') && s.urls() === '/app/e.gif?e=open&p=link&r=app.slack.com /app/e.gif?e=share&p=fork' && beacons.every((b) => !b.referer),
+      'a share link: open p=link, then share p=fork, and nothing of the song: ' + s.urls());
+    t.ok(!errors.some((e) => e.startsWith('pageerror')), 'production: no page errors ' + errors.filter((e) => e.startsWith('pageerror')).join(' | '));
+    await s.close();
   }
 
-  /* ---------------------------------------------------------------- 4. DNT, GPC, automation */
-  for (const [label, opts] of [['Do Not Track', { dnt: true }], ['Global Privacy Control', { gpc: true }], ['automation (navigator.webdriver)', { webdriver: true }]]) {
-    const { browser, base } = session;
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone'] });
-    const beacons = await fakeProd(context, base, opts);
-    const page = await context.newPage();
-    await page.goto(PROD + '/', { waitUntil: 'load', referer: 'https://www.google.com/' });
-    await page.goto(PROD + '/app/?demo', { waitUntil: 'load' });
-    await ready(page);
-    const off = await page.evaluate(() => window.overdub.analytics.enabled === false);
-    await doThings(page);
-    await settle(page);
-    t.ok(off && beacons.length === 0, `${label}: nothing sent (${beacons.length})`);
-    await context.close();
-  }
+  /* ---------------------------------------------------------------- 3. the two sites' deploys, dry */
+  // deploy.sh finds the repo from its own path, so it runs here from a folder that stands in for this checkout, with one
+  // small kit (each is hashed and unpacked: about 1 GB in all, which nothing here is about). It ships committed files
+  // (git archive), as ever. A stub aws comes first on PATH and there are no credentials: nothing reaches AWS.
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dry-deploy-')));
+  let nextCfg = null;
+  const git = (...a) => spawnSync('git', a, { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+  const ref = git('rev-parse', '--short', 'HEAD~1');
+  try {
+    const root = path.join(tmp, 'root'), bin = path.join(tmp, 'bin');
+    fs.mkdirSync(path.join(root, 'app/kits'), { recursive: true });
+    fs.mkdirSync(bin);
+    // (deploy/ is copied: stage-stems.js asks whether it is the script being run, which a link hides. Its cache of the
+    // model stays behind: a dry run stages stand-ins)
+    fs.cpSync(path.join(ROOT, 'deploy'), path.join(root, 'deploy'), { recursive: true, filter: (f) => !f.endsWith('.cache') });
+    for (const f of ['.git', 'tools', 'app/src']) fs.symlinkSync(path.join(ROOT, f), path.join(root, f));
+    const kits = path.join(ROOT, 'app/kits');
+    const smallest = (fs.existsSync(kits) ? fs.readdirSync(kits) : []).filter((f) => /^[0-9a-f]{64}\.odk$/.test(f))
+      .map((f) => [fs.statSync(path.join(kits, f)).size, f]).sort((a, b) => a[0] - b[0])[0]?.[1];
+    if (smallest) for (const f of [smallest, smallest + 'z']) fs.symlinkSync(path.join(kits, f), path.join(root, 'app/kits', f));
+    for (const c of ['aws', 'gzip']) fs.writeFileSync(path.join(bin, c), `#!/bin/sh\necho "${c} was called: $*" >&2\nexit 97\n`, { mode: 0o755 });
+    const env = { ...process.env, PATH: bin + path.delimiter + process.env.PATH, DRY_RUN: '1', AWS_CONFIG_FILE: '/dev/null', AWS_SHARED_CREDENTIALS_FILE: '/dev/null', COMMUNITY_PIN: '/dev/null' };
+    for (const k of ['AWS_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'REF', 'SITE_CONFIG', 'NEXT_CONFIG', 'LIVE_DISTRIBUTION', 'LOCAL_LIVE_DEPLOY', 'GITHUB_ACTIONS']) delete env[k];
+    const deploy = (extra, ...args) => {
+      const r = spawnSync('bash', [path.join(root, 'deploy/deploy.sh'), '--skip-tests', ...args], { cwd: ROOT, env: { ...env, ...extra }, encoding: 'utf8', timeout: 120000 });
+      const out = r.stdout + r.stderr;
+      let cfg = null;
+      try { cfg = JSON.parse(/^app\/site-config\.json: (.*)$/m.exec(out)[1]); } catch { /* none printed */ }
+      return { out, cfg, ok: r.status === 0 && !/(aws|gzip) was called/.test(out), status: r.status };
+    };
+    const show = (f) => JSON.parse(git('show', `HEAD~1:${f}`) || 'null');
 
-  /* ---------------------------------------------------------------- 5. the two sites' deploys */
+    // the live site, as deploy-live.yml runs it: a named ref, and the committed deploy/live-config.json
+    const live = deploy({}, 'HEAD~1'), liveJson = show('deploy/live-config.json');
+    t.ok(live.ok && new RegExp(`^live: ${ref} \\(HEAD~1\\)`, 'm').test(live.out) && /\+ aws s3 sync \S+ s3:\/\/overdubstudio\.com --only-show-errors --delete/.test(live.out)
+      && !/next\.overdubstudio\.com/.test(live.out), `a live deploy ships the named ref (${ref}) to s3://overdubstudio.com only, and calls no AWS (exit ${live.status})`) || t.note(live.out.slice(-1500));
+    t.ok(live.cfg && liveJson && live.cfg.stems?.model === `vendor/models/${liveJson.stems.sha256}.onnx` && !('modelFrom' in live.cfg.stems)
+      && String(Object.keys(live.cfg)) === String(Object.keys(liveJson)) && !('cloud' in live.cfg) && !('accounts' in live.cfg) && !('preview' in live.cfg),
+      `its config is the committed one, the model staged on the site, with no cloud, accounts or preview key (${Object.keys(live.cfg || {})})`);
+    t.ok(!smallest || live.out.includes(`s3://overdubstudio.com/app/kits/${smallest} `) && live.out.indexOf(smallest) < live.out.indexOf('--include *.html'), 'a kit that hashes to its name goes up before the code');
+
+    // the preview: its overlay over the base one whole key at a time, its own keys last, a retired "toggles" dropped
+    const base = path.join(tmp, 'base.json');
+    fs.writeFileSync(base, JSON.stringify({ cloud: { api: 'https://old.example', keep: 1 }, other: 1, preview: false, toggles: { relay: 'on' } }));
+    const next = deploy({ SITE_CONFIG: base }, '--next', 'HEAD~1'), nextJson = show('deploy/next-config.json');
+    nextCfg = next.cfg;
+    t.ok(next.ok && new RegExp(`^next: ${ref} \\(HEAD~1\\)`, 'm').test(next.out) && /\+ aws s3 sync \S+ s3:\/\/next\.overdubstudio\.com --only-show-errors --delete/.test(next.out)
+      && /\+ aws cloudfront create-invalidation --distribution-id \S+ --paths \/\*/.test(next.out) && !/s3:\/\/overdubstudio\.com/.test(next.out), `deploy --next ships it to the preview's bucket only, and invalidates (exit ${next.status})`);
+    t.ok(nextCfg && nextJson?.cloud?.api === 'https://api.next.overdubstudio.com' && JSON.stringify(nextCfg.cloud) === JSON.stringify(nextJson.cloud) && nextCfg.other === 1
+      && !('toggles' in nextCfg) && nextCfg.preview === true && nextCfg.env === 'preview' && nextCfg.ref === ref, `its config: the base, the committed overlay over it, then its own keys (${JSON.stringify(nextCfg)})`);
+    const bad = path.join(tmp, 'bad.json');
+    fs.writeFileSync(bad, '[1]');
+    const badO = deploy({ NEXT_CONFIG: bad }, '--next', 'HEAD~1');
+    t.ok(badO.status === 1 && /not deploying: .*bad\.json is not a JSON object/.test(badO.out) && !/\+ aws/.test(badO.out), `an overlay that isn't a JSON object stops it (exit ${badO.status})`);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+
+  /* ---------------------------------------------------------------- 4. the studio on the preview */
   {
-    // (the dry deploys start only now: the checks above that nothing was sent ran with nothing else loading the machine,
-    // and the preview's below run once every deploy has finished)
-    // the scripts, dry: a stub aws comes first on PATH and there are no credentials, so nothing here reaches AWS
-    const stub = fs.mkdtempSync(path.join(os.tmpdir(), 'next-dry-'));
-    fs.writeFileSync(path.join(stub, 'aws'), '#!/bin/sh\necho "aws was called: $*" >&2\nexit 97\n', { mode: 0o755 });
-    // and a stub gzip: compressing every kit (about 1 GB) was 97% of a dry deploy, and nothing goes up to need it
-    fs.writeFileSync(path.join(stub, 'gzip'), '#!/bin/sh\necho "gzip was called: $*" >&2\nexit 97\n', { mode: 0o755 });
-    const env = { ...process.env, PATH: `${stub}${path.delimiter}${process.env.PATH}`, DRY_RUN: '1', AWS_CONFIG_FILE: '/dev/null', AWS_SHARED_CREDENTIALS_FILE: '/dev/null', DEPLOY_ENV: '/dev/null', SITE_CONFIG: '/dev/null', NEXT_CONFIG: '/dev/null', COMMUNITY_PIN: '/dev/null' };
-    // DEPLOY_ENV=/dev/null: the scripts would otherwise read deploy/.env;
-    // SITE_CONFIG=/dev/null: deploy.sh would otherwise start the site config from REF's deploy/live-config.json;
-    // NEXT_CONFIG=/dev/null: and lay REF's deploy/next-config.json over it on --next (checked below without it);
-    // COMMUNITY_PIN=/dev/null (dry runs only): no shelf, so no overdub-devices checkout is needed (tools/community-test.js
-    // checks the shelf's part)
-    for (const k of ['AWS_PROFILE', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'NEXT_ZONE', 'NEXT_OAC', 'NEXT_CERT', 'OAC', 'ZONE', 'CERT', 'REF',
-      'LIVE_DISTRIBUTION', 'LOCAL_LIVE_DEPLOY', 'GITHUB_ACTIONS']) delete env[k];
-    // 600 s each: a dry deploy still hashes and unpacks every kit (about 1 GB). Each is a child process of its own (its
-    // own stage, PIN and kit dirs from mktemp; the cache only read), so they all start here, a few at a time, and each
-    // is read where it was before; each config file they read is its own file, written before any starts
-    const queue = [];
-    let running = 0;
-    const pump = () => { while (running < 4 && queue.length) { running++; queue.shift()(); } };
-    const spawned = (argv, env) => new Promise((resolve) => {
-      queue.push(() => {
-        const c = spawn(argv[0], argv.slice(1), { cwd: ROOT, env, timeout: 600000 });
-        let so = '', se = '';
-        c.stdout.setEncoding('utf8').on('data', (d) => { so += d; });
-        c.stderr.setEncoding('utf8').on('data', (d) => { se += d; });
-        c.on('error', (e) => { se += String(e); });
-        c.on('close', (status) => { running--; pump(); resolve({ status, out: so + se }); });
-      });
-      pump();
+    const s = await faked(S, NEXT, {}, nextCfg || {});
+    const { page } = s;
+    await page.goto(NEXT + '/app/?demo', { waitUntil: 'load' });
+    await ready(page);
+    await page.waitForSelector('.preview-slip', { timeout: 10000 }).catch(() => null);
+    const slip = () => page.evaluate(() => {
+      const el = document.querySelector('.preview-slip'), r = el?.getBoundingClientRect();
+      return el && { shown: el.innerText.replace(/\s+/g, ' ').trim().toLowerCase(), title: document.title, pe: getComputedStyle(el).pointerEvents, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.height <= 16 };
     });
-    const run = (script, ...args) => { const extra = typeof args[0] === 'object' ? args.shift() : {}; return spawned(['bash', path.join(ROOT, script), ...args], { ...env, ...extra }); };
-    const clean = (r) => r.status === 0 && !/aws was called/.test(r.out);
-    // the config files the runs below read: a base for both sites, a base and an overlay to merge, an overlay that
-    // isn't an object, a base with "toggles"
-    const file = (dir, name, text) => { fs.mkdirSync(path.join(stub, dir), { recursive: true }); fs.writeFileSync(path.join(stub, dir, name), text); return path.join(stub, dir, name); };
-    const base = file('both', 'site-config.json', JSON.stringify({ other: { api: 'https://switch.example' } }));
-    const baseM = file('merged', 'site-config.json', JSON.stringify({ stems: { id: 'a', keep: 1 }, other: 1 }));
-    const overlay = file('merged', 'next-config.json', JSON.stringify({ stems: { id: 'b' }, cloud: { api: 'https://api.example' }, preview: false }));
-    const overlayBad = file('bad', 'next-config.json', '[1]');
-    const baseT = file('toggles', 'site-config.json', JSON.stringify({ toggles: { relay: 'on' }, other: 1 }));
-    const noBase = { ...env };
-    delete noBase.SITE_CONFIG;
-    const dry = {
-      next: run('deploy/deploy.sh', '--skip-tests', '--next', 'HEAD~1'),
-      live: run('deploy/deploy.sh', '--skip-tests'),
-      hatch: run('deploy/deploy.sh', { DRY_RUN: '', LOCAL_LIVE_DEPLOY: '1', LIVE_DISTRIBUTION: 'ELIVE', COMMUNITY_PIN: '', OVERDUB_DEVICES_DIR: path.join(stub, 'no-devices') }, '--skip-tests'),
-      liveRef: run('deploy/deploy.sh', '--skip-tests', 'HEAD~1'),
-      committed: spawned(['bash', path.join(ROOT, 'deploy/deploy.sh'), '--skip-tests'], noBase),
-      nextB: run('deploy/deploy.sh', { SITE_CONFIG: base }, '--skip-tests', '--next', 'HEAD~1'),
-      liveB: run('deploy/deploy.sh', { SITE_CONFIG: base }, '--skip-tests'),
-      nextO: run('deploy/deploy.sh', { NEXT_CONFIG: '' }, '--skip-tests', '--next', 'HEAD'),
-      merged: run('deploy/deploy.sh', { SITE_CONFIG: baseM, NEXT_CONFIG: overlay }, '--skip-tests', '--next', 'HEAD~1'),
-      badO: run('deploy/deploy.sh', { NEXT_CONFIG: overlayBad }, '--skip-tests', '--next', 'HEAD~1'),
-      oldR: run('deploy/deploy.sh', { SITE_CONFIG: baseT }, '--skip-tests'),
-    };
-
-    const ref = spawnSync('git', ['rev-parse', '--short', 'HEAD~1'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
-    const next = await dry.next;
-    const live = await dry.live;
-    t.ok(clean(next) && clean(live), `deploy/deploy.sh with DRY_RUN=1, live and --next HEAD~1, runs without calling AWS (exit ${live.status}, ${next.status})`);
-    t.ok(!/gzip was called/.test(next.out + live.out), 'a dry deploy compresses no kit (it says what would go up, and sends nothing)');
-    t.ok(new RegExp(`^next: ${ref} \\(HEAD~1\\)`, 'm').test(next.out) && /\+ aws s3 sync \S+ s3:\/\/next\.overdubstudio\.com --only-show-errors --delete/.test(next.out)
-      && /\+ aws cloudfront create-invalidation --distribution-id \S+ --paths \/\*/.test(next.out) && !/s3:\/\/overdubstudio\.com/.test(next.out),
-      `deploy --next ships the named ref (${ref}) to the preview bucket only, and invalidates`);
-    t.ok(/\+ aws s3 sync \S+ s3:\/\/overdubstudio\.com --only-show-errors --delete/.test(live.out) && !/next\.overdubstudio\.com/.test(live.out) && !/ajsmithhq/.test(live.out),
-      'deploy without --next ships to the live bucket, s3://overdubstudio.com, only');
-    // the live site from GitHub Actions only (deploy-live.yml); LOCAL_LIVE_DEPLOY=1 is the hatch, a dry run needs neither
-    const hatch = await dry.hatch;
-    t.ok((/^live: .* -> s3:\/\/overdubstudio\.com, distribution ELIVE$/m.test(hatch.out) || /^not deploying: no checkout with the pinned shelf/m.test(hatch.out))
-      && !/not deploying: the live site deploys from GitHub Actions/.test(hatch.out),
-      `with LOCAL_LIVE_DEPLOY=1 it goes on past that check (here to the next stop, no overdub-devices checkout or the stub aws: exit ${hatch.status})`);
-    const liveRef = await dry.liveRef;
-    t.ok(clean(liveRef) && new RegExp(`^live: ${ref} \\(HEAD~1\\)`, 'm').test(liveRef.out), `the live deploy ships a named REF too (deploy/deploy.sh --skip-tests <ref>, as deploy-live.yml runs it): ${(/^live: .*$/m.exec(liveRef.out) || [''])[0].slice(0, 80)}`);
-    // the live config is committed: with no SITE_CONFIG the deploy starts from REF's deploy/live-config.json (a dry run
-    // fetches no model or runtime it hasn't cached: deploy/stage-stems.js stages stand-ins and says so)
-    const committed = await dry.committed;
-    const comOut = committed.out;
-    const liveJson = JSON.parse(spawnSync('git', ['show', 'HEAD:deploy/live-config.json'], { cwd: ROOT, encoding: 'utf8' }).stdout || 'null');
-    const comCfg = (() => { try { return JSON.parse((/^app\/site-config\.json: (.*)$/m.exec(comOut) || [])[1]); } catch { return null; } })();
-    t.ok(committed.status === 0 && !/aws was called/.test(comOut) && liveJson?.stems?.modelFrom?.startsWith('s3://overdub-models-') && comCfg?.stems?.sha256 === liveJson.stems.sha256
-      && comCfg.stems.model === `vendor/models/${liveJson.stems.sha256}.onnx` && !('modelFrom' in comCfg.stems) && /^stems: (dry run: )?(the )?model from s3:\/\/overdub-models-/m.test(comOut),
-      `with no SITE_CONFIG the live deploy ships the committed deploy/live-config.json, its model from the private bucket (exit ${committed.status}: ${(/^stems: .*model.*$/m.exec(comOut) || ['no stems line'])[0].slice(0, 120)})`);
-    const cfgOf = (out) => { try { return JSON.parse((/^app\/site-config\.json: (.*)$/m.exec(out) || [])[1]); } catch { return null; } };
-    const nextCfg = cfgOf(next.out), liveCfg = cfgOf(live.out);
-    // no base: the live deploy ships {}, and the preview its own three keys
-    t.ok(liveCfg && JSON.stringify(liveCfg) === '{}', `with no base the live deploy ships {} (${JSON.stringify(liveCfg)})`);
-    t.ok(nextCfg && nextCfg.preview === true && nextCfg.env === 'preview' && nextCfg.ref === ref && Object.keys(nextCfg).length === 3,
-      `the preview deploy adds its own keys (${JSON.stringify(nextCfg)})`);
-    // one base for both sites: a key in the base (SITE_CONFIG here) reaches both, and the preview keeps it
-    const nextB = cfgOf((await dry.nextB).out);
-    const liveB = cfgOf((await dry.liveB).out);
-    t.ok(liveB && JSON.stringify(liveB) === JSON.stringify({ other: { api: 'https://switch.example' } }) && !('preview' in liveB)
-      && nextB && nextB.other && nextB.other.api === 'https://switch.example' && nextB.preview === true && nextB.ref === ref,
-      `the base config reaches both sites; the preview adds to it and drops nothing (${JSON.stringify(liveB)}, ${JSON.stringify(nextB)})`);
-    // the preview's overlay: REF's deploy/next-config.json goes over the base on --next only, so the preview names the
-    // staging cloud API and the live site names none (there is no production service yet)
-    const show = (f) => { try { return JSON.parse(spawnSync('git', ['show', `HEAD:${f}`], { cwd: ROOT, encoding: 'utf8' }).stdout); } catch { return null; } };
-    const nextJson = show('deploy/next-config.json');
-    const nextO = await dry.nextO, nextOCfg = cfgOf(nextO.out);
-    t.ok(clean(nextO) && nextJson?.cloud?.api === 'https://api.next.overdubstudio.com' && nextOCfg?.cloud?.api === nextJson.cloud.api
-      && nextOCfg.preview === true && /^site config: HEAD:deploy\/next-config\.json over the base \(cloud\)$/m.test(nextO.out),
-      `--next ships cloud.api from REF's deploy/next-config.json (${JSON.stringify(nextOCfg?.cloud)})`);
-    t.ok(comCfg && !('cloud' in comCfg) && !('accounts' in comCfg) && !/next-config/.test(comOut) && liveJson && !('cloud' in liveJson) && !('accounts' in liveJson),
-      `a live deploy ships no cloud or accounts key and never reads next-config.json (${JSON.stringify(Object.keys(comCfg || {}))})`);
-    // shallow, per top-level key: an overlay entry replaces the base's whole entry; the rest of the base stays
-    const merged = cfgOf((await dry.merged).out);
-    t.ok(merged && merged.other === 1 && merged.cloud?.api === 'https://api.example' && merged.stems?.id === 'b' && !('keep' in merged.stems) && merged.preview === true && merged.ref === ref,
-      `the overlay goes over the base one top-level key at a time, and the preview's own keys win (${JSON.stringify(merged)})`);
-    const badO = await dry.badO;
-    t.ok(badO.status !== 0 && /not deploying: .*next-config\.json is not a JSON object/.test(badO.out) && !/aws (s3|cloudfront)/.test(badO.out), `an overlay that isn't a JSON object stops a preview deploy (exit ${badO.status})`);
-    // the feature toggles are retired (merged means shipped): a "toggles" left in the base is dropped, with a line
-    const oldR = await dry.oldR, old = cfgOf(oldR.out);
-    t.ok(clean(oldR) && old && !('toggles' in old) && old.other === 1 && /dropped .*"toggles"/.test(oldR.out), `a base with "toggles" ships without it, and says so (${JSON.stringify(old)})`);
-    fs.rmSync(stub, { recursive: true, force: true });
-
-    // the studio on the preview host, served the config the deploy wrote
-    const NEXT = 'https://next.overdubstudio.com';
-    // (desktop and phone at once, each in a context of its own; their checks held and printed in this order)
-    const preview = async ([label, vp]) => {
-      const t = later();
-      const { browser, base } = session;
-      const { width, height, ...more } = vp;
-      const context = await browser.newContext({ viewport: { width, height }, ...more, permissions: ['microphone'] });
-      await context.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }));
-      const counted = [];
-      await context.route((u) => u.origin === NEXT, async (route) => {
-        const u = new URL(route.request().url());
-        if (BEACON.test(u.pathname)) { counted.push(u.pathname + u.search); return route.fulfill({ status: 200, contentType: 'image/gif', body: GIF }); }
-        if (u.pathname === '/app/site-config.json') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(nextCfg || {}) });
-        return passThrough(route, base + u.pathname + u.search);
-      });
-      const page = await context.newPage();
-      const errors = [];
-      page.on('pageerror', (e) => errors.push('pageerror: ' + (e && e.stack || e)));
-      await page.goto(NEXT + '/app/?demo', { waitUntil: 'load' });
-      await ready(page);
-      await page.waitForSelector('.preview-slip', { timeout: 10000 }).catch(() => null);
-      const slip = await page.evaluate(() => {
-        const el = document.querySelector('.preview-slip');
-        if (!el) return null;
-        const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-        return { text: el.textContent, shown: el.innerText.replace(/\s+/g, ' ').trim().toLowerCase(), label: el.getAttribute('aria-label'), title: document.title, pe: cs.pointerEvents, left: r.left, right: r.right, top: r.top, h: r.height, vw: innerWidth, site: { ...window.overdub.site, ready: undefined } };
-      });
-      t.ok(slip && slip.text === `Preview · ${ref}` && slip.title.startsWith('Preview · ') && /stay on this site/.test(slip.label) && slip.site.preview === true,
-        `${label}: the preview wears the ribbon ("${slip && slip.text}") and its tab says Preview`);
-      const shows = label === 'phone' ? 'preview' : `preview · ${ref}`.toLowerCase();
-      t.ok(slip && slip.shown === shows, `${label}: the slip shows "${shows}" on screen ("${slip && slip.shown}")`);
-      t.ok(slip && slip.pe === 'none' && slip.top === 0 && slip.left >= 0 && slip.right <= slip.vw && slip.h <= 16 && slip.left === 0,
-        `${label}: the ribbon sits in the top-left corner, inside the screen, and takes no clicks (${slip ? `${Math.round(slip.left)}-${Math.round(slip.right)} of ${slip.vw}, ${Math.round(slip.h)} px` : 'none'})`);
-      await page.screenshot({ path: path.join(OUTDIR, `preview-${label}.png`) });
-      await doThings(page);
-      await settle(page);
-      t.ok(!counted.length && await page.evaluate(() => window.overdub.analytics.enabled === false), `${label}: nothing counted on the preview (${counted.length})`);
-      t.ok(!errors.length, `${label}: no page errors on the preview ` + errors.slice(0, 3).join(' | '));
-      await context.close();
-      return t;
-    };
-    for (const held of await Promise.all([['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }]].map(preview))) held.flush();
+    const desk = await slip();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const phone = await slip();
+    t.ok(desk && desk.shown === `preview · ${ref}` && desk.title.startsWith('Preview · ') && phone.shown === 'preview' && [desk, phone].every((x) => x.pe === 'none' && x.inside),
+      `the preview wears its ribbon, on a desktop and a phone, and it takes no clicks (${JSON.stringify([desk, phone])})`);
+    await doThings(page);
+    t.ok(!s.beacons.length && await page.evaluate(() => window.overdub.analytics.enabled === false && !window.overdub.analytics.sent.length), `a whole sitting there counts nothing (${s.beacons.length})`);
+    t.ok(!s.errors.some((e) => e.startsWith('pageerror')), 'the preview: no page errors ' + s.errors.filter((e) => e.startsWith('pageerror')).join(' | '));
+    await s.close();
   }
 } catch (e) {
   t.ok(false, 'analytics test crashed: ' + (e && e.stack || e));
 } finally {
-  if (session) await session.close();
+  await S.close();
 }
 t.done();

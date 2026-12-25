@@ -1,0 +1,2607 @@
+{
+ "rule": "The rule of tools/golden.json: a pin that moves means the sound moved. Repin only what changed on purpose (UPDATE_PINS=<device or scene,...> node tools/golden-test.js) and say which and why in the commit. See tools/pins.js.",
+ "made": {
+  "node": "24.16.0",
+  "v8": "13.6.233.17-node.49",
+  "arch": "arm64",
+  "platform": "darwin",
+  "date": "2026-12-25"
+ },
+ "scenes": {
+  "inst:core.poly": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "89d6732984149c0f -18.16 -5.59"
+  },
+  "inst:core.bass": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "f6b813a7ea02028f -21.85 -8.16"
+  },
+  "inst:core.keys": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "b246bb8ecad9a041 -16.69 -4.94"
+  },
+  "inst:core.pluck": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "b08681a934f13573 -19.97 -3.78"
+  },
+  "inst:core.drums": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "1ee67527c00ca7ab -17.24 -7.52"
+  },
+  "inst:core.pad": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "4c1e9aa039e32d08 -19.13 -4.92"
+  },
+  "inst:core.piano": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "750dd6f452cb70b9 -17.35 -1.87"
+  },
+  "inst:core.organ": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "837cb7c71d00163b -16.58 -5.55"
+  },
+  "inst:core.strings": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "807f44300fa80d48 -18.1 -4.87"
+  },
+  "inst:core.bassguitar": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "0d4d4a8194464b44 -18.72 -7.41"
+  },
+  "inst:core.guitar": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "ff06d69ee70d7814 -19.42 -4.23"
+  },
+  "inst:core.ep": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "a923563ee3f43423 -18.67 -3.42"
+  },
+  "inst:core.mallets": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "9df69d2a4648882e -19.58 -1.54"
+  },
+  "inst:core.poly2": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "60fe5e0cb73336ca -20.14 -6.96"
+  },
+  "inst:core.brass": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "a5fd80f05b92d00b -18.91 -5.37"
+  },
+  "inst:core.choir": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "e8987b7e2a3ecc2d -18.84 -4.43"
+  },
+  "inst:core.drumroom": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "fe9202f18e8203b8 -20.26 -1.66"
+  },
+  "inst:core.wavetable": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "c8ec98e69ebf0648 -17.27 -5.84"
+  },
+  "inst:core.clubkit": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "143aa8dc97d1db72 -22.21 -3.47"
+  },
+  "inst:core.drumkit#e590dc685420": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "56f288ad29929837 -23.6 -1.63"
+  },
+  "inst:core.upright#cc1e7ab496aa": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "e9a9d6dc5efcb4ec -17.46 -1.94"
+  },
+  "inst:core.brushkit#653ce5fbd513": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "815d157f63dbe95b -21 -1.63"
+  },
+  "inst:core.handkit#a449e40fb8b4": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "cf8a9168cfd4e487 -20.19 -1.65"
+  },
+  "inst:core.grand#15cab44d1405": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "f0b6fd21e11ae848 -18.64 -3.65"
+  },
+  "inst:core.ensemble#2eb3cfbd8fd7": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "1fdf39651dd6fd14 -18.34 -5.36"
+  },
+  "inst:core.vibes#e41ad6c16293": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "7b0c033b8b7c7bc5 -17.98 -2.76"
+  },
+  "inst:core.ebass#9ecd56b86630": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "7acc905373580af2 -16.05 -2.39"
+  },
+  "inst:core.eguitar#bd0513cef14f": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "fef00202d8b9f4a8 -18.59 -1.41"
+  },
+  "inst:core.barisax#8821720c6600": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "948fa2541e3fd149 -18.98 -5.26"
+  },
+  "inst:core.cello#144ed798636d": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "02dcf7e38db5e624 -18.55 -6.36"
+  },
+  "inst:core.flute#e0b2d47de416": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "518c076980d42d1a -18.03 -5.33"
+  },
+  "inst:core.trumpet#3b61055341a0": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "81bc77d0de18bfff -18.41 -3.49"
+  },
+  "inst:core.metalkit#9e0becc0ce4f": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "3e2d1c592935f2a9 -21.75 -1.63"
+  },
+  "inst:core.drums:808": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "dbb9b2ca3054021c -16.89 -7.65"
+  },
+  "inst:core.drums:909": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "092d158ed2cfeaa1 -17.76 -7.3"
+  },
+  "inst:core.drums:acoustic-plus": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "9c71645e43f95bd5 -17.19 -7.19"
+  },
+  "inst:core.wavetable:akwf": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "0a47cc2d1dfeeae4 -19.29 -5.93"
+  },
+  "inst:claude.firefly": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "5da46038f051f7bc -18.91 -1.99"
+  },
+  "inst:core.metalkit#9e0becc0ce4f:trigger": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "43456ee45c3ebcf2 -22.43 -1.71"
+  },
+  "fx:core.eq": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "f6609e6702671dd0 -26.1 -10"
+  },
+  "fx:core.comp": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "9c55f71a330783ab -26.32 -10.29"
+  },
+  "fx:core.verb": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "e243968e723b37c1 -26.17 -9.93"
+  },
+  "fx:core.delay": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "0ed0cad543cd1716 -26.61 -10.54"
+  },
+  "fx:core.chorus": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "6a8b6dba0ec31e50 -26.68 -10.62"
+  },
+  "fx:core.filter": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "950ca43cda097c83 -26.25 -11.42"
+  },
+  "fx:core.drive": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "24cfd439a16b58a8 -25.18 -11.21"
+  },
+  "fx:core.crush": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "2021b292d99a857e -26.95 -12.04"
+  },
+  "fx:core.width": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "f6609e6702671dd0 -26.1 -10"
+  },
+  "fx:core.limiter": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "8281f221689becd5 -26.12 -10"
+  },
+  "fx:core.eq8": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "f6609e6702671dd0 -26.1 -10"
+  },
+  "fx:core.shaper": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "f6609e6702671dd0 -26.1 -10"
+  },
+  "fx:core.multiband": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "509a8a1f1fc3777e -25.03 -9.28"
+  },
+  "fx:core.ducker": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "f6609e6702671dd0 -26.1 -10"
+  },
+  "fx:core.clipper": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "a417e8c19ace4096 -26.19 -9.35"
+  },
+  "fx:core.drumbus": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "3e50410427949cea -26.14 -10.22"
+  },
+  "fx:core.stack": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "2e86122f8566f17e -25.22 -18.47"
+  },
+  "fx:core.stack:cab#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "1cdb21805427d4b5 -25.87 -15.54"
+  },
+  "fx:core.cab#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "ad622ff48822adf7 -25.93 -12.23"
+  },
+  "fx:core.bassrig#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "71970d5d69406f35 -19.31 -10.16"
+  },
+  "fx:amp.clean#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "35f8b74d5606aa8f -24.15 -9.88"
+  },
+  "fx:amp.plexi#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "cdbdf0ba9fee118f -24.19 -14.55"
+  },
+  "fx:amp.recto#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "ed447719bedcc2ab -24.03 -14.26"
+  },
+  "fx:amp.jangle#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "a36a3cb6f4d19a06 -24.27 -12.11"
+  },
+  "fx:amp.hiwatt#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "6e38fd838641d84d -24.16 -10.45"
+  },
+  "fx:amp.orange#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "9d9ff7df8f08e873 -22.49 -12.28"
+  },
+  "fx:amp.crunch#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "186092c44246ddf1 -24.13 -13.2"
+  },
+  "fx:amp.bassman#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "38e35663fe7ddced -23.62 -12.44"
+  },
+  "fx:amp.punk#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "371329cb2cffbf49 -24.15 -13.96"
+  },
+  "fx:amp.brown#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "0a46364598c71427 -24.23 -14.64"
+  },
+  "fx:amp.friedman#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "137d9a26fd0d9271 -23.75 -14.23"
+  },
+  "fx:amp.lead#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "45c33775ad5e874a -23.65 -14.34"
+  },
+  "fx:amp.dumble#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "edbafe1a5be4f22d -23.5 -12.25"
+  },
+  "fx:amp.slo#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "40c97e72e81b56c6 -24.04 -14.06"
+  },
+  "fx:amp.metal#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "2b718455718cf996 -24.13 -14.78"
+  },
+  "fx:amp.jc#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "b2b86e63f27f37de -24.14 -7.35"
+  },
+  "fx:amp.tiny#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "ed15262dc62ad348 -23.38 -15.04"
+  },
+  "fx:amp.radio#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "04c42c953c36ebb1 -23.22 -15.13"
+  },
+  "fx:amp.bit#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "aa0fa875cd3c1213 -24 -15.81"
+  },
+  "fx:amp.tape#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "20a73f4b69abf454 -23.33 -10.73"
+  },
+  "fx:amp.abyss#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "705979de33ba3e5a -22.47 -11.62"
+  },
+  "fx:amp.urchin#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "42b511f1e9dacb6e -20.31 -8.07"
+  },
+  "fx:amp.di#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "e69c7366824e7ade -23.52 -8.5"
+  },
+  "fx:amp.whale#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "8afa96e5dea75020 -21.47 -10.71"
+  },
+  "fx:amp.walrus#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "76ac89a4387d2287 -20 -10"
+  },
+  "fx:amp.narwhal#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "d55d9475c92f0e1e -20.2 -7.59"
+  },
+  "fx:amp.sandbar#7fd30c061e6b": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "f8873c8147aeb3a9 -20.35 -9.26"
+  },
+  "fx:core.rooms#70220003b4cf": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "22a5463e2cf9656c -26.28 -10.66"
+  },
+  "fx:core.rooms:aula-far#70220003b4cf": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "b9cc909ac5179679 -26.22 -10.46"
+  },
+  "fx:core.rooms:lecture#70220003b4cf": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "1314b16f4c437ff4 -26.32 -10.13"
+  },
+  "fx:core.rooms:stairs#70220003b4cf": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "dfc995506024f5a6 -26.26 -9.97"
+  },
+  "fx:core.rooms:office#70220003b4cf": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "37ca95b28c9dc108 -26.12 -9.58"
+  },
+  "fx:core.rooms:meeting#70220003b4cf": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "8eafb4cc0fc3cafb -26.08 -10.57"
+  },
+  "fx:claude.tidal-cathedral": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "37211371c37f241d -25.53 -13.14"
+  },
+  "fx:claude.night-bus": {
+   "opts": {
+    "from": 0,
+    "to": 2,
+    "tail": 0.25
+   },
+   "pin": "295a7c95c7f0760b -25.66 -11.44"
+  },
+  "demo": {
+   "opts": {
+    "from": 16,
+    "to": 24,
+    "tail": 0.25
+   },
+   "pin": "c209084bc4af13a0 -12.07 -1.36"
+  },
+  "demo-kernels": {
+   "opts": {
+    "from": 16,
+    "to": 24,
+    "tail": 0.25
+   },
+   "pin": "c209084bc4af13a0 -12.07 -1.36"
+  },
+  "demo:sodium": {
+   "opts": {
+    "from": 48,
+    "to": 56,
+    "tail": 0.25
+   },
+   "pin": "a3a85fd02010df71 -10.82 -1.36"
+  },
+  "demo:red-eye": {
+   "opts": {
+    "from": 80,
+    "to": 88,
+    "tail": 0.25
+   },
+   "pin": "0115d27f03024ad4 -10.98 -1.36"
+  },
+  "demo:late-checkout": {
+   "opts": {
+    "from": 64,
+    "to": 72,
+    "tail": 0.25
+   },
+   "pin": "5854bd2d963a83ba -10.6 -1.36"
+  },
+  "demo:wake-up-call": {
+   "opts": {
+    "from": 40,
+    "to": 48,
+    "tail": 0.25
+   },
+   "pin": "820bd9a0f942000b -12.07 -1.36"
+  },
+  "demo:lobby-bar": {
+   "opts": {
+    "from": 48,
+    "to": 56,
+    "tail": 0.25
+   },
+   "pin": "4afdebaed6397e8f -11.88 -1.36"
+  },
+  "demo:room-service": {
+   "opts": {
+    "from": 16,
+    "to": 24,
+    "tail": 0.25
+   },
+   "pin": "c2cc97af6bdbef98 -12.08 -1.36"
+  },
+  "demo:turndown": {
+   "opts": {
+    "from": 80,
+    "to": 88,
+    "tail": 0.25
+   },
+   "pin": "aafc8286d5d4f121 -11.66 -1.36"
+  },
+  "demo:ice-machine": {
+   "opts": {
+    "from": 8,
+    "to": 16,
+    "tail": 0.25
+   },
+   "pin": "841974a146904ca4 -11.91 -1.36"
+  },
+  "demo:vacancy": {
+   "opts": {
+    "from": 176,
+    "to": 184,
+    "tail": 0.25
+   },
+   "pin": "c02bab4b8480b00a -12.05 -1.36"
+  },
+  "demo:service-lift": {
+   "opts": {
+    "from": 200,
+    "to": 208,
+    "tail": 0.25
+   },
+   "pin": "a0ad4dad4535111d -7.67 -1.1"
+  },
+  "demo:boiler-room": {
+   "opts": {
+    "from": 48,
+    "to": 56,
+    "tail": 0.25
+   },
+   "pin": "817d04b780705adb -9.11 -1.1"
+  },
+  "room:metal": {
+   "opts": {
+    "from": 0,
+    "to": 8,
+    "tail": 0.25
+   },
+   "pin": "0a6efa95c539a7bf -12.03 -1.1"
+  }
+ },
+ "devices": {
+  "core.poly": {
+   "of": 16,
+   "pins": {
+    "default": "03706646e6284646 -20.21 -5.99",
+    "wave 0, pw 0.5, detune 0": "793deaaa975ff3e2 -17.72 -6.62",
+    "sub 0, spread 1, unison 0": "9e8693dc3a34b63c -19.81 -7.36",
+    "cutoff 60, reso 1, envamt -1": "6e030271a48d2d7c -24.87 -14.5",
+    "fdecay 0.02, attack 4, decay 0.01": "57a7cac10a8ea889 -39.97 -26.94",
+    "sustain 0, release 6, glide 0": "d180d25155c9b39f -22.54 -7.21",
+    "wave 1, pw 0.05, detune 40": "c10db3babe2b465d -14.75 -5.15",
+    "sub 1, spread 0, unison 1": "42d9253993220fbd -11.24 -1.26",
+    "cutoff 16000, reso 0, envamt 1": "75875e8c7d740178 -18.64 -6.41",
+    "fdecay 3, attack 0.001, decay 4": "c67e01692831cd87 -17.41 -5.4",
+    "sustain 1, release 0.005, glide 1000": "ace31d9c67438014 -17.44 -5.24",
+    "wave 2": "5ce4788fcf35b5d4 -15.32 -2.7",
+    "every knob swept": "202e1f27c1916fcf -17.64 -1.65",
+    "at 44.1 kHz": "804cfc5407cbf13e -18.63 -5.99",
+    "at 96 kHz": "b4aa60e2918d47b0 -18.64 -5.99",
+    "every voice held": "7bb354f0c8d9d38d -12.67 -1.16"
+   }
+  },
+  "core.bass": {
+   "of": 13,
+   "pins": {
+    "default": "678b03046b64ae68 -19.2 -6.51",
+    "wave 0, sub 1, cutoff 40": "8b9d387fa94ad0a8 -13.74 -6.79",
+    "reso 0, envamt 1, fdecay 0.02": "b455c5e1d9b40db0 -17.35 -6.94",
+    "drive 0, glide 500, release 0.005": "cf2b756303100fe7 -20.2 -11.12",
+    "mode 0": "6fd16c5823d99613 -17.14 -6.51",
+    "wave 1, sub 0, cutoff 8000": "b593a7680245fb1e -12.71 -6.02",
+    "reso 1, envamt 0, fdecay 2": "53930ee0e776c6b4 -15.66 -6.23",
+    "drive 1, glide 0, release 2": "72e912aa41ca6d62 -15.83 -11.67",
+    "mode 1": "963c1e3abe7fbfbe -17.12 -6.21",
+    "every knob swept": "8329cb0becdf7d60 -16 -8.05",
+    "at 44.1 kHz": "012d69c7a81b7a54 -17.14 -6.51",
+    "at 96 kHz": "a716f96c27774388 -17.16 -6.51",
+    "every voice held": "c730a2c93cdc8fd7 -19.05 -6.11"
+   }
+  },
+  "core.keys": {
+   "of": 11,
+   "pins": {
+    "default": "44ed11846065b406 -19.37 -5.68",
+    "voice 0, bright 1, bell 0": "ee42dd227a218e1e -17.72 -6.68",
+    "decay 0.3, release 2, trem 0": "b109832060867fd6 -18.1 -7.79",
+    "rate 0.5": "68ba90fcd25b87b1 -18.09 -6.86",
+    "voice 1, bright 0, bell 1": "91255fdad4a28ea7 -18.05 -6.46",
+    "decay 2.5, release 0.02, trem 1": "ff1e0799bfd5253a -19.64 -7.48",
+    "rate 9": "3065a8ae3f3d6d98 -18.09 -7.25",
+    "every knob swept": "6775ea3ef8d60cf2 -18.75 -4.8",
+    "at 44.1 kHz": "b5e802155aa10f63 -18.11 -6.88",
+    "at 96 kHz": "cd9c3abb7303ca36 -18.13 -6.86",
+    "every voice held": "8f456fc601e0e57f -9.72 -1.12"
+   }
+  },
+  "core.pluck": {
+   "of": 9,
+   "pins": {
+    "default": "ffd09c65f042b9b3 -18.61 -4.85",
+    "tone 0, decay 12, pick 0.04": "85da937861269db6 -11.33 -2.08",
+    "body 0, mute 3, spread 0": "01217b15ecbb369e -21.35 -9.95",
+    "tone 1, decay 0.2, pick 0.5": "8684d1b366833a4e -28.16 -9.96",
+    "body 1, mute 0.03, spread 1": "b09efd314c2ab490 -11.49 -1.62",
+    "every knob swept": "e7ff6c4ab4496dad -16.65 -3.77",
+    "at 44.1 kHz": "47da050daaf5d7ae -14.69 -3.92",
+    "at 96 kHz": "552c38842719c915 -15.11 -4.93",
+    "every voice held": "a18d4c1f636dc0d4 -11.17 -1.12"
+   }
+  },
+  "core.drums": {
+   "of": 24,
+   "pins": {
+    "default": "11d74fb47caf7105 -17.48 -7.75",
+    "Studio kit": "a1d911ae90c903af -14.59 -7.64",
+    "Four on the floor": "bfa46d5f95eff3a3 -15.47 -7.6",
+    "Trap": "e0d0e6aa9c948f34 -12.09 -7.38",
+    "Boom bap": "35128c3d62d649f3 -14.96 -12.01",
+    "Live room": "66d01cf9704b8982 -14.1 -6.95",
+    "kit 0, tune 12, decay 0.3": "52c78c3e105613aa -17.92 -7.73",
+    "tone -1, drive 1, width 0 on Studio kit": "35f104873e90ed09 -17.89 -16.28",
+    "room 0, hat_model 0, cym_model 0 on Four on the floor": "05dcc949ed41181d -15.5 -7.61",
+    "kit 1, tune -12, decay 2.5 on Boom bap": "092f298f16a72131 -12.63 -9.88",
+    "tone 1, drive 0, width 1 on Live room": "428e65c249a4d575 -15.69 -5.88",
+    "room 1, hat_model 1, cym_model 1": "cccc81234e3c6c75 -13.23 -7.32",
+    "snare_voice 1, clap_voice 1 on Studio kit": "37bd9c6e4e78c4ad -14.55 -7.26",
+    "kit 2, hat_model 2, cym_model 2 on Four on the floor": "c9446a8ef7d48f9d -14.95 -10.55",
+    "snare_voice 2, clap_voice 2 on Trap": "43d6148fec0d848f -12.13 -7.2",
+    "kit 3, hat_model 3, snare_voice 3 on Boom bap": "a9f4e44f2014a9f0 -14.27 -9.91",
+    "clap_voice 3 on Live room": "3a51279ccef9ef6b -14.23 -6.95",
+    "kit 4": "4fc148cd35bf8553 -14.95 -7.53",
+    "kit 5 on Studio kit": "050ae9af0f5b97b9 -14.67 -6.95",
+    "every knob swept": "f52b7bb779fb6abd -18.12 -8.14",
+    "at 44.1 kHz": "72606c546eaf29b8 -14.57 -7.59",
+    "at 96 kHz": "5ad262c345300a77 -14.92 -7.64",
+    "every voice held": "4400049662660711 -15.96 -7.23"
+   }
+  },
+  "core.pad": {
+   "of": 11,
+   "pins": {
+    "default": "f107901c194fdb51 -24.81 -10.47",
+    "tone 200, detune 40, motion 0": "4566aaa9d574c611 -28.01 -17.17",
+    "attack 0.005, release 8, chorus 0": "87293738e9ee746e -17.05 -4.9",
+    "space 0": "93879978a2de8ac6 -25.19 -11.9",
+    "tone 12000, detune 0, motion 1": "83b718be79a4dc6f -25.48 -11.88",
+    "attack 6, release 0.05, chorus 1": "b3d4d4a9aedf1391 -44.92 -30.02",
+    "space 1": "ff865c95872f71f6 -27 -12.88",
+    "every knob swept": "ce22fc237ba61451 -21.22 -6.41",
+    "at 44.1 kHz": "a404355e397dba8a -25.17 -12.07",
+    "at 96 kHz": "79df93ce52b2b474 -25.17 -12.13",
+    "every voice held": "1b0876a6769ecedb -17.71 -3.33"
+   }
+  },
+  "core.piano": {
+   "of": 14,
+   "pins": {
+    "default": "5c6a8063933d8da2 -17.9 -1.18",
+    "Concert": "f328702c1bc18e80 -15.12 -1.18",
+    "Felt": "39ed07ab53d5ed04 -16.18 -1.47",
+    "Bright pop": "53ce42adfb93d09b -14.54 -1.14",
+    "tone 0, touch 1, decay 0.3": "3239d7c2c0f927d7 -19.04 -1.44",
+    "damper 0.04, hammer 1, unison 0 on Concert": "eaebd27e7e86827d -15.2 -1.18",
+    "width 0, room 1 on Felt": "70777285981de441 -13.08 -1.27",
+    "tone 1, touch 0, decay 2 on Bright pop": "2a32f55f63aa60f5 -13.09 -1.13",
+    "damper 2, hammer 0, unison 1": "955a50a7ac02ed51 -17.66 -1.38",
+    "width 1, room 0 on Concert": "cc49c8412f7774b4 -14.79 -1.14",
+    "every knob swept": "d545042d1f530e98 -18.74 -1.33",
+    "at 44.1 kHz": "a24a76b19ca29a4e -15.11 -1.18",
+    "at 96 kHz": "bbb32d9c20ee369e -15.1 -1.19",
+    "every voice held": "7823f0f7eddec092 -8.37 -1.11"
+   }
+  },
+  "core.organ": {
+   "of": 18,
+   "pins": {
+    "default": "a070291533bdcff1 -19.93 -6.03",
+    "Gospel": "4a1edc3e010c4136 -19.98 -6.82",
+    "Rock": "bbc5164aec4ff359 -19.48 -6.91",
+    "Jazz": "a967bf9e1d10393d -18.5 -5.85",
+    "Reggae bubble": "56887206eff83044 -19.61 -6.35",
+    "reg 0, perc 0, click 0": "7807a9fd9cce0daf -19.35 -7.5",
+    "drive 0, rotor 0, cab 0 on Gospel": "be74f9d3bf1f95c2 -21.35 -8.26",
+    "tone 0 on Rock": "53237dc9e579a8d2 -21.14 -8.15",
+    "reg 1, perc 1, click 1 on Jazz": "64281273aa6b87c0 -19.64 -6.48",
+    "drive 1, rotor 1, cab 1 on Reggae bubble": "b685cba06ab3981f -16.57 -6.08",
+    "tone 1": "6a6ef55b8bcf11a8 -18.44 -6.02",
+    "reg 2, perc 2, rotor 2 on Gospel": "c2791ebb0ee15134 -18.15 -5.9",
+    "reg 3 on Rock": "c8335a04ce3a344b -19.01 -6.66",
+    "reg 4 on Jazz": "8aa76a30cfd5ed7f -20.12 -6.44",
+    "every knob swept": "444b10ddd7df362a -19.43 -6.24",
+    "at 44.1 kHz": "8e6a4e77ac4dc2f6 -18.44 -6.03",
+    "at 96 kHz": "7144bfaeef4fce06 -18.45 -6.05",
+    "every voice held": "1db88a141914267d -10.97 -1.55"
+   }
+  },
+  "core.strings": {
+   "of": 15,
+   "pins": {
+    "default": "0fa280a8db41353d -22.89 -7.21",
+    "Warm section": "5d65bb9133fc669c -22.48 -10.04",
+    "Swell": "f0cdb221a72378dc -27.14 -15.28",
+    "Solo-ish": "c01f1a62be6618ca -22.46 -10.06",
+    "Stabs": "cfff93bf76e5e22c -21.22 -7.74",
+    "attack 0.01, release 4, bright 0": "b33597c46116b128 -20.37 -7.89",
+    "vibrato 0, ensemble 1, width 0 on Warm section": "c8ca71087539136a -22.65 -10.68",
+    "hall 0 on Swell": "6508b906005c3611 -26.63 -14.34",
+    "attack 3, release 0.05, bright 1 on Solo-ish": "e062ebf68db9bf67 -32.7 -19.76",
+    "vibrato 1, ensemble 0, width 1 on Stabs": "86b54cb2cff229a3 -21.22 -7.95",
+    "hall 1": "57af3b5ae5f8a121 -21.01 -8.57",
+    "every knob swept": "8b9746d045228ac5 -23.7 -8.57",
+    "at 44.1 kHz": "8109d6d27cba22b2 -22.48 -10.02",
+    "at 96 kHz": "b189e04bc08874bf -22.49 -10.34",
+    "every voice held": "a1026044f9b43ff0 -13.23 -1.66"
+   }
+  },
+  "core.bassguitar": {
+   "of": 14,
+   "pins": {
+    "default": "dba56a3d039a04a5 -17.84 -6.34",
+    "Motown": "a7042fa8b7644b4f -15.19 -6.44",
+    "Punk pick": "3c7c0e30b9c8a59a -17.45 -10.12",
+    "Muted 60s": "b951b252d57e0a73 -17.99 -5.66",
+    "Funk": "5c64a57361a453b2 -16.31 -6.2",
+    "style 0, tone 1, pickup 0": "3942b1d79520654c -14.95 -6.54",
+    "sustain 0.3, mute 1.5, drive 0 on Motown": "72e6c4aac9a267e6 -17.57 -5.02",
+    "style 1, tone 0, pickup 1 on Punk pick": "cf2fd039d5917b5e -22.09 -11.02",
+    "sustain 3, mute 0.02, drive 1 on Muted 60s": "9039c3ec1054f591 -18.3 -12.91",
+    "style 2 on Funk": "67f1f82112cab82d -19.04 -5.81",
+    "every knob swept": "e1d6d6660c16f0c1 -18.33 -5.56",
+    "at 44.1 kHz": "cacc6c92893ff4fc -15.04 -6.34",
+    "at 96 kHz": "90af46e81215c659 -14.92 -6.31",
+    "every voice held": "05e831025dab0c39 -16.15 -5.72"
+   }
+  },
+  "core.guitar": {
+   "of": 17,
+   "pins": {
+    "default": "dc007ea1d8b36f62 -18.85 -1.68",
+    "Clean single-coil": "f8b0428498d19744 -15.46 -1.5",
+    "Crunch rhythm": "9ae5692ac2d62797 -16.13 -1.23",
+    "Nylon": "1c6ce87e75652d4f -13.92 -1.69",
+    "Dreadnought": "9fd669a26f1fa364 -15.05 -1.23",
+    "Funk muted": "ea0c162c05b1180a -26.55 -4.33",
+    "body 0, pick 1, pickup 0": "752f8a46269a6abc -21.94 -5.25",
+    "tone 0, decay 3, strum 0 on Clean single-coil": "575f7db18f2dc749 -14.98 -2.39",
+    "body 1, pick 0, pickup 1 on Nylon": "bc72951bcd57650c -13.2 -1.12",
+    "tone 1, decay 0.3, strum 40 on Dreadnought": "ffeed158664c2d87 -18.18 -1.2",
+    "mute 1 on Funk muted": "a4725722436ee4b0 -14.18 -1.13",
+    "body 2, mute 2": "e2ee4297ef282483 -25.62 -1.34",
+    "every knob swept": "076d9fe65a722ebd -20.1 -4.41",
+    "at 44.1 kHz": "65742da4a94aa8a3 -16.07 -1.76",
+    "at 96 kHz": "63d7fe0ec45cf46c -16.28 -1.73",
+    "every voice held": "579ba6a12c7b1341 -13.24 -1.2"
+   }
+  },
+  "core.ep": {
+   "of": 18,
+   "pins": {
+    "default": "4305c9e4399ba79d -19.61 -4.1",
+    "Suitcase": "28a564a5af57068c -17.2 -4.1",
+    "Stage": "39ccdcac70967968 -16.75 -3.05",
+    "Barky": "3d6dffa9cdc8f753 -15.99 -6.28",
+    "Wurli": "536c65b1bdcba358 -18 -7.4",
+    "Dusty loop": "53ae5f0d22ccfd03 -16.41 -3.83",
+    "Ballad FM": "27764857adfb2426 -17.4 -5.19",
+    "voice 0, voicing 1, bright 0": "79ce5c825fb963a7 -15.23 -2.6",
+    "decay 0.3, drive 1, trem 0 on Suitcase": "1a98e6c6943dd12f -21.15 -14.03",
+    "rate 0.5, release 2 on Stage": "0377662a4673153e -15.95 -3.05",
+    "voice 1, voicing 0, bright 1 on Barky": "19ce9a65de95e606 -16.25 -6.72",
+    "decay 2.5, drive 0, trem 1 on Wurli": "dd66e68e9450d2ba -18.27 -2.68",
+    "rate 9, release 0.02 on Dusty loop": "291cffb629d38f5b -16.53 -3.64",
+    "every knob swept": "f1da5f4b0a867e56 -18.58 -1.68",
+    "at 44.1 kHz": "ec6f27c8a6f2778a -17.2 -4.08",
+    "at 96 kHz": "6b680dc9b2ead92e -17.21 -4.07",
+    "every voice held": "68ad1200a49d3e19 -11.33 -1.65"
+   }
+  },
+  "core.mallets": {
+   "of": 21,
+   "pins": {
+    "default": "a7a3c761dfa55501 -18.15 -1.28",
+    "Marimba": "675000d033753382 -15.05 -1.28",
+    "Vibes": "8af173ea0311fb0b -15.37 -2.18",
+    "Vibes, motor off": "130227105c6afd75 -14.14 -3.41",
+    "Xylophone": "7ded3aef8f0323ff -15.46 -1.41",
+    "Glockenspiel": "5a45c70dd1db396d -15.29 -2.89",
+    "Celesta": "d0629eed64eeac01 -15.12 -3.85",
+    "Soft yarn": "33187961701bb989 -15.67 -2.82",
+    "bar 0, mallet 1, decay 0.3": "2ca33a7cf87cb4aa -19.03 -1.33",
+    "damp 0.05, motor 8, width 0 on Marimba": "f4d83a5903b3fdd7 -14.91 -1.53",
+    "room 0 on Vibes": "1d82ab32101f96f1 -15.6 -2.16",
+    "bar 1, mallet 0, decay 2.5 on Vibes, motor off": "fd9f7bf6aad38e75 -14.23 -4.57",
+    "damp 8, motor 0, width 1 on Xylophone": "3a3c29b22ee1d204 -15.56 -1.27",
+    "room 1 on Glockenspiel": "9c0c993965d6a3c0 -11.34 -1.44",
+    "bar 2 on Celesta": "735455fae967a9d8 -15.61 -1.61",
+    "bar 3 on Soft yarn": "0a78082558de1950 -15.76 -4.04",
+    "bar 4": "dc3e7c0a3e88cdfb -15.37 -3.93",
+    "every knob swept": "cbe7e88bd2caba30 -17.12 -1.2",
+    "at 44.1 kHz": "9d66edadd1cd1631 -15.05 -1.27",
+    "at 96 kHz": "a8ef605d064f6b35 -15.07 -1.28",
+    "every voice held": "7be87d0e642d5d51 -10.02 -1.11"
+   }
+  },
+  "core.poly2": {
+   "of": 16,
+   "pins": {
+    "default": "72a7c821b526d700 -22.34 -6.41",
+    "Warm poly": "5288cfc5b4b8425e -21.49 -6.41",
+    "Supersaw": "e88795165d0e399a -21.42 -8.95",
+    "Ladder bass": "1742fac72d985018 -20.13 -5.19",
+    "PWM strings": "c1633562e0df45ec -23.97 -11.32",
+    "wave 0, detune 1, cutoff 40": "59b77fc70c1eb2ad -27.37 -12.72",
+    "reso 0, env 1, attack 0.001 on Warm poly": "efd3e4e88bb852f1 -19.26 -6.72",
+    "decay 0.03, release 6 on Supersaw": "e1f1109a0250160d -19.58 -7.99",
+    "wave 1, detune 0, cutoff 16000 on Ladder bass": "97ecf49399c484fd -21.43 -10.56",
+    "reso 1, env 0, attack 4 on PWM strings": "c5628f1267c4bc4e -38.87 -24.78",
+    "decay 4, release 0.005": "09d6bc42488eb885 -22.2 -6.39",
+    "wave 2 on Warm poly": "fbb32e692913835d -20.5 -7.32",
+    "every knob swept": "507113bd0adb0ae2 -22.26 -5.66",
+    "at 44.1 kHz": "80a6babcf45c984c -21.49 -6.37",
+    "at 96 kHz": "83f9d9957e7dc4a9 -21.5 -6.69",
+    "every voice held": "7c19a9fee65d8ac9 -12.85 -1.15"
+   }
+  },
+  "core.brass": {
+   "of": 18,
+   "pins": {
+    "default": "22bce7c6ed6e6344 -23.36 -4.73",
+    "Horn section": "0b760ee82dc62710 -20.41 -4.73",
+    "Stabs": "68a6cc2f5bad7e67 -20.68 -5.46",
+    "Mellow swell": "4f05713aa93490c9 -24.58 -10.72",
+    "Tenor sax": "2ed354cae64c0285 -20.42 -6.52",
+    "Solo trumpet": "8d6037a7662f6140 -21.56 -5.33",
+    "horn 0, players 0, bite 0": "47acdb0a28a0eaef -23.16 -11.33",
+    "scoop 0, breath 1, vibrato 0 on Horn section": "288e4d9c0f426338 -20.45 -5.16",
+    "attack 0.005, release 2 on Stabs": "4482e927612699b7 -19.52 -5.46",
+    "horn 1, players 1, bite 1 on Mellow swell": "47ca50af2ae9ce1d -24.68 -7.66",
+    "scoop 1, breath 0, vibrato 1 on Tenor sax": "7008df513535a311 -20.45 -6.85",
+    "attack 1.5, release 0.02 on Solo trumpet": "d492e57413f54e94 -34.14 -18.16",
+    "horn 2, players 2": "d6d8960d71e02e93 -18.06 -2.59",
+    "horn 3 on Horn section": "acb9469be05d126a -20.13 -6.59",
+    "every knob swept": "268c7f4c23aa2a62 -23.64 -4.79",
+    "at 44.1 kHz": "c582dabc48e214e9 -20.4 -4.77",
+    "at 96 kHz": "6894beb27e722469 -20.37 -4.66",
+    "every voice held": "4203d9cded36ec45 -13.82 -1.37"
+   }
+  },
+  "core.choir": {
+   "of": 18,
+   "pins": {
+    "default": "83c36c96c701dfcf -22.71 -5.21",
+    "Aahs": "5584fd479dc6f8a6 -21.18 -5.21",
+    "Oohs": "76918607907560d7 -23.44 -9.71",
+    "Hummed": "b7e2492003844533 -24.32 -9.16",
+    "Da da": "f888075ccf9d633a -21.14 -4.3",
+    "Cathedral": "12384d448c86291d -23.76 -9.45",
+    "vowel 0, onset 0, ensemble 0": "a01da9cbda4be4fd -22.35 -7.2",
+    "vibrato 0, breath 1, attack 0.01 on Aahs": "8dee0282fff9e4a6 -20.32 -4.55",
+    "release 0.05, hall 1 on Oohs": "04ff1239de9acefa -23.63 -10.99",
+    "vowel 1, onset 1, ensemble 1 on Hummed": "9fe4828319076e2e -23.05 -7.95",
+    "vibrato 1, breath 0, attack 3 on Da da": "7c7ee995afef929f -34.09 -16.81",
+    "release 4, hall 0 on Cathedral": "de361e1109ee7336 -22.47 -7.46",
+    "onset 2": "a76ab96153df6cb6 -21.3 -5.3",
+    "onset 3 on Aahs": "932c535d4c48b82e -21.37 -5.27",
+    "every knob swept": "d97fe5115b195007 -23.11 -5.29",
+    "at 44.1 kHz": "a3d73fc157e20240 -21.18 -5.33",
+    "at 96 kHz": "aff6c90c9c24da01 -21.17 -4.74",
+    "every voice held": "dc8f7a19d9e2d878 -11.84 -1.23"
+   }
+  },
+  "core.drumroom": {
+   "of": 52,
+   "pins": {
+    "default": "2aa47052ce425a0f -16.97 -1.5",
+    "Maple 70s": "691558cb9223491c -15.43 -1.56",
+    "Birch modern": "6dca2592a8560192 -15.79 -1.61",
+    "Jazz club": "3ae772665bd850f9 -17.94 -1.51",
+    "Arena": "a5766d3f64e08310 -14.4 -1.61",
+    "Dead 70s": "13e0ac7ede6722fe -15.07 -1.5",
+    "Dry and tight": "0aabf543085f21df -16.17 -1.5",
+    "Big room": "e63c8e2b00f5f537 -14.12 -1.51",
+    "Crushed": "1b6e57122097d2ec -14.86 -1.57",
+    "kit 0, tune 12, decay 0.3": "c81b0b254d400126 -17.95 -1.56",
+    "mix_close -40, mix_oh 6, mix_room -40 on Maple 70s": "c3e5a16cfcf7c85b -16.56 -3.45",
+    "mix_crush -40, bleed 1, room_size 0 on Birch modern": "60a9c7c97b79ed44 -16.79 -1.5",
+    "view 0, humanize 1, velocity -1 on Jazz club": "f0d6463317109d17 -18.56 -1.88",
+    "cym_model 0, kick_tune 12, kick_decay 0.2 on Arena": "4a814f99562468e8 -14.78 -1.55",
+    "kick_level -40, snare_tune 12, snare_decay 0.2 on Dead 70s": "bfb68ce8824ad43e -18.56 -1.55",
+    "snare_level -40, snare_wires 1, hat_tune -12 on Dry and tight": "02715b212ebd7f13 -16.45 -1.57",
+    "hat_decay 0.2, hat_level 6, hat_model 0 on Big room": "a4975e99d9aef008 -14.06 -1.51",
+    "tom3_tune -12, tom3_decay 2.5, tom3_level -40 on Maple 70s": "101eb9703bb4c7be -17.23 -1.65",
+    "ride_tune -12, ride_decay 2.5, ride_level -40 on Jazz club": "92929217185ce72e -17.94 -1.51",
+    "crash1_tune -12, crash1_decay 2.5, crash1_level -40 on Arena": "88d999b3881ad40a -14.66 -1.61",
+    "perc_level -40 on Crushed": "90773c5c8822d3cc -14.94 -1.57",
+    "kit 1, tune -12, decay 2": "2aaf733b6b7cd98a -12.92 -1.5",
+    "mix_close 6, mix_oh -40, mix_room 6 on Maple 70s": "8815175cd24b85d6 -11.39 -1.51",
+    "mix_crush 6, bleed 0, room_size 1 on Birch modern": "73b040467b274365 -13.85 -1.5",
+    "view 1, humanize 0, velocity 1 on Jazz club": "759c32f092ac2cc9 -17.63 -1.51",
+    "cym_model 1, kick_tune -12, kick_decay 2.5 on Arena": "affa45b2f42d08c4 -12.67 -1.5",
+    "kick_level 6, snare_tune -12, snare_decay 2.5 on Dead 70s": "79ae60d4ab99e620 -13.32 -1.5",
+    "snare_level 6, snare_wires 0, hat_tune 12 on Dry and tight": "217a3e3a3021ad08 -15.86 -1.59",
+    "hat_decay 2.5, hat_level -40, hat_model 1 on Big room": "e0208ceb80fd295d -14.22 -1.51",
+    "tom3_tune 12, tom3_decay 0.2, tom3_level 6 on Maple 70s": "5504dd3cff8800b1 -16.47 -1.65",
+    "ride_tune 12, ride_decay 0.2, ride_level 6 on Jazz club": "400e97c01f918513 -17.94 -1.51",
+    "crash1_tune 12, crash1_decay 0.2, crash1_level 6 on Arena": "3e743eb36dd8ad71 -14.48 -1.61",
+    "perc_level 6 on Crushed": "18ed9310be5d4cc5 -14.64 -1.57",
+    "kit 2, cym_model 2": "d0471318b39233cb -15.62 -1.57",
+    "kit 3 on Maple 70s": "7baf4cbb8313a10e -15.64 -1.54",
+    "kit 4 on Birch modern": "738679a2cb463ae1 -15.54 -1.5",
+    "every knob swept": "92286d02d13f89ef -16.23 -1.54",
+    "at 44.1 kHz": "df4e2437b5588d29 -15.26 -1.5",
+    "at 96 kHz": "3101d4b31a70875e -15.41 -1.5",
+    "every voice held": "c0e58f15daa3f567 -18.21 -1.5"
+   }
+  },
+  "core.wavetable": {
+   "of": 181,
+   "pins": {
+    "default": "756af92d93b6db8f -20.89 -5.05",
+    "First Light": "011407fe27cdf4a5 -20.34 -6.58",
+    "Low Key": "4b7a60f652fc5b1f -18.01 -8.68",
+    "Gate Weave": "804beb87c14b1661 -17.41 -6.94",
+    "Solarized": "ccce9f11fcbca196 -19.23 -6.77",
+    "Safelight": "b5f145380085fe9e -16.28 -7.38",
+    "Sprocket": "c251b182b168ef01 -16.4 -5.78",
+    "Rack Focus": "6e76e77bf503572d -21.71 -9.57",
+    "Lens Flare": "5afffdf7f5b4bac0 -18.32 -7.25",
+    "Magic Lantern": "b9803e2f21126cdf -21.44 -9.26",
+    "Flip Book": "9326b23e3835caec -20.43 -8.07",
+    "Long Exposure": "9046c8d2773b7430 -28.16 -16.71",
+    "Bokeh": "a6397c6890ee3bee -22.8 -8.98",
+    "Afterimage": "ff8bcfa23cd38ac4 -23.09 -10.39",
+    "Zoetrope": "0256a03db201535b -21.26 -9.21",
+    "Shutter": "2e50be05ba425c7a -19.65 -5.57",
+    "Prism": "db78989b867baa23 -16.28 -5.5",
+    "Splice": "495ea9e39ea222a5 -20.85 -9.31",
+    "Intermission": "6872fa31d8dbfe70 -20.05 -6.95",
+    "House Lights": "5dbe8dfb196e20bc -19.41 -6.24",
+    "Clapperboard": "5faf77c6a7381615 -20.05 -6.53",
+    "Flicker": "3425627b4aca8d1b -20.06 -5.62",
+    "Stop Motion": "b5971042d878e524 -20 -7.89",
+    "Reel Change": "12a58a2a177c6b34 -31.76 -18.17",
+    "Light Leak": "3c5a880495273fe1 -19.07 -4.99",
+    "Dark Slide": "68f310460c39ab1e -16.22 -11.81",
+    "Contact Sheet": "24ea6426a4f3b5a6 -16.24 -11.68",
+    "Push Process": "ab012b838cb0db5b -16.26 -10.76",
+    "Fixer": "df75448a89ecbdb7 -20.08 -8.88",
+    "Stop Bath": "ecb2e183657034cd -20.61 -9.92",
+    "Emulsion": "7d03899a0875ccb1 -20.45 -7.2",
+    "Halation": "d36a7b6bab06fa00 -20.27 -10.98",
+    "Hard Cut": "d652ddd5986b8a09 -16.32 -4.29",
+    "Jump Cut": "85afa75797917edd -19.99 -3.75",
+    "Double Exposure": "0b382280f33ad3c7 -17.42 -6.77",
+    "Cross Process": "57f3beec657fb89b -19.19 -10.87",
+    "Strobe": "bfa7d7b909fbe66a -20.77 -9.82",
+    "Iris": "95d9895cad5a0808 -20.26 -7.48",
+    "Wide Angle": "55d256dccc03cc6d -18.82 -4.94",
+    "Key Light": "7a4f40225f1d3c08 -20.25 -10.06",
+    "Fade Up": "d686d3cba4ef1bde -32.3 -19.53",
+    "a_table 0, a_pos 1, a_warp 0": "ea0c0394602d6fb8 -16.85 -5.21",
+    "a_warp_amt 0, a_unison 8, a_detune 0 on First Light": "d32254ed7c824832 -22.34 -10.45",
+    "a_blend 0, a_spread 1, a_oct -3 on Low Key": "346321d74c207751 -19.71 -10.87",
+    "a_semi -12, a_fine 100, a_level 0 on Gate Weave": "75b711cdf7935e51 -19.95 -9.39",
+    "a_pan -1, b_table 0, b_pos 0 on Solarized": "93e78d5d71aaa038 -19.31 -4.98",
+    "b_oct -3, b_semi 12, b_fine -100 on Rack Focus": "33dc55ec4393a2b8 -21.59 -9.29",
+    "b_level 0, b_pan 1, sub_shape 0 on Lens Flare": "0d720fbfe7e8f473 -18.77 -8.08",
+    "sub_oct 0, sub_level 1, noise_level 0 on Magic Lantern": "39596d340e442b2e -13.71 -4.51",
+    "noise_color 0, flt_type 0, flt_cutoff 20 on Flip Book": "58fafddcacf0088e -44.14 -30.32",
+    "flt_res 0, flt_drive 1, flt_key 0 on Long Exposure": "8f82a2626eb9e784 -34.27 -22.85",
+    "flt_env -1, flt_vel 1, flt_a 0 on Bokeh": "5a57f278f30519a1 -22.8 -9.59",
+    "env1_attack 0.001, env1_decay 10, env1_sustain 0 on Zoetrope": "7729e619c674f3a2 -19.09 -5.73",
+    "env1_release 0.005, env1_curve 1, env1_vel 0 on Shutter": "53c529c97a422866 -19.56 -3.54",
+    "env3_curve -1, lfo1_shape 0, lfo1_rate 0.02 on House Lights": "56a4e6995466f3f1 -19.88 -8.23",
+    "lfo2_rate 0.02, lfo2_sync 0, lfo2_mode 2 on Flicker": "8e035009b813c919 -20.32 -4.92",
+    "lfo4_sync 15, lfo4_mode 0, m1_src 0 on Light Leak": "cc6f34404718e4d0 -19.01 -5.24",
+    "fx_drive 0, fx_drive_mix 1, fx_chorus_depth 0 on Double Exposure": "a0a3e92e49ec4ff0 -22.68 -12.54",
+    "voice_mode 0, voice_glide 1000, voice_level -24 on Iris": "ef841e0af05dfe25 -33.9 -23.39",
+    "fx_dist 0, fx_mband 100, fx_mband_time 10 on Wide Angle": "009fae0dcefdcf53 -17.07 -4.09",
+    "a_table 1, a_pos 0, a_warp 1 on Key Light": "f0d9a1419e6d31a6 -16.76 -7.11",
+    "a_warp_amt 1, a_unison 1, a_detune 1 on Fade Up": "b997e6ec82b6f1a7 -31.42 -16.72",
+    "a_blend 1, a_spread 0, a_oct 3": "b98a88b68f089e5b -20.72 -8.19",
+    "a_semi 12, a_fine -100, a_level 1 on First Light": "cefbe1ab6c5d66ef -18.32 -6.18",
+    "a_pan 1, b_table 25, b_pos 1 on Low Key": "6fdb936ecee6b4d1 -20.36 -8.72",
+    "b_warp 0, b_warp_amt 0, b_unison 8 on Gate Weave": "a14bf30ebf2c0806 -18.4 -7.38",
+    "b_level 1, b_pan -1, sub_shape 1 on Sprocket": "e4f0588d2c9f121e -11.98 -1.27",
+    "sub_oct 1, sub_level 0, noise_level 1 on Rack Focus": "7bea2387634f0c24 -19.52 -6.75",
+    "noise_color 1, flt_type 1, flt_cutoff 20000 on Lens Flare": "911d7bfb320231a8 -18.25 -6.62",
+    "flt_res 1, flt_drive 0, flt_key 1 on Magic Lantern": "9e59ca7ccc41e0bd -15.17 -1.12",
+    "flt_env 1, flt_vel 0, flt_a 1 on Flip Book": "0b8ff8b604329c9f -20.36 -7.99",
+    "flt_b 0, flt_sub 1, flt_noise 0 on Long Exposure": "3440edcf596c9990 -27.78 -16.02",
+    "env1_attack 8, env1_decay 0.005, env1_sustain 1 on Bokeh": "cb38b5cd38a57f83 -42.58 -28.56",
+    "env1_release 12, env1_curve -1, env1_vel 1 on Afterimage": "a049e185cab9bb16 -38.51 -23.55",
+    "env2_attack 8, env2_decay 0.005, env2_sustain 1 on Zoetrope": "b7ed73b0a578960a -21.27 -9.21",
+    "env2_release 12, env2_curve -1, env3_attack 8 on Shutter": "5942a9cd6d12af4e -19.26 -4.75",
+    "env3_decay 10, env3_sustain 0, env3_release 12 on Prism": "51b874cf70267608 -16.39 -5.57",
+    "env3_curve 1, lfo1_shape 1, lfo1_rate 40 on Splice": "6c20272e960c3c06 -20.86 -9.32",
+    "lfo1_sync 1, lfo1_mode 1, lfo2_shape 0 on Intermission": "360e4803ff25fb9a -20.07 -7.52",
+    "lfo4_sync 0, lfo4_mode 2, m1_src 1 on Stop Motion": "728bcf4813856e33 -19.98 -8.11",
+    "m1_dst 1, m1_amt -1, m2_src 0 on Reel Change": "a5b42792b95eaa94 -31.23 -18.85",
+    "m2_dst 0, m2_amt -1, m3_src 0 on Light Leak": "43a19e3c34317059 -21.86 -10.62",
+    "m8_dst 0, m8_amt -1, macro1 1 on Emulsion": "13a482272b49d195 -20.83 -6.79",
+    "fx_drive 1, fx_drive_mix 0, fx_chorus_depth 1 on Hard Cut": "bd8b398c9a3b5161 -28.77 -14.76",
+    "fx_chorus_mix 1, fx_delay_time 1, fx_delay_fb 0.9 on Jump Cut": "75ea909591c78b31 -19.49 -2.75",
+    "fx_delay_mix 1, fx_verb_size 0, fx_verb_mix 1 on Double Exposure": "1a91f5e64b35f404 -16.98 -5.5",
+    "voice_mode 1, voice_glide 0, voice_level 6 on Cross Process": "0608a3acb222e9bc -3.81 -1.11",
+    "fx_dist 1, fx_mband 0, fx_mband_time 1000 on Strobe": "0efa1bed6884a599 -20.7 -9.24",
+    "a_table 2, a_warp 2, sub_shape 2 on Iris": "3b73bb737120bd23 -22.26 -8.31",
+    "flt_type 2, lfo1_shape 2, lfo1_sync 2 on Wide Angle": "d461b78a5c63fafb -34.76 -16.28",
+    "fx_delay_time 2, voice_mode 2, fx_dist 2 on Fade Up": "ddd323d880233a67 -30.03 -18.05",
+    "a_table 3, a_warp 3, flt_type 3": "a6fbd051a6f12ccc -29.05 -15.07",
+    "m1_dst 3, fx_delay_time 3, fx_dist 3 on Low Key": "041455a108339175 -17.22 -4.6",
+    "a_table 4, a_warp 4, flt_type 4 on Gate Weave": "3d54a6c5456845f3 -10.45 -1.31",
+    "lfo1_shape 4, lfo1_sync 4, m1_src 4 on Solarized": "3fef09cd63071541 -19.9 -6.88",
+    "m1_dst 4, fx_delay_time 4, fx_dist 4 on Safelight": "0637dde61346234c -21.18 -7.31",
+    "a_table 5, a_warp 5, flt_type 5 on Sprocket": "c5eda39a435a8db4 -13.83 -2.31",
+    "lfo1_shape 5, lfo1_sync 5, m1_src 5 on Rack Focus": "f4f34ec5f5993043 -21.89 -8.83",
+    "a_table 6, flt_type 6, lfo1_shape 6 on Magic Lantern": "d8d914d47bf6526d -23.85 -10.34",
+    "lfo1_sync 6, m1_src 6, m1_dst 6 on Flip Book": "75537d6288d6ba25 -19.66 -8.25",
+    "a_table 7, lfo1_sync 7, m1_src 7 on Bokeh": "bd7a913155c5ae4a -22.13 -9.6",
+    "m1_dst 7, fx_delay_time 7 on Afterimage": "230557a6747df8f0 -23.12 -10.84",
+    "a_table 8, lfo1_sync 8, m1_src 8 on Zoetrope": "5f25663dceba5568 -21.36 -9.57",
+    "m1_dst 8 on Shutter": "58526615172007d0 -19.2 -4.65",
+    "a_table 9, lfo1_sync 9, m1_src 9 on Prism": "e19b95458be82cce -13.31 -3.08",
+    "m1_dst 9 on Splice": "dc0f665951f05bcc -20.87 -9.3",
+    "a_table 10, lfo1_sync 10, m1_src 10 on Intermission": "cde1b1d51dd5866c -21.44 -8.14",
+    "m1_dst 10 on House Lights": "66f90bfa38bb736c -18.55 -6.01",
+    "a_table 11, lfo1_sync 11, m1_src 11 on Clapperboard": "524025c05764a439 -23.67 -7.6",
+    "m1_dst 11 on Flicker": "b8331e30dc3a7a66 -22.53 -10.36",
+    "a_table 12, lfo1_sync 12, m1_src 12 on Stop Motion": "9bcd5788563348cf -21.54 -7.09",
+    "m1_dst 12 on Reel Change": "c20f07683d0a0bb9 -31.46 -18.63",
+    "a_table 13, lfo1_sync 13, m1_src 13 on Light Leak": "911ec226b47141f9 -21.54 -7.01",
+    "a_table 14, lfo1_sync 14, m1_src 14 on Contact Sheet": "38198d87bba66db3 -16.33 -10.81",
+    "a_table 15, lfo1_sync 15, m1_src 15 on Fixer": "9224bfbb530c9cd3 -28.94 -14.32",
+    "a_table 16, m1_dst 16 on Emulsion": "f77de1b877bd7100 -23.43 -9.76",
+    "a_table 17, m1_dst 17 on Halation": "1fbb4c1df47c9926 -21.03 -11.84",
+    "a_table 18, m1_dst 18 on Hard Cut": "3b9011b77e26f55f -17.86 -4.69",
+    "a_table 19, m1_dst 19 on Jump Cut": "0f68cf073b621520 -20.27 -4.28",
+    "a_table 20, m1_dst 20 on Double Exposure": "fd3df87118493815 -17.52 -6.9",
+    "a_table 21, m1_dst 21 on Cross Process": "d4a3ab049c014adc -19.85 -11.67",
+    "a_table 22, m1_dst 22 on Strobe": "15b0ccf08ccdd475 -19.29 -9.55",
+    "a_table 23, m1_dst 23 on Iris": "993167cb161120e7 -22.27 -10.62",
+    "a_table 24, m1_dst 24 on Wide Angle": "3edfac19eedcee68 -21.14 -8.67",
+    "a_table 25, m1_dst 25 on Key Light": "55d9e5df458b55da -18.81 -7.69",
+    "m1_dst 26 on Fade Up": "bc8b2a91491ce55c -31.92 -18.39",
+    "m1_dst 29 on Low Key": "feb22b76a4cfa6d9 -19.29 -8.26",
+    "m1_dst 30 on Gate Weave": "d153779fb4113bc5 -17.54 -6.79",
+    "m1_dst 31 on Solarized": "9eee80dbe1b3d4c6 -18.99 -6.6",
+    "m1_dst 32 on Safelight": "8e8a78c3196e46a0 -15.75 -6.99",
+    "m1_dst 33 on Sprocket": "26d93756009c78a0 -17.76 -6.41",
+    "m1_dst 34 on Rack Focus": "0fba0e1fa0584dc7 -17.1 -2.08",
+    "m1_dst 36 on Magic Lantern": "e9d766f26767fb81 -20.12 -8.33",
+    "m1_dst 37 on Flip Book": "3d0d52b6835aa0b4 -19.47 -8.1",
+    "m1_dst 38 on Long Exposure": "5ceab0f52835a045 -27.89 -16.44",
+    "m1_dst 39 on Bokeh": "85bf57e19a0ff58e -24.81 -11.3",
+    "every knob swept": "fcfb6f62f17e0264 -8.64 -1.17",
+    "at 44.1 kHz": "ee40b1590fb4d71c -20.33 -6.59",
+    "at 96 kHz": "cf9633b0ee139d62 -20.35 -6.85",
+    "every voice held": "66993a5c88d7c9f5 -14.17 -3.12"
+   }
+  },
+  "core.clubkit": {
+   "of": 27,
+   "pins": {
+    "default": "4b9a101dfbced97d -14.6 -1.08",
+    "Dubstep": "673cb128f45c5f47 -18.02 -3.6",
+    "Riddim": "9284904eb1e14e01 -17.67 -3.53",
+    "Drum and bass": "3a30432eca73abaf -18.79 -3.8",
+    "Melodic": "39c61f290d95dc80 -18.02 -3.33",
+    "kit 0, kick_note 0, tune -12": "76f62dfb6b2ffaf5 -18.65 -3.53",
+    "decay 0.4, click 1, clap 0 on Dubstep": "3ff891fc42723d79 -20.57 -3.87",
+    "room 0, drive 1, width 0 on Riddim": "0ac97a42126ea2a0 -16.37 -4.02",
+    "clip 0, level 6 on Drum and bass": "d2ac52e04e16c1fa -14.77 2.05",
+    "kit 1, kick_note 1, tune 12 on Melodic": "53749d78203645d7 -16.91 -3.43",
+    "decay 2, click 0, clap 1": "63b6e9d0d8b9a163 -16.07 -3.85",
+    "room 1, drive 0, width 1 on Dubstep": "c8410436610a3135 -17.82 -3.28",
+    "clip 1, level -24 on Riddim": "f80154cd1be8cb97 -41.67 -27.53",
+    "kit 2, kick_note 2 on Drum and bass": "95ab23c3ef281aa6 -18.81 -3.8",
+    "kit 3, kick_note 3 on Melodic": "04da6c3527a4d596 -18 -3.23",
+    "kick_note 4": "f7658152bca4aca5 -18 -3.58",
+    "kick_note 6 on Riddim": "eec3b8a85ae4b0d0 -17.68 -3.51",
+    "kick_note 7 on Drum and bass": "24559fc5383bcf66 -18.81 -3.8",
+    "kick_note 8 on Melodic": "415190e33cb8113a -18.02 -3.24",
+    "kick_note 9": "ceca362b9c5363a6 -18 -3.54",
+    "kick_note 10 on Dubstep": "1d19c3cae7772af0 -18.03 -3.54",
+    "kick_note 11 on Riddim": "7a201375673de288 -17.66 -3.51",
+    "every knob swept": "d3d2eee2ee725634 -13.8 -0.44",
+    "at 44.1 kHz": "a8c8384268fa7656 -18.17 -3.63",
+    "at 96 kHz": "8993fd79bf8496b8 -18.51 -3.98",
+    "every voice held": "207a4293d818c5f4 -17.87 -2.11"
+   }
+  },
+  "core.drumkit": {
+   "of": 20,
+   "pins": {
+    "default": "afc002d29a39f5c9 -17.98 -1.5",
+    "Overheads": "3f192f0a6da99e84 -16.62 -1.51",
+    "As recorded": "76627ed666d4c04e -19.68 -1.51",
+    "Tight": "91ab2a10dc469928 -16.98 -1.5",
+    "Dark": "d38679f9f40d5874 -14.09 -1.5",
+    "Bright": "d8e341a397a5e011 -18.1 -1.5",
+    "Tuned down": "87f3c6803507748e -15.96 -1.51",
+    "No cymbals": "f362517af89efdbc -16.97 -1.51",
+    "tune -12, decay 100, tone -100": "768825c5c8fef657 -10.06 -1.5",
+    "level -24, kick_level 12, snare_level -40 on Overheads": "e9ba9f38527d65fb -38.57 -19.98",
+    "hat_level -40, toms_level 12, ride_level -40 on As recorded": "83ddd46aba9ffe8d -13.07 -1.5",
+    "crash_level -40 on Tight": "54a5b9a7e209fb51 -17.17 -1.5",
+    "tune 12, decay 5, tone 100 on Dark": "8a06ab82c643fd27 -28.71 -1.5",
+    "level 6, kick_level -40, snare_level 12 on Bright": "3b31448606995871 -13.89 -1.5",
+    "hat_level 12, toms_level -40, ride_level 12 on Tuned down": "e68074224554c7c0 -18.64 -2.57",
+    "crash_level 12 on No cymbals": "759260e35100477b -13.83 -1.5",
+    "every knob swept": "c44e218cabcacde8 -16.18 -1.5",
+    "at 44.1 kHz": "8202433a3ce96ecf -16.62 -1.52",
+    "at 96 kHz": "6df2349b40c942e8 -16.63 -1.5",
+    "every voice held": "b5d832d6ab2e34ff -16.3 -1.52"
+   }
+  },
+  "core.upright": {
+   "of": 15,
+   "pins": {
+    "default": "f9a06b72d4114eeb -17.83 -1.39",
+    "Parlour": "3d1a291445d2ac91 -14.74 -1.39",
+    "Even": "f46dd6ce89ac0f99 -13.76 -1.28",
+    "Felt": "5f7f6c097b9bd6a8 -11.26 -1.12",
+    "Bright": "cade022affc5d859 -15.51 -1.79",
+    "Staccato": "a82b40ff465f8e41 -14.89 -1.39",
+    "Old tuning": "7f9b40a77d08fd14 -14.78 -1.77",
+    "dynamics 0, release 6, tune -100": "52af335e6dbc297a -10.89 -1.17",
+    "tone -100, level 6 on Parlour": "b992ac396342ec6a -6.3 -1.11",
+    "dynamics 150, release 0.05, tune 100 on Even": "789d35c59c42482a -15.74 -1.62",
+    "tone 100, level -24 on Felt": "1cb443c2df6a498c -37.92 -24.6",
+    "every knob swept": "14d70a3e0ab77743 -16.19 -1.15",
+    "at 44.1 kHz": "4be4ec1279efe854 -14.74 -1.4",
+    "at 96 kHz": "3fe25b18508b3da9 -14.76 -1.39",
+    "every voice held": "bc77c68b447476dc -8.99 -1.11"
+   }
+  },
+  "core.brushkit": {
+   "of": 19,
+   "pins": {
+    "default": "3e342b7671dd85e2 -22.06 -1.53",
+    "Brushes": "48f1f0ad08d85ecb -17.82 -1.52",
+    "As recorded": "5477021d5024211e -16.33 -1.52",
+    "Swirl forward": "f057466d4d521896 -17.84 -1.52",
+    "Dark": "7c94fd3a6fc138c0 -15.91 -1.5",
+    "Tight": "b2e61e29384fb464 -18.25 -1.51",
+    "No cymbals": "3ab1f5f23c78c298 -18.07 -1.52",
+    "tune -12, decay 100, tone -100": "731f6a7c1b6e7bdd -11.23 -1.5",
+    "level -24, kick_level 12, snare_level -40 on Brushes": "44a7d690eb66f97e -28.23 -7.52",
+    "swirl_level -40, hat_level 12, toms_level -40 on As recorded": "1276b70c8e33546f -16.74 -1.53",
+    "ride_level -40, crash_level 12 on Swirl forward": "f321f001d0c1883e -14.75 -1.5",
+    "tune 12, decay 5, tone 100 on Dark": "d38cea724dfc33d9 -28.52 -1.6",
+    "level 6, kick_level -40, snare_level 12 on Tight": "0ccfa9c38d20a21d -16.17 -1.5",
+    "swirl_level 12, hat_level -40, toms_level 12 on No cymbals": "d94f256dff77a700 -13.12 -1.5",
+    "ride_level 12, crash_level -40": "a485825ea5b545de -18.02 -1.52",
+    "every knob swept": "3e5c8c375401ac8d -19.8 -1.5",
+    "at 44.1 kHz": "35b2639667bfeafa -17.81 -1.5",
+    "at 96 kHz": "e6939272657555a9 -17.83 -1.5",
+    "every voice held": "a53fcae15ff90bfd -20.12 -2.43"
+   }
+  },
+  "core.handkit": {
+   "of": 17,
+   "pins": {
+    "default": "d5f6e6ea7c8fd688 -20.42 -3.12",
+    "Crate": "2a18c93c810567b5 -18.02 -1.51",
+    "As recorded": "17623ff3b55e4bd6 -18.42 -1.51",
+    "Shakers up": "685cc4688953f50c -18.15 -1.51",
+    "Dark": "3fe4535728421a0d -16.1 -1.51",
+    "Tight": "6db6e5af99abb5d4 -18.31 -1.51",
+    "tune -12, decay 100, tone -100": "6a9d67a26137156e -12.05 -1.5",
+    "level -24, cajon_level 12, congas_level -40 on Crate": "7af893cd23ace50b -28.52 -9.58",
+    "bongos_level -40, shakers_level 12, bells_level -40 on As recorded": "9565cc21a1575ee5 -17.57 -1.5",
+    "tune 12, decay 5, tone 100 on Shakers up": "daf0dd485ed23a59 -30.13 -2.36",
+    "level 6, cajon_level -40, congas_level 12 on Dark": "75c7fabad4333ece -14.16 -1.5",
+    "bongos_level 12, shakers_level -40, bells_level 12 on Tight": "68902c129390ff62 -18.62 -1.51",
+    "every knob swept": "bd1c1d940e0c64ac -18.45 -1.5",
+    "at 44.1 kHz": "e3a1cb72ee20ee14 -18 -1.5",
+    "at 96 kHz": "b59fd9b0482caf89 -18.04 -1.5",
+    "every voice held": "9136220cbf86f8c1 -18.49 -1.62"
+   }
+  },
+  "core.grand": {
+   "of": 15,
+   "pins": {
+    "default": "ea12f57e06ac69d6 -17.24 -1.29",
+    "Full stick": "40106f2db95f933f -13.63 -1.29",
+    "Even": "c58e25ff1d161d24 -12.75 -1.19",
+    "Half stick": "ef658c0c44638d2f -11.35 -1.13",
+    "Bright": "ba282c073a96b6f5 -14.75 -1.51",
+    "Staccato": "83d6802591b5fee0 -13.84 -1.29",
+    "Wide dynamics": "368099c8909d8d3a -14.03 -1.4",
+    "dynamics 0, release 6, tune -100": "d1ca9d72101d3d6f -9.42 -1.14",
+    "tone -100, level 6 on Full stick": "29435986052273d8 -5.26 -1.11",
+    "dynamics 150, release 0.05, tune 100 on Even": "9a0fc24f50f2081d -14.43 -1.4",
+    "tone 100, level -24 on Half stick": "a5bc1219b8aec7f5 -37.94 -24.21",
+    "every knob swept": "9e9ef8d4e09fd208 -15.46 -1.13",
+    "at 44.1 kHz": "1e876647cb96b565 -13.62 -1.29",
+    "at 96 kHz": "917986a97d966d58 -13.64 -1.28",
+    "every voice held": "fb61f9e76d7249c5 -10.83 -1.12"
+   }
+  },
+  "core.ensemble": {
+   "of": 14,
+   "pins": {
+    "default": "d8e2ec9f9de269fc -23.57 -8.01",
+    "Section": "f46c8749f2525994 -20.84 -8.01",
+    "Soft bows": "4c03549b59031612 -19.24 -6.51",
+    "Long hall": "8fde748f02633bfe -19.85 -8.01",
+    "Short bows": "050c6d4741612d05 -21.09 -8.01",
+    "Bright": "46b6497ca57a2d02 -21.9 -8.64",
+    "dynamics 0, release 6, tune -100": "9a40fb9f56965bb0 -18.24 -6.9",
+    "tone -100, level 6 on Section": "4cc351390eae3f6f -9.96 -1.13",
+    "dynamics 150, release 0.05, tune 100 on Soft bows": "71ab609eb5ea9e98 -20.14 -6.77",
+    "tone 100, level -24 on Long hall": "65117faa6c65dc09 -44.39 -32.06",
+    "every knob swept": "f3044b449f2ad8af -21.64 -7.12",
+    "at 44.1 kHz": "a3bb3605e575941b -20.83 -8.02",
+    "at 96 kHz": "9006c0dd6b4ae41a -20.85 -7.91",
+    "every voice held": "459f1cf6881d5084 -11.81 -1.19"
+   }
+  },
+  "core.vibes": {
+   "of": 14,
+   "pins": {
+    "default": "b6639aa22300d850 -19.4 -4.1",
+    "Bars": "84e46f565ff1725b -18.3 -4.1",
+    "Pedal down": "0c90f48cbd6f5f0b -17.98 -4.1",
+    "Dampened": "7cd46248517827db -18.57 -4.1",
+    "Soft mallets": "f18b5841dc6c564f -17.02 -4.69",
+    "Bright": "bcddda7c5911c0d9 -17.2 -2.67",
+    "dynamics 0, release 6, tune -100": "97a3f26d390185d3 -14.55 -3.33",
+    "tone -100, level 6 on Bars": "4764b6e1daa31d9d -10.45 -1.15",
+    "dynamics 150, release 0.05, tune 100 on Pedal down": "6921935517f542f3 -19.35 -4.71",
+    "tone 100, level -24 on Dampened": "87bca0c1667c62ec -38.51 -23.45",
+    "every knob swept": "2ff0641b885d26c0 -18.73 -5.12",
+    "at 44.1 kHz": "cdd519078bfa836c -18.29 -4.21",
+    "at 96 kHz": "19104c0d8ed3e2dd -18.31 -4.09",
+    "every voice held": "88f82aca4b0587b8 -10.94 -1.11"
+   }
+  },
+  "core.ebass": {
+   "of": 14,
+   "pins": {
+    "default": "73f45750db7cd192 -18.31 -4.43",
+    "Fingers": "82ae8261725493c0 -17.37 -4.43",
+    "Even": "2d4308f6b69ce5e7 -16.86 -4.02",
+    "Thumb": "aae782f03b5e55d9 -15.17 -2.62",
+    "Bright": "2bb1cea628bc9050 -18.23 -5.08",
+    "Held": "b81acfb7d97886c8 -17.06 -4.43",
+    "dynamics 0, release 6, tune -100": "fbaf35dff5b8ffe2 -14.59 -2.51",
+    "tone -100, level 6 on Fingers": "bf70d9854d805b90 -7.64 -1.11",
+    "dynamics 150, release 0.05, tune 100 on Even": "c4828bf697ce3d58 -17.78 -2.21",
+    "tone 100, level -24 on Thumb": "c6950130b39408bd -41.21 -28.34",
+    "every knob swept": "b2d22adac3d1537a -17.83 -2.77",
+    "at 44.1 kHz": "fe185354f1ee6f66 -17.37 -4.42",
+    "at 96 kHz": "927970ba8eb6965a -17.38 -4.44",
+    "every voice held": "8c52f681dfeed647 -9.33 -1.12"
+   }
+  },
+  "core.eguitar": {
+   "of": 14,
+   "pins": {
+    "default": "e40b2977ff6f5872 -20.87 -2.81",
+    "Picked": "fda13592f8e1fceb -18.48 -2.81",
+    "Jazz neck": "b10324c6871e596c -16.47 -1.88",
+    "Even": "b542002a14ed4daa -17.59 -2.57",
+    "Twang": "953a7589c5ee747f -18.89 -2.73",
+    "Let ring": "4fdf42a1f967ce4a -18 -2.81",
+    "dynamics 0, release 6, tune -100": "0c6b93030538e1af -15.89 -2.55",
+    "tone -100, level 6 on Picked": "e1e9ddaf15f3955b -9 -1.11",
+    "dynamics 150, release 0.05, tune 100 on Jazz neck": "f3ac0b366cdd9b2b -17.4 -1.95",
+    "tone 100, level -24 on Even": "6cd61bad27dbdd3f -40.1 -24.42",
+    "every knob swept": "c4ba61e56e5a8e02 -19.05 -1.87",
+    "at 44.1 kHz": "5eaf0fd94ca3ed04 -18.48 -2.82",
+    "at 96 kHz": "dbf3ad473dc00fcc -18.49 -2.78",
+    "every voice held": "b7811046dacbe4b1 -10.91 -1.11"
+   }
+  },
+  "core.barisax": {
+   "of": 14,
+   "pins": {
+    "default": "ebd3137d26c101d2 -21.49 -3.76",
+    "Bari": "cca4f4c83d4b408c -20.28 -3.76",
+    "Subtone": "bd1ca6feae360d75 -19.16 -4.44",
+    "Honk": "8981b386a4a5b817 -19.67 -2.27",
+    "Stabs": "71a4dfb9b211c437 -20.37 -3.76",
+    "Long breath": "82755a48716929d0 -19.84 -3.76",
+    "dynamics 0, release 6, tune -100": "105f1aee7c6127a5 -17.91 -3.86",
+    "tone -100, level 6 on Bari": "095dab303176cbe5 -11.28 -1.13",
+    "dynamics 150, release 0.05, tune 100 on Subtone": "fe1eecb8592ed5c3 -19.81 -5.28",
+    "tone 100, level -24 on Honk": "9d37e7922461eec4 -41.39 -23.05",
+    "every knob swept": "07dda010362a47d4 -20.6 -4.67",
+    "at 44.1 kHz": "9fb18bf676ed5428 -20.27 -3.84",
+    "at 96 kHz": "467e63ebe1abd4e8 -20.3 -3.76",
+    "every voice held": "748de787977cfcce -11.8 -1.13"
+   }
+  },
+  "core.cello": {
+   "of": 14,
+   "pins": {
+    "default": "7e93cf1562d21e1e -20.99 -6.03",
+    "Bowed": "c86e79ed94a4f2be -21.43 -8.1",
+    "Sul tasto": "1cfc0fba6eaa2820 -19.83 -6.37",
+    "Long bow": "ed40403075de36f0 -20.29 -8.1",
+    "Short bows": "bc1a39cfc2eae18b -21.76 -8.1",
+    "Bright": "660a8f5af2e08f97 -21.68 -8.63",
+    "dynamics 0, release 6, tune -100": "21e63a0af126a034 -17.99 -6.19",
+    "tone -100, level 6 on Bowed": "b55c050acb1e282c -11.22 -1.16",
+    "dynamics 150, release 0.05, tune 100 on Sul tasto": "5e73edbbc5815c0e -20.92 -9.19",
+    "tone 100, level -24 on Long bow": "13f5e1056a0005f9 -42.63 -31.54",
+    "every knob swept": "3fc3fa76396a3249 -19.69 -6.81",
+    "at 44.1 kHz": "cd920d1c971aeada -21.42 -8.09",
+    "at 96 kHz": "c1ae5a6b0ce47318 -21.47 -7.99",
+    "every voice held": "d9f27fd07a7fc32d -11.74 -1.21"
+   }
+  },
+  "core.flute": {
+   "of": 14,
+   "pins": {
+    "default": "39fb4fbec0ebd476 -25.55 -9.56",
+    "Flute": "3e717dbbdc4cdd73 -28.66 -13.91",
+    "Breathy": "5be1609b3c7e8ab4 -25.64 -10.42",
+    "Airy": "927dd70768fe8dc5 -28.95 -14",
+    "Staccato": "9d421a35bb9b3680 -29.39 -14.3",
+    "Hall": "c619f4daaa908f16 -26.18 -12.22",
+    "dynamics 0, release 6, tune -100": "6004cd70a6fb4265 -19.84 -6.09",
+    "tone -100, level 6 on Flute": "09e1fe7d6de01fff -18.25 -3.99",
+    "dynamics 150, release 0.05, tune 100 on Breathy": "3176be8942b070bb -29.63 -13.97",
+    "tone 100, level -24 on Airy": "c5b1fae378a41d6b -51.25 -35.95",
+    "every knob swept": "7b762f7a72895ffe -21.9 -6.95",
+    "at 44.1 kHz": "9e60a2186c30c6b3 -28.66 -13.95",
+    "at 96 kHz": "c00a258fe1224857 -28.67 -13.86",
+    "every voice held": "ff742aee5b16a1ad -14.89 -1.56"
+   }
+  },
+  "core.trumpet": {
+   "of": 14,
+   "pins": {
+    "default": "d2104881552e9730 -20.72 -2.37",
+    "Open": "354468776d701a87 -19.6 -2.37",
+    "Flugel": "ba8cbd58025ba971 -17.65 -1.67",
+    "Bright": "7526f579b4687811 -19.61 -2.17",
+    "Stabs": "a063f9584c15ad6f -19.85 -2.37",
+    "Hall": "5bc3daa67e441dd8 -18.48 -2.37",
+    "dynamics 0, release 6, tune -100": "6bb3902a63365ff2 -15.94 -1.65",
+    "tone -100, level 6 on Open": "71ba0cfe0aed8067 -10.61 -1.11",
+    "dynamics 150, release 0.05, tune 100 on Flugel": "48739f2831b1863c -18.48 -1.65",
+    "tone 100, level -24 on Bright": "74c125e95315f57f -41.63 -24.13",
+    "every knob swept": "105e83ce76c44521 -18.4 -2.06",
+    "at 44.1 kHz": "6a411fdae3ed4002 -19.59 -2.4",
+    "at 96 kHz": "b2de5aa7701bce81 -19.61 -2.22",
+    "every voice held": "e5ab00a6123d6d24 -11.69 -1.14"
+   }
+  },
+  "core.eq": {
+   "of": 12,
+   "pins": {
+    "default": "52d218fd381c8ef9 -23.7 -7.01",
+    "hp 10, lowf 600, low -15": "15576fa1df59207d -27.27 -10.93",
+    "midf 150, mid 15, q 0.3": "1e25aeb45889d5dd -12.1 2.71",
+    "highf 1500, high 15, lp 1000": "4932c05994afee65 -24.13 -12.01",
+    "gain -18": "76c2c636f94151e4 -40.65 -25.01",
+    "hp 1000, lowf 30, low 15": "dab00b143fddd1ba -27.6 -10.68",
+    "midf 9000, mid -15, q 8": "4ae0257d5b9be9cc -22.79 -7.08",
+    "highf 16000, high -15, lp 22000": "3717168f04f928dc -22.9 -7.74",
+    "gain 18": "9fbe7bacdbf5cc91 -4.65 10.99",
+    "every knob swept": "16235233da349446 -25.59 -8.4",
+    "at 44.1 kHz": "96cdb645a0897c03 -22.49 -7.01",
+    "at 96 kHz": "5917481133e010a3 -24.2 -7.01"
+   }
+  },
+  "core.comp": {
+   "of": 10,
+   "pins": {
+    "default": "8a5c75831bb2c8bc -24.47 -8.49",
+    "threshold -60, ratio 20, attack 0.1": "ee64ab0f4f0a3471 -51.64 -25.93",
+    "release 20, knee 18, auto 0": "928c325c4e0d6d49 -23.99 -8.82",
+    "makeup -12, mix 1": "7ce3e4a902a43414 -36.02 -20.49",
+    "threshold 0, ratio 1, attack 100": "b6234fc349067c97 -22.65 -7.01",
+    "release 1500, knee 0, auto 1": "0c7effaeca5483ba -24.59 -8.47",
+    "every knob swept": "dad6cffec48279a9 -25 -8.47",
+    "at 44.1 kHz": "e7be39e7f678c853 -23.88 -8.55",
+    "at 96 kHz": "539eca71acb41fbe -25.34 -7.85"
+   }
+  },
+  "core.verb": {
+   "of": 10,
+   "pins": {
+    "default": "af6250cf2ba3d3a1 -23.94 -7.54",
+    "size 0, decay 20, damp 0": "281d83010df16634 -21.15 -7.54",
+    "predelay 0, lowcut 1000, width 0": "168db010d841d11b -23.12 -7.54",
+    "mix 0": "5623f8cc56f453c6 -22.65 -7.01",
+    "size 1, decay 0.2, damp 1": "42f3dcb98c401c95 -23.17 -7.54",
+    "predelay 250, lowcut 20, width 1": "a8926e254204aaa1 -22.52 -7.54",
+    "mix 1": "a112a43d78b45623 -25.7 -11.83",
+    "every knob swept": "908cad7d56b88924 -23.95 -7.54",
+    "at 44.1 kHz": "21eea0778f681162 -22.63 -7.54",
+    "at 96 kHz": "422350d545761336 -24.25 -7.54"
+   }
+  },
+  "core.delay": {
+   "of": 23,
+   "pins": {
+    "default": "d4f70761894531db -24.08 -7.7",
+    "div 0, ms 2000, mode 0": "9d686f47c4b702b1 -23.33 -7.7",
+    "feedback 0, tone 16000, lowcut 20": "e6813e179b3c6860 -23.1 -7.7",
+    "wow 0, mix 1": "48a59f177e4fec20 -27.5 -7.47",
+    "div 1, ms 1, mode 1": "6818b0ffd0532e6e -22.86 -7.7",
+    "wow 1, mix 0": "e1c05874405cb381 -22.65 -7.01",
+    "div 2": "daeecf46c06d4405 -22.97 -7.7",
+    "div 3": "bf5eb1d886ec7fcf -22.96 -7.7",
+    "div 4": "171854817b268ce2 -23 -7.7",
+    "div 5": "9c5affa2dd0be0d3 -23 -7.7",
+    "div 6": "eefb9ff584fe481c -23 -7.7",
+    "div 8": "179cf7258ac99151 -23.07 -7.7",
+    "div 9": "38df8d13d085cfe2 -23.21 -7.7",
+    "every knob swept": "5aa07b38faea8cb0 -24.01 -7.7",
+    "at 44.1 kHz": "a1fdc7291682b32e -22.95 -7.7",
+    "at 96 kHz": "57f7a5e21cb6b925 -24.55 -7.7"
+   }
+  },
+  "core.chorus": {
+   "of": 8,
+   "pins": {
+    "default": "251b2f952b832f89 -24.53 -7.77",
+    "rate 0.05, depth 1, delay 1": "f1c92f5fe606ad50 -21.67 -7.08",
+    "feedback 0, width 1, mix 0": "c178a3f655215465 -22.65 -7.01",
+    "rate 8, depth 0, delay 30": "254fd65219cdd45d -23.62 -8.28",
+    "feedback 0.85, width 0, mix 1": "c88c9013996e1da5 -22.43 -7.46",
+    "every knob swept": "96722925b3a4db3d -24.71 -7.67",
+    "at 44.1 kHz": "6e90284e98bfe6de -23.31 -6.89",
+    "at 96 kHz": "92e5b39c11638e47 -24.56 -7.82"
+   }
+  },
+  "core.filter": {
+   "of": 23,
+   "pins": {
+    "default": "0a86a178ba49f1c6 -24.05 -9.07",
+    "mode 0, cutoff 18000, reso 0": "7e78b0470ad49bdf -22 -7.84",
+    "sync 0, rate 20, lfo 0": "67ea14575e8e82c6 -22.95 -8.57",
+    "env -4, drive 1, mix 0": "b8d632b2d7a1fa39 -22.65 -7.01",
+    "mode 1, cutoff 30, reso 1": "7a91e6f62633ff2d -30.31 -20.5",
+    "sync 1, rate 0.02, lfo 4": "d3cbe2b1d3af4b49 -23.22 -8.53",
+    "env 4, drive 0, mix 1": "178177b77aa5bc51 -23.84 -7.75",
+    "mode 2, sync 2": "dbb39f2609485756 -28.21 -10.93",
+    "mode 3, sync 3": "9f24f073d0a03063 -23.43 -8.28",
+    "sync 4": "e805ebc6962b11fe -23.01 -8.91",
+    "sync 5": "8e09b1e6e4fe1d60 -22.97 -8.89",
+    "sync 6": "faf1a69f5a43b780 -22.98 -8.95",
+    "sync 7": "1a0d84eda9a9fd55 -23 -8.99",
+    "sync 8": "81f5573697e6a8ef -22.99 -8.98",
+    "sync 9": "b7b721006a0448ef -23 -9.02",
+    "sync 10": "b5ae112ee71bf728 -23.01 -9.05",
+    "sync 11": "53b1f3307a34e492 -23.03 -9.07",
+    "sync 12": "62bf89832b1b3cc8 -23.05 -9.08",
+    "sync 13": "bccb78dbd3a70caf -23.06 -9.09",
+    "sync 14": "489f834e343b3bac -23.08 -9.1",
+    "every knob swept": "6cd5b48d532c4015 -23.23 -9.24",
+    "at 44.1 kHz": "57687b93aba06f26 -22.77 -8.84",
+    "at 96 kHz": "f6de8717ed309122 -25.26 -11.08"
+   }
+  },
+  "core.drive": {
+   "of": 8,
+   "pins": {
+    "default": "972a3a0b7158114c -22.3 -8.78",
+    "drive 0, bias 1, tone 800": "abe3e3c9354790ef -24.95 -12.03",
+    "mix 0, output 12": "8c784db8abe9720b -10.65 4.99",
+    "drive 1, bias 0, tone 18000": "d013975121958b34 -18.8 -11.83",
+    "mix 1, output -18": "7a2c24cc5040da73 -39.3 -26.78",
+    "every knob swept": "d9713fa68706cac0 -22.51 -8.64",
+    "at 44.1 kHz": "3709684146e560a7 -21.04 -8.66",
+    "at 96 kHz": "72eacb69391a97c9 -23.48 -9.54"
+   }
+  },
+  "core.crush": {
+   "of": 8,
+   "pins": {
+    "default": "3e37f809224133a2 -24.08 -7.87",
+    "bits 1, rate 48000, smooth 0": "74a09a23fd3124cb -300 -300",
+    "mix 0": "180579f1a0750484 -22.65 -7.01",
+    "bits 16, rate 400, smooth 1": "2313baa6064b2ba8 -25.8 -15.15",
+    "mix 1": "8429127f6d6a3451 -23.03 -7.87",
+    "every knob swept": "aea3368fb731877b -24.75 -8.15",
+    "at 44.1 kHz": "5caa8db7dce488e7 -22.74 -7.78",
+    "at 96 kHz": "7edfac77e4770af0 -24.92 -8.38"
+   }
+  },
+  "core.width": {
+   "of": 8,
+   "pins": {
+    "default": "1064e368e30ebb40 -23.7 -7.01",
+    "gain -36, pan 1, width 0": "ae1b86ebe77ce32f -61.66 -43.03",
+    "monobass 20, mono_mode 1": "126eb0dcbc689ecf -22.65 -7.01",
+    "gain 18, pan -1, width 2": "c80fb1ab74b773c3 -7.66 10.94",
+    "monobass 500, mono_mode 0": "f1e903f1cc314aa4 -22.65 -7.01",
+    "every knob swept": "91b904eba2b6c4d9 -25.67 -7.01",
+    "at 44.1 kHz": "3e039f0595f14fe8 -22.49 -7.01",
+    "at 96 kHz": "377f2280e41d7037 -24.2 -7.01"
+   }
+  },
+  "core.limiter": {
+   "of": 6,
+   "pins": {
+    "default": "70e697fd38fddee6 -23.7 -7.01",
+    "gain 0, ceiling 0, release 5": "cff829057ecfaeee -22.65 -7.01",
+    "gain 24, ceiling -12, release 1000": "9553e87017c4eb3c -22.38 -12.1",
+    "every knob swept": "ee6e3b31d99ce7ed -13.26 -1.1",
+    "at 44.1 kHz": "de2f6a3f608c1d64 -22.49 -7.01",
+    "at 96 kHz": "c1d0398c8b3b56de -24.2 -7.01"
+   }
+  },
+  "core.eq8": {
+   "of": 50,
+   "pins": {
+    "default": "a8dd0b8d5dd0678a -23.7 -7.01",
+    "Clean up the low end": "e3d6c1db1ec5169c -23.08 -7.68",
+    "Vocal presence": "4e02309d3c89e366 -23.78 -7.16",
+    "Air": "71248d775a5fe66b -22.26 -5.84",
+    "Telephone": "c00167b372d49800 -25.07 -13.1",
+    "Kick: thump and click": "26534c9d21935ab2 -20.79 -6.25",
+    "Bass: weight and definition": "825736ae7b1ad95d -21.76 -6.5",
+    "Tame the harsh edge": "5cbcee0e8e3c6727 -22.95 -7.53",
+    "b1_on 0, b1_type 0, b1_freq 20": "b6234fc349067c97 -22.65 -7.01",
+    "b1_gain -24, b1_q 24, b2_on 1 on Clean up the low end": "3d438af24aca9aff -21.51 -6.98",
+    "b4_on 1, b4_type 0, b4_freq 20 on Kick: thump and click": "bea47ba8e0dfb741 -20.77 -6.27",
+    "b7_on 1, b7_type 0, b7_freq 20 on Vocal presence": "d430590579f06955 -23.78 -7.16",
+    "b8_type 10, b8_freq 20000, b8_gain -24 on Telephone": "82ad7f7c49cee07f -17.39 4.45",
+    "b8_q 0.1, out_gain 18, out_auto 1 on Kick: thump and click": "b0af29452258b242 -3.78 10.76",
+    "b4_gain 24, b4_q 0.1, b5_on 0 on Kick: thump and click": "035385273c8cd164 -2.83 10.79",
+    "b5_type 0, b5_freq 20, b5_gain 24 on Bass: weight and definition": "613db2c86620cdba -19.46 -5.61",
+    "b7_gain 24, b7_q 0.1, b8_on 0 on Vocal presence": "ff99a85c89638dd3 -24.06 -7.6",
+    "b8_type 0, b8_freq 20, b8_gain 24 on Air": "dab977b755fd9990 -19.44 -5.36",
+    "b8_q 24, out_gain -18, out_auto 0 on Telephone": "6eceaa47468fc662 -42.83 -29.24",
+    "solo 1 on Kick: thump and click": "e7b907ee1515e4a2 -39.92 -34.15",
+    "b1_type 2, solo 2 on Bass: weight and definition": "6c0e146d0d1d945e -27.01 -15.64",
+    "b1_type 3, solo 3 on Tame the harsh edge": "719e4dd5542322f1 -32.59 -17.53",
+    "b1_type 4, solo 4": "ec9292322c85f75b -33.26 -21.08",
+    "b1_type 5, solo 5 on Clean up the low end": "562d65545e0e749b -32.6 -18.67",
+    "b1_type 6, solo 6 on Vocal presence": "ce1bf6b67d990899 -31.67 -16.29",
+    "b1_type 7, solo 7 on Air": "a624432907750588 -31.75 -15.05",
+    "b1_type 8, solo 8 on Telephone": "0f27a0331847dfae -26.57 -7.88",
+    "b1_type 9 on Kick: thump and click": "59ad750fe98d251d -21.43 -6.48",
+    "b1_type 10 on Bass: weight and definition": "1c38bd5d0edacad0 -30.08 -20.59",
+    "at 44.1 kHz": "1937ae3064e7ee7f -22.49 -7.01",
+    "at 96 kHz": "fbc41a1f01791d04 -24.2 -7.01"
+   }
+  },
+  "core.shaper": {
+   "of": 165,
+   "pins": {
+    "default": "a8dd0b8d5dd0678a -23.7 -7.01",
+    "Pump (quarter notes)": "f654b6e7c0ad94f8 -26.52 -11.22",
+    "Pump (eighths)": "0bfff72e84523d32 -25.67 -10.53",
+    "Gate (sixteenths)": "b049836fea5e98a5 -24.38 -7.01",
+    "Stutter": "b6234fc349067c97 -22.65 -7.01",
+    "Swell over a bar": "8a652280eac123fa -65.7 -47.1",
+    "Auto-pan": "a667b7c023c32244 -22.65 -6.63",
+    "Filter wobble (eighths)": "6648d253b7a2e669 -23.56 -7.22",
+    "Half-time duck": "e10e0c52d441dcb6 -28.71 -13.69",
+    "flt_on 1, flt_depth 100, flt_rate 14 on Pump (quarter notes)": "ff28c512f9b9f89d -27.69 -11.39",
+    "pan_depth 0, pan_rate 0, smooth 0.1 on Gate (sixteenths)": "47452055862b6427 -24.36 -7.01",
+    "mix 0, vol_n 16, vol1_x 0 on Stutter": "180579f1a0750484 -22.65 -7.01",
+    "vol1_y 0, vol1_c 1, vol1_s 0 on Swell over a bar": "d16fcc5167797028 -90.05 -70.15",
+    "pan3_y 0, pan3_c 1, pan3_s 1 on Auto-pan": "3712c53d28e88efc -22.65 -6.63",
+    "pan_depth 100, pan_rate 14, smooth 100 on Pump (quarter notes)": "c3741b459e34eefd -26.25 -11.52",
+    "mix 100, vol_n 1, vol1_x 1 on Pump (eighths)": "ee2e6bd72a26a7b4 -34.69 -19.05",
+    "flt1_c 1, flt1_s 1, flt2_x 1 on Filter wobble (eighths)": "de23aa5830fc35e4 -21.2 -8.74",
+    "vol_rate 2 on Swell over a bar": "8d5cb2372f6cea84 -30.68 -14.32",
+    "vol_rate 5 on Half-time duck": "8ab2184f8a0a652e -25.19 -10.53",
+    "vol_rate 7 on Pump (quarter notes)": "cf7febf310b550cc -26.03 -10.53",
+    "vol_rate 8 on Pump (eighths)": "66e90d206d83f8a6 -26.65 -11.8",
+    "vol_rate 10 on Stutter": "06eaef7fa24ae383 -22.69 -7.01",
+    "vol_rate 11 on Swell over a bar": "883adff89740d36d -51.55 -32.96",
+    "vol_rate 14 on Half-time duck": "a688131503c72516 -36.07 -21.79",
+    "every knob swept": "488aacb2543bf0b3 -26.37 -8.61",
+    "at 44.1 kHz": "1937ae3064e7ee7f -22.49 -7.01",
+    "at 96 kHz": "fbc41a1f01791d04 -24.2 -7.01"
+   }
+  },
+  "core.multiband": {
+   "of": 32,
+   "pins": {
+    "default": "d1293281848d2f92 -22.84 -6.36",
+    "Full depth": "86ffeaea71d2a66d -20.27 -4.98",
+    "Glue (bus)": "980cba4fa8243e98 -21.86 -6.76",
+    "Drum smash": "62e1a2a615c2ad0d -19.56 -6.57",
+    "Vocal presence": "54c3149c5edb2553 -20.28 -5.29",
+    "Bass tighten": "1620823a26230e66 -21.73 -7.53",
+    "Subtle 30%": "8f31dc1948a48091 -22.04 -6.52",
+    "Bass density": "78f2f25e42adb247 -21.49 -6.06",
+    "Drum density": "29f1580dbf20caf0 -21.66 -6.27",
+    "low_down_thresh -60, low_down_ratio 50, low_up_thresh -70": "75a344f378a7cef2 -23.68 -7.23",
+    "low_up_ratio 1, low_attack 300, low_release 5 on Full depth": "bc94cce62a1f35c9 -20.31 -4.98",
+    "low_gain -24, mid_down_thresh 0, mid_down_ratio 1 on Glue (bus)": "5efd326a6a2314b4 -24.76 -8.38",
+    "mid_up_thresh -70, mid_up_ratio 20, mid_attack 0.1 on Drum smash": "b5255d8b3d7a2c7b -20 -6.62",
+    "mid_release 5, mid_gain 24, high_down_thresh -60 on Vocal presence": "112ac1afba346197 -9.89 -1.1",
+    "high_attack 0.1, high_release 3000, high_gain -24 on Subtle 30%": "54e9d08a4f1316b0 -22.68 -8.02",
+    "xover_lo 30, xover_hi 16000, depth 0 on Bass density": "8f028d568709cc49 -22.65 -7.01",
+    "in_gain -12, out_gain 12, time 10 on Drum density": "8c7689041268738d -18.62 -4.59",
+    "upward 0, downward 200": "752b935c775e6f82 -21.89 -6.48",
+    "low_down_thresh 0, low_down_ratio 1, low_up_thresh 0 on Full depth": "7105be86c798454d -10.05 -1.11",
+    "low_up_ratio 20, low_attack 0.1, low_release 3000 on Glue (bus)": "8ecb79901ea05503 -21.89 -6.76",
+    "low_gain 24, mid_down_thresh -60, mid_down_ratio 50 on Drum smash": "97137c61cf0ecc3b -7.68 -1.1",
+    "mid_up_thresh 0, mid_up_ratio 1, mid_attack 300 on Vocal presence": "5a96f1f5024d3ff3 -20.96 -5.64",
+    "mid_release 3000, mid_gain -24, high_down_thresh 0 on Bass tighten": "9db5a01c64344edd -24.64 -10.88",
+    "high_down_ratio 50, high_up_thresh -70, high_up_ratio 20 on Subtle 30%": "b7bc93dc55a0198e -22.04 -6.56",
+    "high_attack 300, high_release 5, high_gain 24 on Bass density": "2bdbdfc5a9a09c13 -14.59 -1.1",
+    "xover_lo 1000, xover_hi 600, depth 100 on Drum density": "bdc2b5cc2a2b3ced -20.48 -5.43",
+    "in_gain 12, out_gain -12, time 1000": "b529a92e37b3ce28 -22.09 -6.71",
+    "upward 200, downward 0 on Full depth": "e52bfc4968cdea87 -20.15 -4.7",
+    "every knob swept": "253dea0073d7b4a2 -17.92 -1.1",
+    "at 44.1 kHz": "580f53d636ebe6a9 -21.69 -6.35",
+    "at 96 kHz": "292db9102a40c760 -23.33 -6.42"
+   }
+  },
+  "core.ducker": {
+   "of": 21,
+   "pins": {
+    "default": "1bdb7d34cf23787e -26.82 -8.55",
+    "Kick duck": "79b1de185c32448b -26.32 -9.02",
+    "Kick and snare duck": "9d5828e050c1d3d3 -26.59 -10.53",
+    "Gentle pump": "838523aee6a7018b -24.64 -9.02",
+    "Hard pump (riddim)": "4f127adca4d5396a -27.4 -9.02",
+    "Bus breathe": "ff0fe5f66c00bdce -25.96 -9.7",
+    "Quarter pump (no key)": "bd98066ce5df118d -27.47 -10.82",
+    "mode 0, depth 48, attack 0.1": "be0f41ba5c7ce75e -28.6 -10.53",
+    "hold 0, release 2000, curve -1 on Kick duck": "3c2d35395b2622f8 -29.8 -9.02",
+    "thresh -60, key_lo 20000, key_hi 20 on Kick and snare duck": "2db552e8cb1463a5 -26.66 -10.53",
+    "mode 1, depth 0, attack 50 on Hard pump (riddim)": "b6234fc349067c97 -22.65 -7.01",
+    "hold 500, release 10, curve 1 on Bus breathe": "467805c5ff370df2 -26.27 -9.7",
+    "every knob swept": "faf4e75df0d1fd0d -31.17 -11.42",
+    "at 44.1 kHz": "f0d5fd21c9955e04 -26.89 -10.53",
+    "at 96 kHz": "babf38ead8e6e027 -31.51 -13.93"
+   }
+  },
+  "core.clipper": {
+   "of": 13,
+   "pins": {
+    "default": "0973461856137ab0 -23.75 -6.22",
+    "Drum bus clip": "7afd35eddc9b8cb3 -18.68 -2.63",
+    "Master clip (+3)": "6f2367a565781147 -19.68 -3.22",
+    "Master clip (+6)": "5236527c31367830 -16.68 -0.72",
+    "Bass grit": "5258a42d91c1dbb7 -16.81 -6.97",
+    "drive 0, ceiling 0, knee 0": "76d88128fdac8ff3 -22.68 -6.22",
+    "shape 0, output 6, mix 0 on Drum bus clip": "6f1fec98120b83aa -16.68 -0.22",
+    "drive 24, ceiling -12, knee 1 on Master clip (+3)": "6a8dd71b306596bc -14.23 -8.49",
+    "shape 1, output -24, mix 100 on Master clip (+6)": "4104919ceb64c964 -40.68 -24.72",
+    "every knob swept": "8647bb406a22238b -8.5 3.28",
+    "at 44.1 kHz": "83bd983cfa71285e -22.52 -6.22",
+    "at 96 kHz": "0dbcec7a5f84d238 -24.25 -6.22"
+   }
+  },
+  "core.metalkit": {
+   "of": 20,
+   "pins": {
+    "default": "8fc091603e1bd7bd -17.66 -1.5",
+    "Modern": "582222b3f14e5e08 -15.3 -1.5",
+    "Natural": "76ce8f154b8e9f2a -14.46 -1.51",
+    "Tight": "6fba7990db12d774 -15.73 -1.5",
+    "tune -12, decay 100, tone -100": "a452413e2b602253 -10.24 -1.5",
+    "tight 5, level 6, click -40 on Modern": "a4644ce4b35cb708 -12.8 -1.5",
+    "room -40, room_size 1, kick_level -40 on Tight": "f9e5681ea735ab86 -16.61 -1.51",
+    "snare_level -40, hat_level 12, toms_level -40": "f96aecc309203336 -18.98 -1.67",
+    "ride_level -40, crash_level 12, china_level -40 on Modern": "bf1d71b4f3401db2 -13.95 -1.5",
+    "tune 12, decay 5, tone 100 on Natural": "cd777e21217e9489 -24.91 -1.52",
+    "tight 60, level -24, click 6 on Tight": "c2690157f64add66 -37.39 -11.43",
+    "sub 6, sub_hz 40, trig_vel 1": "837b6be6781dc873 -15.37 -1.5",
+    "room 6, room_size 0, kick_level 12 on Modern": "7486a78656c07153 -11.63 -1.5",
+    "snare_level 12, hat_level -40, toms_level 12 on Natural": "c877e4db7c6e9da7 -11.27 -1.5",
+    "ride_level 12, crash_level -40, china_level 12 on Tight": "e19ccdc6bc0ab888 -15.76 -1.5",
+    "every knob swept": "9458c2e8a0eb5516 -16.48 -1.5",
+    "at 44.1 kHz": "499d44801e3f88c3 -15.33 -1.5",
+    "at 96 kHz": "7771fdcaa150b436 -15.28 -1.5",
+    "every voice held": "6adbcbf454487f9a -17.65 -1.5"
+   }
+  },
+  "core.drumbus": {
+   "of": 16,
+   "pins": {
+    "default": "6d052428a9e5ef05 -23.7 -6.87",
+    "Modern": "9df5ed14b0a1ab6c -22.2 -6.91",
+    "Room": "21ea93ff8e2af87a -21.88 -6.11",
+    "Smash": "2072dbc3701ce41a -21.91 -5.46",
+    "Glue": "e9664d19408d6549 -22.68 -6.88",
+    "attack -100, sustain 100, squash 0": "2a66eefbb21983d9 -24.93 -12.04",
+    "comp_attack 1, comp_release 400, drive 0 on Modern": "aafe72ea26a44ca6 -25.93 -7.45",
+    "clip 0, room 6, room_size 0 on Room": "9baa3ea49f2fe350 -9.41 5.84",
+    "crush -40, mix 1, output -18 on Smash": "beb3dd1ec7e2a37e -42.89 -25.44",
+    "attack 100, sustain -100, squash 1 on Glue": "d523001f233685fb -22.53 -2.26",
+    "comp_attack 50, comp_release 20, drive 1": "2a4fc875de6463b0 -19.02 -10.79",
+    "clip 1, room -40, room_size 1 on Modern": "e42f24387bbfb8ca -22.24 -6.42",
+    "crush 6, mix 0, output 12 on Room": "22cb49f5c1540806 -10.65 4.99",
+    "every knob swept": "29d58b06fbd534f0 -22.42 -8.38",
+    "at 44.1 kHz": "aa05a3a5c20f4d7f -22.5 -6.87",
+    "at 96 kHz": "08dc848a0d4e56d1 -24.22 -6.84"
+   }
+  },
+  "core.stack": {
+   "of": 27,
+   "pins": {
+    "default": "16ba3503e521cb26 -27.37 -15",
+    "Modern": "5ebecc1cfcd7221c -27.52 -16.51",
+    "Djent": "0988a5f7f9cdfb1f -27.08 -15.97",
+    "Thrash": "e5203d635e981994 -24.84 -13.08",
+    "Doom": "263cc83f333244ac -28.33 -16.13",
+    "Lead": "2f75ea69dcc7f123 -27.01 -15.51",
+    "gate -96, tight 250, boost 0": "eb0b34c906033e47 -28.3 -17.13",
+    "boost_drive 0, boost_level 18, gain 0 on Modern": "b49f3a0b4f04e761 -29.04 -17.76",
+    "bass 0, mid 10, treble 0 on Djent": "2cebd19a9d1af6ee -27.52 -16.28",
+    "master 0, sag 1, presence 0 on Thrash": "5e460db6b54bdc13 -30.98 -17.4",
+    "depth 0, cab 0, low_cut 20 on Doom": "0d6b04760d42ee13 -30.27 -17.51",
+    "high_cut 4000, level 12, quality 0 on Lead": "670e9b3fe3946ebb -15.68 -4.65",
+    "gate -20, tight 20, boost 1": "f550dc3180eace79 -27.52 -16.48",
+    "boost_drive 1, boost_level 0, gain 10 on Modern": "aeea1b5953c90d55 -27.6 -16.41",
+    "bass 10, mid 0, treble 10 on Djent": "033b00b8fc217fde -27.42 -16.69",
+    "master 10, sag 0, presence 10 on Thrash": "6e37d4cddae371e2 -22.39 -10.2",
+    "depth 10, cab 1, low_cut 200 on Doom": "5828983932576279 -29.87 -17.65",
+    "high_cut 20000, level -24, quality 1 on Lead": "fbd7b28771bf49be -50.99 -39.53",
+    "cab 2": "2feddedd23e6faad -25.4 -13.79",
+    "cab 3 on Modern": "df8ebf889ddde8a1 -26.55 -15.12",
+    "cab 4 on Djent": "973167cce47971c9 -25.79 -14.05",
+    "cab 5 on Thrash": "5907d765514691b5 -24.13 -9.93",
+    "cab 6 on Doom": "3a992bbfb961d975 -28.92 -16.57",
+    "cab 7 on Lead": "9841ffa96c8feb52 -27.11 -18.75",
+    "every knob swept": "3a2a0d00cab9d20a -27.67 -15.07",
+    "at 44.1 kHz": "e84d99aa00d79dc5 -27.21 -16.67",
+    "at 96 kHz": "9dd6b4cfa34694f5 -27.52 -15.59"
+   }
+  },
+  "core.cab": {
+   "of": 18,
+   "pins": {
+    "default": "fb5c7f0ef4028ea1 -23.87 -6.52",
+    "Modern close": "b2e64fd6ff457c0c -22.93 -6.52",
+    "Modern bright": "ff2433e2022f9af0 -22.36 -6.38",
+    "Two mics": "09364b19f88b9b58 -20.3 -4.14",
+    "British": "c78d01cce91635a6 -21.56 -4.82",
+    "Blend": "5aaa765fa6fede2e -26.6 -11.33",
+    "cab 0, low_cut 200, high_cut 4000": "14ff0f9ad4f82d0d -26.48 -11.02",
+    "mix 0, level 12 on Modern close": "cee9e149a5260200 -10.65 4.99",
+    "cab 1, low_cut 20, high_cut 20000 on Modern bright": "3dbdb928723dbc40 -22.13 -5.75",
+    "mix 1, level -24 on Two mics": "7273dabd373080af -44.3 -28.14",
+    "cab 2 on British": "dadb70ad1f81c25b -17.98 -2.29",
+    "cab 3 on Blend": "c8b407954279aaf4 -25.12 -8.92",
+    "cab 5 on Modern close": "18c7ef5cd99c70d2 -17.43 -0.89",
+    "cab 6 on Modern bright": "75d87112d2e12cf7 -22.34 -6.51",
+    "every knob swept": "a8ae1857641ff7ff -24.22 -7.27",
+    "at 44.1 kHz": "7bbebf3e7c1c47f2 -23.13 -6.73",
+    "at 96 kHz": "58c1e1182b72c866 -22.36 -6.94"
+   }
+  },
+  "core.bassrig": {
+   "of": 19,
+   "pins": {
+    "default": "fb58e25701f50a2d -23.96 -9.93",
+    "Modern": "4ffb1141d5ac33ff -22.99 -9.93",
+    "Grind": "554eed4965ecec94 -23.97 -11.57",
+    "Clean": "4b905558a09ae3d6 -22.03 -5.65",
+    "xover 80, low 6, drive 0": "da2691490db1d976 -21.07 -7.95",
+    "mid 0, treble 10, cab 0 on Modern": "a3f230dabbeb6c04 -22.89 -9.98",
+    "high -24, level 12 on Grind": "a00280a571cd1de9 -15.23 -4.39",
+    "xover 400, low -24, drive 10 on Clean": "b8318a2e9765fc6f -23.83 -18.79",
+    "mid 10, treble 0, cab 1": "626272b6250e37ba -23.14 -11.16",
+    "high 6, level -24 on Modern": "520ca9dcc69c07b3 -43.23 -30.11",
+    "cab 2 on Grind": "06a37b3ed22833e0 -22.17 -9.41",
+    "cab 4": "0a45058d44cfe163 -22.87 -9.79",
+    "cab 5 on Modern": "2653858d40eb2b1e -22.38 -8.68",
+    "cab 6 on Grind": "89727b756f2416ce -23.58 -12.24",
+    "every knob swept": "44b4e88148b2bb07 -24.83 -10.54",
+    "at 44.1 kHz": "22a248dbb1a1f1e9 -22.49 -10.22",
+    "at 96 kHz": "30a00d5e034d9386 -26.68 -14.2"
+   }
+  },
+  "core.rooms": {
+   "of": 14,
+   "pins": {
+    "default": "71ef1c1abb24aeff -23.86 -7.85",
+    "room 0, predelay 200, decay 0.5": "0a3edf11c3b8f8c6 -22.93 -7.54",
+    "damp 0, lowcut 1000, width 0": "64f6a8e85c66917c -23.08 -7.4",
+    "mix 0": "180579f1a0750484 -22.65 -7.01",
+    "room 1, predelay 0, decay 2": "57465bf8e10a9182 -22.74 -7.41",
+    "damp 1, lowcut 20, width 1": "702dbe0c40b61569 -22.6 -7.36",
+    "mix 1": "3cbc4523a356ac3f -24.21 -10.96",
+    "room 2": "3339361a6b30ac4f -22.89 -7.1",
+    "room 3": "a24303e590814455 -22.86 -7.78",
+    "room 4": "9ed55669b6a30aea -22.8 -7.39",
+    "room 5": "9582c36a7f9518d4 -22.9 -7.68",
+    "every knob swept": "002c8173834a7387 -23.99 -7.54",
+    "at 44.1 kHz": "53ff9c6273f9c391 -22.7 -7.54",
+    "at 96 kHz": "ebfe354686745170 -24.05 -7.78"
+   }
+  },
+  "claude.choir-loft": {
+   "of": 9,
+   "pins": {
+    "default": "a0bb4c5a84ac810d -24.12 -10.24",
+    "vowel 0, singers 1, breath 0": "afffde2df39dec89 -21.39 -8.52",
+    "attack 0.01, release 6, space 0": "de839031d89667eb -15.46 -3.74",
+    "vowel 1, singers 0, breath 1": "1eb52bb3971bf8a9 -20.98 -9.95",
+    "attack 4, release 0.05, space 1": "1a56f70e6e053135 -41.36 -27.63",
+    "every knob swept": "d8c2aaac6c977e4c -22.42 -7.38",
+    "at 44.1 kHz": "90347559fd5ab489 -22.77 -10.25",
+    "at 96 kHz": "c33363e2558aadab -22.72 -10.44",
+    "every voice held": "32c7283be8934fcb -14.51 -2.45"
+   }
+  },
+  "claude.biscuit-tin": {
+   "of": 9,
+   "pins": {
+    "default": "b13ee68e8ed7a95d -15.32 -2.01",
+    "sound 0, mallet 1, decay 0.2": "9b315ac4148dd3c5 -20.43 -2.6",
+    "damp 0, width 1": "cd117eb887fbd84c -11.73 -1.96",
+    "sound 1, mallet 0, decay 6": "54f08f74674dda84 -9.95 -2.35",
+    "damp 1, width 0": "24cd75a9d8c079e2 -12.04 -2.41",
+    "every knob swept": "761f46391b38ced8 -17.52 -1.95",
+    "at 44.1 kHz": "94317d068ffd31ba -11.71 -2.01",
+    "at 96 kHz": "2451a49a08d13f1d -11.72 -2.01",
+    "every voice held": "0f7f71ee39905b29 -9.04 -1.94"
+   }
+  },
+  "claude.dust-sheet": {
+   "of": 9,
+   "pins": {
+    "default": "0daa9c72ae1b42c1 -22.69 -3.76",
+    "tone 600, ensemble 1, octave 0": "3d888d0a4f17da0a -21.81 -7.67",
+    "attack 0.005, release 5": "ea591f3a21ad1ab5 -18.22 -2.89",
+    "tone 12000, ensemble 0, octave 1": "72070209bbc122b2 -17.75 -3.06",
+    "attack 3, release 0.05": "2e7fdaea92798933 -40.55 -22.11",
+    "every knob swept": "f16650e75bd4579e -21.45 -5.39",
+    "at 44.1 kHz": "4dc33300034437d3 -20.86 -3.76",
+    "at 96 kHz": "922c5547b89a21bd -20.83 -3.73",
+    "every voice held": "5548b3e249b82c3d -14.27 -2.1"
+   }
+  },
+  "claude.sub-basement": {
+   "of": 9,
+   "pins": {
+    "default": "8a5af60ca3e732ac -17.7 -6.52",
+    "drop 0, fall 500, decay 0.1": "0cc2e4f5c46d86b5 -27.44 -12.47",
+    "drive 0, tone 8000": "b41015470917d90e -15.56 -6.11",
+    "drop 24, fall 5, decay 8": "528cedab957f8be2 -15.13 -5.56",
+    "drive 1, tone 150": "23dffbc28985927e -25.27 -17.91",
+    "every knob swept": "0f8b320db1bafb63 -21.4 -8.53",
+    "at 44.1 kHz": "82d867f86645616c -16.38 -7.04",
+    "at 96 kHz": "5735c9bada98691f -16.4 -7.04",
+    "every voice held": "6217849a62b623a3 -12.78 -2.43"
+   }
+  },
+  "claude.charity-shop": {
+   "of": 8,
+   "pins": {
+    "default": "f3bcc5fbc11b3f49 -25.08 -9.4",
+    "dust 0, wear 1, warp 0": "5d6739fba77bdc36 -26.27 -12.17",
+    "mix 0": "0d427f359effb220 -23.4 -9.69",
+    "dust 1, wear 0, warp 1": "cd1997801a6d665c -23.45 -8.3",
+    "mix 1": "444615f9ad3cb2ea -24.04 -9.4",
+    "every knob swept": "566f07827ec5a94f -25.11 -10.63",
+    "at 44.1 kHz": "815efe95caa29892 -23.99 -9.36",
+    "at 96 kHz": "ea0a6abe314ffdff -25.08 -10.11"
+   }
+  },
+  "claude.skylight": {
+   "of": 8,
+   "pins": {
+    "default": "2eccc5761868e457 -23.84 -8.14",
+    "shimmer 0, interval 1, decay 1": "c90667fdd9badb84 -23.37 -8.14",
+    "tone 0, mix 1": "41e75150306d7d9c -20.46 -8.23",
+    "shimmer 1, interval 0, decay 12": "e0d04a632946e98f -22.56 -8.14",
+    "tone 1, mix 0": "315e2d6e04ce3eff -22.95 -7.83",
+    "every knob swept": "960f747753d0ef1f -23.99 -8.14",
+    "at 44.1 kHz": "5f9bc267b980b232 -22.73 -8.14",
+    "at 96 kHz": "28ce64085b681d07 -24.39 -8.14"
+   }
+  },
+  "claude.chopping-block": {
+   "of": 11,
+   "pins": {
+    "default": "07a316c1f6b27a63 -23.5 -6.33",
+    "rate 0, pattern 0, length 10": "797a687b5aad8a56 -26.31 -5.72",
+    "smooth 0.5, depth 1": "c395f029a31cc934 -22.91 -6.66",
+    "rate 1, pattern 1, length 100": "083e82b4ab0f625f -22.61 -6.69",
+    "smooth 40, depth 0": "b6234fc349067c97 -22.65 -7.01",
+    "rate 2, pattern 2": "f98339835b7fac4e -23.74 -4.87",
+    "rate 3, pattern 3": "f2bd6477a8789277 -25.49 -5.6",
+    "rate 4": "a2c71d714e1235c2 -22.79 -6.66",
+    "every knob swept": "0ec8e8effa9fd6c3 -23.7 -6.64",
+    "at 44.1 kHz": "328e9a62d2268ffc -22.8 -6.63",
+    "at 96 kHz": "5a79df898a844655 -24.3 -6.82"
+   }
+  },
+  "claude.power-cut": {
+   "of": 9,
+   "pins": {
+    "default": "a8dd0b8d5dd0678a -23.7 -7.01",
+    "when 0, length 4, curve 0": "b6234fc349067c97 -22.65 -7.01",
+    "when 4": "91fd3b14afd2c427 -22.7 -6.95",
+    "at 44.1 kHz": "1937ae3064e7ee7f -22.49 -7.01",
+    "at 96 kHz": "fbc41a1f01791d04 -24.2 -7.01"
+   }
+  },
+  "claude.say-ahh": {
+   "of": 10,
+   "pins": {
+    "default": "3b938f3d74e20311 -26.3 -11.03",
+    "vowel 0, talk 1, sway 0": "55c82f4915274438 -24.31 -12.89",
+    "time 0, mix 1": "3bc447275a2bd67f -24.79 -12.76",
+    "vowel 1, talk 0, sway 1": "87d71e202d3e65e6 -24.14 -12.89",
+    "time 1, mix 0": "2307123b5bd8fd7e -23.76 -9.63",
+    "every knob swept": "bbbe0d3e4436e0fa -24.09 -6.13",
+    "at 44.1 kHz": "7535799fca8dd1ac -24.78 -12.49",
+    "at 96 kHz": "b843e5340cc4197b -27.23 -12.19"
+   }
+  },
+  "claude.leading-edge": {
+   "of": 6,
+   "pins": {
+    "default": "732827fba861f978 -22.99 -2.55",
+    "attack -100, sustain 100, output -12": "6fa8e661b86072f4 -32.2 -12.4",
+    "attack 100, sustain -100, output 6": "002ec27231567c2f -15.59 -1.94",
+    "every knob swept": "dacc8cdff4a9f9bf -23.36 -7.12",
+    "at 44.1 kHz": "b86437a076a07255 -20.86 -2.65",
+    "at 96 kHz": "d2e45596823ef924 -21.85 -2.23"
+   }
+  },
+  "amp.clean": {
+   "of": 37,
+   "pins": {
+    "default": "b2afffd4bdc1873c -23.73 -7.29",
+    "gain 0, bass 10, mid 0": "ae173d8e241a0e9d -38.46 -20.65",
+    "treble 0, presence 10, level 0": "6d9b1329729b725b -43.76 -27.57",
+    "cab 0, mic 0, micpos 0": "6192d6934239b0d3 -24.79 -9.08",
+    "micdist 0.5, micang 60, mic2 0": "21199059be9c2197 -23.1 -7.29",
+    "gain 10, bass 0, mid 10": "3f6b7eda9346f0df -17.12 -1.45",
+    "treble 10, presence 0, level 10": "c37c04cb1197e19d -10.79 3.82",
+    "cab 1, mic 1, micpos 1.35": "b70757af284fadb6 -22.28 -7.64",
+    "cab 2, mic 2, mic2 2": "73485de33372943a -20.7 -5.69",
+    "cab 3, mic 3, mic2 3": "ba9f1562935d7fb7 -23.29 -9.53",
+    "cab 4, mic 4, mic2 4": "7aca1c6184c9292e -23.08 -8.87",
+    "cab 5, mic2 5": "967b4435ad7d5f66 -21.75 -6.87",
+    "cab 6": "2d2878d82f4e81e0 -22.76 -7.61",
+    "cab 7": "d7609a2a30ea2337 -22.73 -7.04",
+    "cab 8": "783e2371e50bc127 -20.65 -6.14",
+    "cab 9": "b6aee5f56001d881 -22.48 -6.46",
+    "cab 10": "39e5ddbc88846272 -24.33 -9.42",
+    "cab 11": "735d2b3ea2725c39 -23.19 -10.41",
+    "cab 12": "034f0654e484e805 -25.25 -11.33",
+    "cab 13": "e7f21b08bc6ad347 -22.41 -7.74",
+    "cab 14": "844d1e54e7990a73 -22.52 -7.82",
+    "cab 15": "899c2069b7cdea6a -20.86 -7.05",
+    "cab 16": "2b98efc8f23aef9a -23.61 -8.93",
+    "cab 17": "cd985759d60aabfb -23.33 -7.45",
+    "cab 18": "dcc37d64921c849d -21.95 -6.22",
+    "cab 19": "5cd5d6bf6d2c3e90 -20.77 -4.62",
+    "cab 20": "477d07f90eb721ed -21.88 -5.72",
+    "cab 22": "b5a71de8f8aedc6d -22.39 -5.78",
+    "every knob swept": "4ee90c21881d0e4e -22.31 -2.1",
+    "at 44.1 kHz": "4da7e731b42be4a8 -23.3 -6.44",
+    "at 96 kHz": "fce9a5355638b157 -24.55 -10.07"
+   }
+  },
+  "amp.jangle": {
+   "of": 3,
+   "pins": {
+    "default": "458e2f62cd329e02 -24.85 -9.88",
+    "its params at alternate ends": "50f024173006189e -31.28 -16.88",
+    "its params at the other ends": "1cec02611cc5a956 -41.65 -26.41"
+   }
+  },
+  "amp.crunch": {
+   "of": 3,
+   "pins": {
+    "default": "0e1494dd0ab3ce27 -24.87 -9.06",
+    "its params at alternate ends": "2bc0cb2bd81f75e5 -24.62 -11.31",
+    "its params at the other ends": "4a4b59870388eb15 -39.88 -26.63"
+   }
+  },
+  "amp.plexi": {
+   "of": 3,
+   "pins": {
+    "default": "297406484ef50eff -25.28 -11.56",
+    "its params at alternate ends": "624c6349a4c5bbe5 -21.65 -10.63",
+    "its params at the other ends": "69d38f8cf17014cc -40.62 -27.8"
+   }
+  },
+  "amp.punk": {
+   "of": 3,
+   "pins": {
+    "default": "5bd070089ab5ff87 -25.2 -10.94",
+    "its params at alternate ends": "3e858e938951cbdc -28.23 -14.41",
+    "its params at the other ends": "fcf9b405f46aab41 -40.35 -25.31"
+   }
+  },
+  "amp.lead": {
+   "of": 3,
+   "pins": {
+    "default": "4f022cfacf0a42a9 -24.85 -11.51",
+    "its params at alternate ends": "5b1e958be679aa6c -19.41 -9.33",
+    "its params at the other ends": "ee8e64c6bd069224 -40.26 -25.45"
+   }
+  },
+  "amp.recto": {
+   "of": 37,
+   "pins": {
+    "default": "d70ab97a14b61166 -25.68 -14.07",
+    "gain 0, bass 10, mid 0": "8661277351ce7f60 -29.09 -17.42",
+    "treble 0, presence 10, level 0": "b5b34b1448cf5915 -45.47 -33.74",
+    "cab 0, mic 0, micpos 0": "7343c73c97cccf7f -27.05 -17.73",
+    "micdist 0.5, micang 60, mic2 0": "08a327c1f656e6ae -25.91 -14.57",
+    "gain 10, bass 0, mid 10": "b044d658506a1e86 -25.34 -14.21",
+    "treble 10, presence 0, level 10": "5a5591ecc627b802 -14.73 -4.09",
+    "cab 1, mic 1, micpos 1.35": "2d44915eb465a7ea -23.27 -13.64",
+    "cab 2, mic 2, mic2 2": "d10dd08ced56155a -25.4 -17.56",
+    "cab 3, mic 3, mic2 3": "6115a676ebc2926b -25.47 -15.32",
+    "cab 4, mic 4, mic2 4": "6924a60a067d1c37 -25.02 -15.92",
+    "cab 5, mic2 5": "fd304dd9ba595f66 -25.89 -17.73",
+    "cab 6": "6441935905627950 -26.14 -17.92",
+    "cab 7": "841e007b2fceca07 -26.29 -17.54",
+    "cab 8": "569b553a07c940fd -25.7 -17.19",
+    "cab 9": "e269920be3865943 -25.38 -15.43",
+    "cab 10": "ae9b6009101ce410 -25.54 -16.14",
+    "cab 11": "6c4913820a64dc0e -24.95 -14.52",
+    "cab 12": "25de4db322595cde -26.16 -16.09",
+    "cab 13": "aee125f2c261fece -25.8 -17.85",
+    "cab 14": "ad806f49245af16e -26.07 -17.96",
+    "cab 15": "99ca0dd882959f8e -24.97 -16.58",
+    "cab 16": "cf3b2c58ad0182fa -26.54 -19.02",
+    "cab 18": "7dcfa53fef723313 -25.2 -13.49",
+    "cab 19": "d39c6b1853280607 -25.41 -13.2",
+    "cab 20": "8fe455c6f466888b -25.6 -14.11",
+    "cab 21": "c1ea5e8fe9f0ca25 -26.49 -15.62",
+    "cab 22": "113f41727d21d66c -26.97 -14.51",
+    "every knob swept": "b12cdaddd7dac587 -26.24 -14.4",
+    "at 44.1 kHz": "9b8e11d636a2c781 -25.46 -14.74",
+    "at 96 kHz": "e64efa0915bb2e5d -26.6 -15.18"
+   }
+  },
+  "amp.tiny": {
+   "of": 3,
+   "pins": {
+    "default": "8caaa5515ea73e4e -26.4 -15.04",
+    "its params at alternate ends": "2d98fb11b460c282 -32.39 -19.98",
+    "its params at the other ends": "c6e388292282a854 -42.12 -28.61"
+   }
+  },
+  "amp.jc": {
+   "of": 3,
+   "pins": {
+    "default": "29887e5d1abb4a4c -22.82 -5",
+    "its params at alternate ends": "1027ad3f8f279a51 -20.48 -3.78",
+    "its params at the other ends": "16e02e8a70214f11 -34 -17.09"
+   }
+  },
+  "amp.hiwatt": {
+   "of": 3,
+   "pins": {
+    "default": "fea755b327dde563 -23.34 -6.81",
+    "its params at alternate ends": "dd93741e1b1cab88 -29.31 -14.69",
+    "its params at the other ends": "0cc9a85dc0d2da46 -32.04 -16.91"
+   }
+  },
+  "amp.bassman": {
+   "of": 3,
+   "pins": {
+    "default": "27d22d4f3e0ac9e9 -21.61 -6.07",
+    "its params at alternate ends": "90d43024f16c9fc4 -30.53 -15.16",
+    "its params at the other ends": "bc159e5a26777fd4 -36.2 -22.82"
+   }
+  },
+  "amp.dumble": {
+   "of": 3,
+   "pins": {
+    "default": "6a69865774525de3 -23.84 -9.06",
+    "its params at alternate ends": "5642575cea6f3c49 -23.64 -9.8",
+    "its params at the other ends": "912d04258e6cce5b -37.93 -22.47"
+   }
+  },
+  "amp.brown": {
+   "of": 3,
+   "pins": {
+    "default": "14055d420c9cda85 -25.44 -11.86",
+    "its params at alternate ends": "01c7962dc6165f50 -19.26 -8.95",
+    "its params at the other ends": "ead0bab0d69c4e1b -41.45 -28.06"
+   }
+  },
+  "amp.slo": {
+   "of": 3,
+   "pins": {
+    "default": "3ed3bc6946ce0a8b -25.61 -14.05",
+    "its params at alternate ends": "78a8cea750096556 -17.84 -8.1",
+    "its params at the other ends": "02b324f2f272694a -42.32 -29.84"
+   }
+  },
+  "amp.friedman": {
+   "of": 3,
+   "pins": {
+    "default": "fa5cde1f63ba70ca -25.05 -12.79",
+    "its params at alternate ends": "2402e647b5be9ea8 -17.13 -7.76",
+    "its params at the other ends": "4bb9f1346d41dc67 -41.63 -26.99"
+   }
+  },
+  "amp.metal": {
+   "of": 3,
+   "pins": {
+    "default": "4efb4fc5b05e43e4 -25.75 -14.81",
+    "its params at alternate ends": "0d27a12403dccda9 -16.71 -6.92",
+    "its params at the other ends": "4dad3a01b6f548b1 -43.58 -30.87"
+   }
+  },
+  "amp.orange": {
+   "of": 3,
+   "pins": {
+    "default": "9e184ed93ade857a -22.85 -10.18",
+    "its params at alternate ends": "1d1c04c50524b588 -20.28 -8.35",
+    "its params at the other ends": "27e7c009089247c4 -39.28 -26.6"
+   }
+  },
+  "amp.radio": {
+   "of": 3,
+   "pins": {
+    "default": "b941a7df99ec0e96 -24.97 -14.8",
+    "its params at alternate ends": "2faf718fb39ccc5c -28.37 -15.42",
+    "its params at the other ends": "75effbc24c88739b -38.73 -26.61"
+   }
+  },
+  "amp.bit": {
+   "of": 3,
+   "pins": {
+    "default": "ceec125a74e63468 -25.84 -15.18",
+    "its params at alternate ends": "f40f0b3bbe72bd26 -16.07 -4.42",
+    "its params at the other ends": "9d1e203a3f942a46 -42.03 -30.45"
+   }
+  },
+  "amp.tape": {
+   "of": 3,
+   "pins": {
+    "default": "eee1a96728f8c2df -16.79 -3.98",
+    "its params at alternate ends": "963661f8a1f2aabb -15.67 -4.61",
+    "its params at the other ends": "b55b0dab1fe1696e -32.74 -18.03"
+   }
+  },
+  "amp.abyss": {
+   "of": 37,
+   "pins": {
+    "default": "0c1026b8885c9b00 -23.83 -9.89",
+    "gain 0, bass 10, mid 0": "e05196b0ad269662 -23.18 -9.97",
+    "treble 0, presence 10, level 0": "019bbe803a9a2446 -42.49 -27.93",
+    "cab 0, mic 0, micpos 0": "cb80bb189764a196 -26.92 -11.01",
+    "micdist 0.5, micang 60, mic2 0": "048a138470c2b9cf -21.28 -7.36",
+    "mic2pos 0, mic2dist 24, mic2ang 0": "ab694c519c406133 -24.33 -9.89",
+    "gain 10, bass 0, mid 10": "bc419473d8c83bbb -21.63 -11.52",
+    "treble 10, presence 0, level 10": "d62f93c17742464e -12.67 1.24",
+    "cab 1, mic 1, micpos 1.35": "b26455c3b11c2542 -25.35 -9.31",
+    "micdist 24, micang 0, mic2 1": "429ea0105b8d383f -24.07 -8.81",
+    "cab 2, mic 2, mic2 2": "0f77def873d22abc -24.64 -8.97",
+    "cab 3, mic 3, mic2 3": "28f764b57cf8c002 -30.1 -14.38",
+    "cab 4, mic 4, mic2 4": "ddce07ee519f6a8f -29.16 -12.92",
+    "cab 5, mic2 5": "0e2ce25555a0f660 -25.75 -10.58",
+    "cab 6": "29f26f1bd7497f86 -26.92 -11.37",
+    "cab 7": "93c0cac793fccf96 -27.01 -11.43",
+    "cab 8": "4365c1157982d57c -24.52 -9.37",
+    "cab 9": "d4e2f0df01a5faa4 -26.85 -10",
+    "cab 10": "b95d0b371596b51a -27.07 -10.62",
+    "cab 11": "0a8af07f2f5684b3 -29.72 -13.53",
+    "cab 12": "e9f29ad455783a1b -29.14 -13.55",
+    "cab 13": "5648c03ead7967e3 -26.17 -10.92",
+    "cab 14": "efa3def37303d533 -25.67 -10.59",
+    "cab 15": "061c8f2c572e037e -24.74 -9.78",
+    "cab 16": "a72e002785a1f06e -25 -10.37",
+    "cab 17": "3d7bb15549a5c831 -25.74 -8.08",
+    "cab 18": "cc4b7fc4f307ca1f -24.77 -7.39",
+    "cab 19": "cc5358e2424827ab -22.98 -5.5",
+    "cab 20": "7025a7e37d69b95a -24.15 -6.45",
+    "cab 21": "8c5cbbff2830ac92 -25.69 -8.07",
+    "cab 22": "d5eb2774dcf0902b -23.52 -5.6",
+    "every knob swept": "873e4d11e40fa14c -23.17 -7.82",
+    "at 44.1 kHz": "89d076085c0d9641 -24.61 -9.94",
+    "at 96 kHz": "d38102999eb5821a -22.85 -9.05"
+   }
+  },
+  "amp.di": {
+   "of": 3,
+   "pins": {
+    "default": "3c0457f2441a5631 -20.35 -4.75",
+    "its params at alternate ends": "13390c641348b240 -15.02 0.65",
+    "its params at the other ends": "09318d2f14090ed0 -35.56 -19.46"
+   }
+  },
+  "amp.whale": {
+   "of": 3,
+   "pins": {
+    "default": "9c447c0bc6457515 -20.63 -8.53",
+    "its params at alternate ends": "228ec4c06d77c520 -15.72 -3.27",
+    "its params at the other ends": "1bab145236f8550f -37.68 -24.1"
+   }
+  },
+  "amp.walrus": {
+   "of": 3,
+   "pins": {
+    "default": "8b010e81b3b3d4ef -22.15 -8.42",
+    "its params at alternate ends": "e1b69abbe5f953aa -18.75 -5.75",
+    "its params at the other ends": "9c5e6dfa5c6cee7f -31.95 -16.96"
+   }
+  },
+  "amp.narwhal": {
+   "of": 3,
+   "pins": {
+    "default": "cada3424ae07f223 -19.36 -5.67",
+    "its params at alternate ends": "a2b34428418255c6 -15.71 -1.5",
+    "its params at the other ends": "c7bc99ae149785f8 -33.2 -21.43"
+   }
+  },
+  "amp.sandbar": {
+   "of": 3,
+   "pins": {
+    "default": "536df144a34de021 -21.05 -8.02",
+    "its params at alternate ends": "66ef755e4b8a9f65 -19.58 -6.13",
+    "its params at the other ends": "85aeb74a251da191 -35.81 -23.7"
+   }
+  },
+  "amp.urchin": {
+   "of": 3,
+   "pins": {
+    "default": "04afd2494b6c92b5 -19.82 -8.49",
+    "its params at alternate ends": "d8a3fe6bc9059cec -11.59 2.5",
+    "its params at the other ends": "b0c5c430f9b0dc2a -40.23 -26.19"
+   }
+  },
+  "claude.tidal-cathedral": {
+   "of": 10,
+   "pins": {
+    "default": "df80723d623f850f -22.15 -8.8",
+    "depth 0, size 1, decay 1": "b4e0692f88dd7b93 -22.05 -7.35",
+    "tide 0, mix 1": "b3117555508d4b47 -18.06 -5.1",
+    "depth 1, size 0, decay 20": "9809b8c65bcd97e2 -22.13 -11.51",
+    "tide 1, mix 0": "06c980c14915cd0d -23.46 -9.81",
+    "tide 2": "9514a8ed01ec6b3a -21.99 -10.14",
+    "tide 3": "6e9f1a639f906894 -22.04 -10.14",
+    "every knob swept": "105089835a9e3fa6 -22.75 -8.2",
+    "at 44.1 kHz": "b03d631a25077fde -21.66 -10.02",
+    "at 96 kHz": "75d73940c9e0762a -22.96 -9.35"
+   }
+  },
+  "claude.firefly": {
+   "of": 9,
+   "pins": {
+    "default": "421569ea41bcb8cd -19.37 -1.94",
+    "glow 0, flicker 1, decay 0.3": "48f26e14e0f88b0d -25.97 -3.57",
+    "release 0, width 1": "6af0233663d48599 -16.71 -1.94",
+    "glow 1, flicker 0, decay 8": "0e596061f6feff1b -12.56 -1.94",
+    "release 1, width 0": "b7abc2468d2314f7 -16.32 -2.07",
+    "every knob swept": "fb27f3963501c878 -21.19 -1.94",
+    "at 44.1 kHz": "58df7bd2a02b374b -16.49 -1.94",
+    "at 96 kHz": "b96dea4e0e405b52 -16.54 -1.94",
+    "every voice held": "9c85ac41edbbb461 -11.02 -1.94"
+   }
+  },
+  "claude.night-bus": {
+   "of": 8,
+   "pins": {
+    "default": "c64cc1b87d19562a -21.88 -8.51",
+    "age 0, wow 1, warmth 0": "be458cc64095ac63 -23.03 -8.26",
+    "mix 0": "79c635a07b5bf57e -22.95 -9.98",
+    "age 1, wow 0, warmth 1": "a403617656b611a3 -19.59 -9.44",
+    "mix 1": "9eeb0c29ebc301f4 -20.82 -8.51",
+    "every knob swept": "43e0f9b742ddc4f2 -21.8 -7.5",
+    "at 44.1 kHz": "8f0591d43d900282 -20.46 -8.33",
+    "at 96 kHz": "24d2f6497015aac3 -23.49 -9.41"
+   }
+  }
+ }
+}

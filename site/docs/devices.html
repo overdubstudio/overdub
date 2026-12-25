@@ -223,7 +223,7 @@ is four beats (a kernel isn't told the meter). The shape is read half the smooth
 is centred where it's drawn.</li>
 <li><strong>At the defaults it is bypass</strong>, bit for bit (the volume lane flat at the top, the others off). Presets: Pump
 (quarter notes), Pump (eighths), Gate (sixteenths), Stutter, Swell over a bar, Auto-pan, Filter wobble (eighths),
-Half-time duck. <code>tools/shaper-test.js</code> holds it to all of this.</li>
+Half-time duck. <code>tools/lab/shaper.js</code> holds it to all of this.</li>
 </ul>
 <h2 id="gaffer-tape-coremultiband-three-bands-up-and-down"><a class="h-link" href="#gaffer-tape-coremultiband-three-bands-up-and-down">Gaffer Tape (core.multiband): three bands, up and down</a></h2>
 <p>The three-band compressor producers put on everything: in each band it lifts the quiet detail up (upward compression,
@@ -266,7 +266,7 @@ a top end that bites (the lift stays at most 30 dB). At 100% each the arithmetic
 <li><strong>Presets</strong>: Full depth (the classic, all of it, a decibel up), Glue (bus), Drum smash, Vocal presence, Bass
 tighten, Subtle 30%, and for bass music Bass density (60% in, upward 60%) and Drum density (50%, downward 130%),
 each about 1 LU up on the test signals. Full depth, Drum smash and Vocal presence come out 1 to 3 LU louder on drums, the crest factor
-down; Glue, Subtle and Bass tighten stay within a decibel or so of the input. <code>tools/multiband-test.js</code> holds it to
+down; Glue, Subtle and Bass tighten stay within a decibel or so of the input. <code>tools/lab/multiband.js</code> holds it to
 all of this.</li>
 <li><strong>The window says what it does</strong>: while the song plays, the loudness out against in (in LU, large, in the warning
 ink when it takes a decibel or more off), In and Out meters, and each band held or lifted, all worked out on the
@@ -310,7 +310,7 @@ after it catches. Its latency, 27.5 samples, is declared.</li>
 band-limited: within 0.1 LU on the house's test signals.</li>
 <li><strong>Presets</strong>: Drum bus clip (4 dB into -3 dBFS), Master clip (+3) and Master clip (+6) (into -1 dBFS, for in front
 of Red Line), Bass grit (14 dB into tape, 60% in). The loud master is Clip Lamp, then Red Line at -1 dBTP, then the
-master's clean ceiling (<code>master.set { clip: 'clean' }</code>). <code>tools/clipper-test.js</code> holds it to this.</li>
+master's clean ceiling (<code>master.set { clip: 'clean' }</code>). <code>tools/lab/clipper.js</code> holds it to this.</li>
 </ul>
 <h2 id="sandbag-coreclubkit-a-club-kit-for-bass-music"><a class="h-link" href="#sandbag-coreclubkit-a-club-kit-for-bass-music">Sandbag (core.clubkit): a club kit for bass music</a></h2>
 <p>A synthesized drum kit for dubstep, riddim, drum and bass and melodic bass, on the GM map (the riser on note 34, the
@@ -324,7 +324,7 @@ short <code>room</code> whose highs die first. <strong>Hats</strong>: two struck
 a closed stroke chokes an open one). Toms, the crash and ride (metal.js's FDN), the riser and the impact.</li>
 <li><strong>KIT</strong> (<code>DUBSTEP</code>, <code>RIDDIM</code>, <code>DNB</code>, <code>MELODIC</code>) sets each piece's character; <code>tune</code> moves everything but the kick,
 <code>decay</code> every ring, <code>width</code> the hats and cymbals; <code>clip</code> (on) is a 2x soft clipper on the kit, set per kit; <code>level</code>.</li>
-<li>Measured (<code>tools/clubkit-test.js</code>): the kick peaks 1.3-1.8 ms in with a crest of 10.3-11.2 dB over 100 ms and a tail
+<li>Measured (<code>tools/lab/clubkit.js</code>): the kick peaks 1.3-1.8 ms in with a crest of 10.3-11.2 dB over 100 ms and a tail
 within 15 cents of its note; the snare peaks 0.4 ms in, crest 12.3-13.8 dB, its highs ringing 0.23-0.29 s; the hats
 carry their body under 2.5 kHz and a top as strong (12-20 kHz within 1 dB of 150-600 Hz, centroid about 5.4 kHz) and
 correlate 0.30; every piece ends 60 dB under its peak; the drum phrase plays at -17.9 to -18.5 LUFS. Presets: Dubstep, Riddim, Drum and bass, Melodic. The groove library's Dubstep style plays on it.</li>
@@ -625,7 +625,7 @@ plays the phrase on a track through the mixer, -17.8 and -1.6). The hardest snar
 4 to 6 dB, the hardest open hat by 3; anything under 0.7 passes untouched.</li>
 <li><strong>At other sample rates</strong> the kernel converts from 48 kHz with the same interpolator.</li>
 </ul>
-<p><code>tools/drumkit-test.js</code> holds it to all of this, and the golden scene <code>inst:core.drumkit#e590dc685420</code> pins its render.</p>
+<p><code>tools/lab/drumkit.js</code> holds it to all of this, and the golden scene <code>inst:core.drumkit#e590dc685420</code> pins its render.</p>
 <h2 id="rusty-brushes-corebrushkit-brushes-and-mallets"><a class="h-link" href="#rusty-brushes-corebrushkit-brushes-and-mallets">Rusty Brushes (<code>core.brushkit</code>): brushes and mallets</a></h2>
 <p>Big Rusty Drums (Karoryfer Samples, CC0 1.0): a big kit Zygmunt Szpaderski made in Poland, probably in the early
 1980s, recorded with brushes, mallets and sticks. Overdub plays the brushes and mallets, which Virtuosity Kit doesn't
@@ -662,7 +662,7 @@ soft brush strokes are quiet, not noisy) and phase coherence (a spaced pair over
 noise is uncorrelated between the mics, about -3 dB summed to mono, not a mic out of phase). Its round robins are
 for the listening room: four layers' two strokes are 1.6 to 2.2 dB apart.</li>
 </ul>
-<p><code>tools/drumkit-test.js</code> holds it to all of this, and the golden scene <code>inst:core.brushkit#653ce5fbd513</code> pins its render.</p>
+<p><code>tools/lab/drumkit.js</code> holds it to all of this, and the golden scene <code>inst:core.brushkit#653ce5fbd513</code> pins its render.</p>
 <h2 id="hand-crate-corehandkit-hand-percussion"><a class="h-link" href="#hand-crate-corehandkit-hand-percussion">Hand Crate (<code>core.handkit</code>): hand percussion</a></h2>
 <p>VCSL's hand and aux percussion (the Versilian Community Sample Library, Versilian Studios, CC0 1.0), through VCSL's
 stereo pair. <code>app/src/devices/builtin/handkit.js</code> on the same kernel as Rusty Brushes (<code>drumsampler.js</code>); the samples
@@ -695,7 +695,7 @@ kernel evens them) and the tambourine roll's two layers, 8.3 dB apart (the rubri
 phase coherence (a spaced pair over small, bright percussion, the high bongo, the tambourines and the woodblock:
 r from -0.2 to 0.2, not a mic out of phase).</li>
 </ul>
-<p><code>tools/drumkit-test.js</code> holds it to all of this, and the golden scene <code>inst:core.handkit#a449e40fb8b4</code> pins its render.</p>
+<p><code>tools/lab/drumkit.js</code> holds it to all of this, and the golden scene <code>inst:core.handkit#a449e40fb8b4</code> pins its render.</p>
 <h2 id="rusty-sticks-coremetalkit-a-metal-kit"><a class="h-link" href="#rusty-sticks-coremetalkit-a-metal-kit">Rusty Sticks (<code>core.metalkit</code>): a metal kit</a></h2>
 <p>Big Rusty Drums (Karoryfer Samples, CC0 1.0), the kit Rusty Brushes plays, hit hard with sticks: each drum is its close mic panned to its place
 in Studio A's layout plus the overhead pair, the hats and cymbals the same with the overheads louder. <code>app/src/devices/builtin/metalkit.js</code>;
@@ -718,7 +718,7 @@ the hats 0.15, the kick 0.1.</li>
 <li><strong>Levels and presets.</strong> A level for the kick, snare, hats, toms, ride, crashes and China; the drum phrase measures -16.7 LUFS, -1.4 dBTP.
 Modern (the defaults), Natural (no trigger, more room), Tight (TIGHT 10, the room low).</li>
 </ul>
-<p><code>tools/metalkit-test.js</code> holds it to this; the golden scenes <code>inst:core.metalkit#9e0becc0ce4f</code> and its <code>:trigger</code> twin pin its render.</p>
+<p><code>tools/lab/metalkit.js</code> holds it to this; the golden scenes <code>inst:core.metalkit#9e0becc0ce4f</code> and its <code>:trigger</code> twin pin its render.</p>
 <h2 id="drum-riser-coredrumbus-a-drum-bus"><a class="h-link" href="#drum-riser-coredrumbus-a-drum-bus">Drum Riser (<code>core.drumbus</code>): a drum bus</a></h2>
 <p>What a record's drum bus does, as one insert on the drum track (the studio has no sends, so the parallel paths are inside it):
 <code>app/src/devices/builtin/drumbus.js</code>.</p>
@@ -732,7 +732,7 @@ in parallel, lined up with the main path.</li>
 <li><strong>MIX</strong> and <strong>OUTPUT</strong>. It declares 23 samples of latency. At its defaults it is within 0.3 LU of bypass. Presets: Modern (the snare's
 crest from 15.4 to 12.6 dB), Room, Smash, Glue.</li>
 </ul>
-<p><code>tools/drumbus-test.js</code> holds it to this; the golden scene <code>fx:core.drumbus</code> pins its render.</p>
+<p><code>tools/lab/drumbus.js</code> holds it to this; the golden scene <code>fx:core.drumbus</code> pins its render.</p>
 <h2 id="half-stack-iso-cab-and-y-cable-corestack-corecab-corebassrig-a-guitar-amp-that-renders"><a class="h-link" href="#half-stack-iso-cab-and-y-cable-corestack-corecab-corebassrig-a-guitar-amp-that-renders">Half Stack, Iso Cab and Y Cable (core.stack, core.cab, core.bassrig): a guitar amp that renders</a></h2>
 <p>A high-gain head into a measured 4x12, as a kernel. The canonical render, the agent's render_and_measure and the
 studio hear the same amp, within the house's -90 dB. (So do the Guitar Studio's amps, below: every one is on the
@@ -793,7 +793,7 @@ allocates in <code>process()</code>.</li>
 <li><strong>The bank.</strong> Kernel data, <code>data: { aachen }</code> (<code>ROOMS_HASH</code>; 3.3 MB on the wire for all six rooms, 4.6 MB as
 .odk). Each room's IR is 24-bit (DECAY can lift its last seconds 30 dB, and 16 bits' floor would come up with them),
 its direct sound removed with a 1 ms ramp, and its header carries the fit and what the card says (<code>ROOM_INFO</code>, held
-to the header by tools/rooms-test.js). Built by <code>node tools/fetch-kits.js --only air-rooms</code> from
+to the header by tools/lab/rooms.js). Built by <code>node tools/fetch-kits.js --only air-rooms</code> from
 <code>tools/kits/air-rooms.js</code>; frozen once it ships: a better fit is a new room in a new bank, never a changed one.
 Until the bank arrives, or on a server without it, the input passes through unchanged and the rack says so
 (<code>dataSays</code>).</li>
@@ -803,7 +803,7 @@ darker, shorter top), LOW CUT (20-1000 Hz, 120 by default), WIDTH (mono to as me
 Stairwell's law, 0.22 by default). DECAY bends the measured room itself: its taps go through a short-time transform
 and every frequency's decay is stretched by DECAY over its own measured T30 (at most 30 dB of lift), and the tail's
 T60s follow the room's T30s times DECAY, so DECAY 0.5 halves each octave's T30 and 2 about doubles it (1.6-2.8x;
-<code>rooms-test</code>). A new ROOM or DECAY is a new set of taps: the second wet path is prepared over a few quanta, the input
+<code>tools/lab/rooms.js</code>). A new ROOM or DECAY is a new set of taps: the second wet path is prepared over a few quanta, the input
 moves to it over 50 ms (a linear crossfade of the input, so the two add up to it), and the old path rings out what it
 was given, in the room it was given it, then fades. A change while the other path still rings fades that one first;
 one during a handoff waits for it. <code>trails: true</code>, <code>tail: 12</code>, no declared latency: the dry path is exact.</li>
@@ -945,7 +945,7 @@ DYNAMICS.</li>
 sample, where the kit has one, sounds at the level the note had decayed to.</li>
 <li><strong>Voices and the pedal are the host's:</strong> <code>poly</code> of them, the oldest stolen; note-offs wait while the sustain pedal
 is down.</li>
-<li><code>tools/sampler-test.js</code> holds every one of those to a kit of sine waves.</li>
+<li><code>tools/lab/sampler.js</code> holds every one of those to a kit of sine waves.</li>
 </ul>
 <h2 id="a-big-instrument-light-table-corewavetable"><a class="h-link" href="#a-big-instrument-light-table-corewavetable">A big instrument: Light Table (<code>core.wavetable</code>)</a></h2>
 <p>Light Table is the wavetable synth: two oscillators that sweep through tables of single-cycle frames, a sub, noise,
@@ -958,7 +958,7 @@ worked example of three things a big kernel needs. The design note, with every p
 put the data in one self-contained function (no imports, nothing from the module's scope) and paste the function's
 source into the kernel: <code>const LT = (${lightTables})(bank);</code>, with any data it needs as a literal (the AKWF bank,
 packed to keep the kernel under 256 KB). The page imports the same function
-(<code>app/src/devices/builtin/wavetables.js</code>) to draw what plays. <code>tools/wavetable-test.js</code> checks that the kernel
+(<code>app/src/devices/builtin/wavetables.js</code>) to draw what plays. <code>tools/lab/wavetable.js</code> checks that the kernel
 carries it verbatim.</li>
 <li><strong>Big data, built lazily.</strong> The tables are built in the worklet. The frames nearest the playing position are built
 first, at once, and the rest four a block, so changing a table never holds the audio thread. Each instance holds

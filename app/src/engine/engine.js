@@ -121,8 +121,8 @@
 // audition since the stop, or hears its input (a monitored mic or guitar), keeps ringing; input that starts during the
 // fade (listened for every 20 ms) brings its strip straight back, unrenewed. Play during the fade brings the strips
 // straight back; play during the renew waits for it (a few hundred ms at most), and a stop or the killswitch meanwhile
-// cancels the waiting play. tools/stopping-test.js
-// holds every demo song to silence (-60 dBFS) 3.5 s after Stop. The killswitch is the instant version.
+// cancels the waiting play. tools/stuck-test.js
+// holds two demo songs to silence (-60 dBFS) 3.5 s after Stop. The killswitch is the instant version.
 //
 // The killswitch: engine.silence(). One function every panic path calls (the transport's button and Shift+Esc, an
 // agent, a test). It stops the transport (a 'transport' stop, so A/B and recording end the usual way), takes the

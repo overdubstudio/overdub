@@ -10,6 +10,7 @@
 //      against no map; the live transport's notes on a map, across segment boundaries, a loop wrap and a seek.
 //   node tools/tempomap-test.js
 import { open, tally } from './pw.js';
+import { fast } from './fast-clock.js';
 import { mapSec } from '../app/src/core/music.js';
 import { renderSong } from '../app/src/engine/node/render.js';
 import { sha256 } from '../app/src/engine/node/io.js';
@@ -49,7 +50,7 @@ function constantPair() {
 }
 
 /* ------------------------------------------------------------------ Chromium */
-const { page, errors, close } = await open('/tools/engine-test.html');
+const s = await open('/tools/engine-test.html'), { page, errors, close } = s;
 try {
   const b64 = (f) => Buffer.from(f.buffer, f.byteOffset, f.byteLength).toString('base64');
   const unb64 = (s) => { const b = Buffer.from(s, 'base64'); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
@@ -98,6 +99,8 @@ try {
   }
   // live: the transport on a map. Short segments (one beat each, 150..260 BPM) so a few seconds cross many of them,
   // then a loop that wraps across them, then a seek into the middle of one
+  // On the fast clock: where the notes go is the engine's arithmetic, and a busy machine made them late here
+  await fast(s);
   const live = await page.evaluate(async ({ kernel }) => {
     const E = await import('/app/src/engine/engine.js');
     const S = await import('/app/src/core/store.js');
@@ -127,7 +130,13 @@ try {
         await sleep(10);
         if (seekTo != null && sought == null && engine.ctx.currentTime > c0 + secs / 2) { sought = ons.length; engine.seek(seekTo); }
       }
-      const beat = engine.beat, bpm = engine.clock.bpm();
+      // the song runs on between two reads: a pair that straddles a segment's edge says nothing, so read again
+      let beat, bpm;
+      for (let i = 0; i < 20; i++) {
+        beat = engine.beat;
+        bpm = engine.clock.bpm();
+        if (Math.floor(engine.beat) === Math.floor(beat)) break;
+      }
       engine.stop();
       await engine.dispose();
       return { ons, sought, beat, bpm };

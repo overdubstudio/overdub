@@ -22,7 +22,9 @@
 //   ... --only <name>                   the same: just the kits whose recipe name or repo contains <name>
 //
 // The downloads are cached in tools/.out/kits-cache/ (by SHA-256; KITS_CACHE=<dir> puts them elsewhere), so a rebuild
-// is offline. The build is deterministic: the same upstream bytes give the same .odk bytes (integer arithmetic only,
+// is offline. With KITS_CACHE set the finished kits are kept there too (built/, by the hash the device pins), and a
+// checkout without them copies them from it, held to that hash, instead of building the same bytes again: the CI
+// machine starts every run from a clean checkout. The build is deterministic: the same upstream bytes give the same .odk bytes (integer arithmetic only,
 // fixed key order), so the hash a device pins (KIT_HASH in app/src/devices/builtin/drumkit.js) is reproducible by
 // anyone with this script.
 import fs from 'node:fs';
@@ -397,6 +399,31 @@ const KITS = [[KIT_RECIPE, KIT_HASH, build], [UPRIGHT_RECIPE, UPRIGHT_HASH, buil
   [CABS_RECIPE, CABS_HASH, buildCabBank],
   [AIR_RECIPE, ROOMS_HASH, buildRoomBank]];
 
+// The finished kits beside the downloads, only where KITS_CACHE names a place that outlives the checkout. Both files are
+// checked on the way back (the .odkz by what it unpacks to), so a damaged copy is built over, never used.
+const BUILT = process.env.KITS_CACHE ? path.join(CACHE, 'built') : null;
+function keepBuilt(file) {
+  if (!BUILT) return;
+  fs.mkdirSync(BUILT, { recursive: true });
+  for (const f of [file, file + 'z']) {
+    const to = path.join(BUILT, path.basename(f)), part = `${to}.${process.pid}`;
+    fs.copyFileSync(f, part, fs.constants.COPYFILE_FICLONE);
+    fs.renameSync(part, to);
+  }
+}
+function fromBuilt(file, pinned) {
+  if (!BUILT) return false;
+  const kept = path.join(BUILT, path.basename(file));
+  try {
+    if ('sha256-' + sha256(fs.readFileSync(kept)) !== pinned || 'sha256-' + sha256(unpackOdk(fs.readFileSync(kept + 'z'))) !== pinned) return false;
+  } catch {
+    return false;
+  }
+  fs.mkdirSync(KITS_DIR, { recursive: true });
+  for (const [from, to] of [[kept, file], [kept + 'z', file + 'z']]) fs.copyFileSync(from, to, fs.constants.COPYFILE_FICLONE);
+  return true;
+}
+
 async function one(recipe, pinned, make, { check, verify, rebuild }) {
   const file = path.join(ROOT, 'app', dataFile(pinned));
   if (check) {
@@ -421,7 +448,12 @@ async function one(recipe, pinned, make, { check, verify, rebuild }) {
     console.log(`  here already (${path.relative(ROOT, file)}): wrote its .odkz; ${sizes(s)}`);
     return 0;
   }
-  // Not here: the download cache alone first (a full cache rebuilds the kit with no network, and proves it still builds
+  // Not here: a build of this same hash kept from an earlier run, if there is one
+  if (!rebuild && fromBuilt(file, pinned)) {
+    console.log(`  built before, the pinned bytes: copied ${path.relative(ROOT, file)} and its .odkz`);
+    return 0;
+  }
+  // Then the download cache alone (a full cache rebuilds the kit with no network, and proves it still builds
   // byte for byte), then the copy the site serves (held to the pin), and upstream only for a kit no site has yet.
   // --rebuild goes to upstream's files whatever the cache or the site hold.
   let r = null;
@@ -440,6 +472,7 @@ async function one(recipe, pinned, make, { check, verify, rebuild }) {
         fs.mkdirSync(KITS_DIR, { recursive: true });
         const s = writePacked(file, got.bytes);
         fs.writeFileSync(file, got.bytes);
+        keepBuilt(file);
         console.log(`  the published kit, the pinned bytes (${got.url}): wrote ${path.relative(ROOT, file)} and its .odkz; ${sizes(s)}`);
         return 0;
       }
@@ -464,6 +497,7 @@ async function one(recipe, pinned, make, { check, verify, rebuild }) {
     console.log(`  FAIL the build is ${r.hash}; the device pins ${pinned}`);
     return 1;
   }
+  keepBuilt(outFile);
   console.log('  ok the build is the pinned kit, byte for byte');
   return 0;
 }

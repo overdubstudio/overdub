@@ -44,6 +44,7 @@ export function onsetEnvelope(x, sr) {
   const norm = 2 / hannSum, half = N_FFT / 2;
   const frameInto = (f, buf) => { // windowed frame f (centred on f * HOP) into buf
     const s0 = f * HOP - half;
+    if (s0 >= 0 && s0 + N_FFT <= x.length) { for (let i = 0; i < N_FFT; i++) buf[i] = x[s0 + i] * hann[i]; return; }
     for (let i = 0; i < N_FFT; i++) { const k = s0 + i; buf[i] = k >= 0 && k < x.length ? x[k] * hann[i] : 0; }
   };
   const take = (f, L, pow) => {

@@ -1,8 +1,6 @@
 // The live room's checks: copy and agents [stream G] (docs/research/LIVE-ROOM-MODE.md §11.9, the rules of §10).
-// Run by tools/liveroom-test.js (ONLY=copy), whose header says what a checks module exports.
-//
-// The rules live here, and other checks use them (loadLines, renders, breaks, scanCode, NEVER, sentences). Holding them
-// to every line is test/unit/liveroom-lines.test.js:
+// No checks of its own: the rules live here, and other checks use them (loadLines, renders, breaks, scanCode, NEVER,
+// sentences). Holding them to every line is test/unit/liveroom-lines.test.js:
 //   1. every line in app/src/core/liveroom/lines/*.js, rendered with sample vars and with another set (and not
 //      throwing with none), keeps §10.1 and §10.2: no never-says word (as a word, in any case, plurals too), two sentences at most (the
 //      tape box's note.*: three), no exclamation mark or emoji, a real minus (−) and a space before a unit, house
@@ -12,17 +10,13 @@
 //      family a template names: `door.slate.${place}`)
 //   3. agents: get_project's summary has the room's and the sheet's lines; the agent tools stay 40, the ten new ops
 //      are in apply_ops's hint and examples, and acoustic is a target
-// In muted Chromium (?room):
-//   4. the in-app agent's say appears in the talkback with a Claude byline in cool ink; the house's lines unsigned
+// (The in-app agent's say in the talkback, signed, the house's lines unsigned: checks-stage.js.)
 //
 // A failure names the file, the id, the rule and the text, so the stream that owns the line can rewrite it (lines
 // belong to their streams: this check never edits them).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-
-export const name = 'copy';
-export const pages = true;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const LINES_DIR = path.join(ROOT, 'app/src/core/liveroom/lines');
@@ -149,31 +143,4 @@ export function scanCode(defined) {
     }
   }
   return { says, families, anywhere };
-}
-
-export async function run(T, ctx) {
-  // 4. the talkback, in muted Chromium
-  if (!ctx.pages) return;
-  const { openRoom } = await import('./harness.js');
-  const s = await openRoom('/app/?room', { name: 'copy' });
-  try {
-    await s.page.waitForFunction(() => window.overdub?.liveRoom?.isOpen?.() && document.querySelector('.lr-talkback'), null, { timeout: 20000 });
-    const read = () => s.E(() => {
-      const tb = [...document.querySelectorAll('.lr-talkback')].find((x) => x.offsetParent) || document.querySelector('.lr-talkback');
-      const by = tb?.querySelector('.lr-tb-by .by');
-      return { line: tb?.querySelector('.lr-tb-line')?.textContent || '', by: by ? { text: by.textContent, agent: by.classList.contains('by-agent'), color: getComputedStyle(by).color } : null, ink: getComputedStyle(document.documentElement).getPropertyValue('--agent').trim() };
-    });
-    await s.E(() => window.overdub.liveRoom.say('The chorus is in.'));
-    const house = await read();
-    const r = await s.E(() => window.overdub.tools.run('say', { text: 'The bridge could go before the last chorus.' }, { by: 'claude' }));
-    await s.E(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res))));
-    const agent = await read();
-    const hex = (c) => { const m = String(c).match(/\d+/g); return m ? '#' + m.slice(0, 3).map((x) => (+x).toString(16).padStart(2, '0')).join('') : c; };
-    T.ok(house.line === 'The chorus is in.' && !house.by, `the house's line is in the talkback, unsigned ("${house.line}", ${house.by ? `signed ${house.by.text}` : 'no byline'})`);
-    T.ok(r?.ok && /talkback/.test(r.where || '') && agent.line === 'The bridge could go before the last chorus.' && agent.by?.text === 'Claude' && agent.by.agent && hex(agent.by.color) === agent.ink.toLowerCase(),
-      `the in-app agent's say is in the talkback with a Claude byline in cool ink ("${agent.line}", ${agent.by ? `${agent.by.text}, ${hex(agent.by.color)} (--agent ${agent.ink})` : 'unsigned'}; ${r?.where || r?.error})`);
-    const n = await s.E(() => window.overdub.tools.list().length);
-    T.ok(n === 40, `the studio has 40 agent tools with the room open (${n})`);
-    T.ok(!s.errors.length, `the copy check's page: no page errors${s.errors.length ? `: ${s.errors.slice(0, 2).join(' | ')}` : ''}`);
-  } finally { await s.close(); }
 }

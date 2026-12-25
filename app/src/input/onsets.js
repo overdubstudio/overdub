@@ -20,7 +20,7 @@
 //         the last one starts afresh
 //     finder.reset()
 
-import { yin, ftom } from './pitch.js';
+import { yin, ftom, differences } from './pitch.js';
 
 export function createNoteFinder({ sr = 48000, lo = 70, hi = 1300, floorDb = -52, win: winLen = null, unpitched = false, pitch = true } = {}) {
   const H = Math.max(32, Math.round(sr * 0.004));          // a hop: 4 ms
@@ -114,11 +114,11 @@ function dips(buf, sr, lo, hi) {
   if (!sc) { sc = { x: new Float32Array(N), d: new Float32Array(W) }; DIPS.set(N, sc); }
   const x = sc.x, d = sc.d;
   for (let i = 0; i < N; i++) x[i] = (buf[2 * i] + buf[2 * i + 1]) * 0.5;
+  const df = differences(x, W, maxT + 1);
   let sum = 0;
   d[0] = 1;
   for (let t = 1; t <= maxT + 1; t++) {
-    let a = 0;
-    for (let i = 0; i < W; i++) { const v = x[i] - x[i + t]; a += v * v; }
+    const a = df[t];
     sum += a;
     d[t] = sum > 0 ? (a * t) / sum : 1;
   }

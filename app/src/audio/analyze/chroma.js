@@ -21,7 +21,11 @@ function peaksOf(x, sr, hop, lo, hi) {
   const kLo = Math.max(2, Math.floor(lo / bin)), kHi = Math.min(nb - 3, Math.ceil(hi / bin));
   const re = new Float64Array(N), im = new Float64Array(N), magA = new Float64Array(nb), magB = new Float64Array(nb);
   const out = [];
-  const fill = (f, buf) => { const s0 = f * hop - N / 2; for (let i = 0; i < N; i++) { const k = s0 + i; buf[i] = k >= 0 && k < x.length ? x[k] * hann[i] : 0; } };
+  const fill = (f, buf) => {
+    const s0 = f * hop - N / 2;
+    if (s0 >= 0 && s0 + N <= x.length) { for (let i = 0; i < N; i++) buf[i] = x[s0 + i] * hann[i]; return; }
+    for (let i = 0; i < N; i++) { const k = s0 + i; buf[i] = k >= 0 && k < x.length ? x[k] * hann[i] : 0; }
+  };
   const pick = (f, mag) => {
     let mx = 0;
     for (let k = kLo; k <= kHi; k++) if (mag[k] > mx) mx = mag[k];

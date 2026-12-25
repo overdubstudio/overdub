@@ -53,6 +53,9 @@ jobs:
       - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
         with:
           install_args: node
+          # Node stays on this machine between runs. The action's cache packed up every tool on it (2 min 15 s a run),
+          # under a key only the branch that saved it can read
+          cache: false
 
       # the downloads kept on the machine, outside the workspace, as deploy-live keeps them
       - name: Build the sampled kits this commit names
@@ -71,6 +74,7 @@ jobs:
         shell: bash
         env:
           REQUIRE_ALL: '1'
+          SUITE_TIMES: ${{ github.workspace }}/../overdub-suite-times
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = push ]; then pick=(--changed origin/main); else pick=(); fi

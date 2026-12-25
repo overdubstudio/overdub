@@ -838,7 +838,7 @@ strip out and back in (8 ms each way), except a chain swapped for one that share
 whole stack for another's): the new path is wired beside the old one behind its own tail gain and the two crossfade
 linearly over 30 ms, so a swap while you play has no gap. A device whose build fails live (it throws, or isn't ready
 in `BUILD.ready`, 8 s) plays its stand-in and is built again `BUILD.retry` (10 s) later, up to `BUILD.tries` (3) more
-times; offline a stand-in stays what it is (`tools/liveroom/checks-rig.js` checks the retry). Notes are read by a lookahead scheduler (`engine/schedule.js`; 25 ms tick,
+times; offline a stand-in stays what it is (`tools/liveroom/checks-stage.js` checks the retry). Notes are read by a lookahead scheduler (`engine/schedule.js`; 25 ms tick,
 120 ms ahead) each tick, so editing notes never rebuilds anything. `render` builds the same graph in an
 OfflineAudioContext with the same functions, so what an agent measures is what the human hears.
 
@@ -885,7 +885,7 @@ Timing rules (`engine/engine.js` header; checked in `tools/engine-test.js`):
   still over -50 dBFS fades out over 1 s (a gain only live strips have, `Strip.calmDown`) and is renewed like the
   killswitch renews it, then comes back up; the master too when it has inserts and nothing live goes through it. A
   strip that took a live note or an audition since the stop, or hears its input (listened for through the fade), is
-  left alone, and so is the strip live input monitors through (`engine.monitored`), sounding or not; play during the fade brings it straight back. `tools/stopping-test.js` holds every demo song to -60 dBFS
+  left alone, and so is the strip live input monitors through (`engine.monitored`), sounding or not; play during the fade brings it straight back. `tools/stuck-test.js` holds every demo song to -60 dBFS
   3.5 s after Stop.
 - **Held keys.** The keys the musician holds (`liveNoteOn`) are theirs. The song's end, an agent's
   `stop({ live: false })`, a seek or a play from elsewhere let the transport's notes go (one by one on an instrument

@@ -44,6 +44,24 @@ export const ftom = (f) => 69 + 12 * Math.log2(f / 440);
 export const dbOf = (x) => 20 * Math.log10(Math.max(1e-9, x));
 export function rms(x, a = 0, b = x.length) { let s = 0; for (let i = a; i < b; i++) s += x[i] * x[i]; return Math.sqrt(s / Math.max(1, b - a)); }
 
+// YIN's difference function: out[t] = Σ (x[i] − x[i + t])² over the first W samples, for t = 1..maxT. Four lags at a
+// time (each its own sum, in the same order as alone: the same numbers, in about a third of the time)
+const DIFF = new Float64Array(8192);
+export function differences(x, W, maxT) {
+  const out = maxT < DIFF.length ? DIFF : new Float64Array(maxT + 1);
+  let t = 1;
+  for (; t + 3 <= maxT; t += 4) {
+    let a = 0, b = 0, c = 0, d = 0;
+    for (let i = 0; i < W; i++) {
+      const v = x[i], p = v - x[i + t], q = v - x[i + t + 1], r = v - x[i + t + 2], s = v - x[i + t + 3];
+      a += p * p; b += q * q; c += r * r; d += s * s;
+    }
+    out[t] = a; out[t + 1] = b; out[t + 2] = c; out[t + 3] = d;
+  }
+  for (; t <= maxT; t++) { let a = 0; for (let i = 0; i < W; i++) { const v = x[i] - x[i + t]; a += v * v; } out[t] = a; }
+  return out;
+}
+
 const SCRATCH = new Map(); // N -> { x, d }
 export function yin(buf, sr, { lo = 50, hi = 1400, out = {}, thresh = 0.15, hint = 0, hintAp = 0.35 } = {}) {
   out.hz = 0; out.ap = 1; out.conf = 0; out.sure = false; out.hinted = false;
@@ -57,11 +75,11 @@ export function yin(buf, sr, { lo = 50, hi = 1400, out = {}, thresh = 0.15, hint
   for (let i = 0; i < N; i++) { const v = (buf[2 * i] + buf[2 * i + 1]) * 0.5; x[i] = v; e += v * v; }
   if (Math.sqrt(e / N) < 0.0015) return out;
   // the cumulative mean normalised difference d'(τ)
+  const df = differences(x, W, maxT);
   let sum = 0;
   d[0] = 1;
   for (let t = 1; t <= maxT; t++) {
-    let a = 0;
-    for (let i = 0; i < W; i++) { const v = x[i] - x[i + t]; a += v * v; }
+    const a = df[t];
     sum += a;
     d[t] = sum > 0 ? (a * t) / sum : 1;
   }
@@ -225,10 +243,10 @@ export function createPitchTracker({
     // YIN's d'(τ), its troughs, and the probability that a threshold picks each
     let nc = 0, dMin = 1, pv = 0;
     if (ex > 1e-12) {
+      const df = differences(x, W, maxT);
       let sum = 0; d[0] = 1;
       for (let tau = 1; tau <= maxT; tau++) {
-        let a = 0;
-        for (let i = 0; i < W; i++) { const v = x[i] - x[i + tau]; a += v * v; }
+        const a = df[tau];
         sum += a; d[tau] = sum > 0 ? (a * tau) / sum : 1;
       }
       let nt = 0, gmin = 2, gi = -1;
@@ -684,23 +702,39 @@ export function createTuner({ lo = 38, hi = 1400, minConf = 0.5, ...opts } = {})
 }
 
 /* ---------------------------------------------------------------- a small FFT (radix 2, in place) */
-export function fft(re, im) {
-  const n = re.length;
+// The bit-reversal swaps and every stage's twiddles, kept for each size used. The twiddles come from the recurrence
+// (not a sin and cos each), so the rounding, and with it every analysis and pitch, is what it always was.
+const plans = new Map();
+function planOf(n) {
+  const swaps = [], cr = [], ci = [];
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;
     for (; j & bit; bit >>= 1) j ^= bit;
     j ^= bit;
-    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    if (i < j) swaps.push(i, j);
   }
   for (let len = 2; len <= n; len <<= 1) {
     const ang = (-2 * Math.PI) / len, wr = Math.cos(ang), wi = Math.sin(ang);
-    for (let i = 0; i < n; i += len) {
-      let cr = 1, ci = 0;
-      for (let j = 0; j < len / 2; j++) {
-        const a = i + j, b = a + len / 2;
-        const xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
-        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
-        const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+    let r = 1, i = 0;
+    for (let j = 0; j < len / 2; j++) { cr.push(r); ci.push(i); const nr = r * wr - i * wi; i = r * wi + i * wr; r = nr; }
+  }
+  const plan = { swaps: Int32Array.from(swaps), cr: Float64Array.from(cr), ci: Float64Array.from(ci) };
+  plans.set(n, plan);
+  return plan;
+}
+export function fft(re, im) {
+  const n = re.length, { swaps, cr, ci } = plans.get(n) || planOf(n);
+  for (let s = 0; s < swaps.length; s += 2) {
+    const i = swaps[s], j = swaps[s + 1];
+    let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t;
+  }
+  // (a stage of half-size h has its h twiddles from h - 1 on)
+  for (let h = 1; h < n; h <<= 1) {
+    for (let i = 0; i < n; i += 2 * h) {
+      for (let a = i, w = h - 1; a < i + h; a++, w++) {
+        const b = a + h, c = cr[w], d = ci[w], rb = re[b], ib = im[b], ra = re[a], ia = im[a];
+        const xr = rb * c - ib * d, xi = rb * d + ib * c;
+        re[b] = ra - xr; im[b] = ia - xi; re[a] = ra + xr; im[a] = ia + xi;
       }
     }
   }

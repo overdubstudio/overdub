@@ -162,22 +162,13 @@ describe('the steady tuner', () => {
 
 // moved from tools/input-test.js, with the sweep across a guitar's and a bass's range (seconds of Node) staying there
 describe('tuner, on plucked strings', () => {
-  test("nine tunings' open strings, plucked in turn, each read as its note on its own string", () => {
+  test("three tunings' open strings, plucked in turn, each read as its note on its own string", () => {
     const T = checks();
     // the strings, read in turn: each tuning's open strings, plucked one after another, name themselves
     const sr = 48000,
       bad = [];
-    for (const id of [
-      'standard',
-      'drop-d',
-      'd-standard',
-      'drop-c',
-      'b-standard',
-      'drop-b',
-      'drop-a',
-      '7-standard',
-      '7-drop-a',
-    ]) {
+    // (the highest, the lowest six-string and the lowest of all: every other tuning's strings lie between theirs)
+    for (const id of ['standard', 'drop-a', '7-drop-a']) {
       const t = TUNER_TUNINGS[id],
         at0 = 0.5,
         len = at0 + t.strings.length * 1.0 + 1,
@@ -205,7 +196,7 @@ describe('tuner, on plucked strings', () => {
     }
     T.ok(
       !bad.length,
-      `tuner: nine tunings' open strings (E standard to a seven-string's drop A), plucked in turn, each read as its note on its own string${bad.length ? '; wrong: ' + bad.slice(0, 4).join('; ') : ''}`,
+      `tuner: three tunings' open strings (E standard, drop A, a seven-string's drop A), plucked in turn, each read as its note on its own string${bad.length ? '; wrong: ' + bad.slice(0, 4).join('; ') : ''}`,
     );
     T.done();
   });

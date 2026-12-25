@@ -46,7 +46,7 @@ const XFADE = 0.03;      // seconds a whole chain swapped live crossfades over
 // effect passes its input through: a guitar amp that failed is the dry signal) and is built again `retry` ms later,
 // up to `tries` more times, on its own (the strip syncs itself then) or at the next change to the strip, live only. A
 // missing device isn't retried: defining it changes what it's built as (wantKey). Exported for the checks
-// (tools/liveroom/checks-rig.js shortens them).
+// (tools/liveroom/checks-stage.js shortens them).
 export const BUILD = { ready: 8000, retry: 10000, tries: 3 };
 
 // What a device id should be built as right now: 'id@version', 'held:id:hash' or 'missing:id'. (Held first: a song's

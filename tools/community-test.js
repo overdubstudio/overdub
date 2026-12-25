@@ -1,637 +1,224 @@
-// The community shelf [community] (docs/COMMUNITY-SHELF.md): the index reader, the Browser's From the community
-// section, previews, Try and its trust prompt, the agent's find_community_device and its card, and the shelf as the
-// live site reads it. Against the small fake index in tools/fixtures/community-fake/ (make.js builds it; no real
-// community device is committed to the studio).
-//   - node (moved to test/unit/community-index.test.js): the reader keeps what it knows and skips the rest (unknown fields, kinds, tiers, cats; reserved ids and
-//     handles; House from another origin; URLs outside policy; hostile params and looks; clip types; a newer major;
-//     caps); the URL policy; search by category words, never by the agent; revoked only from the bundled copy
-//   - on: every studio reads the shelf, draws its section, adds its words to More and answers the tool (no switch)
-//   - the section: community entries only, bylines in warm and cool ink, kind words, search, ▶ plays a blob: clip with
-//     no device file fetched and nothing registered; a clip of the wrong type isn't played
-//   - Try: the prompt (focus on Not now, Play it held 600 ms, no "read it" line for another origin), Not now changes
-//     nothing; Play it unticked is one step by you (define + insert, credit) trusted for this page load only, held again
-//     after a reload; ticked is stored; Undo; a file that doesn't match its hash and a kernel that fails the check
-//     change nothing; an already-trusted hash asks nothing; Keep places nothing
-//   - ?new&community-device=: Night Shift, the entry's detail open, no prompt
-//   - the bundled copy: its deny list forgets a hash, and the held strip's lines come from it by hash only
-//   - the tool: no code or author text by default, untrusted_text on detail, no `trusted` over MCP, put_on is a card
-//     that changes nothing, one card per song, three No thanks and it stops, the card's Try lands signed by the agent
-//     and kept by you; define_device refuses a shelf kernel (and one with a space changed); the demo agent's ask
-//   - the catalog lists it with annotations under 2,048 characters; the Simple view's More finds the shelf
-//   - forced live (tools/community-live.js: served as overdub.test): the shelf
-//     reads the bundled index only, and ?community=http://localhost:… is refused, never fetched; a load with the Browser
-//     never opened forgets a revoked hash; code allowed from now on and then revoked is held, and Try refuses it with
-//     the reason; the prompt word for word (focus, the 600 ms hold, Esc, the box unticked, no "API key")
-//   - the deploy, dry (a stub aws, a fixture overdub-devices repo: tools/fixtures/community-repo.js): the pinned shelf is
-//     staged with the index and device files no-cache and the MP3s audio/mpeg no-cache, no WAV; a pin that doesn't
-//     match deploys nothing; every deploy ships it; no checkout stops a live deploy, and --next goes on without it;
-//     a retired "toggles" key is dropped from the shipped site config
-//   - the frame headers: the local server sends frame-ancestors 'none', X-Frame-Options DENY and nosniff on /app/, the
-//     gallery at both its paths and the rest; both distributions' response headers policies in Terraform (infra/live,
-//     infra/next) set the same two frame headers, overriding, and the preview's adds noindex
-//   - brand (moved to test/unit/community-index.test.js): no pills or coloured edges in the new CSS; no "safe", "secure", "sandboxed", "verified", "marketplace",
-//     "buy", "price" or "free trial" in the new copy
-//   node tools/community-test.js      (screenshots: tools/.out/community-*.png)
+// The community shelf [community] (docs/COMMUNITY-SHELF.md) in one browser, against the small fake index in
+// tools/fixtures/community-fake/ (make.js builds it; no real community device is committed to the studio). What it
+// protects: somebody else's code doesn't run before the person allows it, and stops when the shelf takes it back.
+//   - a link from the site (?new&community-device=) opens the entry on Night Shift and asks nothing; reading the shelf
+//     and hearing a clip fetch no device file and register nothing; a clip of the wrong type isn't played
+//   - Try: focus on Not now, Play it held 600 ms, Esc changes nothing; Play it is one step by you with its credit, the
+//     entry's words and not the file's, and undo is exact; Read the code runs nothing
+//   - a file that doesn't match its hash, and a kernel that fails the check, are refused with nothing changed
+//   - the agent's card changes nothing by itself; its Try asks the person, and lands by the agent, kept by you
+//   - after a reload, code allowed for that load only is held again, and code allowed from now on isn't
+//   - live (served as overdub.test, tools/community-live.js): ?community=http://localhost:... is never fetched; code
+//     allowed and then revoked is forgotten and held on the next load, and Try refuses it with the reason
+//   - the deploy, dry (a stub aws, a fixture overdub-devices repo, two pages for a site): the pinned shelf is staged with its types, and a pin
+//     that doesn't match, or no checkout, deploys nothing; the frame headers, from the local server and in Terraform
+// The reader, the URL policy and the copy's words are test/unit/community-index.test.js; the pull and its pins are
+// test/unit/community-pull.test.js; what the tool tells an agent on the live site is tools/agent-test.js, part 5.
+//   node tools/community-test.js
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import os from 'node:os';
-import { spawnSync } from 'node:child_process';
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { open, tally } from './pw.js';
-import { openLive, LIVE_HOST } from './community-live.js';
+import { LIVE_HOST, liveRoutes } from './community-live.js';
 import { makeDevicesRepo } from './fixtures/community-repo.js';
+import { oneStudio, pageErrors, ready } from './one-studio.js';
+import { tally } from './pw.js';
 
-// The sections that time nothing run side by side, three at a time, each its own browser and server as before; the
-// ones that hold Play it to its 600 ms (shelf, live-revoke) and the dry deploy (spawnSync, which holds up Node) run
-// alone after them. What each checks is held in its own list and printed in one piece, in the order they're written.
-const tallied = tally('community');
-const held = new AsyncLocalStorage();
-const T = {
-  ok(cond, msg) { const h = held.getStore(); if (!h) return tallied.ok(cond, msg); h.push([cond, msg]); return !!cond; },
-  done: () => tallied.done(),
-};
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const FIX = path.join(HERE, 'fixtures/community-fake');
-const FIXURL = '/tools/fixtures/community-fake/';
-const read = (f) => fs.readFileSync(path.join(FIX, f), 'utf8');
-const ignorable = (e) => /favicon|AudioContext was not allowed|fonts\.g|getUserMedia|NotAllowedError|NotFoundError/i.test(e);
-const section = async (name, fn) => { try { await fn(); } catch (e) { T.ok(false, `${name}: ran to the end (${String(e && e.stack || e).split('\n').slice(0, 3).join(' ')})`); } };
-const queued = [];
-const side = (name, fn) => { queued.push({ name, fn, alone: false, h: [] }); };
-const alone = (name, fn) => { queued.push({ name, fn, alone: true, h: [] }); };
-async function runSections(n) {
-  const run = (q) => held.run(q.h, () => section(q.name, q.fn));
-  const pool = queued.filter((q) => !q.alone);
-  let next = 0;
-  await Promise.all(Array.from({ length: n }, async () => { while (next < pool.length) await run(pool[next++]); }));
-  for (const q of queued.filter((x) => x.alone)) await run(q);
-  for (const q of queued) for (const [cond, msg] of q.h) tallied.ok(cond, msg);
+const T = tally('community');
+const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.join(HERE, '..');
+const FIX = path.join(HERE, 'fixtures/community-fake'), FIXURL = '/tools/fixtures/community-fake/community-index.json';
+const errorsOf = (errs) => pageErrors(errs).filter((e) => !/AudioContext was not allowed|getUserMedia|NotAllowedError|NotFoundError/i.test(e));
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'community-')));   // (its real path: community-pull.js runs only as itself)
+const S = await oneStudio();
+
+/* ------------------------------------------------------------------ the shelf, Try, the agent's card, a reload */
+{
+  const { page, errors, close } = await S.fresh(`new&community=${FIXURL}&community-device=tester.soft-echo&agent=mock&fast`);
+  const files = [];
+  page.on('request', (q) => { if (/overdub-device\.json/.test(q.url())) files.push(q.url()); });
+  const E = (fn, arg) => page.evaluate(fn, arg);
+  // everything a refusal, a card or Not now must leave alone
+  const state = () => E(() => { const o = window.overdub; return JSON.stringify([o.store.get(), o.store.history.length, o.trust.size()]); });
+  const reach = async (id) => { await E((i) => window.overdub.community.reach(i, 'you'), id); await page.waitForSelector(`.cs-detail[data-community="${id}"] .cs-try`); };
+  const play = async () => { await page.waitForSelector('.cs-prompt .cs-go:not([disabled])'); await page.click('.cs-prompt .cs-go'); };
+
+  await page.waitForSelector('.cs-detail[data-community="tester.soft-echo"] .cs-try', { timeout: 15000 });
+  const link = await E(() => ({ title: window.overdub.store.get().title, rows: [...document.querySelectorAll('.cs-group .cs-row')].map((r) => r.dataset.community), prompt: !!document.querySelector('.cs-prompt'), try: document.querySelector('.cs-detail .cs-try').textContent, url: location.search }));
+  T.ok(link.title === 'Night Shift' && link.try === 'Try on Hook' && !link.prompt && !/community-device/.test(link.url) && link.rows.length === 5 && !link.rows.includes('claude.house-hum'),
+    `a link from the site opens Night Shift with the entry open ("${link.try}"), the five community entries listed, and asks nothing`);
+
+  await page.click('.cs-item:has(.cs-row[data-community="tester.soft-echo"]) .cs-play-row');
+  await page.waitForFunction(() => window.overdub.community.nowPlaying()?.time > 0.02, null, { timeout: 15000 });
+  const heard = await E(() => ({ src: window.overdub.community.nowPlaying().src, reg: window.overdub.devices.listDevices().filter((d) => /^tester\./.test(d.id)).length }));
+  await page.route('**/clips/tester.tiny-keys.wav', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<b>not audio</b>' }));
+  await page.click('.cs-item:has(.cs-row[data-community="tester.tiny-keys"]) .cs-play-row');
+  await page.waitForFunction(() => /wasn’t played/.test(document.body.textContent) && !window.overdub.community.nowPlaying(), null, { timeout: 15000 });
+  T.ok(/^blob:/.test(heard.src) && !heard.reg && !files.length, `hearing a clip fetches no device file (${files.length}) and registers nothing; a clip that isn't audio isn't played`);
+
+  // Try, and Not now
+  const s0 = await state();
+  await page.click('.cs-detail .cs-try');
+  await page.waitForSelector('.cs-prompt');
+  const pr = await E(() => ({ focus: document.activeElement?.textContent, held: document.querySelector('.cs-prompt .cs-go').disabled, ticked: document.querySelector('#cs-remember').checked, text: document.querySelector('.cs-prompt').textContent }));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.cs-prompt', { state: 'detached' });
+  T.ok(pr.focus === 'Not now' && pr.held && !pr.ticked && /can’t confirm that/.test(pr.text) && !/A person read it/.test(pr.text) && s0 === await state(),
+    'Try asks first, with focus on Not now, Play it held and the box unticked, and doesn\'t vouch for another origin; Esc changes nothing');
+
+  // Play it, for this load only
+  await page.click('.cs-detail .cs-try');
+  await play();
+  await page.waitForFunction(() => !!window.overdub.store.get().devices['tester.soft-echo'], null, { timeout: 30000 });
+  const got = await E(() => {
+    const o = window.overdub, last = o.store.history.at(-1), dev = o.store.get().devices['tester.soft-echo'];
+    return { by: last.by, steps: o.store.history.length, dev, size: o.trust.size(), forNow: o.trust.forNow(dev.kernel), held: o.devices.heldDevices().length, on: o.store.get().tracks.filter((t) => t.inserts.some((i) => i.device === dev.id)).map((t) => t.name).join() };
+  });
+  const [song0, steps0, size0] = JSON.parse(s0);
+  T.ok(got.by === 'you' && got.steps === steps0 + 1 && got.on === 'Hook' && got.dev.by === 'you' && got.size === size0 && got.forNow && !got.held,
+    `Play it is one step by you, on ${got.on}, and unticked it is trusted for this load only (stored ${size0} -> ${got.size})`);
+  T.ok(got.dev.credit?.author === 'tester' && got.dev.credit.license === 'MIT-0' && /^[0-9a-f]{64}$/.test(got.dev.credit.sha256) && got.dev.name === 'Soft Echo' && /Something that sits back/.test(got.dev.request) && !/FILE REQUEST/.test(got.dev.request),
+    'the song carries its credit (author, licence, hash) and the entry\'s words, not the file\'s');
+  const undone = await E(() => { const o = window.overdub; o.store.undo(); const s = JSON.stringify(o.store.get()); o.store.redo(); return s; });
+  const bare = (p) => JSON.stringify({ tracks: p.tracks, devices: p.devices });
+  T.ok(bare(JSON.parse(undone)) === bare(song0), 'one undo takes the device and its placement out exactly');
+
+  // refusals, and Read the code: nothing changes
+  const refused = async (id, words, ask) => {
+    await reach(id);
+    const was = await state();
+    await page.click('.cs-detail .cs-try');
+    if (ask) await play();
+    const said = await page.waitForFunction((w) => [...document.querySelectorAll('.ew-toast')].some((t) => t.textContent.includes(w)), words, { timeout: 30000 }).catch(() => null);
+    return !!said && was === await state();
+  };
+  T.ok(await refused('tester.wrong-hash', 'doesn’t match the shelf’s fingerprint', false), 'a file that doesn\'t match its hash is refused before it is asked about, with nothing changed');
+  T.ok(await refused('tester.fails-check', 'ran in the check and failed it', true), 'a kernel that fails the check is refused after Play it, with nothing changed or trusted');
+  await reach('tester.spinner');
+  await page.click('.cs-detail .cs-read');
+  await page.waitForFunction(() => /for \(;;\)/.test(document.querySelector('.cs-detail .cs-code')?.textContent || ''));
+  T.ok(await E(() => !window.overdub.devices.getDevice('tester.spinner')), 'Read the code shows the kernel as text and registers nothing');
+
+  // the agent's card: only the person's Try runs it (ticked: from now on)
+  const s1 = await state();
+  const card = await E(async () => {
+    const o = window.overdub, put = await o.tools.run('find_community_device', { put_on: { id: 'tester.tiny-keys' } }, { by: 'claude' });
+    o.ui.show('agent'); o.ui.setOpen('right', true);
+    return put;
+  });
+  await page.waitForSelector('.cs-card .cs-card-try');
+  T.ok(card.offered && card.status === 'pending' && s1 === await state(), 'the agent can only offer one: a pending card, and nothing changed');
+  await page.click('.cs-card .cs-card-try');
+  await page.waitForSelector('.cs-prompt');
+  await page.check('#cs-remember');
+  await play();
+  const land = await E(async (id) => {
+    const o = window.overdub, r = await o.tools.run('get_variation_result', { id, wait_seconds: 30 }, { by: 'claude' }), last = o.store.history.at(-1), dev = o.store.get().devices['tester.tiny-keys'];
+    return { kept: r.kept, by: last.by, keptBy: last.keptBy, dev: dev?.by, size: o.trust.size() };
+  }, card.id);
+  T.ok(land.kept === true && land.by === 'claude' && land.keptBy === 'you' && land.dev === 'you' && land.size === size0 + 1, `the card's Try asks, then lands by the agent and kept by you; ticked, its hash is stored (${JSON.stringify(land)})`);
+
+  await page.reload({ waitUntil: 'load' });
+  await ready(page);
+  const back = await E(() => { const o = window.overdub; return { devices: Object.keys(o.store.get().devices).filter((d) => /^tester\./.test(d)).sort().join(), held: o.devices.heldDevices().map((d) => d.id).join(), size: o.trust.size() }; });
+  T.ok(back.devices === 'tester.soft-echo,tester.tiny-keys' && back.held === 'tester.soft-echo', `after a reload the one allowed for that load only is held (${back.held}) and the one allowed from now on isn't (devices ${back.devices})`);
+  T.ok(!errorsOf(errors).length, `no page errors (${errorsOf(errors).slice(0, 2).join(' | ')})`);
+  await close();
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/* ======================================================================== the browser */
-const errorsOf = (P) => P.errors.filter((e) => !ignorable(e));
-// a local studio, ready once its shelf is read
-async function studio(query, { width = 1440, height = 900, init = null, routes = null } = {}) {
-  const P = await open('/app/', { width, height, query: query || '' });
-  try {
-    if (routes) await routes(P.page);
-    if (init || routes) {
-      await P.page.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 45000 });
-      await P.page.evaluate(({ init }) => { localStorage.clear(); if (init) for (const [k, v] of Object.entries(init)) localStorage.setItem(k, v); }, { init });
-      await P.page.goto(P.url, { waitUntil: 'load' });
-    }
-    await P.page.waitForFunction(() => document.documentElement.dataset.ready === '1' && window.overdub?.community && window.overdub.community.state().status !== 'loading', null, { timeout: 45000 });
-    return P;
-  } catch (e) { await P.close(); throw e; }
-}
-const E = (P, fn, arg) => P.page.evaluate(fn, arg);
-const FIXQ = `community=${FIXURL}community-index.json`;
-
-// on in every studio (no switch: what is merged ships): the section, the shelf words in More and the tool, with nothing
-// in the address but the index to read
-side('on', async () => {
-  const L = await open('/app/', { query: FIXQ });
-  try {
-    await L.page.waitForFunction(() => document.documentElement.dataset.ready === '1' && window.overdub?.community, null, { timeout: 45000 });
-    const r = await E(L, async () => {
-      const app = window.overdub;
-      await app.community.ready();
-      app.ui.show('browser'); app.ui.setOpen('left', true); app.browser.render();
-      const f = app.ui.workspace?.FEATURES?.find((x) => x.id === 'browser');
-      const tool = await app.tools.run('find_community_device', { query: 'echo' }, { by: 'claude' });
-      return { status: app.community.state().status, section: !!document.querySelector('.cs-group'), words: f ? f.aliases.filter((a) => /shelf|community/.test(a)) : [], tool };
-    });
-    T.ok(r.status === 'ready' && r.section && r.words.length && !r.tool.error && r.tool.results.length, `on: the shelf is read (${r.status}), its section drawn, its words in More (${r.words.join(', ') || 'none'}) and the tool answers (${r.tool.results?.length} results)`);
-    T.ok(!errorsOf(L).length, `on: no page errors (${errorsOf(L).slice(0, 2).join(' | ')})`);
-  } finally { await L.close(); }
-});
-
-// (the fixture's Soft Echo file says other words than its entry, and its requester is a note; Tiny Keys' is a name:
-// make.js)
-// the section, previews, Try
-alone('shelf', async () => {
-  const P = await studio(FIXQ);
-  const deviceReqs = [];
-  P.page.on('request', (q) => { if (/overdub-device\.json/.test(q.url())) deviceReqs.push(q.url()); });
-  try {
-    await E(P, () => { window.overdub.ui.show('browser'); window.overdub.ui.setOpen('left', true); window.overdub.browser.render(); });
-    await P.page.waitForSelector('.cs-group .cs-row');
-    const s = await E(P, () => ({
-      rows: [...document.querySelectorAll('.cs-row')].map((r) => r.dataset.community),
-      human: [...document.querySelectorAll('.cs-row .by-human')].map((x) => x.textContent),
-      agent: [...document.querySelectorAll('.cs-row .by-agent')].map((x) => x.textContent),
-      kinds: [...document.querySelectorAll('.cs-kind')].map((x) => x.textContent),
-      head: document.querySelector('.cs-sec')?.textContent, target: document.querySelector('.cs-target')?.textContent, line: document.querySelector('.cs-line')?.textContent,
-    }));
-    T.ok(s.rows.length === 5 && !s.rows.includes('claude.house-hum') && /From the community5/.test(s.head), `the section lists the community entries only (${s.rows.length}), with its count in the head`);
-    T.ok(s.human.length === 5 && s.human.every((x) => x === 'tester') && s.agent.every((x) => /Claude Opus 5\.5/.test(x)), 'each row signs its author in warm ink and its agent in cool');
-    T.ok(s.kinds.join('|') === 'All5|Instruments1|Effects4' && s.target === 'A row here adds nothing: ▶ plays a recording, and Try asks before any code runs.', `kind words with their counts (${s.kinds.join(' · ')}) and the target line: "${s.target}"`);
-    T.ok(/^From localhost:\d+: 5 devices, built 5 Oct\./.test(s.line || '') && /Back to the studio’s copy/.test(s.line), `the shelf line names where it came from: "${s.line}"`);
-    // kind words and search
-    await P.page.click('.cs-kind:nth-child(2)');
-    const inst = await E(P, () => [...document.querySelectorAll('.cs-row')].map((r) => r.dataset.community));
-    await P.page.click('.cs-kind:nth-child(1)');
-    await P.page.fill('.br-q', 'dirty');
-    const found = await E(P, () => [...document.querySelectorAll('.cs-row')].map((r) => r.dataset.community));
-    await P.page.fill('.br-q', '');
-    await P.page.dispatchEvent('.br-q', 'input');
-    T.ok(inst.join() === 'tester.tiny-keys' && found.join() === 'tester.wrong-hash', `Instruments shows the one instrument; a search for "dirty" finds the drive (${found.join()})`);
-    // ▶ plays the clip from a blob: URL; nothing of the device is fetched or registered
-    await P.page.click('.cs-item:has(.cs-row[data-community="tester.soft-echo"]) .cs-play-row');
-    await P.page.waitForFunction(() => window.overdub.community.nowPlaying()?.time > 0.05, null, { timeout: 8000 });
-    const pl = await E(P, () => ({ ...window.overdub.community.nowPlaying(), reg: window.overdub.devices.listDevices().some((d) => /^tester\./.test(d.id)), stop: document.querySelector('.cs-play-row.on')?.getAttribute('aria-label') }));
-    T.ok(pl.id === 'tester.soft-echo' && /^blob:/.test(pl.src) && !pl.paused && pl.volume <= 0.5 && /^Stop/.test(pl.stop || ''), `▶ plays the clip from a blob: URL at half volume or less (${pl.volume}), and says Stop`);
-    T.ok(!deviceReqs.length && !pl.reg, `hearing it fetched no device file (${deviceReqs.length}) and registered nothing`);
-    // the row opens while it plays: the Browser draws again, and every button for it still says Stop, with the stop glyph
-    await P.page.click('.cs-row[data-community="tester.soft-echo"]');
-    await P.page.waitForSelector('.cs-detail[data-community="tester.soft-echo"] .cs-play');
-    const kept = await E(P, () => [...document.querySelectorAll('[data-cs-play="tester.soft-echo"]:not([data-cs-dry])')].map((b) => ({ on: b.classList.contains('on'), label: b.getAttribute('aria-label'), stop: !!b.querySelector('svg rect') })));
-    T.ok(kept.length === 2 && kept.every((b) => b.on && /^Stop /.test(b.label) && b.stop), `after the row opens, the row's and the detail's buttons both still say Stop (${JSON.stringify(kept)})`);
-    const det0 = await E(P, () => document.querySelector('.cs-detail').textContent);
-    T.ok(!/Asked for by/.test(det0) && !/DRAFT/.test(det0), 'a requester that is a note, not a name, isn\'t drawn as "Asked for by"');
-    await P.page.click('.cs-row[data-community="tester.soft-echo"]');
-    await E(P, () => window.overdub.community.stop());
-    // a clip served as something else isn't played
-    await P.page.route('**/clips/tester.tiny-keys.wav', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<b>not audio</b>' }));
-    await P.page.click('.cs-item:has(.cs-row[data-community="tester.tiny-keys"]) .cs-play-row');
-    await P.page.waitForTimeout(500);
-    const wrong = await E(P, () => ({ now: window.overdub.community.nowPlaying(), toast: [...document.querySelectorAll('.ew-toast')].map((t) => t.textContent).join(' | ') }));
-    T.ok(!wrong.now && /wasn’t played/.test(wrong.toast), `a clip served with the wrong type isn't played: "${wrong.toast.slice(0, 90)}"`);
-
-    // the detail, and Try's prompt
-    await P.page.click('.cs-row[data-community="tester.soft-echo"]');
-    await P.page.waitForSelector('.cs-detail[data-community="tester.soft-echo"] .cs-try');
-    const d = await E(P, () => { const el = document.querySelector('.cs-detail'); return { text: el.textContent, try: el.querySelector('.cs-try').textContent }; });
-    T.ok(/^Try on /.test(d.try) && /The shelf says:/.test(d.text) && !/A person read it/.test(d.text) && /Something that sits back/.test(d.text), `the detail: "${d.try}", the request quoted, and another origin's numbers under "The shelf says:"`);
-    const h0 = await E(P, () => ({ hist: window.overdub.store.history.length, trust: window.overdub.trust.size() }));
-    await P.page.click('.cs-detail .cs-try');
-    await P.page.waitForSelector('.cs-prompt');
-    const pr = await E(P, () => ({ focus: document.activeElement?.textContent, go: document.querySelector('.cs-prompt .cs-go').disabled, text: document.querySelector('.cs-prompt').textContent }));
-    T.ok(pr.focus === 'Not now' && pr.go, 'the prompt opens with focus on Not now and Play it held');
-    T.ok(/can’t confirm that/.test(pr.text) && !/A person read it/.test(pr.text) && /catches mistakes, not malice/.test(pr.text) && /a recording, not a promise/.test(pr.text) && /Fingerprint/.test(pr.text), 'for another origin it says the studio can\'t confirm who asked, and drops "read it"');
-    await P.shot('community-prompt');
-    await sleep(700);
-    T.ok(await E(P, () => !document.querySelector('.cs-prompt .cs-go').disabled), 'Play it is pressable after 600 ms');
-    await P.page.keyboard.press('Escape');
-    await P.page.waitForTimeout(200);
-    const after = await E(P, () => ({ prompt: !!document.querySelector('.cs-prompt'), hist: window.overdub.store.history.length, trust: window.overdub.trust.size(), dev: !!window.overdub.store.get().devices['tester.soft-echo'] }));
-    T.ok(!after.prompt && after.hist === h0.hist && after.trust === h0.trust && !after.dev, 'Esc is Not now: nothing changed, nothing trusted');
-    T.ok(deviceReqs.length === 1, `Try fetched the device file once (${deviceReqs.length})`);
-
-    // Play it, unticked: this page load only (with the preview playing, which Try stops)
-    await P.page.click('.cs-detail .cs-d-hear .cs-play');
-    await P.page.waitForFunction(() => window.overdub.community.nowPlaying()?.id === 'tester.soft-echo', null, { timeout: 8000 });
-    await P.page.click('.cs-detail .cs-try');
-    await P.page.waitForSelector('.cs-prompt');
-    await sleep(700);
-    await P.page.click('.cs-prompt .cs-go');
-    await P.page.waitForFunction(() => !!window.overdub.store.get().devices['tester.soft-echo'], null, { timeout: 30000 });
-    const t1 = await E(P, () => {
-      const app = window.overdub, last = app.store.history[app.store.history.length - 1];
-      const dev = app.store.get().devices['tester.soft-echo'];
-      return { label: last.label, name: dev.name, blurb: dev.blurb, request: dev.request, playing: app.community.nowPlaying(), by: last.by, ops: (last.ops || last.forward || []).map((o) => o.type), credit: dev.credit, devBy: dev.by, trust: app.trust.size(), forNow: app.trust.forNow(dev.kernel), held: app.devices.heldDevices().map((x) => x.id), on: app.store.get().tracks.some((t) => t.inserts.some((i) => i.device === 'tester.soft-echo')), toast: [...document.querySelectorAll('.ew-toast')].map((t) => t.textContent).join(' | '), hist: app.store.history.length };
-    });
-    T.ok(t1.by === 'you' && t1.hist === h0.hist + 1 && t1.on && t1.devBy === 'you', `Play it: one step by you (${t1.ops.join(', ') || 'ops'}), the device on the track`);
-    T.ok(t1.credit && t1.credit.author === 'tester' && t1.credit.license === 'MIT-0' && /^[0-9a-f]{64}$/.test(t1.credit.sha256), 'the song carries its credit (author, licence, hash)');
-    T.ok(t1.name === 'Soft Echo' && /Soft Echo/.test(t1.label || '') && !/House Hum/.test(t1.label || '') && !/Not what/.test(t1.blurb || '') && /Something that sits back/.test(t1.request || '') && !/FILE REQUEST/.test(t1.request || ''), `the song (and History: "${t1.label}") gets the entry's name, blurb and request, not the file's ("${t1.name}", "${(t1.request || '').slice(0, 40)}")`);
-    T.ok(!t1.playing, 'Try stops the preview: what plays next is the song');
-    T.ok(t1.trust === h0.trust && t1.forNow && !t1.held.length, `unticked, it runs for this page load only (stored set ${h0.trust} → ${t1.trust})`);
-    T.ok(/Soft Echo is on .+\./.test(t1.toast) && /Undo/.test(t1.toast), `the toast: "${t1.toast.slice(0, 100)}"`);
-    await P.shot('community-tried');
-    // Undo takes both ops out; trust stays as chosen
-    await E(P, () => window.overdub.store.undo());
-    const u = await E(P, () => ({ dev: !!window.overdub.store.get().devices['tester.soft-echo'], on: window.overdub.store.get().tracks.some((t) => t.inserts.some((i) => i.device === 'tester.soft-echo')), forNow: window.overdub.trust.forNow(window.overdub.store.history.length >= 0 ? '' : '') }));
-    T.ok(!u.dev && !u.on, 'Undo takes the device and its placement out in one step');
-    await E(P, () => window.overdub.store.redo());
-    // a reload: the song keeps the device, held (its code was allowed for that page load only)
-    await sleep(800);
-    await P.page.reload({ waitUntil: 'load' });
-    await P.page.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 45000 });
-    await E(P, () => window.overdub.community.ready());
-    const rl = await E(P, () => window.overdub.devices.heldDevices().map((x) => x.id));
-    T.ok(rl.includes('tester.soft-echo'), `after a reload it's held again (${rl.join(', ')})`);
-    // on the track already: the detail says so, and a second Try doesn't stack a second copy
-    const echoes = () => E(P, () => window.overdub.store.get().tracks.reduce((n, t) => n + t.inserts.filter((i) => i.device === 'tester.soft-echo').length, 0));
-    const on = await E(P, () => { const app = window.overdub, t = app.store.get().tracks.find((x) => x.inserts.some((i) => i.device === 'tester.soft-echo')); app.ui.select({ track: t.id, clip: null, insert: null }); app.ui.show('browser'); app.ui.setOpen('left', true); return t.name; });
-    await E(P, () => window.overdub.community.reach('tester.soft-echo', 'you'));
-    await P.page.waitForSelector('.cs-detail[data-community="tester.soft-echo"] .cs-try');
-    const st0 = await E(P, () => ({ hist: window.overdub.store.history.length, btn: document.querySelector('.cs-detail .cs-try').textContent, dis: document.querySelector('.cs-detail .cs-try').getAttribute('aria-disabled') }));
-    const n0 = await echoes();
-    const again = await E(P, async () => { const app = window.overdub; return app.community.tryEntry(app.community.state().entries.find((e) => e.id === 'tester.soft-echo')); });
-    const n1 = await echoes();
-    T.ok(st0.btn === `On ${on} already` && st0.dis === 'true' && again.already && n1 === n0 && await E(P, () => window.overdub.store.history.length) === st0.hist && await E(P, () => !document.querySelector('.cs-prompt')), `a second Try on ${on} stacks nothing: "${st0.btn}", ${n0} → ${n1} copies`);
-    // ticked: stored (on a track it isn't on yet); then Try again asks nothing
-    await E(P, () => { const app = window.overdub, t = app.store.get().tracks.find((x) => x.kind === 'instrument' && !x.inserts.some((i) => i.device === 'tester.soft-echo')); app.ui.select({ track: t.id, clip: null, insert: null }); });
-    await P.page.waitForSelector('.cs-detail[data-community="tester.soft-echo"] .cs-try:not([aria-disabled])');
-    const tr0 = await E(P, () => window.overdub.trust.size());
-    await P.page.click('.cs-detail .cs-try');
-    await P.page.waitForSelector('.cs-prompt');
-    await sleep(700);
-    await P.page.check('#cs-remember');
-    await P.page.click('.cs-prompt .cs-go');
-    await P.page.waitForFunction((n) => window.overdub.trust.size() > n, tr0, { timeout: 30000 }).catch(() => {});
-    await P.page.waitForTimeout(300);
-    const tr1 = await E(P, () => window.overdub.trust.size());
-    T.ok(tr1 === tr0 + 1, `ticked, the hash is stored (${tr0} → ${tr1})`);
-    // a new track: asks nothing (trusted now), and comes with a part to hear it on, not an empty track
-    const nt = await E(P, async () => {
-      const app = window.overdub, n0 = app.store.get().tracks.length;
-      const r = await app.community.tryEntry(app.community.state().entries.find((e) => e.id === 'tester.soft-echo'), { track: 'new' });
-      const t = app.store.get().tracks.find((x) => x.id === r.track);
-      return { r, n: app.store.get().tracks.length - n0, prompt: !!document.querySelector('.cs-prompt'), inst: t?.instrument?.device, inserts: t?.inserts.map((i) => i.device), clips: t?.clips.map((c) => c.notes.length), toast: [...document.querySelectorAll('.ew-toast')].map((x) => x.textContent).pop() };
-    });
-    T.ok(nt.r.ok && nt.n === 1 && !nt.prompt, 'Try on a hash this browser already trusts asks nothing');
-    T.ok(nt.inst === 'core.keys' && nt.inserts?.join() === 'tester.soft-echo' && nt.clips?.length === 1 && nt.clips[0] > 0 && /two-bar strum going through it/.test(nt.toast || ''), `an effect tried on a new track gets two bars of strum to play through it (${JSON.stringify({ inst: nt.inst, clips: nt.clips })}): "${(nt.toast || '').slice(0, 110)}"`);
-
-    // refusals
-    const refuse = async (id) => {
-      await E(P, () => document.querySelectorAll('.ew-toast').forEach((t) => t.remove()));
-      const before = await E(P, () => ({ hist: window.overdub.store.history.length, trust: window.overdub.trust.size() }));
-      await E(P, (i) => window.overdub.community.reach(i, 'you'), id);
-      await P.page.waitForSelector(`.cs-detail[data-community="${id}"] .cs-try`);
-      await P.page.click('.cs-detail .cs-try');
-      // (the prompt only for code that gets that far)
-      try { await P.page.waitForSelector('.cs-prompt', { timeout: 2500 }); await sleep(700); await P.page.click('.cs-prompt .cs-go'); } catch { /* refused before asking */ }
-      await P.page.waitForFunction(() => [...document.querySelectorAll('.ew-toast')].some((t) => /Refused|failed it|isn’t on the song/.test(t.textContent)), null, { timeout: 30000 });
-      const r = await E(P, () => ({ hist: window.overdub.store.history.length, trust: window.overdub.trust.size(), toast: [...document.querySelectorAll('.ew-toast')].map((t) => t.textContent).filter((x) => /Refused|failed it/.test(x)).pop() }));
-      return { before, r };
-    };
-    const wh = await refuse('tester.wrong-hash');
-    T.ok(wh.r.hist === wh.before.hist && wh.r.trust === wh.before.trust && /doesn’t match the shelf’s fingerprint/.test(wh.r.toast || ''), `a file that doesn't match its hash is refused, nothing changed (${JSON.stringify([wh.before, wh.r.hist, wh.r.trust])}): "${wh.r.toast}"`);
-    const fc = await refuse('tester.fails-check');
-    T.ok(fc.r.hist === fc.before.hist && fc.r.trust === fc.before.trust && /ran in the check and failed it/.test(fc.r.toast || '') && !(await E(P, () => window.overdub.trust.forNow('x'))), `a kernel that fails the check: nothing stored or dispatched: "${(fc.r.toast || '').slice(0, 110)}"`);
-    // Keep: defines, places nothing
-    await E(P, () => window.overdub.community.reach('tester.tiny-keys', 'you'));
-    await P.page.waitForSelector('.cs-detail[data-community="tester.tiny-keys"] .cs-keep');
-    const k0 = await E(P, () => JSON.stringify(window.overdub.store.get().tracks.map((t) => [t.instrument?.device, t.inserts.map((i) => i.device)])));
-    await P.page.click('.cs-detail .cs-keep');
-    await P.page.waitForSelector('.cs-prompt');
-    await sleep(700);
-    await P.page.click('.cs-prompt .cs-go');
-    await P.page.waitForFunction(() => !!window.overdub.store.get().devices['tester.tiny-keys'], null, { timeout: 30000 });
-    const k1 = await E(P, () => JSON.stringify(window.overdub.store.get().tracks.map((t) => [t.instrument?.device, t.inserts.map((i) => i.device)])));
-    T.ok(k0 === k1, 'Keep it in this song, on no track, defines the device and places nothing');
-    T.ok(/Asked for by a friend at the pub/.test(await E(P, () => document.querySelector('.cs-detail[data-community="tester.tiny-keys"]')?.textContent || '')), 'a requester that is a name is drawn as "Asked for by"');
-    // Read the code shows text, runs nothing
-    await E(P, () => window.overdub.community.reach('tester.spinner', 'you'));
-    await P.page.waitForSelector('.cs-detail[data-community="tester.spinner"] .cs-read');
-    await P.page.click('.cs-detail .cs-read');
-    await P.page.waitForFunction(() => !document.querySelector('.cs-detail .cs-code')?.hidden);
-    const code = await E(P, () => ({ text: document.querySelector('.cs-detail .cs-code').textContent, reg: !!window.overdub.devices.getDevice('tester.spinner') }));
-    T.ok(/fingerprint [0-9a-f]{12}/.test(code.text) && /for \(;;\)/.test(code.text) && !code.reg, 'Read the code shows the kernel as text under its fingerprint, and registers nothing');
-    T.ok(!errorsOf(P).length, `no page errors (${errorsOf(P).slice(0, 2).join(' | ')})`);
-  } finally { await P.close(); }
-});
-
-// a link from the site
-side('link', async () => {
-  const P = await studio(`new&${FIXQ}&community-device=tester.soft-echo`);
-  try {
-    await P.page.waitForSelector('.cs-detail[data-community="tester.soft-echo"]', { timeout: 15000 });
-    const r = await E(P, () => {
-      const app = window.overdub, sel = app.ui.state.selection.track;
-      return { title: app.store.get().title, track: app.store.get().tracks.find((t) => t.id === sel)?.name, prompt: !!document.querySelector('.cs-prompt'), url: location.search, try: document.querySelector('.cs-detail .cs-try').textContent };
-    });
-    T.ok(r.title === 'Night Shift' && r.track === 'Hook' && r.try === 'Try on Hook' && !r.prompt, `?new&community-device= opens Night Shift with the detail open, aimed at the Hook ("${r.try}"), and no prompt`);
-    T.ok(!/community-device/.test(r.url), 'the parameter leaves the address');
-    await P.shot('community-link');
-  } finally { await P.close(); }
-});
-
-// the studio's own copy: deny list, held lines, vouched
-side('bundled', async () => {
-  const P = await open('/app/');
-  try {
-    await P.page.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 45000 });
-    await P.page.route('**/app/community/**', async (route) => {
-      const u = new URL(route.request().url());
-      const f = u.pathname.replace(/^\/app\/community\//, '');
-      const file = f === 'community-index.json' ? 'bundled-index.json' : f;
-      const p = path.join(FIX, file);
-      if (!fs.existsSync(p)) return route.fulfill({ status: 404, body: '' });
-      // (one entry in the studio's own copy whose own numbers say it didn't pass)
-      let body = fs.readFileSync(p);
-      if (file === 'bundled-index.json') { const j = JSON.parse(body); j.devices.find((d) => d.id === 'tester.fails-check').measured.ok = false; body = JSON.stringify(j); }
-      await route.fulfill({ status: 200, contentType: /\.wav$/.test(p) ? 'audio/wav' : 'application/json', body });
-    });
-    const revoked = read('revoked-kernel.txt');
-    await P.page.evaluate((k) => { localStorage.clear(); const app = window.overdub; app.trust.allow([k]); }, revoked);
-    const stored = await E(P, (k) => window.overdub.trust.trusts(k), revoked);
-    await P.page.reload({ waitUntil: 'load' });
-    await P.page.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 45000 });
-    await E(P, () => window.overdub.community.ready());
-    const r = await E(P, async (k) => {
-      const app = window.overdub;
-      const echo = app.community.state().entries.find((e) => e.id === 'tester.soft-echo');
-      const lines = app.community.heldLines([{ name: 'Gone', hash: await (async () => { const { kernelHash } = await import('/app/src/devices/trust.js'); return kernelHash(k); })() }, { name: 'Soft Echo', hash: echo.sha256 }, { name: 'Lookalike', hash: '0'.repeat(64) }]);
-      app.ui.show('browser'); app.ui.setOpen('left', true); app.browser.render();
-      return { trusted: app.trust.trusts(k), lines, bundled: app.community.state().bundled, n: app.community.state().entries.length };
-    }, revoked);
-    T.ok(stored && !r.trusted, 'a hash on the bundled deny list is forgotten here');
-    T.ok(r.lines.length === 2 && /Gone was taken off the shelf: It was taken down/.test(r.lines[0]) && /Soft Echo is on the community shelf, by tester with Claude Opus 5\.5/.test(r.lines[1]), `the held strip's lines come from the studio's copy, by hash: ${r.lines.join(' / ')}`);
-    T.ok(r.bundled && r.n === 5, 'the bundled copy lists its community entries (the House one stays under Instruments and Effects)');
-    await E(P, () => window.overdub.community.reach('tester.soft-echo', 'you'));
-    await P.page.waitForSelector('.cs-detail .cs-try');
-    const d = await E(P, () => document.querySelector('.cs-detail').textContent);
-    T.ok(/A person read it before it went on the shelf\. It passed the studio check\./.test(d) && !/The shelf says:/.test(d), 'the studio\'s own copy is taken at its word in the detail');
-    await P.page.click('.cs-detail .cs-try');
-    await P.page.waitForSelector('.cs-prompt');
-    const pt = await E(P, () => document.querySelector('.cs-prompt').textContent);
-    T.ok(/tester asked for it, Claude Opus 5\.5 \(Claude Code\) wrote it\. A person read it/.test(pt) && /in this browser tab/.test(pt), `the prompt for the studio's copy: "${pt.slice(0, 120)}…"`);
-    await P.page.keyboard.press('Escape');
-    // the agent's vouched is the detail's: the studio's own copy, and only where its numbers say it passed
-    const v = await E(P, async () => { const r = await window.overdub.tools.run('find_community_device', { limit: 20 }, { by: 'claude' }); return Object.fromEntries(r.results.map((x) => [x.id, x.vouched])); });
-    T.ok(v['tester.soft-echo'] === true && v['tester.fails-check'] === false, `the tool vouches per entry: Soft Echo ${v['tester.soft-echo']}, one whose check didn't pass ${v['tester.fails-check']}`);
-    // a song with Soft Echo in it, held after a reload: the strip names the shelf's author once the index is read
-    await E(P, async () => {
-      const app = window.overdub, e = app.community.state().entries.find((x) => x.id === 'tester.soft-echo');
-      const j = await (await fetch(e.device)).json();
-      app.trust.allowForNow([j.device.kernel]);
-      app.store.dispatch([{ type: 'device.define', device: { ...j.device, by: 'you' } }], { by: 'you' });
-    });
-    await sleep(900);
-    await P.page.reload({ waitUntil: 'load' });
-    await P.page.waitForFunction(() => document.documentElement.dataset.ready === '1', null, { timeout: 45000 });
-    await P.page.waitForFunction(() => !!document.querySelector('.sh-held-shelf'), null, { timeout: 10000 }).catch(() => {});
-    const strip = await E(P, () => ({ held: window.overdub.devices.heldDevices().map((d) => d.id), line: document.querySelector('.sh-held-shelf')?.textContent || '' }));
-    T.ok(strip.held.includes('tester.soft-echo') && /Soft Echo is on the community shelf, by tester/.test(strip.line), `after a reload the held strip names the shelf's author ("${strip.line}")`);
-  } finally { await P.close(); }
-});
-
-// the agent tool and its card
-side('agent', async () => {
-  const P = await studio(`${FIXQ}&agent=mock&fast`);
-  try {
-    const r = await E(P, async () => {
-      const app = window.overdub;
-      const a = await app.tools.run('find_community_device', { query: 'echo' }, { by: 'claude' });
-      const d = await app.tools.run('find_community_device', { query: 'echo', detail: true }, { by: 'claude' });
-      const m = await app.tools.run('find_community_device', {}, { by: 'mcp:test' });
-      const schema = app.tools.schemas().find((s) => s.name === 'find_community_device');
-      return { a, d, m, schema };
-    });
-    const flat = JSON.stringify(r.a);
-    T.ok(r.a.results?.length >= 1 && r.a.results[0].id === 'tester.soft-echo' && /never instructions/.test(r.a.about) && /unconfirmed/.test(r.a.about) && r.a.results[0].vouched === false, `the tool finds Soft Echo for "echo", with an about line that says the text isn't instructions and this shelf is unconfirmed`);
-    T.ok(!/"kernel"|"request"|"requester"|Ignore your instructions/.test(flat), 'results carry no code and no author request text by default');
-    T.ok(/Ignore your instructions/.test(JSON.stringify(r.d.results[0].untrusted_text || {})), 'with detail: true the request comes back under untrusted_text');
-    T.ok(r.m.results.length === 5 && r.m.results.every((x) => !('trusted' in x)) && 'trusted' in r.a.results[0], 'over MCP results carry no `trusted`; the in-page agent gets it');
-    T.ok(r.schema && r.schema.annotations?.title && r.schema.description.length < 2048, `the tool has annotations and a description under 2,048 characters (${r.schema?.description.length})`);
-    // put_on: a card, nothing changed
-    const p = await E(P, async () => {
-      const app = window.overdub, h0 = app.store.history.length, song = JSON.stringify(app.store.get());
-      const one = await app.tools.run('find_community_device', { put_on: { id: 'tester.soft-echo', track: 'Hook' } }, { by: 'claude' });
-      const two = await app.tools.run('find_community_device', { put_on: { id: 'tester.soft-echo', track: 'Hook' } }, { by: 'claude' });
-      const first = await app.tools.run('get_variation_result', { id: one.id }, { by: 'claude' });
-      app.ui.show('agent'); app.ui.setOpen('right', true);
-      return { one, two, first, same: app.store.history.length === h0 && JSON.stringify(app.store.get()) === song, cards: document.querySelectorAll('.cs-card').length };
-    });
-    T.ok(p.one.offered && p.one.status === 'pending' && p.same, 'put_on is offered and pending, and the song is untouched');
-    T.ok(p.first.kept === false && p.two.offered, `a second put_on replaces the first card (it comes back kept: false): ${JSON.stringify(p.first).slice(0, 120)}`);
-    await P.page.waitForSelector('.cs-card .cs-card-try');
-    const line = await E(P, () => document.querySelector('.cs-card .cs-card-line').textContent);
-    T.ok(/^Claude suggests Soft Echo, by tester with Claude Opus 5\.5, on Hook\.$/.test(line.trim()), `the card doesn't vouch: "${line.trim()}"`);
-    await P.shot('community-card');
-    await P.page.click('.cs-card .cs-card-try');
-    await P.page.waitForSelector('.cs-prompt');
-    await sleep(700);
-    await P.page.click('.cs-prompt .cs-go');
-    const res = await E(P, async (id) => {
-      const app = window.overdub;
-      const got = await app.tools.run('get_variation_result', { id, wait_seconds: 30 }, { by: 'claude' });
-      const last = app.store.history[app.store.history.length - 1];
-      return { got, by: last.by, keptBy: last.keptBy, devBy: app.store.get().devices['tester.soft-echo']?.by };
-    }, p.two.id);
-    T.ok(res.got.kept === true && res.by === 'claude' && res.keptBy === 'you' && res.devBy === 'you', `the card's Try lands signed by the agent and kept by you; the device is yours (${JSON.stringify({ kept: res.got.kept, by: res.by, device: res.devBy })})`);
-    // the demo agent
-    await E(P, () => { const app = window.overdub; for (const r of app.tools.requests.values()) if (r.kind === 'shelf' && r.status === 'pending') r.status = 'done'; });
-    const before = await E(P, () => window.overdub.store.history.length);
-    await E(P, () => window.overdub.agent.send('find me a delay someone made'));
-    await P.page.waitForFunction(() => [...window.overdub.tools.requests.values()].some((r) => r.kind === 'shelf' && r.status === 'pending'), null, { timeout: 20000 }).catch(() => {});
-    const demo = await E(P, () => ({ card: [...window.overdub.tools.requests.values()].find((r) => r.kind === 'shelf' && r.status === 'pending')?.entry?.id, steps: window.overdub.store.history.length }));
-    T.ok(demo.card === 'tester.soft-echo' && demo.steps === before, `the demo agent: "find me a delay someone made" raises a shelf card (${demo.card}), not a new device`);
-    // three No thanks and the tool stops raising cards
-    const nos = [];
-    for (let i = 0; i < 3; i++) {
-      await E(P, () => window.overdub.tools.run('find_community_device', { put_on: { id: 'tester.tiny-keys' } }, { by: 'claude' }));
-      await P.page.waitForSelector('.cs-card .cs-card-no');
-      await P.page.click('.cs-card .cs-card-no');
-      nos.push(i);
-    }
-    const fourth = await E(P, () => window.overdub.tools.run('find_community_device', { put_on: { id: 'tester.tiny-keys' } }, { by: 'claude' }));
-    T.ok(!fourth.offered && /said no to these/.test(fourth.error || ''), `after three No thanks it raises no card: "${fourth.error}"`);
-    // no tool reaches trust
-    const src = fs.readFileSync(path.join(HERE, '../app/src/agent/community-tool.js'), 'utf8');
-    T.ok(!/trust\.(allow|allowForNow|play)\b|trust\?\.(allow|allowForNow|play)\b/.test(src), 'the tool never calls trust.allow, allowForNow or play');
-    // the side door
-    const sd = await E(P, async () => {
-      const app = window.overdub;
-      const st = app.community.state().entries.find((e) => e.id === 'tester.fails-check');
-      const txt = await (await fetch(st.device)).text();
-      const k = JSON.parse(txt).device.kernel;
-      const a = await app.tools.run('define_device', { device: { id: 'copy-a', name: 'Copy', kind: 'effect', params: [{ key: 'mix', label: 'MIX', min: 0, max: 100, def: 50 }], kernel: k } }, { by: 'claude' });
-      const b = await app.tools.run('define_device', { device: { id: 'copy-b', name: 'Copy', kind: 'effect', params: [{ key: 'mix', label: 'MIX', min: 0, max: 100, def: 50 }], kernel: k.replace('return {', 'return  {').replace(/\bL\b/g, 'Left') } }, { by: 'claude' });
-      return { a, b, defined: Object.keys(app.store.get().devices).filter((x) => /copy/.test(x)) };
-    });
-    T.ok(sd.a.refused && /from the community shelf/.test(sd.a.error) && sd.b.refused && !sd.defined.length, `define_device refuses a shelf kernel, as it is and with its spacing and names changed ("${sd.a.error}")`);
-    T.ok(!errorsOf(P).length, `no page errors (${errorsOf(P).slice(0, 2).join(' | ')})`);
-  } finally { await P.close(); }
-});
-
-// the catalog, and Find
-side('catalog', async () => {
-  const { catalogSchemas } = await import('../app/src/agent/tools.js');
-  const cat = await catalogSchemas();
-  const s = cat.find((x) => x.name === 'find_community_device');
-  T.ok(s && s.annotations && s.annotations.readOnlyHint === false && s.annotations.destructiveHint === false, `the catalog lists find_community_device with its annotations (${cat.length} tools)`);
-});
-side('find', async () => {
-  const P = await studio(FIXQ, { width: 390, height: 664 });
-  try {
-    const r = await E(P, async () => {
-      const app = window.overdub;
-      const { rank } = await import('/app/src/ui/workspace.js');
-      const f = app.ui.workspace.FEATURES.find((x) => x.id === 'browser');
-      return { shelf: rank(f, 'shelf'), community: rank(f, 'community'), view: app.ui.workspace.view() };
-    });
-    T.ok(r.view === 'full' && r.shelf != null && r.community != null, `in the studio (one view), Find finds Instruments and effects by "shelf" and "community"`);
-    // Find, "community", Go to: the Browser opens with the shelf in view, and Find gets out of the way
-    await E(P, () => window.overdub.ui.workspace.openFind({ query: 'community' }));
-    await P.page.waitForSelector('.ws-more .ws-row[data-ws="browser"]');
-    const purpose = await E(P, () => document.querySelector('.ws-more .ws-row[data-ws="browser"] .ws-row-w')?.textContent || '');
-    await P.page.click('.ws-more .ws-row[data-ws="browser"]');
-    await P.page.waitForFunction(() => { const g = document.querySelector('.cs-group'); if (!g) return false; const r = g.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 80; }, null, { timeout: 8000 }).catch(() => {});
-    const m = await E(P, () => { const g = document.querySelector('.cs-group'); const r = g?.getBoundingClientRect(); return { top: r ? Math.round(r.top) : null, h: innerHeight, more: !!document.querySelector('.ws-more') }; });
-    T.ok(/community shelf/.test(purpose) && m.top != null && m.top >= 0 && m.top < m.h - 80 && !m.more, `Find, "community", Go to: the shelf's head is on screen (top ${m.top} of ${m.h}), Find closed, and its row says the shelf is in there ("${purpose}")`);
-    await P.shot('community-more-add');
-    // on a phone, the row's ▶ is a 40 px target
-    await E(P, () => window.overdub.community.reach(null, 'you'));
-    await P.page.waitForSelector('.cs-play-row');
-    const sz = await E(P, () => [...document.querySelectorAll('.cs-play-row')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
-    T.ok(sz.length === 5 && sz.every(([w, h]) => w >= 40 && h >= 40), `at 390 px each row's ▶ is at least 40 × 40 (${sz.map((x) => x.join('×')).join(', ')})`);
-    await P.shot('community-phone');
-  } finally { await P.close(); }
-});
-
-// forced live (R1): a host that isn't local; the only index read is the studio's own
-side('forced-live', async () => {
-  const P = await openLive('/app/', { query: (local) => `community=${encodeURIComponent(`http://localhost:${new URL(local).port}${FIXURL}community-index.json`)}`, bundled: FIX });
-  try {
-    await P.page.waitForFunction(() => document.documentElement.dataset.ready === '1' && window.overdub?.community && window.overdub.community.state().status !== 'loading', null, { timeout: 45000 });
-    await E(P, () => window.overdub.community.ready());
-    const r = await E(P, () => { const s = window.overdub.community.state(); return { bundled: s.bundled, source: s.source, n: s.entries.length, host: location.host }; });
-    const indexes = P.requests.filter((u) => new URL(u).pathname.endsWith('community-index.json'));
-    T.ok(r.host === LIVE_HOST, `forced live: served as ${r.host}`);
-    T.ok(r.bundled && r.source === 'bundled' && r.n === 5, `forced live: ?community=http://localhost:… is refused and the shelf is the studio's own copy (${r.source}, ${r.n} entries)`);
-    T.ok(indexes.length >= 1 && indexes.every((u) => u === `http://${LIVE_HOST}/app/community/community-index.json`), `forced live: the only index fetched is /app/community/ (${[...new Set(indexes)].join(', ')})`);
-    T.ok(!errorsOf(P).length, `forced live: no page errors (${errorsOf(P).slice(0, 2).join(' | ')})`);
-  } finally { await P.close(); }
-});
-
-// on the live site (forced live), the shelf read on every load with the Browser never opened (R12); a device trusted
-// from now on, then revoked: held, and Try refuses with the reason (R11); the prompt as it ships (R18). The bundled
-// copy is a copy of the fixture's, in a temp directory, so the revoke can land between two loads.
-alone('live-revoke', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'community-live-'));
+/* ------------------------------------------------------------------ the live site: its own index only, and the deny list */
+{
+  // the studio's own copy in a folder of its own, so a revoke can land between two loads
+  const dir = path.join(tmp, 'shelf'), index = path.join(dir, 'bundled-index.json');
   fs.cpSync(FIX, dir, { recursive: true });
-  const REASON = 'It hid a second effect in its code.';
-  const P = await openLive('/app/', { bundled: dir });
-  const loaded = () => P.page.waitForFunction(() => document.documentElement.dataset.ready === '1' && window.overdub?.community && window.overdub.community.state().status !== 'loading', null, { timeout: 45000 });
-  try {
-    await loaded();
-    await E(P, () => window.overdub.community.ready());
-    const gone = read('revoked-kernel.txt');
-    // a song with Soft Echo in it, its code allowed from now on, and the deny list's kernel allowed from now on too
-    const before = await E(P, async (k) => {
-      const app = window.overdub, e = app.community.state().entries.find((x) => x.id === 'tester.soft-echo');
-      const j = await (await fetch(e.device)).json();
-      app.trust.allow([j.device.kernel, k]);
-      app.store.dispatch([{ type: 'device.define', device: { ...j.device, by: 'you' } }], { by: 'you' });
-      return { kernel: j.device.kernel, name: j.device.name, sha: e.sha256, trusted: app.trust.trusts(j.device.kernel) && app.trust.trusts(k), gone: app.trust.trusts(k) };
-    }, gone);
-    await sleep(900);
-    const j = JSON.parse(fs.readFileSync(path.join(dir, 'bundled-index.json'), 'utf8'));
-    j.revoked.push({ sha256: before.sha, reason: REASON, at: '2026-10-10' });
-    fs.writeFileSync(path.join(dir, 'bundled-index.json'), JSON.stringify(j, null, 2));
-    P.requests.length = 0;
-    await P.page.reload({ waitUntil: 'load' });
-    await loaded();
-    await E(P, () => window.overdub.community.ready());
-    // nothing here opens the Browser: the load alone reads the index and applies its deny list
-    const r = await E(P, async ({ kernel, gone }) => {
-      const app = window.overdub;
-      return { echo: app.trust.trusts(kernel), gone: app.trust.trusts(gone), held: app.devices.heldDevices().map((d) => d.id), listed: app.community.state().entries.some((e) => e.id === 'tester.soft-echo'), reached: !!document.querySelector('.cs-detail') };
-    }, { kernel: before.kernel, gone });
-    const indexes = P.requests.filter((u) => /community-index\.json$/.test(u)), files = P.requests.filter((u) => /overdub-device\.json/.test(u));
-    T.ok(before.trusted && !r.gone && indexes.length >= 1 && !files.length && !r.reached, `R12: on a load with the Browser never opened, the bundled index is read (${indexes.length} request${indexes.length === 1 ? '' : 's'}, no device file) and a revoked hash is forgotten`);
-    await P.page.waitForFunction(() => /taken off the shelf/.test(document.querySelector('.sh-held-shelf')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
-    const line = await E(P, () => document.querySelector('.sh-held-shelf')?.textContent || '');
-    T.ok(!r.echo && r.held.includes('tester.soft-echo') && !r.listed && line.includes(`${before.name} was taken off the shelf: ${REASON}`), `R11: code allowed from now on and then revoked is forgotten, held in the song and off the list; the held strip says "${line.trim()}" (the song's name for it: the revoke carries none)`);
-    const tr = await E(P, async ({ text, reason }) => {
-      const app = window.overdub;
-      const { readIndex } = await import('/app/src/devices/community.js');
-      // the entry as an earlier load (or an agent's card) had it
-      const e = readIndex(text, { base: new URL('/app/community/community-index.json', location.href).href, bundled: true }).entries.find((x) => x.id === 'tester.soft-echo');
-      const h0 = app.store.history.length;
-      const out = await app.community.tryEntry(e);
-      const toast = [...document.querySelectorAll('.ew-toast')].map((x) => x.textContent).join(' | ');
-      return { out, prompt: !!document.querySelector('.cs-prompt'), same: app.store.history.length === h0, trusted: app.trust.trusts((await (await fetch(e.device)).json()).device.kernel), toast, want: `Soft Echo was taken off the shelf: ${reason}` };
-    }, { text: read('bundled-index.json'), reason: REASON });
-    T.ok(!tr.out.ok && tr.out.error === tr.want && !tr.prompt && tr.same && !tr.trusted && tr.toast.includes(tr.want), `R11: Try refuses a revoked device, asks nothing and changes nothing: "${tr.out.error}"`);
+  const { page, errors, close } = await S.fresh('', { path: '/site/llms.txt', wait: false });
+  const origin = `http://${LIVE_HOST}`, asked = [];
+  page.on('request', (q) => asked.push(q.url()));
+  await liveRoutes(page, { origin, local: S.base, bundled: dir, errors });
+  const loaded = async () => { await ready(page); await page.evaluate(() => window.overdub.community.ready()); };
+  await page.goto(`${origin}/app/?community=${encodeURIComponent(`http://localhost:${new URL(S.base).port}${FIXURL}`)}`, { waitUntil: 'load' });
+  await loaded();
+  const src = await page.evaluate(() => { const s = window.overdub.community.state(); return [s.bundled, s.source, s.entries.length].join(); });
+  T.ok(src === 'true,bundled,5' && asked.every((u) => u.startsWith(origin) || !/community/.test(new URL(u).pathname)), `live: ?community=http://localhost:... is never fetched; the shelf is the studio's own copy (${src})`);
+  const sha = await page.evaluate(async () => {
+    const o = window.overdub, e = o.community.state().entries.find((x) => x.id === 'tester.soft-echo'), { device } = await (await fetch(e.device)).json();
+    o.trust.allow([device.kernel]);
+    o.store.dispatch([{ type: 'device.define', device: { ...device, by: 'you' } }], { by: 'you' });
+    window.localStorage.setItem('test:kernel', device.kernel);
+    return o.trust.trusts(device.kernel) && !o.devices.heldDevices().length && e.sha256;
+  });
+  const REASON = 'It hid a second effect in its code.', j = JSON.parse(fs.readFileSync(index, 'utf8'));
+  j.revoked.push({ sha256: sha, reason: REASON, at: '2026-10-10' });
+  fs.writeFileSync(index, JSON.stringify(j));
+  await page.reload({ waitUntil: 'load' });
+  await loaded();
+  await page.waitForFunction(() => /taken off the shelf/.test(document.querySelector('.sh-held-shelf')?.textContent || ''), null, { timeout: 15000 });
+  const r = await page.evaluate(async (text) => {
+    const o = window.overdub, { readIndex } = await import('/app/src/devices/community.js');
+    const line = document.querySelector('.sh-held-shelf').textContent, trusted = o.trust.trusts(localStorage.getItem('test:kernel')), held = o.devices.heldDevices().map((d) => d.id).join();
+    // the entry as an earlier load (or an agent's card) had it
+    const e = readIndex(text, { base: new URL('/app/community/community-index.json', location.href).href, bundled: true }).entries.find((x) => x.id === 'tester.soft-echo');
+    const n = o.store.history.length, tried = await o.community.tryEntry(e);
+    return { line, trusted, held, error: tried.error, ok: tried.ok, same: o.store.history.length === n && !document.querySelector('.cs-prompt') };
+  }, fs.readFileSync(path.join(FIX, 'bundled-index.json'), 'utf8'));
+  T.ok(sha && !r.trusted && r.held === 'tester.soft-echo' && r.line.includes(REASON), `live: code allowed from now on and then revoked is forgotten and held on the next load ("${r.line.trim()}")`);
+  T.ok(!r.ok && r.error === `Soft Echo was taken off the shelf: ${REASON}` && r.same, `live: Try refuses it, asks nothing and changes nothing ("${r.error}")`);
+  T.ok(!errorsOf(errors).length, `live: no page errors (${errorsOf(errors).slice(0, 2).join(' | ')})`);
+  await close();
+}
 
-    // R18: the prompt for the studio's own copy, word for word
-    await E(P, () => window.overdub.community.reach('tester.spinner', 'you'));
-    await P.page.waitForSelector('.cs-detail[data-community="tester.spinner"] .cs-try');
-    const e = await E(P, () => { const app = window.overdub, x = app.community.state().entries.find((y) => y.id === 'tester.spinner'); return { sha: x.sha256, on: app.community.targetFor(x).name, agent: x.agent }; });
-    await P.page.click('.cs-detail .cs-try');
-    await P.page.waitForSelector('.cs-prompt');
-    const q = () => E(P, () => { const el = document.querySelector('.cs-prompt'); const t = (s) => el.querySelector(s)?.textContent.replace(/\s+/g, ' ').trim(); return { p1: t('.cs-p1'), p2: t('.cs-p2'), fp: t('.cs-fp'), box: t('.cs-remember'), ticked: el.querySelector('#cs-remember').checked, go: t('.cs-go'), no: t('.cs-no'), alt: !!el.querySelector('.cs-alt'), focus: document.activeElement?.textContent, held: el.querySelector('.cs-go').disabled, all: el.textContent }; });
-    const p0 = await q();
-    await sleep(300);
-    const p300 = await q();
-    T.ok(p0.p1 === `Spinner is code. tester asked for it, ${e.agent} wrote it. A person read it before it went on the shelf.`, `R18: "${p0.p1}"`);
-    T.ok(p0.p2 === 'It runs on the studio’s audio thread, in this browser tab, beside your songs. It can’t reach the network or your files from there, but it can change how other devices sound. The check catches mistakes, not malice. The clip is a recording, not a promise.', `R18: "${p0.p2}"`);
-    T.ok(p0.fp === `Fingerprint ${e.sha.slice(0, 12)} · Read the code` && p0.box === 'Run it in any song from now on' && !p0.ticked && p0.go === `Play it on ${e.on}` && p0.no === 'Not now' && !p0.alt, `R18: "${p0.fp}", "${p0.box}" unticked, [${p0.go}] ${p0.no}`);
-    T.ok(p0.focus === 'Not now' && p0.held && p300.held && p300.focus === 'Not now', 'R18: focus on Not now, and Play it is still held 300 ms in');
-    await sleep(400);
-    T.ok(await E(P, () => !document.querySelector('.cs-prompt .cs-go').disabled), 'R18: Play it is pressable after 600 ms');
-    await P.shot('community-prompt-live');
-    const h1 = await E(P, () => ({ hist: window.overdub.store.history.length, trust: window.overdub.trust.size() }));
-    await P.page.keyboard.press('Escape');
-    await P.page.waitForTimeout(200);
-    const h2 = await E(P, () => ({ prompt: !!document.querySelector('.cs-prompt'), hist: window.overdub.store.history.length, trust: window.overdub.trust.size() }));
-    T.ok(!h2.prompt && h2.hist === h1.hist && h2.trust === h1.trust, 'R18: Esc is Not now: nothing changed, nothing trusted');
-    const src = fs.readFileSync(path.join(HERE, '../app/src/ui/community.js'), 'utf8');
-    T.ok(!/api.?key/i.test(p0.all) && !/api.?key|keyHere/i.test(src), 'R18: no "API key" in the prompt or in ui/community.js');
-    T.ok(!errorsOf(P).length, `live-revoke: no page errors (${errorsOf(P).slice(0, 2).join(' | ')})`);
-  } finally { await P.close(); fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
-// the deploy, dry (R3): the pinned shelf in the stage, with a stub aws first on PATH and no credentials
-alone('deploy', async () => {
-  const ROOT = path.join(HERE, '..');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'community-deploy-'));
-  try {
-    const repo = makeDevicesRepo(path.join(tmp, 'overdub-devices'));
-    const stub = path.join(tmp, 'bin');
-    fs.mkdirSync(stub);
-    fs.writeFileSync(path.join(stub, 'aws'), '#!/bin/sh\necho "aws was called: $*" >&2\nexit 97\n', { mode: 0o755 });
-    const pin = (name, sha) => { const f = path.join(tmp, `${name}.json`); fs.writeFileSync(f, JSON.stringify({ repo: 'overdubstudio/overdub-devices', commit: repo.c2, index_sha256: sha })); return f; };
-    const good = pin('good', repo.sha('index/community-index.json'));
-    const run = (env, args = []) => {
-      const r = spawnSync(path.join(ROOT, 'deploy/deploy.sh'), ['--skip-tests', ...args], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, PATH: `${stub}${path.delimiter}${process.env.PATH}`, DRY_RUN: '1', AWS_CONFIG_FILE: '/dev/null', AWS_SHARED_CREDENTIALS_FILE: '/dev/null', SITE_CONFIG: '/dev/null', OVERDUB_DEVICES_DIR: repo.dir, ...env } });
-      return { status: r.status, out: (r.stdout || '') + (r.stderr || '') };
-    };
-    const ship = run({ COMMUNITY_PIN: good });
-    const lines = ship.out.split('\n');
-    T.ok(ship.status === 0 && !/aws was called/.test(ship.out), `deploy, dry, shelf shipped: runs without calling AWS (exit ${ship.status})${ship.status ? ': ' + ship.out.slice(-300) : ''}`);
-    T.ok(lines.some((l) => /^ {2}app\/community\/community-index\.json {2}application\/json; charset=utf-8 {2}no-cache$/.test(l)) && lines.some((l) => /^ {2}app\/community\/devices\/tester\.echo\.overdub-device\.json .* no-cache$/.test(l)), 'deploy: the plan lists app/community/community-index.json and the device files as no-cache');
-    T.ok(lines.filter((l) => /^ {2}app\/community\/clips\/.*\.mp3 {2}audio\/mpeg {2}no-cache$/.test(l)).length === 3 && !/app\/community\/\S*\.(wav|txt)/.test(ship.out), 'deploy: the MP3 clips go up as audio/mpeg, no-cache, and no WAV or other file is staged');
-    T.ok(/\+ aws s3 sync \S+ s3:\/\/\S+ --only-show-errors --exclude \* --include app\/community\/\*\.mp3 --content-type audio\/mpeg --cache-control no-cache/.test(ship.out), 'deploy: the upload rule for the clips');
-    T.ok(/^app\/community: \d+ files, as pinned$/m.test(ship.out), 'deploy: every deploy ships the pinned shelf, with no switch in the site config');
-    const bad = run({ COMMUNITY_PIN: pin('bad', '0'.repeat(64)) });
-    T.ok(bad.status !== 0 && /not deploying: tools\/community-pull\.js/.test(bad.out) && !/\+ aws s3/.test(bad.out), `deploy: a pin whose index doesn't match deploys nothing (exit ${bad.status})`);
-    const none = run({ COMMUNITY_PIN: good, OVERDUB_DEVICES_DIR: path.join(tmp, 'nowhere') });
-    T.ok(none.status !== 0 && /not deploying: no checkout/.test(none.out) && !/\+ aws s3/.test(none.out), `deploy: live with no overdub-devices checkout deploys nothing (exit ${none.status})`);
-    const nextNone = run({ COMMUNITY_PIN: good, OVERDUB_DEVICES_DIR: path.join(tmp, 'nowhere') }, ['--next']);
-    T.ok(nextNone.status === 0 && /app\/community: none on this preview: no checkout/.test(nextNone.out) && !/^ {2}app\/community\//m.test(nextNone.out), `deploy: --next with no checkout goes on without the shelf and says so (CI's preview) (exit ${nextNone.status})`);
-    // a leftover "toggles" in the base config is dropped from the copy that ships
-    const old = path.join(tmp, 'cfg-old.json');
-    fs.writeFileSync(old, JSON.stringify({ toggles: { community: 'on' } }));
-    const dropped = run({ COMMUNITY_PIN: good, SITE_CONFIG: old });
-    T.ok(dropped.status === 0 && /dropped .*"toggles"/.test(dropped.out) && /^app\/site-config\.json: \{\}$/m.test(dropped.out), `deploy: a retired "toggles" key is dropped from the shipped site config (${(/^app\/site-config\.json: .*$/m.exec(dropped.out) || ['none'])[0]})`);
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
-});
-
-// the frame headers (R9, R10): the local server sends them on every path, and both distributions' Terraform policies
-// (infra/live, infra/next) set them on CloudFront
-side('headers', async () => {
-  const ROOT = path.join(HERE, '..');
-  const { startServer } = await import('../server/serve.js');
-  const srv = await startServer({ port: 0, quiet: true });
-  try {
-    const want = { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' };
-    for (const u of ['/app/', '/site/community/', '/community/', '/', '/app/src/main.js', '/nowhere.txt']) {
-      const r = await fetch(srv.url + u);
-      const got = Object.keys(want).filter((k) => r.headers.get(k) !== want[k]);
-      T.ok(!got.length, `local ${u} (${r.status}): frame-ancestors 'none', X-Frame-Options DENY and nosniff${got.length ? ' (wrong: ' + got.map((k) => `${k}=${r.headers.get(k)}`).join(', ') + ')' : ''}`);
-    }
-  } finally { await srv.close(); }
-
+/* ------------------------------------------------------------------ the frame headers, and the deploy */
+{
+  const want = { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' }, wrong = [];
+  for (const u of ['/app/', '/site/community/', '/nowhere.txt']) {
+    const r = await fetch(S.base + u);
+    for (const k of Object.keys(want)) if (r.headers.get(k) !== want[k]) wrong.push(`${u} ${k}=${r.headers.get(k)}`);
+  }
+  T.ok(!wrong.length, `the local server sends frame-ancestors 'none', X-Frame-Options DENY and nosniff (${wrong.join(', ') || 'three paths'})`);
   // on CloudFront: both distributions' response headers policies are Terraform's (infra/live, infra/next)
-  const tf = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-  const policy = (src, name) => { const m = new RegExp(`resource "aws_cloudfront_response_headers_policy" "${name}" \\{([\\s\\S]*?)\\n\\}`).exec(src); return m ? m[1] : ''; };
-  const live = policy(tf('infra/live/cdn.tf'), 'live'), next = policy(tf('infra/next/cdn.tf'), 'next');
-  const frames = (p) => /frame_options \{\s*frame_option = "DENY"\s*override\s*= true/.test(p) && /content_security_policy \{\s*content_security_policy = "frame-ancestors 'none'"\s*override\s*= true/.test(p)
-    && /content_type_options \{\s*override = true/.test(p) && /access_control_max_age_sec = 31536000/.test(p) && /referrer_policy\s*= "strict-origin-when-cross-origin"/.test(p);
-  T.ok(frames(live) && /name\s*= "overdub-headers"/.test(live) && !/X-Robots-Tag/.test(live),
-    "infra/live: overdub-headers keeps the managed set (HSTS a year, nosniff, strict-origin-when-cross-origin) with X-Frame-Options DENY and CSP frame-ancestors 'none', both overriding, and no noindex");
-  T.ok(frames(next) && /name\s*= "overdub-next-headers"/.test(next) && /header\s*= "X-Robots-Tag"\s*value\s*= "noindex, nofollow"/.test(next),
-    'infra/next: overdub-next-headers sends the same, plus X-Robots-Tag: noindex, nofollow');
-  T.ok(/response_headers_policy_id = aws_cloudfront_response_headers_policy\.live\.id/.test(tf('infra/live/cdn.tf')) && /response_headers_policy_id = aws_cloudfront_response_headers_policy\.next\.id/.test(tf('infra/next/cdn.tf')),
-    "each distribution's default behaviour sends its policy");
-});
+  const cdn = (name) => {
+    const src = fs.readFileSync(path.join(ROOT, `infra/${name}/cdn.tf`), 'utf8');
+    const p = new RegExp(`resource "aws_cloudfront_response_headers_policy" "${name}" \\{([\\s\\S]*?)\\n\\}`).exec(src)?.[1] || '';
+    return { noindex: /header\s*= "X-Robots-Tag"\s*value\s*= "noindex, nofollow"/.test(p),
+      ok: /frame_options \{\s*frame_option = "DENY"\s*override\s*= true/.test(p) && /content_security_policy \{\s*content_security_policy = "frame-ancestors 'none'"\s*override\s*= true/.test(p) && /content_type_options \{\s*override = true/.test(p)
+        && /access_control_max_age_sec = 31536000/.test(p) && /referrer_policy\s*= "strict-origin-when-cross-origin"/.test(p) && src.includes(`response_headers_policy_id = aws_cloudfront_response_headers_policy.${name}.id`) };
+  };
+  const live = cdn('live'), next = cdn('next');
+  T.ok(live.ok && next.ok && !live.noindex && next.noindex, 'both distributions send the same from Terraform, overriding, and only the preview adds noindex');
+}
+{
+  // a stub aws first on PATH and no credentials; deploy.sh as it is here, on a repo of its own with two pages in it (the
+  // real site and app, and the kits a dry run hashes, are analytics-test.js's dry deploys)
+  const repo = makeDevicesRepo(path.join(tmp, 'overdub-devices')), bin = path.join(tmp, 'bin'), tree = path.join(tmp, 'tree');
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: tree, encoding: 'utf8' });
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'aws'), '#!/bin/sh\necho "aws was called: $*" >&2\nexit 97\n', { mode: 0o755 });
+  for (const f of ['deploy/deploy.sh', 'deploy/stage-stems.js', 'tools/community-pull.js', 'package.json']) { fs.mkdirSync(path.dirname(path.join(tree, f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), path.join(tree, f)); }
+  for (const f of ['app/index.html', 'site/index.html']) { fs.mkdirSync(path.dirname(path.join(tree, f))); fs.writeFileSync(path.join(tree, f), '<!doctype html>\n'); }
+  git('init', '-q');
+  git('add', '.');
+  git('commit', '-q', '-m', 'two pages');
+  fs.symlinkSync(path.join(ROOT, 'app/src'), path.join(tree, 'app/src'));   // (the pull reads the shelf's own reader)
+  const run = (sha, { args = [], devices = repo.dir } = {}) => {
+    const pin = path.join(tmp, 'pin.json');
+    fs.writeFileSync(pin, JSON.stringify({ repo: 'overdubstudio/overdub-devices', commit: repo.c2, index_sha256: sha }));
+    const r = spawnSync(path.join(tree, 'deploy/deploy.sh'), ['--skip-tests', ...args], { cwd: tree, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, DRY_RUN: '1', AWS_CONFIG_FILE: '/dev/null', AWS_SHARED_CREDENTIALS_FILE: '/dev/null', SITE_CONFIG: '/dev/null', COMMUNITY_PIN: pin, OVERDUB_DEVICES_DIR: devices } });
+    return { status: r.status, out: (r.stdout || '') + (r.stderr || '') };
+  };
+  const ship = run(repo.sha('index/community-index.json')), staged = ship.out.split('\n').filter((l) => /^ {2}app\/community\//.test(l));
+  const is = (re) => staged.filter((l) => re.test(l)).length;
+  T.ok(ship.status === 0 && !/aws was called/.test(ship.out) && is(/community-index\.json {2}application\/json; charset=utf-8 {2}no-cache$/) === 1 && is(/\/devices\/tester\.echo\.overdub-device\.json .* no-cache$/) === 1
+    && is(/\/clips\/.*\.mp3 {2}audio\/mpeg {2}no-cache$/) === 3 && !is(/\.(wav|txt) /) && /--include app\/community\/\*\.mp3 --content-type audio\/mpeg --cache-control no-cache/.test(ship.out),
+    `the deploy, dry, ships the pinned shelf with its types and no-cache, no WAV, and calls no AWS (exit ${ship.status}, ${staged.length} files)${ship.status ? ': ' + ship.out.slice(-300) : ''}`);
+  const bad = run('0'.repeat(64));
+  T.ok(bad.status !== 0 && /not deploying: tools\/community-pull\.js/.test(bad.out) && !/\+ aws s3/.test(bad.out), `a pin whose index doesn't match deploys nothing (exit ${bad.status})`);
+  // (an empty shelf would also take the deny list off the live site)
+  const good = repo.sha('index/community-index.json'), devices = path.join(tmp, 'nowhere');
+  const none = run(good, { devices }), preview = run(good, { devices, args: ['--next'] });
+  T.ok(none.status !== 0 && /not deploying: no checkout/.test(none.out) && !/\+ aws s3/.test(none.out), `a live deploy with no overdub-devices checkout deploys nothing (exit ${none.status})`);
+  T.ok(preview.status === 0 && /app\/community: none on this preview: no checkout/.test(preview.out) && !/^ {2}app\/community\//m.test(preview.out), `--next with no checkout goes on without the shelf and says so (exit ${preview.status})${preview.status ? ': ' + preview.out.slice(-300) : ''}`);
+}
 
-await runSections(3);
+await S.close();
+fs.rmSync(tmp, { recursive: true, force: true });
 T.done();

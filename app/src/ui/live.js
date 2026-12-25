@@ -84,7 +84,7 @@ export default function (app) {
     const wire = await openWire({
       base: base(), secret: key, me: s.by,
       onMessage: (m) => { if (s.secret === key && !s.audio.receive(m)) s.live.receive(m); },
-      onOpen: () => { if (s.secret !== key) return; s.live.connected(); if (S === s && state === 'away') set('on'); },
+      onOpen: () => { if (s.secret !== key) return; s.live.connected(); s.audio.moved(); if (S === s && state === 'away') set('on'); },
       onDown: () => { if (S === s && s.secret === key && state === 'on') set('away'); },
       onGone: (p) => { if (s.secret === key) { s.live.gone(p); s.audio.gone(p); } },
       onRefused: (code) => { if (S === s && s.secret === key) refused(code); },

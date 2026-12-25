@@ -20,6 +20,7 @@
 //   audio.receive(msg)    -> true when the message was one of these
 //   audio.check()         now and then: asks again for what hasn't come
 //   audio.gone(peer), audio.met()   someone left; someone came (they may have what nobody had)
+//   audio.moved()         in another room now: whoever was asked may not be there
 //   audio.waiting         how many are missing and may still come
 //   audio.coming          -> { ids, done } recordings on their way, and how much of them is here (0..1), or null
 //
@@ -157,7 +158,7 @@ export function createLiveAudio({ peer, song, assets, session, mine: vouched = [
       if (missing.has(id) || assets.peek(id)) continue;
       Promise.resolve(assets.get(id)).then((buf) => {
         if (buf || !open || missing.has(id) || !named().has(id)) return;
-        missing.set(id, { from: null, shape: null, channels: null, have: null, got: 0, asks: new Map(), at: 0, tries: 0, told: false });
+        missing.set(id, { from: null, shape: null, channels: null, have: null, got: 0, asks: new Map(), at: 0, tries: 0, told: false, not: null });
         seek(id);
       });
     }
@@ -173,7 +174,7 @@ export function createLiveAudio({ peer, song, assets, session, mine: vouched = [
   }
   function seek(id) {
     const m = missing.get(id);
-    m.from = null; m.asks.clear(); m.at = Date.now(); m.tries++;
+    m.from = m.not = null; m.asks.clear(); m.at = Date.now(); m.tries++;
     post({ t: 'want', id });
   }
   // One recording at a time, in the order they were missed, a few parts ahead
@@ -233,7 +234,7 @@ export function createLiveAudio({ peer, song, assets, session, mine: vouched = [
       else if (m.t === 'part') take(m);
       else {
         const w = missing.get(m.id), s = shapeOf(m);
-        if (m.to === peer && w && !w.from && s && begin(w, s, true)) { w.from = m.peer; w.at = Date.now(); w.told = false; on('progress'); pull(); }
+        if (m.to === peer && w && !w.from && m.peer !== w.not && s && begin(w, s, true)) { w.from = m.peer; w.at = Date.now(); w.told = false; on('progress'); pull(); }
       }
       return true;
     },
@@ -242,9 +243,9 @@ export function createLiveAudio({ peer, song, assets, session, mine: vouched = [
       const now = Date.now();
       for (const [id, m] of [...missing]) {
         if (m.from) {
-          for (const [i, at] of m.asks) if (now - at > WAIT_MS) m.asks.delete(i);
+          for (const [i, at] of m.asks) if (now - Math.max(at, m.at) > WAIT_MS) m.asks.delete(i);
           // (nothing at all for a while, with parts asked for: someone else may have it, and the next one gets its turn)
-          if (id === active && now - m.at > 2 * WAIT_MS) { missing.delete(id); missing.set(id, m); active = null; seek(id); }
+          if (id === active && now - m.at > 2 * WAIT_MS) { missing.delete(id); missing.set(id, m); active = null; const quiet = m.from; seek(id); m.not = quiet; }
         } else if (now - m.at > Math.min(60000, 2500 * 2 ** m.tries)) {
           if (!m.told) { m.told = true; on('nobody', { id }); }
           seek(id);
@@ -255,6 +256,7 @@ export function createLiveAudio({ peer, song, assets, session, mine: vouched = [
     },
     gone(who) { for (const [id, m] of missing) if (m.from === who) { m.tries = 0; seek(id); } pull(); },
     met() { for (const [id, m] of missing) if (!m.from) { m.tries = 0; seek(id); } },
+    moved() { for (const [id, m] of missing) if (m.from) { m.tries = 0; seek(id); } },
     stop() { open = false; missing.clear(); },
     get waiting() { return [...missing.values()].filter((m) => !m.told).length; },
     get coming() {

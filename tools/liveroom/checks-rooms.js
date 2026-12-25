@@ -9,7 +9,8 @@
 //     reference DI, within half a LU
 //   muted Chromium: each room from its card at the door: the guitar room, one step by you, its amp on the stage, its name
 //     on the kick, its cards; a shuffle's card drawn in twelve; the header and the bottom bar at 320, 360 and
-//     390 px; the drummer jams and stops with nothing in History; the shop's shelf and the talkback; a reload comes back to it; no page errors
+//     390 px; the drummer jams and stops with nothing in History; the shop's shelf and the talkback; a reload comes back
+//     to it; no page errors
 import path from 'node:path';
 import { openRoom, press } from './harness.js';
 import { perform } from './band-scene.js';
@@ -130,7 +131,7 @@ export async function run(T, ctx) {
       await page.screenshot({ path: path.join(ctx.out, `gr-room-${place}.png`) }).catch(() => {});
 
       // a phone: every button in the header on screen, the way out and the shelf among them, and no sideways scroll; along
-      // the bottom, what's said, Talk to Claude, Riffs and the part line clear of each other
+      // the bottom, what's said, Talk to Claude and the riffs' button clear of each other
       const was = page.viewportSize(), heads = [];
       for (const [width, height] of [[320, 640], [360, 740], [390, 844]]) {
         await page.setViewportSize({ width, height });
@@ -151,7 +152,7 @@ export async function run(T, ctx) {
       await page.setViewportSize(was);
       await page.waitForTimeout(300);
       T.ok(heads.every((x) => x.way && x.over <= 0 && !x.off.length), `${place}: the header fits a phone: ${heads.map((x) => `${x.w} px, ${x.n} buttons, ${x.off.length ? `off: ${x.off.join(', ')}` : 'all on screen'}, ${x.over} px over`).join('; ')}`);
-      T.ok(heads.every((x) => x.strip.length >= 3 && !x.hit.length && x.said >= 60), `${place}: the bar along the bottom fits a phone (${heads[0].strip.join(', ')}): ${heads.map((x) => `${x.w} px, ${x.hit.length ? x.hit.join(', ') : 'all apart'}, ${x.said} px for the line`).join('; ')}`);
+      T.ok(heads.every((x) => x.strip.length >= 2 && !x.hit.length && x.said >= 60), `${place}: the bar along the bottom fits a phone (${heads[0].strip.join(', ')}): ${heads.map((x) => `${x.w} px, ${x.hit.length ? x.hit.join(', ') : 'all apart'}, ${x.said} px for the line`).join('; ')}`);
 
       // the drummer: on and off, nothing kept
       await press(page, 'Space');

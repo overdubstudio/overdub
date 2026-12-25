@@ -1,0 +1,2 @@
+{ "task": "auto-fade-out", "why": "A fade that starts at bar 1 is not the last two bars.",
+  "ops": [{"type": "auto.write", "track": "master", "param": "gain", "points": "0:0 32:-60"}] }

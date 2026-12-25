@@ -1,0 +1,2 @@
+{ "task": "edit-cut-bar", "why": "Take the bar out of the whole song.",
+  "ops": [{"type": "time.remove", "at": 12, "length": 4}] }

@@ -1,0 +1,2 @@
+{ "task": "edit-new-key", "why": "Changing the key signature moves no notes.",
+  "ops": [{"type": "project.set", "patch": {"key": {"root": "C", "scale": "minor"}}}] }

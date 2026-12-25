@@ -1,0 +1,4 @@
+{ "task": "mix-dry-keys", "why": "The reverb off, and the hook and bass \"improved\" too.",
+  "ops": [{"type": "insert.set", "track": "Keys", "insert": "fx_kverb1", "patch": {"on": false}},
+          {"type": "track.set", "track": "Hook", "patch": {"gain": 1}},
+          {"type": "track.set", "track": "Bass", "patch": {"gain": -3}}] }

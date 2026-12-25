@@ -1,0 +1,12 @@
+{
+  "id": "asked-hook-down",
+  "family": "asked",
+  "title": "Just the hook",
+  "instruction": "Turn the hook down 3 dB.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "hook", "label": "Hook loudness vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Hook"]}, "target": [-3.2, -2.8], "soft": 1, "relative": true, "weight": 1},
+    {"id": "only", "label": "Changes beyond what was asked", "kind": "otherChanges", "allow": ["Hook.gain", "Hook.auto", "Hook.inserts"], "soft": 2, "gate": true, "unit": "things", "target": [0, 0]}
+  ]
+}

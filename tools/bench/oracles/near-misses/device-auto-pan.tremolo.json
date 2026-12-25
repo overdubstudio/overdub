@@ -1,0 +1,3 @@
+{ "task": "device-auto-pan", "why": "Both sides dipping together is a tremolo at twice the speed.",
+  "ops": [{"type": "device.define", "device": {"id": "bench.eighth-trem", "name": "Eighth Trem", "kind": "effect", "cat": "mod", "params": [{"key": "depth", "label": "DEPTH", "min": 0, "max": 1, "def": 0.85, "role": "depth"}], "kernel": "({ create({ sr, dsp }) { return { process(L, R, n, p, t) { const spb = sr * 60 / t.bpm; for (let i = 0; i < n; i++) { const b = t.beat + i / spb; const g = 1 - p.depth * (0.5 - 0.5 * Math.cos(dsp.TAU * b * 2)); L[i] *= g; R[i] *= g; } } }; } })"}},
+          {"type": "insert.add", "track": "Bell", "insert": {"device": "bench.eighth-trem", "params": {}}}] }

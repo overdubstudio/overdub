@@ -1,0 +1,13 @@
+{
+  "id": "device-tremolo",
+  "family": "device",
+  "title": "Eighth-note tremolo",
+  "instruction": "Build a tremolo (write the kernel) for the Bell track: the volume pulses once every eighth note, locked to the song's tempo, dropping at least 6 dB on each pulse.",
+  "song": "songs/lab.json",
+  "setup": [],
+  "checks": [
+    {"id": "built", "label": "An effect written in this song is on Bell", "kind": "defined", "track": "Bell", "deviceKind": "effect", "gate": true, "target": [1, 1]},
+    {"id": "rate", "label": "Pulse rate against eighth notes (worst of 100 and 130 bpm)", "kind": "wobbleRate", "track": "Bell", "beats": 0.5, "tempos": [100, 130], "unit": "% off", "soft": 8, "weight": 3, "target": [0, 2]},
+    {"id": "depth", "label": "Pulse depth", "kind": "wobbleDepth", "track": "Bell", "tempos": [100, 130], "unit": "dB", "soft": 4, "weight": 2, "target": [6, 60]}
+  ]
+}

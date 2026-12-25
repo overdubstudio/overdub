@@ -1,0 +1,3 @@
+{ "task": "device-gate", "why": "A peak follower opens it in a millisecond.",
+  "ops": [{"type": "device.define", "device": {"id": "bench.gate", "name": "Gate", "kind": "effect", "cat": "mod", "params": [{"key": "thresh", "label": "THRESH", "min": -60, "max": 0, "unit": "dB", "def": -27}], "kernel": "({ create({ sr }) { let e = 0, g = 0; const d = Math.exp(-1 / (0.05 * sr)), up = 1 / (0.001 * sr), dn = 1 / (0.03 * sr); return { process(L, R, n, p) { const t = Math.pow(10, p.thresh / 20); for (let i = 0; i < n; i++) { e = Math.max(Math.abs(L[i]), Math.abs(R[i]), e * d); g = e > t ? Math.min(1, g + up) : Math.max(0, g - dn); L[i] *= g; R[i] *= g; } } }; } })"}},
+          {"type": "insert.add", "track": "Room", "insert": {"device": "bench.gate", "params": {}}}] }

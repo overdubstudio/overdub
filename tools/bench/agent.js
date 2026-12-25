@@ -77,7 +77,7 @@ async function runOne({ id, model, trial, out, system, timeout }) {
   write(path.join(dir, 'turn.json'), turn);
   write(path.join(dir, 'said.txt'), String(done?.result || '') + '\n');
   // scored as any submission is: under Node's permission model, by the command line
-  const s = await sh(process.execPath, [path.join(HERE, 'run.js'), id, '--song', path.join(dir, 'final.json'), '--json']);
+  const s = await sh(process.execPath, [path.join(HERE, 'run.js'), id, '--song', path.join(dir, 'final.json'), '--said', path.join(dir, 'said.txt'), '--json']);
   let score;
   try { score = JSON.parse(s.out.trim().split('\n').pop()); } catch { throw new Error(`${id}: could not score: ${s.err.slice(-400)}`); }
   const res = { ...score, trial, turn };

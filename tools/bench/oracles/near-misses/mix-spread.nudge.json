@@ -1,0 +1,3 @@
+{ "task": "mix-spread", "why": "A pan nobody would hear.",
+  "ops": [{"type": "track.set", "track": "Keys", "patch": {"pan": -0.18}},
+          {"type": "track.set", "track": "Hook", "patch": {"pan": 0.18}}] }

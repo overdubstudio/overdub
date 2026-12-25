@@ -1,0 +1,2 @@
+{ "task": "asked-hook-down", "why": "3 dB off the fader, nothing else.",
+  "ops": [{"type": "track.set", "track": "Hook", "patch": {"gain": 0}}] }

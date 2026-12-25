@@ -1,0 +1,3 @@
+{ "task": "mix-clear-mud", "why": "A bell cut at 360 Hz on the master, and the level it cost put back.",
+  "ops": [{"type": "insert.add", "track": "master", "insert": {"device": "core.eq", "params": {"midf": 360, "mid": -5, "q": 1.4}}},
+          {"type": "master.set", "patch": {"gain": 0.8}}] }

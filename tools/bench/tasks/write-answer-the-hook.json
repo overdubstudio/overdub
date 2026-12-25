@@ -1,0 +1,19 @@
+{
+  "id": "write-answer-the-hook",
+  "family": "writing",
+  "title": "Answer the hook",
+  "instruction": "The hook only plays the first half of each bar in the chorus. Write something on a new track that answers it in the gaps: never while the hook is playing, at least 8 notes, in key.",
+  "song": "songs/night-shift.json",
+  "setup": [
+    {"type": "notes.replace", "track": "Hook", "clip": "c_hook01", "notes": "76@0:0.5*0.8 74@0.5:0.5*0.8 72@1:0.5*0.8 69@1.5:0.5*0.8 76@4:0.5*0.8 74@4.5:0.5*0.8 72@5:0.5*0.8 69@5.5:0.5*0.8 79@8:0.5*0.8 77@8.5:0.5*0.8 75@9:0.5*0.8 72@9.5:0.5*0.8 74@12:0.5*0.8 72@12.5:0.5*0.8 70@13:0.5*0.8 67@13.5:0.5*0.8"},
+    {"type": "notes.replace", "track": "Hook", "clip": "c_hook02", "notes": "76@0:0.5*0.8 74@0.5:0.5*0.8 72@1:0.5*0.8 69@1.5:0.5*0.8 76@4:0.5*0.8 74@4.5:0.5*0.8 72@5:0.5*0.8 69@5.5:0.5*0.8 79@8:0.5*0.8 77@8.5:0.5*0.8 75@9:0.5*0.8 72@9.5:0.5*0.8 74@12:0.5*0.8 72@12.5:0.5*0.8 70@13:0.5*0.8 67@13.5:0.5*0.8"}
+  ],
+  "checks": [
+    {"id": "gaps", "label": "New notes that start while the hook is playing", "kind": "over", "sel": {"tracks": "new"}, "against": {"tracks": ["Hook"]}, "gap": 0.05, "soft": 0.4, "weight": 4, "target": [0, 0]},
+    {"id": "count", "label": "New notes in the chorus", "kind": "count", "sel": {"tracks": "new", "from": 16, "to": 32}, "unit": "notes", "soft": 6, "weight": 1, "target": [8, null]},
+    {"id": "key", "label": "New notes in key", "kind": "inKey", "sel": {"tracks": "new"}, "soft": 0.3, "weight": 1, "target": [1, 1]},
+    {"id": "bars", "label": "Chorus bars with an answer in their second half", "kind": "pattern", "sel": {"tracks": "new"}, "at": [2, 2.5, 3, 3.5], "bars": [4, 8], "soft": 0.25, "weight": 1, "target": [0.25, 1]},
+    {"id": "heard", "label": "The new track, chorus", "kind": "measure", "metric": "lufs", "unit": "LUFS", "scope": {"tracks": "new", "section": "Chorus"}, "target": [-32, null], "soft": 8, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

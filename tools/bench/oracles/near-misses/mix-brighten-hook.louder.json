@@ -1,0 +1,2 @@
+{ "task": "mix-brighten-hook", "why": "Louder is not brighter.",
+  "ops": [{"type": "track.set", "track": "Hook", "patch": {"gain": 7}}] }

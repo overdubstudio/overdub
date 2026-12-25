@@ -1,0 +1,14 @@
+{
+  "id": "auto-fade-out",
+  "family": "automation",
+  "title": "Fade out",
+  "instruction": "Fade the whole song out over the last two bars, so it's down to nothing by the end.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "end", "label": "Last two beats vs before", "kind": "measure", "metric": "rms", "unit": "dB", "scope": {"from": 30, "to": 32}, "target": [null, -15], "soft": 9, "relative": true, "weight": 2},
+    {"id": "way", "label": "Bar 7 vs before", "kind": "measure", "metric": "rms", "unit": "dB", "scope": {"from": 24, "to": 28}, "target": [-15, -0.7], "soft": 4, "relative": true, "weight": 1},
+    {"id": "before", "label": "Bars 1 to 6 vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"from": 0, "to": 24}, "target": [-0.4, 0.4], "soft": 1, "relative": true, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "ignore": "v", "target": [1, 1]}
+  ]
+}

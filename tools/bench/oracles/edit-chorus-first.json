@@ -1,0 +1,2 @@
+{ "task": "edit-chorus-first", "why": "Move the section, with everything in it.",
+  "ops": [{"type": "section.move", "section": "Chorus", "before": "Verse"}] }

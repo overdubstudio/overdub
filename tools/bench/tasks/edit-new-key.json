@@ -1,0 +1,13 @@
+{
+  "id": "edit-new-key",
+  "family": "editing",
+  "title": "A key for the singer",
+  "instruction": "The singer needs this a minor third higher. Move the whole song up to C minor. The drums stay as they are.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "up", "label": "Bass, keys and hook notes three semitones up", "kind": "transposed", "sel": {"tracks": ["Bass", "Keys", "Hook"]}, "semitones": 3, "soft": 0.75, "weight": 3, "target": [1, 1]},
+    {"id": "key", "label": "The song's key says C minor", "kind": "setting", "name": "key", "expect": {"root": "C", "scale": "minor"}, "weight": 1, "target": [1, 1]},
+    {"id": "same", "label": "Kick, Kit notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

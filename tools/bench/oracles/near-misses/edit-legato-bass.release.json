@@ -1,0 +1,2 @@
+{ "task": "edit-legato-bass", "why": "A longer release on the synth leaves the gaps in the notes.",
+  "ops": [{"type": "instrument.set", "track": "Bass", "params": {"release": 1}}] }

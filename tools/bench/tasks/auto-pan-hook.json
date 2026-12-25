@@ -1,0 +1,15 @@
+{
+  "id": "auto-pan-hook",
+  "family": "automation",
+  "title": "Walk it across",
+  "instruction": "Make the hook drift from the left to the right across the chorus. Leave the verse where it is.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "drift", "label": "Hook, right minus left: smallest move right from bar to bar, bars 5-8", "kind": "bars", "metric": "lr", "scope": {"tracks": ["Hook"]}, "bars": [4, 8], "stat": "step", "unit": "dB", "soft": 0.5, "weight": 2, "target": [0.5, null]},
+    {"id": "left", "label": "Hook in bar 5, right minus left", "kind": "measure", "metric": "lr", "unit": "dB", "scope": {"tracks": ["Hook"], "from": 16, "to": 20}, "target": [null, -2], "soft": 3, "weight": 1},
+    {"id": "right", "label": "Hook in bar 8, right minus left", "kind": "measure", "metric": "lr", "unit": "dB", "scope": {"tracks": ["Hook"], "from": 28, "to": 32}, "target": [3, null], "soft": 1.5, "weight": 1},
+    {"id": "verse", "label": "Hook in the verse, right minus left, vs before", "kind": "measure", "metric": "lr", "unit": "dB", "scope": {"tracks": ["Hook"], "from": 0, "to": 15}, "target": [-0.5, 0.5], "soft": 1.5, "relative": true, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

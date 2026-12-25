@@ -1,0 +1,3 @@
+{ "task": "asked-choir", "why": "Risers on the same notes, the fader set to match.",
+  "ops": [{"type": "instrument.set", "track": "Keys", "device": "core.choir"},
+          {"type": "track.set", "track": "Keys", "patch": {"gain": -3}}] }

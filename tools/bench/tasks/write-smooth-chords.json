@@ -1,0 +1,15 @@
+{
+  "id": "write-smooth-chords",
+  "family": "writing",
+  "title": "Smooth voicings",
+  "instruction": "In the verse, change the keys to one held chord per bar, Am, F, C, G, voiced so the top note never moves more than a whole step from one chord to the next. Leave the chorus alone.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "chords", "label": "Verse bars that are their chord", "kind": "chordsAre", "sel": {"tracks": ["Keys"]}, "chords": ["Am", "F", "C", "G"], "bars": [0, 4], "soft": 1, "weight": 2, "target": [1, 1]},
+    {"id": "held", "label": "Verse chords held three beats or more", "kind": "chordsUnder", "sel": {"tracks": ["Keys"]}, "melody": {"tracks": ["Keys"]}, "bars": [0, 4], "voices": 3, "hold": 3, "soft": 1, "gate": true, "target": [1, 1]},
+    {"id": "top", "label": "Biggest move of the top note, bars 1-4", "kind": "topMoves", "sel": {"tracks": ["Keys"]}, "bars": [0, 4], "unit": "semitones", "soft": 2, "weight": 3, "target": [0, 2]},
+    {"id": "chorus", "label": "Chorus keys as they were", "kind": "unchanged", "sel": {"tracks": ["Keys"], "from": 16, "to": 32}, "soft": 0.5, "gate": true, "target": [1, 1]},
+    {"id": "others", "label": "Kick, Kit, Bass, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

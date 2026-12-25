@@ -1,0 +1,14 @@
+{
+  "id": "mix-spread",
+  "family": "mix",
+  "title": "Out of the middle",
+  "instruction": "Everything's piled up in the middle. Spread it out: keys clearly to the left, hook clearly to the right, and keep the kick, the kit and the bass in the centre. The mix shouldn't get any louder or quieter than 1.5 LU.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "keys", "label": "Keys, right minus left", "kind": "measure", "metric": "lr", "unit": "dB", "scope": {"tracks": ["Keys"]}, "target": [-20, -3], "soft": 2, "weight": 1},
+    {"id": "hook", "label": "Hook, right minus left", "kind": "measure", "metric": "lr", "unit": "dB", "scope": {"tracks": ["Hook"]}, "target": [3, 20], "soft": 2, "weight": 1},
+    {"id": "centre", "label": "Kick, kit and bass, right minus left", "kind": "measure", "metric": "lr", "unit": "dB", "scope": {"tracks": ["Kick", "Kit", "Bass"]}, "target": [-0.7, 0.7], "soft": 1, "gate": true},
+    {"id": "loud", "label": "Mix loudness vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {}, "target": [-1.5, 1.5], "soft": 2, "relative": true, "gate": true}
+  ]
+}

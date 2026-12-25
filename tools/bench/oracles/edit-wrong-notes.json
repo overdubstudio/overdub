@@ -1,0 +1,2 @@
+{ "task": "edit-wrong-notes", "why": "C#, Eb and Bb back to C, E and B.",
+  "ops": [{"type": "notes.set", "track": "Keys", "clip": "c_keys01", "notes": [{"id": "na", "p": 60}, {"id": "nk", "p": 64}, {"id": "n2e", "p": 59}]}] }

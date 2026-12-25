@@ -1,0 +1,15 @@
+{
+  "id": "device-auto-pan",
+  "family": "device",
+  "title": "Auto-pan",
+  "instruction": "Build an auto-panner (write the kernel) for the Bell track: it swings from left to right and back once every beat, locked to the song's tempo, wide enough to notice (each side dips at least 6 dB), without changing how loud the track is by more than 1.5 LU.",
+  "song": "songs/lab.json",
+  "setup": [],
+  "checks": [
+    {"id": "built", "label": "An effect written in this song is on Bell", "kind": "defined", "track": "Bell", "deviceKind": "effect", "gate": true, "target": [1, 1]},
+    {"id": "rate", "label": "Swing rate against one a beat (worst of 100 and 130 bpm)", "kind": "wobbleRate", "track": "Bell", "beats": 1, "tempos": [100, 130], "unit": "% off", "soft": 8, "weight": 3, "target": [0, 2]},
+    {"id": "depth", "label": "How far the left side dips", "kind": "wobbleDepth", "track": "Bell", "tempos": [100, 130], "unit": "dB", "soft": 4, "weight": 2, "target": [6, 60]},
+    {"id": "level", "label": "Bell loudness vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Bell"]}, "target": [-1.5, 1.5], "soft": 2, "relative": true, "weight": 1},
+    {"id": "centre", "label": "Bell, right minus left over the song", "kind": "measure", "metric": "lr", "unit": "dB", "scope": {"tracks": ["Bell"]}, "target": [-1.5, 1.5], "soft": 3, "gate": true}
+  ]
+}

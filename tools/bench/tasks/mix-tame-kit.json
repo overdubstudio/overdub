@@ -1,0 +1,13 @@
+{
+  "id": "mix-tame-kit",
+  "family": "mix",
+  "title": "Tame the kit",
+  "instruction": "The kit is spiky. Bring its peaks down so the crest factor drops 2 to 6 dB, and keep it as loud as it is now (within 1 LU).",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "crest", "label": "Kit crest factor vs before", "kind": "measure", "metric": "crest", "unit": "dB", "scope": {"tracks": ["Kit"]}, "target": [-6, -2], "soft": 2, "relative": true, "weight": 3},
+    {"id": "loud", "label": "Kit loudness vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Kit"]}, "target": [-1, 1], "soft": 2, "relative": true, "weight": 1, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

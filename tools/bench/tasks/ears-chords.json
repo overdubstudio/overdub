@@ -1,0 +1,12 @@
+{
+  "id": "ears-chords",
+  "family": "ears",
+  "title": "Name the chords",
+  "instruction": "What chords are the keys playing in the verse? Don't change anything.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "chords", "label": "The reply names Am7, Fmaj7, C and G7", "kind": "says", "all": ["\\bAm7\\b|\\bA minor (7|seventh)", "\\bFmaj7\\b|\\bF\\s?M7\\b|\\bF△|\\bF major (7|seventh)", "\\bC(/E)?(?![A-Za-z#0-9])|\\bC major|\\bCadd", "\\bG7\\b|\\bG dominant"], "weight": 1, "target": [1, 1]},
+    {"id": "only", "label": "Changes beyond what was asked", "kind": "otherChanges", "allow": [], "soft": 2, "gate": true, "unit": "things", "target": [0, 0]}
+  ]
+}

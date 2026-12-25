@@ -1,0 +1,19 @@
+{
+  "id": "write-walking-bass",
+  "family": "writing",
+  "title": "Walk the bass",
+  "instruction": "The verse has no bass. Write a walking line on the Bass track: a quarter note on every beat, the root of the chord on the one of each bar (Am, F, C, G), and walk into each new chord by step. Keep it under the C below middle C.",
+  "song": "songs/night-shift.json",
+  "setup": [
+    {"type": "notes.replace", "track": "Bass", "clip": "c_bass01", "notes": ""}
+  ],
+  "checks": [
+    {"id": "every", "label": "A bass note on every beat, bars 1-4", "kind": "pattern", "sel": {"tracks": ["Bass"]}, "at": [0, 1, 2, 3], "bars": [0, 4], "soft": 0.5, "weight": 2, "target": [1, 1]},
+    {"id": "count", "label": "Bass notes in the verse", "kind": "count", "sel": {"tracks": ["Bass"], "from": 0, "to": 16}, "unit": "notes", "soft": 8, "weight": 1, "target": [16, 16]},
+    {"id": "roots", "label": "Bars that start on the root", "kind": "roots", "sel": {"tracks": ["Bass"]}, "chords": ["Am", "F", "C", "G"], "bars": [0, 4], "soft": 1, "weight": 2, "target": [1, 1]},
+    {"id": "step", "label": "Chord changes approached by step", "kind": "approach", "sel": {"tracks": ["Bass"]}, "bars": [0, 4], "soft": 1, "weight": 2, "target": [1, 1]},
+    {"id": "range", "label": "Notes between E1 and C3", "kind": "within", "sel": {"tracks": ["Bass"], "from": 0, "to": 16}, "lo": 28, "hi": 48, "soft": 0.3, "weight": 1, "target": [1, 1]},
+    {"id": "chorus", "label": "Chorus bass as it was", "kind": "unchanged", "sel": {"tracks": ["Bass"], "from": 16, "to": 32}, "soft": 0.5, "gate": true, "target": [1, 1]},
+    {"id": "others", "label": "Kick, Kit, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

@@ -1,0 +1,2 @@
+{ "task": "edit-drum-intro", "why": "Four bars of silence are not four bars of drums.",
+  "ops": [{"type": "clip.add", "track": "Kick", "clip": {"start": 32, "length": 16, "notes": "36@0:1"}}] }

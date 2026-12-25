@@ -1,0 +1,13 @@
+{
+  "id": "edit-cut-bar",
+  "family": "editing",
+  "title": "Cut a bar",
+  "instruction": "Cut bar 4 out completely, so the verse is three bars and goes straight into the chorus.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "chorus", "label": "Chorus notes one bar earlier", "kind": "shifted", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"], "from": 16, "to": 32}, "by": -4, "soft": 0.75, "weight": 3, "target": [1, 1]},
+    {"id": "end", "label": "Notes after bar 7", "kind": "count", "sel": {"from": 28}, "unit": "notes", "soft": 20, "weight": 1, "target": [0, 0]},
+    {"id": "same", "label": "Bars 1 to 3 as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"], "from": 0, "to": 12}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

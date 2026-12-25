@@ -1,0 +1,2 @@
+{ "task": "asked-hook-down", "why": "Set to -3 dB is 6 dB down, not 3.",
+  "ops": [{"type": "track.set", "track": "Hook", "patch": {"gain": -3}}] }

@@ -1,0 +1,15 @@
+{
+  "id": "auto-open-keys",
+  "family": "automation",
+  "title": "Open the keys up",
+  "instruction": "Start the keys dark and open them up through the verse, a little brighter every bar, so they're at full brightness when the chorus comes in. It's a tone move, not a volume fade.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "open", "label": "Keys, 2-4 kHz vs before: smallest rise from bar to bar, bars 1-4", "kind": "bars", "metric": "band.highmid", "scope": {"tracks": ["Keys"]}, "bars": [0, 4], "stat": "step", "relative": true, "unit": "dB", "soft": 2, "weight": 2, "target": [0.5, null]},
+    {"id": "dark", "label": "Keys, 2-4 kHz in bar 1 vs before", "kind": "measure", "metric": "band.highmid", "unit": "dB", "scope": {"tracks": ["Keys"], "from": 0, "to": 4}, "target": [null, -6], "soft": 4, "relative": true, "weight": 2},
+    {"id": "level", "label": "Keys loudness in the verse vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Keys"], "section": "Verse"}, "target": [-3, 1.5], "soft": 3, "relative": true, "gate": true},
+    {"id": "chorus", "label": "Keys, 2-4 kHz in the chorus vs before", "kind": "measure", "metric": "band.highmid", "unit": "dB", "scope": {"tracks": ["Keys"], "section": "Chorus"}, "target": [-1, 1], "soft": 2, "relative": true, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

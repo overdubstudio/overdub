@@ -1,0 +1,13 @@
+{
+  "id": "device-gate",
+  "family": "device",
+  "title": "A noise gate",
+  "instruction": "Build a noise gate (write the kernel) for the Room track: anything under about -30 dBFS is shut out (at least 20 dB quieter), and anything over -20 goes through as it is.",
+  "song": "songs/lab.json",
+  "setup": [],
+  "checks": [
+    {"id": "built", "label": "An effect written in this song is on Room", "kind": "defined", "track": "Room", "deviceKind": "effect", "gate": true, "target": [1, 1]},
+    {"id": "shut", "label": "A -38 dBFS tone against no effect", "kind": "toneLevel", "track": "Room", "velocity": 0.05, "gain": true, "unit": "dB", "soft": 10, "weight": 2, "target": [null, -20]},
+    {"id": "open", "label": "A -14 dBFS tone against no effect", "kind": "toneLevel", "track": "Room", "velocity": 0.8, "gain": true, "unit": "dB", "soft": 2, "weight": 2, "target": [-0.5, 0.5]}
+  ]
+}

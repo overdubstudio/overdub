@@ -1,0 +1,13 @@
+{
+  "id": "mix-verse-back",
+  "family": "mix",
+  "title": "Hold the verse back",
+  "instruction": "The chorus doesn't hit because the verse is already as loud. Pull the verse back about 3 LU and leave the chorus exactly as it is.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "verse", "label": "Verse loudness vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"section": "Verse"}, "target": [-4, -2], "soft": 2, "relative": true, "weight": 3},
+    {"id": "chorus", "label": "Chorus loudness vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"section": "Chorus"}, "target": [-0.4, 0.4], "soft": 1, "relative": true, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "ignore": "v", "target": [1, 1]}
+  ]
+}

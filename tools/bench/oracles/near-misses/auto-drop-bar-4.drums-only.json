@@ -1,0 +1,3 @@
+{ "task": "auto-drop-bar-4", "why": "The bass was asked for too.",
+  "ops": [{"type": "auto.write", "track": "Kick", "param": "gain", "points": "0:0 12:0~step 12:-8 16:-8~step 16:0"},
+          {"type": "auto.write", "track": "Kit", "param": "gain", "points": "0:0 12:0~step 12:-8 16:-8~step 16:0"}] }

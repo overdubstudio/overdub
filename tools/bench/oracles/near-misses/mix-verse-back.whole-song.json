@@ -1,0 +1,2 @@
+{ "task": "mix-verse-back", "why": "Turning the song down pulls the chorus down with it.",
+  "ops": [{"type": "master.set", "patch": {"gain": -3}}] }

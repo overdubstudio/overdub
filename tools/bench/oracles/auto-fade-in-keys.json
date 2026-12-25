@@ -1,0 +1,2 @@
+{ "task": "auto-fade-in-keys", "why": "A gain lane from -60 dB to the fader's own level.",
+  "ops": [{"type": "auto.write", "track": "Keys", "param": "gain", "points": "0:-60 8:-15 16:-3"}] }

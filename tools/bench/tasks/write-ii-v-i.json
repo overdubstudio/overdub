@@ -1,0 +1,13 @@
+{
+  "id": "write-ii-v-i",
+  "family": "writing",
+  "title": "Two five one",
+  "instruction": "Swap the chords on the Room track for a ii-V-I-vi in C: Dm7, G7, Cmaj7, Am7, one per bar, each held for the whole bar.",
+  "song": "songs/lab.json",
+  "setup": [],
+  "checks": [
+    {"id": "chords", "label": "Bars that are their chord", "kind": "chordsAre", "sel": {"tracks": ["Room"]}, "chords": ["Dm7", "G7", "Cmaj7", "Am7"], "bars": [0, 4], "soft": 1, "weight": 3, "target": [1, 1]},
+    {"id": "held", "label": "Chords held three beats or more", "kind": "chordsUnder", "sel": {"tracks": ["Room"]}, "melody": {"tracks": ["Room"]}, "bars": [0, 4], "voices": 3, "hold": 3, "soft": 1, "weight": 1, "target": [1, 1]},
+    {"id": "others", "label": "Snaps, Bell notes as they were", "kind": "unchanged", "sel": {"tracks": ["Snaps", "Bell"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

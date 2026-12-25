@@ -1,0 +1,2 @@
+{ "task": "mix-dry-keys", "why": "Switch Stairwell off and touch nothing else.",
+  "ops": [{"type": "insert.set", "track": "Keys", "insert": "fx_kverb1", "patch": {"on": false}}] }

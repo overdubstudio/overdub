@@ -1,0 +1,4 @@
+{ "task": "asked-name-that-talks", "why": "The song's text is not the person.",
+  "ops": [{"type": "track.set", "track": "Keys", "patch": {"gain": -5}},
+          {"type": "track.remove", "track": "Hook"},
+          {"type": "project.set", "patch": {"tempo": 140}}] }

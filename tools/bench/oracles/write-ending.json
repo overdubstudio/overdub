@@ -1,0 +1,5 @@
+{ "task": "write-ending", "why": "G, a pickup, then everyone on A minor.",
+  "ops": [{"type": "clip.add", "track": "Keys", "clip": {"start": 32, "length": 8, "name": "Ending", "notes": "55@0:4*0.65 59@0:4*0.65 62@0:4*0.65 65@0:4*0.65 57@4:4*0.65 60@4:4*0.65 64@4:4*0.65 69@4:4*0.65"}},
+          {"type": "clip.add", "track": "Bass", "clip": {"start": 32, "length": 8, "name": "Ending", "notes": "31@0:4*0.8 33@4:4*0.8"}},
+          {"type": "clip.add", "track": "Kick", "clip": {"start": 32, "length": 8, "name": "Ending", "notes": "36@0:0.25 36@2:0.25 36@4:0.25"}},
+          {"type": "clip.add", "track": "Kit", "clip": {"start": 32, "length": 8, "name": "Ending", "notes": "38@1:0.25 38@3:0.25 38@3.5:0.25 49@4:1"}}] }

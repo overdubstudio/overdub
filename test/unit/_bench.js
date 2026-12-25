@@ -16,7 +16,7 @@ export const run = (task, input, opts) => {
   const start = startSong(task);
   const r = applyOps(start, input);
   if (!r.ok) return { error: r.error };
-  return scoreTask(task, r.song, { start, ...opts });
+  return scoreTask(task, r.song, { start, said: input.said, ...opts });
 };
 export const shardOf = (id, all = listTasks()) => all.indexOf(id) % SHARDS;
 

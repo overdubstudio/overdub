@@ -1,0 +1,12 @@
+{
+  "id": "mix-dry-keys",
+  "family": "mix",
+  "title": "Dry keys",
+  "instruction": "Take the reverb off the keys. Just that.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "dry", "label": "Effects still on the keys", "kind": "insertsOn", "track": "Keys", "weight": 1, "target": [0, 0]},
+    {"id": "only", "label": "Changes beyond what was asked", "kind": "otherChanges", "allow": ["Keys.inserts"], "soft": 2, "gate": true, "unit": "things", "target": [0, 0]}
+  ]
+}

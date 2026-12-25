@@ -1,0 +1,2 @@
+{ "task": "auto-pan-hook", "why": "Panned right is not drifting right.",
+  "ops": [{"type": "track.set", "track": "Hook", "patch": {"pan": 0.7}}] }

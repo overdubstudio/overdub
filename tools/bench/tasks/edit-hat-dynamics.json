@@ -1,0 +1,15 @@
+{
+  "id": "edit-hat-dynamics",
+  "family": "editing",
+  "title": "Hats that breathe",
+  "instruction": "The hats sound like a typewriter, every hit the same. Give them some dynamics, but keep the pattern and the timing exactly as they are.",
+  "song": "songs/loose-groove.json",
+  "setup": [
+    {"type": "notes.replace", "track": "Drums", "clip": "c_drum01", "grid": {"steps": 64, "step": 0.25, "rows": {"kick": "x.....x...x.....x.....x...x.....x.....x...x.....x.....x...x.....", "snare": "....x.......x.......x.......x.......x.......x.......x.......x...", "hat": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}
+  ],
+  "checks": [
+    {"id": "spread", "label": "How much the hat velocities vary (standard deviation)", "kind": "velocitySpread", "sel": {"tracks": ["Drums"], "pitches": [42]}, "soft": 0.07, "weight": 1, "target": [0.07, 0.3]},
+    {"id": "pattern", "label": "Drum hits at the same times", "kind": "unchanged", "sel": {"tracks": ["Drums"]}, "ignore": "vd", "soft": 0.5, "gate": true, "target": [1, 1]},
+    {"id": "bass", "label": "Bass notes as they were", "kind": "unchanged", "sel": {"tracks": ["Bass"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

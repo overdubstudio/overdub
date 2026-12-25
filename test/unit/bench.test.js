@@ -21,14 +21,14 @@ import { T, read, run, SHARDS, shardOf } from './_bench.js';
 
 const ids = listTasks();
 test('the tasks are well formed', () => {
-  T.ok(ids.length >= 12 && ids.length <= 16, `${ids.length} tasks (12-16)`);
+  T.ok(ids.length >= 50, `${ids.length} tasks (50 or more)`);
   const fams = {};
   for (const id of ids) {
     const t = loadTask(id);
     fams[t.family] = (fams[t.family] || 0) + 1;
   }
   T.ok(
-    ['mix', 'writing', 'device', 'editing'].every((f) => fams[f] >= 2),
+    ['mix', 'writing', 'device', 'editing', 'automation', 'asked', 'ears'].every((f) => fams[f] >= 2),
     `every family has tasks (${Object.entries(fams)
       .map(([k, v]) => `${k} ${v}`)
       .join(', ')})`,

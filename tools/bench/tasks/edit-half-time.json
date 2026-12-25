@@ -1,0 +1,15 @@
+{
+  "id": "edit-half-time",
+  "family": "editing",
+  "title": "Half-time chorus",
+  "instruction": "Put the chorus drums in half-time: one snare a bar, on beat 3, with the kick on beat 1. The verse stays as it is.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "snare", "label": "Snare or clap on beat 3, bars 5-8", "kind": "pattern", "sel": {"tracks": ["Kit", "Kick"], "pitches": [38, 39, 40]}, "at": [2], "bars": [4, 8], "soft": 0.75, "weight": 2, "target": [1, 1]},
+    {"id": "one", "label": "Snares and claps in the chorus", "kind": "count", "sel": {"tracks": ["Kit", "Kick"], "pitches": [38, 39, 40], "from": 16, "to": 32}, "unit": "notes", "soft": 4, "weight": 2, "target": [4, 4]},
+    {"id": "kick", "label": "Kick on beat 1, bars 5-8", "kind": "pattern", "sel": {"tracks": ["Kick", "Kit"], "pitches": [35, 36]}, "at": [0], "bars": [4, 8], "soft": 0.75, "weight": 1, "target": [1, 1]},
+    {"id": "verse", "label": "Verse drums as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit"], "from": 0, "to": 16}, "soft": 0.5, "gate": true, "target": [1, 1]},
+    {"id": "others", "label": "Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

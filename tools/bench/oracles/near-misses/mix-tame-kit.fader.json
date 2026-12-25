@@ -1,0 +1,2 @@
+{ "task": "mix-tame-kit", "why": "The fader moves peaks and body together.",
+  "ops": [{"type": "track.set", "track": "Kit", "patch": {"gain": -4}}] }

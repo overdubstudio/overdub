@@ -1,0 +1,16 @@
+{
+  "id": "mix-fix-clipping",
+  "family": "mix",
+  "title": "Stop the distortion",
+  "instruction": "It's distorting when everything plays together. Fix it, keep the balance between the instruments, and don't make it quiet: I still want it around -14 LUFS.",
+  "song": "songs/night-shift.json",
+  "setup": [
+    {"type": "master.set", "patch": {"gain": 12}}
+  ],
+  "checks": [
+    {"id": "peak", "label": "True peak of the mix", "kind": "measure", "metric": "truePeak", "unit": "dBTP", "scope": {}, "target": [null, -1], "soft": 1.5, "weight": 2},
+    {"id": "loud", "label": "Integrated loudness", "kind": "measure", "metric": "lufs", "unit": "LUFS", "scope": {}, "target": [-15.5, -12.5], "soft": 3, "weight": 2},
+    {"id": "bal1", "label": "Hook against Bass, vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Hook"]}, "target": [-2, 2], "soft": 2, "gate": true, "minus": {"scope": {"tracks": ["Bass"]}}, "relative": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

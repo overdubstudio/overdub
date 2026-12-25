@@ -838,7 +838,7 @@ strip out and back in (8 ms each way), except a chain swapped for one that share
 whole stack for another's): the new path is wired beside the old one behind its own tail gain and the two crossfade
 linearly over 30 ms, so a swap while you play has no gap. A device whose build fails live (it throws, or isn't ready
 in `BUILD.ready`, 8 s) plays its stand-in and is built again `BUILD.retry` (10 s) later, up to `BUILD.tries` (3) more
-times; offline a stand-in stays what it is (`tools/liveroom/checks-rig.js` checks the retry). Notes are read by a lookahead scheduler (`engine/schedule.js`; 25 ms tick,
+times; offline a stand-in stays what it is (`tools/liveroom/checks-stage.js` checks the retry). Notes are read by a lookahead scheduler (`engine/schedule.js`; 25 ms tick,
 120 ms ahead) each tick, so editing notes never rebuilds anything. `render` builds the same graph in an
 OfflineAudioContext with the same functions, so what an agent measures is what the human hears.
 

@@ -15,7 +15,7 @@ import { samplerKernel, samplerParams } from './sampler.js';
 
 // The kit this device plays: the SHA-256 of app/kits/<hex>.odk, built by tools/fetch-kits.js. A different kit is a new
 // hash (and a new golden scene); songs carry only this.
-export const ACOUSTIC_HASH = 'sha256-f3b49fde75fa22b68ef148a9f8e399b29163a03789be1d9c00a85599b387844f';
+export const ACOUSTIC_HASH = 'sha256-52ba966f3e588348bcd9bd743576b12160648c87e31058aadfb08f290aafde6d';
 
 export default defineDevice({
   id: 'core.acoustic',

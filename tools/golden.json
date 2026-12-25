@@ -450,14 +450,14 @@
         "kit": "sha256-bd0513cef14ffd4f2b32584973417dbb571e49b91eadd289549f1ffdb373f2d7"
       }
     },
-    "inst:core.acoustic#f3b49fde75fa": {
-      "sha256": "fc0f918acf8e96b5649afdf69eda1fd9cd83b0fadef84dc4e0be3d7f470b2db0",
+    "inst:core.acoustic#52ba966f3e58": {
+      "sha256": "563a209cbabcb7329f4a3a03694a8e1e612f238ddbde67419a4b0272b22af47e",
       "frames": 864000,
-      "lufs": -16.06,
+      "lufs": -16.03,
       "truePeak": -1.41,
       "peak": -1.44,
       "data": {
-        "kit": "sha256-f3b49fde75fa22b68ef148a9f8e399b29163a03789be1d9c00a85599b387844f"
+        "kit": "sha256-52ba966f3e588348bcd9bd743576b12160648c87e31058aadfb08f290aafde6d"
       }
     },
     "inst:core.barisax#8821720c6600": {

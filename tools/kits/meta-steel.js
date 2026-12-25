@@ -9,8 +9,8 @@
 //
 // The map: every second semitone from E2 to C6, each on the string its own SFZ map picks (the lowest that reaches the
 // note by the fourth fret, the high E from E4 up). The set has one take of each note, so a repeated note would be the
-// same pick every time; here each sample covers four keys, a semitone below its own to two above, and every key has two
-// to alternate between: a neighbour's pick, moved by two semitones at most (the most the set's own notes allow).
+// same pick every time; here each sample covers four keys, a semitone below its own to two above, and every key from E2 to
+// C6 has two to alternate between: a neighbour's pick, moved by two semitones at most (the most the set's own notes allow).
 //
 // The stereo pair is close to mono (L/R correlation 0.995 on the median file), so the kit keeps the mid, at half the
 // size. Each note is cut where it falls 50 dB under its attack, or at 5 s (to E3), 4.2 s (to E4), 3.2 s (to E5) or 2.4 s,
@@ -53,8 +53,9 @@ const LOW = NOTES[0][2];
 const HIGH = NOTES[NOTES.length - 1][2];
 const regions = [];
 for (const [n, [string, note, key]] of NOTES.entries()) {
-  // (the ends reach past the guitar's own range, so every key plays)
-  const lo = key === LOW ? 0 : key - 1;
+  // (the ends reach past the guitar's own range, so every key plays; the second note reaches down to the open low E too,
+  // which has no neighbour below it to alternate with)
+  const lo = key === LOW ? 0 : n === 1 ? LOW : key - 1;
   const hi = key === HIGH ? 127 : key + 2;
   LAYERS.forEach(([vlo, vhi], layer) => {
     regions.push({ file: file(string, note, layer), key, lo, hi, vlo, vhi, layer, rr: n % 2 });

@@ -144,7 +144,7 @@ redistribution and claims nothing of the songs made with it. Contributed sounds 
 | Licence | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) (the repository's LICENSE, the instrument's and the zip's are each the full CC0 1.0 Universal text; the README: "The instruments are public domain under CC0 1.0 Universal"). The repository's Oculus Audio Pack is CC BY 4.0; nothing here comes from it. |
 | Author | Meta's Creative Audio team. |
 | Modifications | A subset: every second semitone from E2 to C6 (23 notes) on the string its own map picks, all three dynamics. Each sample plays four keys, so every key alternates between two. The mid of a near-mono pair, 24-bit to 16-bit by rounding, kept at 48 kHz. Each note cut where its 100 ms RMS falls 50 dB under its attack, or at 5, 4.2, 3.2 or 2.4 s by register, with a squared fade over its last 1.5 s. A `tune` field on a note read 5 to 25 cents off. Each start 2 ms before its attack. A gain per sample, so every note plays at one level; the dynamics come from a velocity curve. |
-| Kit | `sha256-f3b49fde75fa22b68ef148a9f8e399b29163a03789be1d9c00a85599b387844f` |
+| Kit | `sha256-52ba966f3e588348bcd9bd743576b12160648c87e31058aadfb08f290aafde6d` |
 | Verified | 2026-12-25 |
 
 ## Bear Sax: Bell Up (`core.barisax`)

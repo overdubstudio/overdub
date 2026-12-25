@@ -229,7 +229,7 @@ const MORE = [
   { id: 'core.vibes', hash: VIBES_HASH, recipe: VIBES_RECIPE, only: 'vibraphone', mb: 8, keys: [53, 89], layers: [[0, 31], [32, 63], [64, 95], [96, 127]], preset: 'Soft mallets' },
   { id: 'core.ebass', hash: EBASS_HASH, recipe: EBASS_RECIPE, only: 'dark black', mb: 8, keys: [23, 64], layers: [[0, 31], [32, 63], [64, 95], [96, 127]], preset: 'Thumb' },
   { id: 'core.eguitar', hash: EGUITAR_HASH, recipe: EGUITAR_RECIPE, only: 'green', mb: 8, keys: [40, 86], layers: [[0, 42], [43, 84], [85, 127]], preset: 'Jazz neck' },
-  { id: 'core.acoustic', hash: ACOUSTIC_HASH, recipe: ACOUSTIC_RECIPE, only: 'meta steel', mb: 8, keys: [40, 86], layers: [[0, 48], [49, 96], [97, 127]], preset: 'Let ring' },
+  { id: 'core.acoustic', hash: ACOUSTIC_HASH, recipe: ACOUSTIC_RECIPE, only: 'meta steel', mb: 8, keys: [40, 86], layers: [[0, 48], [49, 96], [97, 127]], preset: 'Let ring', picks: [40, 84] },
   { id: 'core.barisax', hash: BARISAX_HASH, recipe: BARISAX_RECIPE, only: 'bear sax', mb: 8, keys: [37, 68], layers: [[0, 63], [64, 127]], preset: 'Subtone' },
   // (the cello's bow settles in its first second: its velocity is read after that, as Rosin's is)
   { id: 'core.cello', hash: CELLO_HASH, recipe: CELLO_RECIPE, only: 'cello', mb: 8, keys: [36, 84], layers: [[0, 80], [81, 127]], preset: 'Sul tasto', velWin: [1.5, 2] },
@@ -260,6 +260,12 @@ for (const x of fetched.filter((y) => y.id === PART)) {
   const gaps = [];
   for (let k = x.keys[0]; k <= x.keys[1]; k++) for (const [lo, hi] of x.layers) { const n = new Set(att.filter((sm) => k >= sm.lo && k <= sm.hi && sm.vlo === lo && sm.vhi === hi).map((sm) => sm.rr | 0)).size, m = att.filter((sm) => k >= sm.lo && k <= sm.hi && sm.vlo === lo && sm.vhi === hi).length; if (!n || n !== m) gaps.push(`${k}@${lo}:${m}`); }
   t.ok(!gaps.length, `${d.name}: every key ${x.keys[0]}..${x.keys[1]} has one zone in each of its ${x.layers.length} layers${gaps.length ? ' (not: ' + gaps.slice(0, 8).join(', ') + ')' : ''}`);
+  // a kit whose notes have one take each: every key in `picks` still has two samples a layer to alternate between
+  if (x.picks) {
+    const single = [];
+    for (let k = x.picks[0]; k <= x.picks[1]; k++) for (const [lo] of x.layers) if (new Set(att.filter((sm) => k >= sm.lo && k <= sm.hi && sm.vlo === lo).map((sm) => sm.rr | 0)).size < 2) single.push(`${k}@${lo}`);
+    t.ok(!single.length, `${d.name}: every key ${x.picks[0]}..${x.picks[1]} alternates between two picks in each layer${single.length ? ' (not: ' + single.slice(0, 8).join(', ') + ')' : ''}`);
+  }
   let flat = 0, dc = -200;
   for (const sm of kit.samples) for (const c of sm.ch) { let s0 = 0, run = 0; for (let i = 0; i < c.length; i++) { s0 += c[i]; if (Math.abs(c[i]) >= 32400 && i && c[i] === c[i - 1]) { if (++run === 2) flat++; } else run = 0; } dc = Math.max(dc, db(Math.abs(s0 / c.length) / 32768)); }
   t.ok(flat === 0 && dc <= -60, `${d.name}: no flat tops, DC ${dc.toFixed(1)} dBFS at worst`);

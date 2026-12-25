@@ -66,7 +66,8 @@ import {
   planTakeComp, planTakeLaneDelete, planTakesFlatten, retake, barBeatSpan, planDropTrim,
 } from '../core/arrangement.js';
 import { laneKey, laneAt, lanesOf, valueAt, toPos, laneView } from '../core/automation.js';
-import { hasTempoMap, beatToSec, beatsBefore, mapStats, shiftMap } from '../core/music.js';
+import { hasTempoMap, beatToSec, clipBeatsBefore, mapStats, shiftMap, warpBpm } from '../core/music.js';
+import { createTempoLane, TEMPO_H } from './tempolane.js';
 import { DEVICE_CATS } from '../devices/registry.js';
 import * as rackKit from './rack.js';
 import { kitHashes, kitState, kitLine } from './kitload.js';
@@ -183,10 +184,16 @@ function mountArranger(el, app) {
   const bar = h('div.ar-bar', { dataset: { feature: 'tracks' } }, addBtn, h('div.ar-sep'), snapBtn, h('div.ar-zoom', zoomOut, zoomIn), fitBtn, followBtn, h('div.ar-flex'), hint);
 
   const secAdd = h('button.ar-secadd', { dataset: { feature: 'tracks' }, title: 'Add a section (Verse, Chorus…) after the last one', onclick: () => addSection() }, icon('plus', { size: 12 }));
+  // the tempo lane (tempolane.js), the ruler's last strip while the grid follows a recording; its name opens its menu at
+  // the playhead's bar, so everything the lane does by pointer is a key press away too
+  const tempoKey = h('button.ar-c-tempo-b', { type: 'button', title: 'The tempo the recording was played at. Drag a mark onto its hit, right-click for the 1 and the meter; this opens them for the bar at the playhead', onclick: () => tempoLane.menu(tempoKey, Math.floor((engine.beat || 0) / bpbOf() + 1e-6) * bpbOf()) }, 'Tempo');
+  const tempoRange = h('span.ar-c-tempo-r.num');
+  const tempoRow = h('div.ar-corner-row.ar-c-tempo', { hidden: true }, tempoKey, tempoRange);
   const corner = h('div.ar-corner',
     h('div.ar-corner-row.ar-c-sec', h('span', 'Sections'), secAdd),
     h('div.ar-corner-row.ar-c-loop', h('span', { dataset: { feature: 'loop' } }, 'Loop')),
-    h('div.ar-corner-row.ar-c-bar', h('span', 'Bars')));
+    h('div.ar-corner-row.ar-c-bar', h('span', 'Bars')),
+    tempoRow);
   const ruler = canvas('ar-ruler');
   // the section strip is a Tab stop: arrows pick a section (keys below), so a keyboard reaches what a click on it does
   const rulerWrap = h('div.ar-rulerwrap', { tabindex: 0, role: 'application', 'aria-roledescription': 'section strip',
@@ -1634,6 +1641,7 @@ function mountArranger(el, app) {
       { label: 'Split at playhead', kbd: `${MOD}E`, sub: 'on the snap grid', run: () => splitClip(t, c) },
       { label: 'Loop this clip', run: () => store.dispatch({ type: 'project.set', patch: { loop: { on: true, start: c.start, end: c.start + c.length } } }, { by: 'you', label: 'loop clip' }) },
       { label: (allMuted ? 'Unmute' : 'Mute') + many, kbd: '0', sub: allMuted ? 'play it again' : 'keep it, silent', run: () => muteClips(list, !allMuted) },
+      ...(c.kind === 'audio' && app.follow ? [{ label: warpBpm(c) ? 'Its own tempo…' : 'Match the tempo', disabled: !!app.follow.can(c.id), sub: app.follow.can(c.id) || (warpBpm(c) ? `${Math.round(warpBpm(c) * 10) / 10} BPM, stretched` : 'stretched, its pitch kept'), run: () => (warpBpm(c) ? app.follow.menu(at, c.id) : app.follow.match(c.id)) }] : []),
       { label: 'Trim to the loop' + many, disabled: !trims.length, sub: loopSpan(), title: 'Cut the clip down to the loop’s bars: a long take keeps just the part you looped', run: () => trimToLoop(list) },
       { label: 'Select its bars', sub: 'for your agent', run: () => ui.select({ track: t.id, clip: c.id, range: { from: c.start, to: c.start + c.length } }) },
       ...(takeInfo.has(c.id) ? [{ label: `Takes (${takeInfo.get(c.id).n})…`, kbd: `${MOD}↑ ${MOD}↓`, sub: 'pick, flatten or delete', run: () => takeMenu(at, t, c) }] : []),
@@ -1826,7 +1834,7 @@ function mountArranger(el, app) {
       let s = d.c.start + dx / ppb();
       s = g ? snapTo(s, g) : s;
       // (an audio clip opens no earlier than its recording starts: past that the file would slide off the beat)
-      const lo = d.c.kind === 'audio' ? Math.max(0, d.c.start - beatsBefore(P(), d.c.start, +d.c.offset || 0)) : 0;
+      const lo = d.c.kind === 'audio' ? Math.max(0, d.c.start - clipBeatsBefore(P(), d.c, d.c.start, +d.c.offset || 0)) : 0;
       s = clamp(s, Math.min(lo, end - (g || 0.25)), end - (g || 0.25));
       d.start = s; d.len = end - s;
     } else if (d.mode === 'comp') {
@@ -2172,6 +2180,11 @@ function mountArranger(el, app) {
     const p = P();
     const clicks = clickCount(e);
     let d = null;
+    if (y >= RULER_H && tempoLane.on) {
+      if (tempoLane.down(x, e.pointerType === 'touch')) { rulerDrag = { kind: 'tempo', x0: x, moved: false }; rulerWrap.setPointerCapture(e.pointerId); } else placeMarker(floorTo(beat, bpb));
+      e.preventDefault(); rulerDirty = true; dirty = true;
+      return;
+    }
     if (y < SEC_Y + SEC_H) {
       const s = [...p.sections].reverse().find((s) => beat >= s.start && beat <= s.start + s.length);
       if (s) {
@@ -2208,6 +2221,14 @@ function mountArranger(el, app) {
     rulerDirty = true; dirty = true;
   });
   let rulerDrag = null;
+  const tempoLane = createTempoLane(app, { ppb, scrollX: () => scroller.scrollLeft, redraw: () => { rulerDirty = true; } });
+  // the lane comes and goes with the map
+  function syncTempo() {
+    const st = mapStats(P());
+    main.classList.toggle('ar-mapped', !!st);
+    tempoRow.hidden = !st;
+    if (st) tempoRange.textContent = st.hi - st.lo >= 0.5 ? `${st.lo.toFixed(1)}–${st.hi.toFixed(1)}` : st.nominal.toFixed(1);
+  }
   // the loop strip is Loop's (ui/workspace.js): put away in the simple view, its row of the ruler is the bars' (a click
   // there places the marker) and it's drawn only while a loop plays, to say what's going round (L brings it back)
   const loopShown = () => app.ui.workspace?.has?.('loop') !== false;
@@ -2238,7 +2259,10 @@ function mountArranger(el, app) {
       const y = e.clientY - r.top;
       const p = P();
       let cur = 'default';
-      if (y < SEC_H) { const s = p.sections.find((s) => beat >= s.start && beat <= s.start + s.length); if (s) cur = (Math.abs(x - (s.start + s.length) * ppb()) < 6 || (Math.abs(x - s.start * ppb()) < 6 && s.start > 0)) ? 'ew-resize' : 'grab'; }
+      const onTempo = y >= RULER_H && tempoLane.on;
+      const tcur = tempoLane.hover(onTempo ? x : null);
+      if (onTempo) cur = tcur;
+      else if (y < SEC_H) { const s = p.sections.find((s) => beat >= s.start && beat <= s.start + s.length); if (s) cur = (Math.abs(x - (s.start + s.length) * ppb()) < 6 || (Math.abs(x - s.start * ppb()) < 6 && s.start > 0)) ? 'ew-resize' : 'grab'; }
       else if (y < LOOP_Y + LOOP_H && loopShown()) { const z = loopZone(x); cur = z === 'r' || z === 'l' ? 'ew-resize' : z === 'body' ? 'grab' : 'col-resize'; }
       else cur = 'pointer';
       rulerWrap.style.cursor = cur;
@@ -2252,6 +2276,7 @@ function mountArranger(el, app) {
     const g = e.shiftKey ? 1 : bpb;
     const lg = snapGrid(e) || 0;
     if (d.kind === 'seek') placeMarker(snapTo(beat, lg));
+    else if (d.kind === 'tempo') { tempoLane.move(x); dirty = true; }
     else if (d.kind === 'section') {
       const db = snapTo(dx / ppb(), g);
       if (d.zone === 'body') d.nStart = Math.max(0, d.start + db), d.nLength = d.length;
@@ -2272,6 +2297,7 @@ function mountArranger(el, app) {
     rulerDrag = null;
     if (!d) return;
     rulerDirty = true; dirty = true;
+    if (d.kind === 'tempo') { if (d.moved) tempoLane.up(); else tempoLane.cancel(); return; }
     if (d.kind === 'seek') { app.transport?.marker?.set(app.transport.marker.beat, { announce: true }); return; }
     if (d.kind === 'section') {
       if (!d.moved) { if (d.clicks >= 2) renameSection(d.s.id); return; }
@@ -2290,16 +2316,18 @@ function mountArranger(el, app) {
     }
   };
   rulerWrap.addEventListener('pointerup', rulerUp);
-  rulerWrap.addEventListener('pointercancel', () => { rulerDrag = null; rulerDirty = true; });
+  rulerWrap.addEventListener('pointercancel', () => { rulerDrag = null; tempoLane.cancel(); rulerDirty = true; dirty = true; });
+  rulerWrap.addEventListener('pointerleave', () => { if (!rulerDrag) tempoLane.hover(null); });
   const rulerMenu = (e) => {
     const r = rulerWrap.getBoundingClientRect();
     const beat = (e.clientX - r.left + scroller.scrollLeft) / ppb();
+    if (e.clientY - r.top >= RULER_H && tempoLane.on) { tempoLane.menu({ x: e.clientX, y: e.clientY }, beat); return; }
     const s = P().sections.find((s) => beat >= s.start && beat <= s.start + s.length);
     if (s && e.clientY - r.top < SEC_H) sectionMenu({ x: e.clientX, y: e.clientY }, s);
   };
   rulerWrap.addEventListener('contextmenu', (e) => { e.preventDefault(); rulerMenu(e); });
-  longPress(rulerWrap, (pt) => { rulerDrag = null; rulerDirty = true; try { rulerWrap.releasePointerCapture(pt.pointerId); } catch (_) { /* gone */ } rulerMenu(pt); },
-    { filter: (e) => e.target.tagName !== 'INPUT' && e.clientY - rulerWrap.getBoundingClientRect().top < SEC_H });
+  longPress(rulerWrap, (pt) => { rulerDrag = null; tempoLane.cancel(); rulerDirty = true; try { rulerWrap.releasePointerCapture(pt.pointerId); } catch (_) { /* gone */ } rulerMenu(pt); },
+    { filter: (e) => { const y = e.clientY - rulerWrap.getBoundingClientRect().top; return e.target.tagName !== 'INPUT' && (y < SEC_H || y >= RULER_H); } });
 
   /* ======================================================= device drops */
   const dropTarget = (e) => {
@@ -2719,6 +2747,8 @@ function mountArranger(el, app) {
       g.fillStyle = rgba(pal.text3, 0.4);
       g.fillRect(x, 0, 1, Math.max(0, rowsEnd));
     }
+    // a tempo mark being dragged: its line down over the waveforms, to find the hit by
+    if (tempoLane.guide != null) { g.fillStyle = pal.accent2; g.fillRect(Math.round(tempoLane.guide * pb - sx), 0, 1, Math.max(0, rowsEnd)); }
     // the loop's two ends, dotted in grease pencil (the loop itself is the line on the ruler)
     if (p.loop?.on) {
       g.save();
@@ -3004,8 +3034,10 @@ function mountArranger(el, app) {
     const xs = Math.max(x, 0), xe = Math.min(x + w, lanes.w);
     // (on a tempo map the recording is drawn in its own seconds, so its downbeats sit on the bar lines the map put
     // there; without one, its seconds at the one tempo)
+    // (a clip that follows the tempo: its own seconds a beat, so its beats sit on the song's)
+    const wb = warpBpm(c);
     const mapped = hasTempoMap(p), s0 = mapped ? beatToSec(p, c.start) : 0;
-    const secAt = (px) => (mapped ? (c.offset || 0) + beatToSec(p, c.start + (px - x) / pb) - s0 : (c.offset || 0) + ((px - x) / pb) * spb);
+    const secAt = (px) => (wb ? (c.offset || 0) + ((px - x) / pb) * (60 / wb) : mapped ? (c.offset || 0) + beatToSec(p, c.start + (px - x) / pb) - s0 : (c.offset || 0) + ((px - x) / pb) * spb);
     g.fillStyle = muted ? rgba(col, 0.55) : col;
     const amp = hh / 2;
     for (let px = Math.floor(xs); px < xe; px++) {
@@ -3232,14 +3264,15 @@ function mountArranger(el, app) {
   // The ruler, set like the sleeve's credits: section names in display italic after a pencil tick (the selected one
   // printed in reverse), the loop as a grease-pencil line, bar numbers as display numerals, the playhead in leader green.
   function drawRuler(now) {
-    const { g, w: W, h: H } = ruler;
+    const { g, w: W, h: HH } = ruler, H = Math.min(HH, RULER_H);   // (the tempo lane is under the bars)
     const pal = palette();
     const p = P();
     const bpb = bpbOf();
     const pb = ppb(), sx = scroller.scrollLeft;
-    g.clearRect(0, 0, W, H);
-    g.fillStyle = pal.bg; g.fillRect(0, 0, W, H);
+    g.clearRect(0, 0, W, HH);
+    g.fillStyle = pal.bg; g.fillRect(0, 0, W, HH);
     g.fillStyle = pal.line; g.fillRect(0, H - 1, W, 1);
+    if (HH > H) tempoLane.draw(g, W, RULER_H);
 
     // sections
     const rd = rulerDrag;
@@ -3369,6 +3402,7 @@ function mountArranger(el, app) {
   }) || (() => {});
 
   function onChange(evt) {
+    syncTempo();
     preview.clear(); signers.clear();
     buildTakes();
     if (evt.kind === 'load') { selClips.clear(); selSection = null; waves.clear(); labels.clear(); empty.replaceChildren(); openedSong = true; }
@@ -3584,6 +3618,7 @@ function mountArranger(el, app) {
   const refont = () => { dirty = true; rulerDirty = true; };
   document.fonts?.ready?.then(refont);
   document.fonts?.addEventListener?.('loadingdone', refont);
+  syncTempo();
   layoutSpacer();
   buildTakes();
   buildHeads();
@@ -3724,6 +3759,15 @@ const CSS = `
 .ar-zoom { display: flex; gap: 2px; flex: none; }
 .ar-hint { color: var(--text-3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .ar-main { position: relative; display: grid; grid-template-columns: ${HEAD_W}px 1fr; grid-template-rows: ${RULER_H}px 1fr; min-height: 0; min-width: 0; }
+/* the grid follows a recording: the tempo lane under the bars (tempolane.js) */
+.ar-main.ar-mapped { grid-template-rows: ${RULER_H + TEMPO_H}px 1fr; }
+.ar-mapped .ar-corner { grid-template-rows: ${SEC_H}px ${LOOP_H}px 1fr ${TEMPO_H}px; }
+.ar-c-tempo { border-top: var(--rule); }
+.ar-c-tempo-b { height: 100%; margin-left: -4px; padding: 0 4px; border: 0; border-radius: var(--r-press); background: none; color: var(--text-2); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ar-c-tempo-b:hover { color: var(--text); }
+.ar-c-tempo-b:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.ar-c-tempo[hidden] { display: none; }
+.ar-c-tempo-r { font-size: 11px; color: var(--text-2); white-space: nowrap; }
 /* the corner: what each strip of the ruler is, as small pencil labels (sentence case, no tracking) */
 .ar-corner { border-right: var(--rule); border-bottom: var(--rule); background: var(--bg); display: grid; grid-template-rows: ${SEC_H}px ${LOOP_H}px 1fr; }
 .ar-corner-row { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 0 18px; font-size: 10.5px; line-height: 1; color: var(--text-3); }
@@ -3937,6 +3981,7 @@ const CSS = `
 .ar-colors { display: grid; grid-template-columns: repeat(4, 28px); gap: 6px; padding: 4px 6px 6px; }
 .ar-color { width: 28px; height: 28px; border-radius: var(--r-press); border: 2px solid transparent; cursor: pointer; }
 .ar-color.on, .ar-color:hover { border-color: var(--text); }
+@media (max-width: 700px) { .ar-c-tempo-r { display: none; } }
 @media (max-width: 700px) { .ar-welcome { left: 8px; bottom: 8px; width: calc(100% - 16px); padding: 12px 14px 10px; } .ar-welcome-h { font-size: 20px; } }
 /* FALLBACK until the shell fixes it: under 900 px the closed side panels leave the grid, which pushed the main area
    into a 0 px column. Pin it to the middle column. */

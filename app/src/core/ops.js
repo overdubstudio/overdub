@@ -8,7 +8,7 @@
 // References: ops that create things accept `ref: 'name'`; later ops in the SAME transaction can name the new thing
 // as '$name' (track: '$bass', clip: '$verse1'). ctx.refs holds them.
 
-import { normTrack, normClip, normInsert, normKey, idNotes, sortNotes, newId, isValidReference, isTakeId, LIMITS, plainText, cleanName, isColor, NAME_MAX, TITLE_MAX, normTempoMap, isSectionKey } from './project.js';
+import { normTrack, normClip, normInsert, normKey, idNotes, sortNotes, newId, isValidReference, isTakeId, isWarp, LIMITS, plainText, cleanName, isColor, NAME_MAX, TITLE_MAX, normTempoMap, isSectionKey } from './project.js';
 import { parseNotes, parseGrid, normNote, validMeter, isPlace, mapNominal } from './music.js';
 import { TUNING_IDS } from './fretboard.js';
 import { ARRANGEMENT_OPS } from './arrangement.js';
@@ -545,6 +545,7 @@ export const OPS = {
     if (raw.id && idUsed(p, raw.id)) throw new Error(`id ${raw.id} is already used`);
     const kind = raw.kind || (t.kind === 'audio' ? 'audio' : 'notes');
     if (kind === 'audio' && !raw.asset) throw new Error('an audio clip needs asset: "<asset id>"');
+    if (raw.warp != null && !(kind === 'audio' && isWarp(raw.warp))) throw new Error('warp is an audio clip\'s: { bpm }, the tempo the recording was played at (20..400)');
     if (raw.take != null && !isTakeId(raw.take)) throw new Error('take must be a take group id like "tk_a1b2c3"');
     if (kind === 'notes' && t.kind === 'audio') throw new Error(`track ${t.id} is an audio track; notes go on instrument tracks`);
     const c = normClip({ ...raw, kind, notes: [], by: raw.by || ctx.by });
@@ -578,7 +579,9 @@ export const OPS = {
     const inv = {};
     const patch = op.patch || {};
     for (const [k, v] of Object.entries(patch)) {
-      if (!['start', 'length', 'name', 'color', 'offset', 'gain', 'mute', 'take', 'tuning', 'capo', 'tail'].includes(k)) throw new Error(`clip.set can't change "${k}" (start, length, name, color, offset, gain, mute, take, tuning, capo, tail)`);
+      if (!['start', 'length', 'name', 'color', 'offset', 'gain', 'mute', 'take', 'tuning', 'capo', 'tail', 'warp'].includes(k)) throw new Error(`clip.set can't change "${k}" (start, length, name, color, offset, gain, mute, take, tuning, capo, tail, warp)`);
+      if (k === 'warp' && v !== null && c.kind !== 'audio') throw new Error(`clip ${c.id} is a notes clip: notes follow the song's tempo already`);
+      if (k === 'warp' && v !== null && !isWarp(v)) throw new Error('warp is { bpm }, the tempo the recording was played at (20..400), or null to play it as recorded');
       if (k === 'tail' && v !== null && c.kind !== 'audio') throw new Error(`clip ${c.id} is a notes clip: a tail (the ring past its part) is an audio take's; a note rings as long as its d`);
       if (k === 'tail' && v !== null && !(fin(v) && v > 0)) throw new Error('tail is the beats at the end of an audio clip that ring past its part: a number > 0 (or null for none)');
       if (k === 'mute' && v !== null && typeof v !== 'boolean') throw new Error('mute must be true or false');
@@ -599,7 +602,7 @@ export const OPS = {
     for (const [k, v] of Object.entries(patch)) {
       inv[k] = c[k] === undefined ? null : clone(c[k]);
       // (mute: false is stored as no mute at all, the way every older song has it; so is capo 0)
-      if (v === null || (k === 'mute' && v === false) || (k === 'capo' && v === 0)) delete c[k]; else c[k] = k === 'name' ? plainText(v) : clone(v);
+      if (v === null || (k === 'mute' && v === false) || (k === 'capo' && v === 0)) delete c[k]; else c[k] = k === 'name' ? plainText(v) : k === 'warp' ? { bpm: v.bpm } : clone(v);
     }
     t.clips.sort(byStart);
     return { inverse: [{ type: 'clip.set', track: t.id, clip: c.id, patch: inv }] };

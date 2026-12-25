@@ -216,7 +216,7 @@ chores while you play, scroll and work. One line at the foot of the arranger say
   files). It says the wait first, timed on your computer; with no graphics card to do it, it asks before it starts
   (**Split on the processor** or **Skip the split**). The stems land as their own undo step.
 - **Finding the beat…**, **Marking sections…** The grid then follows the recording: its downbeats sit on the bar
-  lines, and the recording is never stretched. The tempo readout says **Tempo, follows Original** over the song's
+  lines, and the recording itself is never stretched. The tempo readout says **Tempo, follows Original** over the song's
   middle tempo; it won't take a new tempo while the grid follows the recording. Spans with no beat to hear (a free
   intro, a breakdown) are hatched and marked *free*. The key is set, the sections are named (with their own key where
   it changes), and the chords sit muted on a **Chords** track. All of it is one undo step.
@@ -226,6 +226,27 @@ major. 4 sections.* If the studio isn't sure of the beat it asks **Which one nod
 found, twice as fast, half as fast, and the 1 in another place, each played with the click over the recording. Pick
 one and it plays; **Use this one** keeps it (one undo step); **Back** (`Esc`) puts back what was there. **Other
 readings** on the toast asks any time. **Cancel** on the line stops the chores; what landed stays.
+
+**The grid's own strip.** While the grid follows a recording, **Tempo** runs under the bar numbers: the tempo the
+recording was played at, bar by bar, dotted where there was no beat to hear. Point at it for a bar's number. When the
+grid isn't quite right:
+
+- **A bar line beside its hit**: zoom in and drag its mark onto the hit. Only the bars either side change; the readout
+  says how many ms you moved it.
+- **The 1 in the wrong place**: right-click the strip (hold, on a touch screen) where the 1 is, then **The 1 is here**.
+- **It's a waltz**: set **Meter** in the transport, or in the strip's menu. The recording's first downbeat stays the 1,
+  and the sections go to the new bar lines. A song has one meter: a single odd bar in the middle can't be marked yet.
+- **Put a mark here** gives you something to drag where the grid runs straight; **Take this mark out** undoes that.
+- **One tempo again** drops the grid's hold on the recording and gives the song one steady tempo.
+
+None of these moves the recording against what you've written over it, and each is one undo step. With no mouse, tab to
+**Tempo** beside the strip and press `Enter`: the same menu, for the bar at the playhead.
+
+**Loops that match.** Drop in a loop with its tempo in its name (*Dusty Break 95 bpm.wav*) and it follows the song,
+stretched, its pitch kept. For any other, right-click the clip and pick **Match the tempo**: it reads the name, else
+listens, and says what it took it for. **Other lengths** on the toast is there when it counted wrong, with **As
+recorded** to put it back. The Inspector's **Own tempo** takes the number if you know it (0: as recorded). A loop
+that follows keeps up when the song's tempo changes, or drifts with the recording.
 
 Dragging **Original** by whole bars takes the grid with it; by less, the grid stays where it was and your agent can
 tell you how far off the recording sits. From there the drop is yours, and your agent is a sound design partner (it

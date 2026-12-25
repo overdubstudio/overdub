@@ -1,0 +1,187 @@
+// The grid put right after a flip, and loops that follow the song (core/regrid.js, core/loops.js, clip.warp and
+// audio/stretch.js), in Node: whatever moves, the recording stays on the notes written to it; a stretched hit lands
+// where the map puts it and sounds as it did.
+import { test } from 'node:test';
+import { createStore } from '../../app/src/core/store.js';
+import { createProject, cleanProject } from '../../app/src/core/project.js';
+import { beatToSec, beatsPerBar, warpPlan, warpBpm } from '../../app/src/core/music.js';
+import { planRegrid, planNudge, planMark, planUnmark, planOneTempo, firstOne } from '../../app/src/core/regrid.js';
+import { readLoop, planFollow, tempoInName } from '../../app/src/core/loops.js';
+import { stretch } from '../../app/src/audio/stretch.js';
+import { T } from './_t.js';
+
+const ok = T.ok;
+const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+const ops = (s, o, label = 'x') => {
+  const r = s.dispatch(o, { by: 'you', label });
+  if (!r.ok) throw new Error(r.error);
+  return r;
+};
+// what must not change: how far into the recording each note sounds
+const against = (p) => {
+  const rec = p.tracks.find((t) => t.id === 't_rec').clips[0];
+  const at = (b) => beatToSec(p, b) - beatToSec(p, rec.start) + (rec.offset || 0);
+  return p.tracks.find((t) => t.id === 't_keys').clips.flatMap((c) => c.notes.map((n) => at(c.start + n.t)));
+};
+// a waltz read as 4/4: 24 bars of three, 0.6 s a beat give or take, its first downbeat 1.3 s in, on bar 2
+function waltz() {
+  const s = createStore(createProject({ title: 'Waltz' }));
+  const anchors = [
+    { beat: 0, sec: 0 },
+    { beat: 4, sec: 2.5 },
+  ];
+  for (let b = 8; b <= 72; b += 4)
+    anchors.push({ beat: b, sec: anchors[anchors.length - 1].sec + 2.4 + 0.03 * Math.sin(b) });
+  ops(s, [
+    { type: 'asset.add', asset: { id: 'a_rec', name: 'Waltz.wav', duration: 45, sampleRate: 44100, channels: 1 } },
+    { type: 'track.add', track: { id: 't_rec', name: 'Original', kind: 'audio' } },
+    { type: 'track.add', track: { id: 't_keys', name: 'Keys', kind: 'instrument' } },
+    { type: 'tempo.map', map: { anchors, clip: 'c_rec', clipStart: 2 } },
+    {
+      type: 'clip.add',
+      track: 't_rec',
+      clip: { id: 'c_rec', kind: 'audio', asset: 'a_rec', start: 2, length: 66, offset: 0 },
+    },
+    {
+      type: 'clip.add',
+      track: 't_keys',
+      clip: {
+        id: 'c_keys',
+        kind: 'midi',
+        start: 4,
+        length: 32,
+        notes: [0, 3, 6, 9.5, 21].map((t) => ({ p: 60, t, d: 1, v: 0.8 })),
+      },
+    },
+    { type: 'section.add', section: { name: 'Verse', start: 4, length: 16 } },
+  ]);
+  return s;
+}
+
+test('the meter and the 1 go right after an import, and nothing moves against the recording', () => {
+  const s = waltz();
+  const before = JSON.stringify({ ...s.get(), meta: 0 });
+  const heard = against(s.get());
+  const same = () => against(s.get()).every((x, i) => near(x, heard[i], 1e-3));
+
+  const pl = planRegrid(s.get(), { meter: [3, 4] });
+  ops(s, pl.ops);
+  let p = s.get();
+  ok(
+    p.meter.join() === '3,4' && near(firstOne(p) % 3, 0, 1e-3),
+    `3/4, the first downbeat on a bar line: ${pl.summary}`,
+  );
+  ok(same(), 'every note still sounds with the moment of the recording it was played to');
+  ok(
+    p.sections.every((x) => near(x.start % 3, 0) && near(x.length % 3, 0)),
+    'the sections are whole bars of three',
+  );
+  ok(
+    p.tempoMap.anchors.slice(1).some((a) => a.beat % 12 === 3),
+    'and the new bar lines have marks to nudge',
+  );
+  s.undo();
+  ok(JSON.stringify({ ...s.get(), meta: 0 }) === before, 'one undo puts all of it back');
+
+  ops(s, planRegrid(s.get(), { one: 6 }).ops);
+  p = s.get();
+  const beat = planRegrid(p, {}).beat;
+  ok(same() && near(beat % beatsPerBar(p.meter), 0), 'the 1 is where it was put, the notes still on the recording');
+  s.undo();
+
+  // one bar line onto its hit: only the bars either side of it change
+  const A = s.get().tempoMap.anchors;
+  const n = planNudge(s.get(), 12, A[3].sec + 0.04);
+  ops(s, n.ops);
+  p = s.get();
+  ok(n.ms === 40 && near(beatToSec(p, 12), A[3].sec + 0.04), `a nudge: ${n.summary}`);
+  ok(near(beatToSec(p, 8), A[2].sec) && near(beatToSec(p, 40), A[10].sec), 'the other bar lines stay on their hits');
+  ok(planNudge(p, 12, 99).ops[0].map.anchors[3].sec < A[4].sec, 'a mark never passes the next one');
+  ops(s, planMark(p, 14).ops);
+  ops(s, planUnmark(s.get(), 14).ops);
+  ok(s.get().tempoMap.anchors.length === A.length, 'a mark put in comes out again');
+  const plays = beatToSec(p, 68) - beatToSec(p, 2);
+  ops(s, planOneTempo(s.get()).ops);
+  const c = s.findClip('c_rec').clip;
+  ok(
+    !s.get().tempoMap && near((c.length * 60) / s.get().tempo, plays, 0.01),
+    'one tempo again: the recording plays the same seconds',
+  );
+});
+
+test('a loop follows the song: read, placed in whole bars, split on its own beats', () => {
+  ok(tempoInName('Dusty Break 95 bpm.wav') === 95 && tempoInName('Take 2.wav') === null, 'a tempo in a file name');
+  const secs = (8 * 60) / 95;
+  const r = readLoop(secs, { heard: 189.3, song: 104, bpb: 4 });
+  ok(r.bars === 2 && near(r.bpm, 95, 0.01), 'heard at double time, it still reads as 2 bars at 95');
+
+  const s = waltz();
+  ops(s, { type: 'tempo.map', map: null, tempo: 104 });
+  ops(s, [
+    { type: 'asset.add', asset: { id: 'a_loop', name: 'Break.wav', duration: secs, sampleRate: 44100, channels: 1 } },
+    {
+      type: 'clip.add',
+      track: 't_rec',
+      clip: { id: 'c_loop', kind: 'audio', asset: 'a_loop', start: 100, length: (secs * 104) / 60, offset: 0 },
+    },
+  ]);
+  ops(s, planFollow(s.get(), { track: 't_rec', clip: 'c_loop', bpm: 95 }).ops);
+  const c = s.findClip('c_loop').clip;
+  ok(near(c.length, 8, 1e-3) && warpBpm(c) === 95, 'two bars at 95 are two bars of the song');
+  const P = warpPlan(s.get(), c).points;
+  const end = P[P.length - 1];
+  ok(near(end[0] / end[1], 104 / 95, 1e-3) || near(end[1] / end[0], 104 / 95, 1e-3), 'the stretch is 95 over 104');
+  ok(
+    cleanProject(JSON.parse(JSON.stringify(s.get()))).tracks[0].clips.some((x) => warpBpm(x) === 95),
+    'it is saved with the song',
+  );
+  ops(s, { type: 'project.set', patch: { tempo: 120 } });
+  ok(near(s.findClip('c_loop').clip.length, 8, 1e-3), 'and still two bars at another tempo');
+});
+
+test('the stretcher: hits land exactly and come out as they went in; a held note keeps its pitch', () => {
+  const sr = 44100;
+  const x = new Float32Array(sr * 2);
+  const hits = [0.25, 0.75, 1.25, 1.75];
+  for (const h of hits)
+    for (let i = 0; i < 4000; i++)
+      x[Math.round(h * sr) + i] += Math.exp(-i / 700) * Math.sin(i * (0.02 + 0.1 * Math.exp(-i / 200)));
+  const k = 1.12;
+  const go = (y) =>
+    stretch({ sr, channels: [y] }, [
+      [0, 0],
+      [2 * k, 2],
+    ])[0];
+  const y = go(x);
+  let worst = 1;
+  for (const h of hits) {
+    const a = Math.round(h * sr);
+    const b = Math.round(h * k * sr);
+    let xy = 0;
+    let xx = 0;
+    let yy = 0;
+    for (let i = 0; i < 1200; i++) {
+      xy += x[a + i] * y[b + i];
+      xx += x[a + i] ** 2;
+      yy += y[b + i] ** 2;
+    }
+    worst = Math.min(worst, xy / Math.sqrt(xx * yy));
+  }
+  ok(worst > 0.98, `every hit is on its beat and is the same hit (correlation ${worst.toFixed(4)})`);
+  const again = go(x);
+  ok(
+    y.every((v, i) => v === again[i]),
+    'the same audio every time, bit for bit',
+  );
+  const tone = go(Float32Array.from({ length: sr * 2 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / sr)));
+  let up = 0;
+  let rms = 0;
+  for (let i = sr * 0.5; i < sr * 1.5; i++) {
+    if (tone[i] <= 0 && tone[i + 1] > 0) up++;
+    rms += tone[i] ** 2;
+  }
+  ok(
+    Math.abs(up - 440) <= 1 && near(Math.sqrt(rms / sr), 0.5 / Math.SQRT2, 0.01),
+    `A is still A, at its level (${up} Hz)`,
+  );
+});

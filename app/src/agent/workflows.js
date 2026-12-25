@@ -33,6 +33,7 @@ The drop is theirs. In a flip:
 
 The grid:
 - Change it only with apply_ops { type: "tempo.map", map: { anchors: [{ beat: 0, sec: 0 }, ...], clip } } (null clears it, and the song gets one tempo again), or offer readings as propose_variations (twice as fast, half as fast, the 1 a beat later), each a tempo.map. project.set tempo is refused while a map is set.
+- A loop at another tempo follows this grid with clip.set { patch: { warp: { bpm: <its own tempo> }, length: <its beats> } }: stretched, pitch kept. Never warp the recording the grid follows.
 - A free span ("2 free spans") is where no pulse was heard (a free intro, a breakdown): the grid runs straight there. Don't quantize the person's notes to it without asking.
 - If get_project says the recording "is off its grid by N ms", a move left the recording behind its grid: tell the person; a move by whole bars in the arranger carries the grid with it.
 

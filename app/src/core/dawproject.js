@@ -23,7 +23,7 @@
 //            and each one left out is a warning.
 
 import { lanesOf, laneKey, paramSpec, MIXER, valueAt, toPos } from './automation.js';
-import { hasTempoMap, mapSec, mapTempo } from './music.js';
+import { hasTempoMap, mapSec, mapTempo, warpBpm, clipSecs } from './music.js';
 
 export const DAWPROJECT_VERSION = '1.0';
 
@@ -176,7 +176,7 @@ export function dawprojectXml(p, { getDevice = () => null, audio = {}, app = {} 
   // gets a warp at every anchor inside it, so it plays in its own seconds (unstretched) as it does in Overdub
   const mapped = hasTempoMap(p), A = mapped ? p.tempoMap.anchors : null;
   const innerWarps = (c, length, offset) => {
-    if (!mapped) return '';
+    if (!mapped || warpBpm(c)) return '';
     const s0 = mapSec(A, c.start);
     return A.filter((a) => a.beat > c.start + 1e-9 && a.beat < c.start + length - 1e-9).map((a) => `<Warp${attrs({ time: num(a.beat - c.start), contentTime: num(offset + a.sec - s0) })}/>`).join('');
   };
@@ -195,7 +195,8 @@ export function dawprojectXml(p, { getDevice = () => null, audio = {}, app = {} 
           media.push({ asset: c.asset, path });
         }
         const offset = Math.max(0, Number(c.offset) || 0);
-        const secs = mapped ? mapSec(A, c.start + length) - mapSec(A, c.start) : length * secPerBeat;
+        // (a clip that follows the tempo: two warps, its own seconds a beat, and the DAW stretches it as Overdub does)
+        const secs = warpBpm(c) ? clipSecs(p, c, length, c.start) : mapped ? mapSec(A, c.start + length) - mapSec(A, c.start) : length * secPerBeat;
         const wav = wavInfo(audio[c.asset]);
         const sr = wav?.sr || a?.sr || 48000, chans = wav?.channels || a?.channels || 2, dur = wav?.duration ?? a?.duration ?? (offset + secs);
         const gainNote = Number(c.gain) ? `Clip gain in Overdub: ${num(c.gain, 1)} dB.` : undefined;

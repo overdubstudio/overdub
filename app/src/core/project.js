@@ -260,6 +260,8 @@ export function normClip(c) {
     const a = { ...base, asset: textName(c.asset, undefined), offset: finite(c.offset), gain: finite(c.gain) };
     // (its ring past its part: clipTail above; older songs: none)
     if (finite(c.tail) > 0 && finite(c.tail) < a.length) a.tail = finite(c.tail);
+    // (its own tempo, when it follows the song's: core/music.js warpPlan; older songs: none, it plays as recorded)
+    if (isWarp(c.warp)) a.warp = { bpm: c.warp.bpm };
     return a;
   }
   // tab (core/fretboard.js): the tuning a guitar part is written for (an id: a newer studio's tuning is kept, and
@@ -275,6 +277,8 @@ export function normClip(c) {
     return o;
   }) };
 }
+// A clip's warp: the tempo its recording was played at, 20 to 400
+export const isWarp = (v) => isObj(v) && typeof v.bpm === 'number' && v.bpm >= 20 && v.bpm <= 400;
 // A clip's tuning: an id like core/fretboard.js's ('standard', 'drop-d', 'dadgad'): lower case, digits and dashes
 export const isTuningId = (v) => typeof v === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(v);
 
@@ -650,7 +654,7 @@ export function summarize(p, { detail = 'full', track = null, devices = null, he
       const head = `  clip ${c.id}${c.name ? ' "' + c.name + '"' : ''} ${c.kind} beats ${c.start}–${c.start + c.length}${takeNote(t, c)}${c.mute ? ' (muted)' : ''}${tab} by ${c.by}`;
       // (a take's tail: where its part ends and the ring past it starts, so "cut that ring back" names a beat: clip.trim)
       const ring = clipTail(c) ? ` (its part ends at beat ${Math.round(clipBodyEnd(c) * 1e4) / 1e4}; the rest is its ring, tail ${c.tail})` : '';
-      if (c.kind === 'audio') { lines.push(`${head}${ring} asset ${c.asset} offset ${c.offset}s`); continue; }
+      if (c.kind === 'audio') { lines.push(`${head}${ring} asset ${c.asset} offset ${c.offset}s${c.warp ? `, stretched to the song's tempo from its own ${c.warp.bpm} BPM` : ''}`); continue; }
       if (detail === 'summary') {
         const ps = c.notes.map((n) => n.p);
         lines.push(`${head}: ${c.notes.length} notes${ps.length ? `, ${noteName(Math.min(...ps))}–${noteName(Math.max(...ps))}` : ''}`);

@@ -26,7 +26,8 @@ import { gridClock } from './clock.js';
 import { notesIn, audioIn, playBuffer, autoIn, lanesOf, mixGrid, laneValue, GRID } from './schedule.js';
 import { noteExpr } from '../kernel/expr.js';
 import { beatsPerBarOf, frame } from './util.js';
-import { timeline } from '../core/music.js';
+import { timeline, warpPlan } from '../core/music.js';
+import { stretcherOf } from './stretcher.js';
 
 export async function renderProject(p, { from = 0, to, tracks = null, sr = 48000, tail = 2, assets, report = null, latencyMax = 0, trims = null } = {}) {
   // (the song's clock from `from`: a tempo map's, or (b - from) * spb as it always was: core/music.js timeline)
@@ -71,7 +72,9 @@ export async function renderProject(p, { from = 0, to, tracks = null, sr = 48000
   const bufs = new Map();
   if (clips.length) {
     if (!assets) throw new Error('render: audio clips need the asset store');
-    await Promise.all([...new Set(clips.map((a) => a.clip.asset))].map(async (id) => bufs.set(id, await assets.get(id))));
+    // (a clip that follows the tempo plays its stretched copy: stretcher.js)
+    const st = stretcherOf(assets);
+    await Promise.all(clips.map(async (a) => { const plan = warpPlan(p, a.clip); if (plan) bufs.set(plan.key, await st.get(a.clip, plan)); else if (!bufs.has(a.clip.asset)) { bufs.set(a.clip.asset, null); bufs.set(a.clip.asset, await assets.get(a.clip.asset)); } }));
   }
   await Promise.all(builds);
   wireKeys(p, plan, strips);
@@ -102,10 +105,10 @@ export async function renderProject(p, { from = 0, to, tracks = null, sr = 48000
     } catch (err) { report && report({ kind: 'note', track: e.n.track, message: err.message }); }
   }
   for (const a of clips) {
-    const buf = bufs.get(a.clip.asset), s = strips.get(a.track);
+    const plan = warpPlan(p, a.clip), buf = bufs.get(plan ? plan.key : a.clip.asset), s = strips.get(a.track);
     if (!buf) { report && report({ kind: 'asset', track: a.track, asset: a.clip.asset, message: `audio asset "${a.clip.asset}" is missing` }); continue; }
     if (!s) continue;
-    playBuffer(c, buf, s.head, { t0: T(a.at) + held(a.track), offset: (+a.clip.offset || 0) + (a.intoSec ?? a.into * spb), t1: T(a.end) + held(a.track), gainDb: +a.clip.gain || 0 });
+    playBuffer(c, buf, s.head, { t0: T(a.at) + held(a.track), offset: (plan ? 0 : +a.clip.offset || 0) + (a.intoSec ?? a.into * spb), t1: T(a.end) + held(a.track), gainDb: +a.clip.gain || 0 });
   }
   scheduleLanes(c, p, { from, len, tl, sr, want, strips, master, held });
   const out = await c.startRendering();

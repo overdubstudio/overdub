@@ -61,7 +61,7 @@ import { getDevice } from '../../devices/registry.js';
 import { kitchenOps } from './kitchen-plans.js';
 import { planFeel } from './band.js';
 import { readRoom } from './session.js';
-import { beatsPerBar, beatsBefore, beatSecs } from '../music.js';
+import { beatsPerBar, beatsBefore, beatSecs, clipSecs } from '../music.js';
 import { newId, clipTail } from '../project.js';
 
 const EPS = 1e-6;
@@ -220,7 +220,7 @@ function seamOps(p) {
     // (how far a clip's recording reaches, in beats from its start)
     const reach = (w) => {
       const d = assets[w.c.asset]?.duration;
-      return Number.isFinite(d) ? (d - w.offset) / beatSecs(p, 1, w.start) : w.length;
+      return Number.isFinite(d) ? (d - w.offset) / clipSecs(p, w.c, 1, w.start) : w.length;
     };
     // 1. butt splices
     const ss = spansOf();
@@ -240,7 +240,7 @@ function seamOps(p) {
       const at = end.start, stop = end.start + end.length;
       const near = lead(p, at) + 1e-3;
       const enders = live().filter((w) => w.start < at - EPS && Math.abs(w.start + w.length - at) <= near);
-      const carries = (r) => enders.some((x) => x.c.asset === r.c.asset && Math.abs(x.offset + beatSecs(p, x.length, x.start) - (r.offset - beatSecs(p, r.start - (x.start + x.length), x.start + x.length))) < 2e-3);
+      const carries = (r) => enders.some((x) => x.c.asset === r.c.asset && Math.abs(x.offset + clipSecs(p, x.c, x.length, x.start) - (r.offset - clipSecs(p, r.c, r.start - (x.start + x.length), x.start + x.length))) < 2e-3);
       for (const r of live()) {
         if (r.start < at - EPS || r.start + r.length > stop + EPS) continue;
         if (carries(r)) continue;
@@ -259,9 +259,9 @@ function seamOps(p) {
       const a = s3[i], b = s3[i + 1];
       const gap = b.start - a.end;
       if (!(gap > EPS) || gap > lead(p, b.start) + 1e-3) continue;
-      const secs = beatSecs(p, gap, a.end);
-      if (b.clips.every((w) => w.offset >= secs - 1e-6 && Math.abs(w.start - b.start) < EPS)) {
-        for (const w of b.clips) { w.offset = r4(Math.max(0, w.offset - secs)); w.length = r4(w.length + (w.start - a.end)); w.start = r4(a.end); }
+      const secs = (w) => clipSecs(p, w.c, gap, a.end);
+      if (b.clips.every((w) => w.offset >= secs(w) - 1e-6 && Math.abs(w.start - b.start) < EPS)) {
+        for (const w of b.clips) { w.offset = r4(Math.max(0, w.offset - secs(w))); w.length = r4(w.length + (w.start - a.end)); w.start = r4(a.end); }
       } else {
         for (const w of a.clips) if (Math.abs(w.start + w.length - a.end) < EPS && reach(w) >= w.length + gap - 1e-3) w.length = r4(b.start - w.start);
       }
@@ -345,9 +345,9 @@ export function takeOps(take, { part = null } = {}) {
     if (c.kind !== 'audio') continue;
     const patch = {};
     let start = c.start - drop, off = +c.offset || 0;
-    if (start < -EPS) { off = r4(off + beatSecs(p, -start, 0)); start = 0; }
+    if (start < -EPS) { off = r4(off + clipSecs(p, c, -start, 0)); start = 0; }
     // (a recording that reaches back past the seam is cut there; one that starts later keeps its own start)
-    if (start < head - EPS) { off = r4(off + beatSecs(p, head - start, start)); start = head; }
+    if (start < head - EPS) { off = r4(off + clipSecs(p, c, head - start, start)); start = head; }
     if (Math.abs(start - c.start) > EPS) patch.start = r4(start);
     if (Math.abs(off - (+c.offset || 0)) > 1e-6) patch.offset = off;
     // (a take with a tail keeps it: its ring plays on under the next part, never cut at the seam)

@@ -70,7 +70,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">The guide</a></h1>
-    <p class="doc-meta">From <code>docs/GUIDE.md</code> (<a href="/docs/GUIDE.md">the Markdown</a>), about 68 min to read</p>
+    <p class="doc-meta">From <code>docs/GUIDE.md</code> (<a href="/docs/GUIDE.md">the Markdown</a>), about 69 min to read</p>
     <article class="prose">
 <p>Overdub is a studio for you and your agents. You lay down a take, your agent plays over it, you play over that, and
 every take is signed: warm for you, cool for it. This page gets you from the door to a kept take in five minutes,
@@ -256,7 +256,7 @@ chores while you play, scroll and work. One line at the foot of the arranger say
 files). It says the wait first, timed on your computer; with no graphics card to do it, it asks before it starts
 (<strong>Split on the processor</strong> or <strong>Skip the split</strong>). The stems land as their own undo step.</li>
 <li><strong>Finding the beat…</strong>, <strong>Marking sections…</strong> The grid then follows the recording: its downbeats sit on the bar
-lines, and the recording is never stretched. The tempo readout says <strong>Tempo, follows Original</strong> over the song's
+lines, and the recording itself is never stretched. The tempo readout says <strong>Tempo, follows Original</strong> over the song's
 middle tempo; it won't take a new tempo while the grid follows the recording. Spans with no beat to hear (a free
 intro, a breakdown) are hatched and marked <em>free</em>. The key is set, the sections are named (with their own key where
 it changes), and the chords sit muted on a <strong>Chords</strong> track. All of it is one undo step.</li>
@@ -266,6 +266,25 @@ major. 4 sections.</em> If the studio isn't sure of the beat it asks <strong>Whi
 found, twice as fast, half as fast, and the 1 in another place, each played with the click over the recording. Pick
 one and it plays; <strong>Use this one</strong> keeps it (one undo step); <strong>Back</strong> (<code>Esc</code>) puts back what was there. <strong>Other
 readings</strong> on the toast asks any time. <strong>Cancel</strong> on the line stops the chores; what landed stays.</p>
+<p><strong>The grid's own strip.</strong> While the grid follows a recording, <strong>Tempo</strong> runs under the bar numbers: the tempo the
+recording was played at, bar by bar, dotted where there was no beat to hear. Point at it for a bar's number. When the
+grid isn't quite right:</p>
+<ul>
+<li><strong>A bar line beside its hit</strong>: zoom in and drag its mark onto the hit. Only the bars either side change; the readout
+says how many ms you moved it.</li>
+<li><strong>The 1 in the wrong place</strong>: right-click the strip (hold, on a touch screen) where the 1 is, then <strong>The 1 is here</strong>.</li>
+<li><strong>It's a waltz</strong>: set <strong>Meter</strong> in the transport, or in the strip's menu. The recording's first downbeat stays the 1,
+and the sections go to the new bar lines. A song has one meter: a single odd bar in the middle can't be marked yet.</li>
+<li><strong>Put a mark here</strong> gives you something to drag where the grid runs straight; <strong>Take this mark out</strong> undoes that.</li>
+<li><strong>One tempo again</strong> drops the grid's hold on the recording and gives the song one steady tempo.</li>
+</ul>
+<p>None of these moves the recording against what you've written over it, and each is one undo step. With no mouse, tab to
+<strong>Tempo</strong> beside the strip and press <code>Enter</code>: the same menu, for the bar at the playhead.</p>
+<p><strong>Loops that match.</strong> Drop in a loop with its tempo in its name (<em>Dusty Break 95 bpm.wav</em>) and it follows the song,
+stretched, its pitch kept. For any other, right-click the clip and pick <strong>Match the tempo</strong>: it reads the name, else
+listens, and says what it took it for. <strong>Other lengths</strong> on the toast is there when it counted wrong, with <strong>As
+recorded</strong> to put it back. The Inspector's <strong>Own tempo</strong> takes the number if you know it (0: as recorded). A loop
+that follows keeps up when the song's tempo changes, or drifts with the recording.</p>
 <p>Dragging <strong>Original</strong> by whole bars takes the grid with it; by less, the grid stays where it was and your agent can
 tell you how far off the recording sits. From there the drop is yours, and your agent is a sound design partner (it
 reads <code>get_guide &quot;workflows&quot;</code>): ask it to make the growl dirtier in the chorus, and it measures before and after.

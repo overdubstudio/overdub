@@ -309,6 +309,7 @@ function trackSetWords(patch = {}) {
 function clipSetWords(patch = {}) {
   const k = Object.keys(patch || {});
   if (k.includes('mute')) return patch.mute ? 'muted a clip' : 'unmuted a clip';
+  if (k.includes('warp')) return patch.warp ? 'stretched a clip to the tempo' : 'a clip as recorded';
   if (k.includes('start')) return 'moved a clip';
   if (k.includes('length')) return 'resized a clip';
   if (k.includes('name')) return 'renamed a clip';

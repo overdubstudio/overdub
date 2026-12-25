@@ -1,0 +1,109 @@
+// @ts-check
+// The stretched copies of audio clips that follow the song's tempo (clip.warp; core/music.js warpPlan says how each is
+// stretched, audio/stretch.js does it), for the live engine and the browser's renders. Made in a Worker, one at a time,
+// so the studio stays free; kept in memory by plan (the same loop repeated is stretched once), never in the song.
+//
+//   const s = stretcherOf(assets)  the one for this asset store (the engine and every render share it)
+//   s.want(project)               the plans the song has now are made ahead; ones it no longer has leave the queue
+//   s.peek(clip, plan)            the AudioBuffer if it is ready, else null (synchronous: the scheduler's)
+//   s.get(clip, plan) -> Promise<AudioBuffer | null>    made now, ahead of the queue (null: no such asset)
+//   s.report = fn({ kind, asset, message })
+import { warpPlan } from '../core/music.js';
+
+const KEEP = 48e6;   // samples kept past what the song wants (about 190 MB)
+
+const made = new WeakMap();
+export function stretcherOf(assets) {
+  let s = made.get(assets);
+  if (!s) { s = createStretcher(assets); made.set(assets, s); }
+  return s;
+}
+
+/** @param {any} assets */
+function createStretcher(assets) {
+  const ready = new Map();     // plan key -> AudioBuffer (oldest first)
+  const jobs = new Map();      // plan key -> { asset, plan, promise, resolve, asked }
+  /** @type {Set<string>} */
+  let wanted = new Set();
+  /** @type {any} */
+  let worker = null, busy = null, seq = 0;
+
+  const sizeOf = (b) => b.length * b.numberOfChannels;
+  function trim() {
+    let n = 0;
+    for (const b of ready.values()) n += sizeOf(b);
+    for (const [k, b] of ready) { if (n <= KEEP) break; if (wanted.has(k)) continue; ready.delete(k); n -= sizeOf(b); }
+  }
+  async function make(plan, buf) {
+    const channels = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i)), sr = buf.sampleRate;
+    let out;
+    if (typeof Worker === 'undefined') out = (await import('../audio/stretch.js')).stretch({ sr, channels }, plan.points);
+    else {
+      worker = worker || new Worker(new URL('../audio/stretch-worker.js', import.meta.url), { type: 'module' });
+      const w = worker, id = ++seq;
+      out = await new Promise((resolve, reject) => {
+        w.onmessage = (e) => { if (e.data?.id !== id) return; if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data.channels); };
+        w.onerror = (e) => { worker = null; reject(new Error(e.message || 'the stretch worker failed')); };
+        w.postMessage({ id, sr, channels, points: plan.points });
+      });
+    }
+    const b = new AudioBuffer({ length: out[0].length, numberOfChannels: out.length, sampleRate: sr });
+    out.forEach((x, i) => b.copyToChannel(x, i));
+    return b;
+  }
+  async function pump() {
+    if (busy) return;
+    const next = [...jobs.entries()].sort((a, b) => Number(b[1].asked) - Number(a[1].asked))[0];
+    if (!next) return;
+    const [key, job] = next;
+    busy = key;
+    let b = null;
+    try {
+      const buf = await assets.get(job.asset);
+      if (buf) b = await make(job.plan, buf);
+    } catch (e) { api.report?.({ kind: 'stretch', asset: job.asset, message: `a clip couldn't be stretched to the tempo: ${e instanceof Error ? e.message : e}` }); }
+    jobs.delete(key);
+    if (b) { ready.set(key, b); trim(); }
+    job.resolve(b);
+    busy = null;
+    pump();
+  }
+  function add(clip, plan, asked) {
+    let j = jobs.get(plan.key);
+    if (!j) {
+      /** @type {any} */
+      let resolve = null;
+      const promise = new Promise((r) => { resolve = r; });
+      j = { asset: clip.asset, plan, promise, resolve, asked };
+      jobs.set(plan.key, j);
+    }
+    if (asked) j.asked = true;
+    return j;
+  }
+
+  const api = {
+    /** @type {((e: any) => void) | null} */
+    report: null,
+    want(p) {
+      wanted = new Set();
+      for (const t of p.tracks || []) for (const c of t.clips || []) {
+        const plan = c.asset ? warpPlan(p, c) : null;
+        if (!plan) continue;
+        wanted.add(plan.key);
+        if (!ready.has(plan.key)) add(c, plan, false);
+      }
+      for (const [k, j] of jobs) if (!j.asked && !wanted.has(k) && k !== busy) { jobs.delete(k); j.resolve(null); }
+      trim();
+      pump();
+    },
+    peek: (_clip, plan) => ready.get(plan.key) || null,
+    get(clip, plan) {
+      const b = ready.get(plan.key);
+      if (b) return Promise.resolve(b);
+      const j = add(clip, plan, true);
+      pump();
+      return j.promise;
+    },
+  };
+  return api;
+}

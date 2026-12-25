@@ -118,7 +118,9 @@ const none = await E(async () => {
 });
 T.ok(/no reference/.test(none.none || '') && none.bad && !none.ref, `with no reference the agent is told so, and can't set one that was never measured ("${(none.bad || '').slice(0, 60)}")`);
 await E(async () => {
-  const o = window.overdub, b = await o.engine.render({ from: 0, to: 12, tail: 1 }), k = 1 - Math.exp(-2 * Math.PI * 1200 / b.sampleRate);
+  const o = window.overdub;
+  o.store.dispatch({ type: 'master.set', patch: { gain: -4 } }, { by: 'you', label: 'room for the match' });   // (so A/B's gain isn't held by its -1 dBTP ceiling)
+  const b = await o.engine.render({ from: 0, to: 12, tail: 1 }), k = 1 - Math.exp(-2 * Math.PI * 1200 / b.sampleRate);
   const ch = [0, 1].map((c) => { let s = 0, u = 0; return b.getChannelData(c).map((v) => { s += k * (v - s); u += k * (s - u); return u; }); });
   window.__song = b;
   window.__dark = o.exporter.encodeWav({ sampleRate: b.sampleRate, channels: ch }, { bits: 24 });
@@ -145,7 +147,7 @@ const r2 = await E(async () => {
   const cmp = await o.tools.run('compare_to_reference', { bars: [1, 3] }, { by: 'claude' });
   await R.measureMix();
   await R.ab.start('B');
-  const on = { ...R.ab.state }, want = R.abMatch(R.mix.profile.lufs, o.store.get().reference.profile).db;
+  const on = { ...R.ab.state }, want = R.mix.profile.lufs - o.store.get().reference.profile.lufs;
   R.ab.side('A');
   const a_ = R.ab.state?.side;
   R.ab.stop(); o.engine.stop();
@@ -156,7 +158,7 @@ const r2 = await E(async () => {
   return { drawn, lufs: cmp.deltas?.lufs, words: cmp.summary, on, want, a: a_, over, back, gone: !o.store.get().reference };
 });
 T.ok(r2.drawn === '7,7' && near(r2.lufs, 6.02, 0.1) && /6 LU louder/.test(r2.words) && /close in tone/.test(r2.words), `the tab draws both profiles; against a −6 dB copy: ${r2.lufs} LU, "${r2.words}"`);
-T.ok(r2.on.side === 'B' && r2.a === 'A' && r2.want > 0 && near(r2.on.gainDb, r2.want, 0.01) && r2.over === null && r2.back === 'darker copy.wav' && r2.gone, `A/B plays the reference loudness-matched (${r2.on.gainDb} dB), switches and stops; undo walks the references back`);
+T.ok(r2.on.side === 'B' && r2.a === 'A' && !r2.on.limited && r2.want > 3 && near(r2.on.gainDb, r2.want, 0.01) && r2.over === null && r2.back === 'darker copy.wav' && r2.gone, `A/B plays the reference loudness-matched (${r2.on.gainDb} dB), switches and stops; undo walks the references back`);
 
 const errs = pageErrors(errors);
 T.ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));

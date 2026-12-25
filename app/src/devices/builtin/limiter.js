@@ -28,7 +28,15 @@ return {
       for (let j = 0; j < 2 * T; j++) row[j] /= sum;
       return row;
     });
-    const hl = new Float64Array(2 * T), hr = new Float64Array(2 * T); let hp = 0;
+    const [A1, A2, A3] = PH;
+    // the last 2T samples, each written twice 2T apart, so the newest 2T always read straight through
+    const TT = 2 * T, hl = new Float64Array(2 * TT), hr = new Float64Array(2 * TT); let hp = 0;
+    // The three points between samples are only worked out when they could pass the ceiling: none can be further out
+    // than the loudest of the 2T samples times a row's summed weights (the hair on top is for rounding). hold: no
+    // sample in the window is louder; measured again once it is 2T samples old.
+    let reach = 0, hold = 0, age = 0;
+    for (const row of PH) { let a = 0; for (let j = 0; j < TT; j++) a += Math.abs(row[j]); reach = Math.max(reach, a); }
+    reach = Math.max(1, reach) * 1.000001;
     const LA = Math.max(8, Math.round(0.0015 * sr) & ~1), H = LA / 2 + 1, W = 2 * H - 1, D = W - 1 + T;
     const dl = delayLine(D + 8), dr = delayLine(D + 8);
     // sliding minimum of the wanted gain over W samples (a monotonic deque in two rings)
@@ -44,32 +52,38 @@ return {
       latency: D,
       meter() { return gr; },
       process(L, R, n, P) {
-        const rel = coef(P.release / 1000, sr);
+        const rel = coef(P.release / 1000, sr), gT = dbg(P.gain), cT = dbg(P.ceiling - 0.1);
         let lo = 1;
         for (let i = 0; i < n; i++) {
-          const g = gS.next(dbg(P.gain)), ceil = cS.next(dbg(P.ceiling - 0.1));
+          const g = gS.next(gT), ceil = cS.next(cT);
           const xl = L[i] * g, xr = R[i] * g;
-          // the peak around sample n - T: it and its neighbour, and the three points between them (4x)
-          hl[hp] = xl; hr[hp] = xr; hp = (hp + 1) % (2 * T);
-          const c0 = (hp + T - 1) % (2 * T), c1 = (hp + T) % (2 * T);
-          let pk = Math.max(abs(hl[c0]), abs(hl[c1]), abs(hr[c0]), abs(hr[c1]));
-          for (let k = 0; k < 3; k++) {
-            const row = PH[k]; let a = 0, b = 0;
-            for (let j = 0; j < 2 * T; j++) { const q = (hp + j) % (2 * T); a += hl[q] * row[j]; b += hr[q] * row[j]; }
-            pk = Math.max(pk, abs(a), abs(b));
+          hl[hp] = hl[hp + TT] = xl; hr[hp] = hr[hp + TT] = xr; hp = hp + 1 === TT ? 0 : hp + 1;
+          const al = abs(xl), ar = abs(xr), am = al > ar ? al : ar;
+          if (am >= hold) { hold = am; age = 0; }
+          else if (++age >= TT) { hold = 0; age = 0; for (let j = 0; j < TT; j++) { const u = abs(hl[j]), v = abs(hr[j]); if (u > hold) hold = u; if (v > hold) hold = v; } }
+          let pk = 0;
+          if (hold * reach > ceil) {
+            // the peak around sample n - T: it and its neighbour, and the three points between them (4x)
+            const c0 = hp + T - 1, c1 = hp + T;
+            let a1 = 0, a2 = 0, a3 = 0, b1 = 0, b2 = 0, b3 = 0;
+            for (let j = 0; j < TT; j++) {
+              const u = hl[hp + j], v = hr[hp + j], w1 = A1[j], w2 = A2[j], w3 = A3[j];
+              a1 += u * w1; a2 += u * w2; a3 += u * w3; b1 += v * w1; b2 += v * w2; b3 += v * w3;
+            }
+            pk = Math.max(abs(hl[c0]), abs(hl[c1]), abs(hr[c0]), abs(hr[c1]), abs(a1), abs(b1), abs(a2), abs(b2), abs(a3), abs(b3));
           }
           const want = pk > ceil ? ceil / pk : 1;
           // push into the deque (drop larger values from the back), drop the front once it leaves the window
-          while (qn > 0 && qv[(qt + W + 1) % (W + 2)] >= want) { qt = (qt + W + 1) % (W + 2); qn--; }
-          qv[qt] = want; qi[qt] = idx; qt = (qt + 1) % (W + 2); qn++;
-          while (qi[qh] <= idx - W) { qh = (qh + 1) % (W + 2); qn--; }
+          while (qn > 0) { const q = qt ? qt - 1 : W + 1; if (!(qv[q] >= want)) break; qt = q; qn--; }
+          qv[qt] = want; qi[qt] = idx; qt = qt === W + 1 ? 0 : qt + 1; qn++;
+          while (qi[qh] <= idx - W) { qh = qh === W + 1 ? 0 : qh + 1; qn--; }
           const m = qv[qh];
           idx++;
           // instant down to the sliding minimum, exponential back up
           env = Math.min(m, 1 - (1 - env) * rel);
-          s1 += env - b1[p1]; b1[p1] = env; p1 = (p1 + 1) % H;
+          s1 += env - b1[p1]; b1[p1] = env; p1 = p1 + 1 === H ? 0 : p1 + 1;
           const a1 = s1 / H;
-          s2 += a1 - b2[p2]; b2[p2] = a1; p2 = (p2 + 1) % H;
+          s2 += a1 - b2[p2]; b2[p2] = a1; p2 = p2 + 1 === H ? 0 : p2 + 1;
           if (++tick >= 4096) { tick = 0; s1 = 0; s2 = 0; for (let k = 0; k < H; k++) { s1 += b1[k]; s2 += b2[k]; } }   // (no drift)
           const gg = Math.min(1, s2 / H);
           if (gg < lo) lo = gg;

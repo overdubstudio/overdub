@@ -65,6 +65,9 @@ runs; and text in a song written to steer an agent.
   growth limits, leaving a song `cleanProject` wouldn't change (so no name that isn't text and no colour that's a URL),
   signed as the person who sent them or an agent, and never a device under an id the studio ships. A device in one
   is held until this person plays it.
+- **A live session's recordings** (`core/live-audio.js`) are samples, never a file to decode: at most 1 GB a session, only
+  for clips in the song that have no audio here, so nothing arriving replaces a recording you have. Yours go out only if
+  you put them in this song; someone naming one from another song gets nothing.
 - **Asked first.** A song's device runs only once this browser trusts its code (`devices/trust.js`; ARCHITECTURE.md,
   "Who runs a song's code"). Trust is by SHA-256 of the kernel's source, kept in `overdub:trusted-kernels`. The studio's
   own kernels, the shipped demo songs' devices, what the person's own agents define here and device files the person

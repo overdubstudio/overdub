@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 167 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 168 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -113,8 +113,8 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          transforms.js (note transforms and infill), arrange.js (Build a band),
                          grooves.js + grooves/ (the groove library: a style file per family, feel and humanising,
                          tap-to-find, the song creator), share.js (share links, forks), live.js +
-                         live-wire.js (two studios in one song, and the sealed wire between them), dawproject.js (DAWproject
-                         export), demo.js + demos/ (the fifteen demo songs)                            [core]
+                         live-audio.js + live-wire.js (two studios in one song, their recordings, and the sealed wire
+                         between them), dawproject.js (DAWproject export), demo.js + demos/ (the fifteen demo songs)                            [core]
                          jam.js (chords read from notes, jam tracks, tips, licks), fretboard.js (tunings, positions,
                          fingering in one hand position, tab text in and out), riff.js (the house riff writer),
                          playalong.js (judging what you play against a part)                           [jam]
@@ -2042,13 +2042,22 @@ mistakes them for this person's (a device in one is held: &quot;Who runs a song'
 or by that person. On the wire <code>'you'</code> is <code>guest:&lt;name&gt;-&lt;browser&gt;</code>; agents keep their ids. Note ids come from a lane
 per studio (<code>idNotes</code>, <code>seq.lane</code>), so two people adding notes to one clip never make one id twice. What arrives is
 held to the ops, the growth limits and a song <code>cleanProject</code> would leave as it is (<code>uncleanParts</code>). <code>track.arm</code>,
-<code>track.input</code>, the reference and previews stay home; recordings don't cross yet. Taking
+<code>track.input</code>, the reference and previews stay home. Taking
 someone out (<code>app.live.remove</code>) moves the session to a new secret, sealed for each studio that stays under its own
 ECDH key (<code>newBox</code>, sent with its join), since whoever left still holds the old one; one that's offline at that moment
 needs the new link. The link is <code>/app/#live=&lt;secret&gt;</code>:
 the room's name and the AES-GCM key are both made from the secret one way, so the relay carries only sealed text. A
 guest is <code>app.share.listening</code> (nothing autosaves; agents' deletions wait for Keep). <code>test/unit/live.test.js</code> runs
 whole sessions over a connection that drops.</li>
+<li><strong>Recordings in a live session</strong> (<code>core/live-audio.js</code>, <code>app.live.coming</code>). A clip's edit crosses at once; a studio
+without its samples asks the room who has them and then asks for them a part at a time (131,072 samples), three
+ahead, and everyone who needs a part takes it as it goes by. They cross as 16 bits under the recording's own peak,
+packed losslessly from there (fixed prediction and Rice coding, <code>pack</code>), so a copy of a copy is the same copy.
+Parts have their own lane in the wire (<code>live-wire.js</code>) and leave spare room at the relay (<code>bigSpare</code>), so edits
+never wait behind one. A studio hands out only a recording it put in the song itself or got here (<code>look(mine)</code>): a
+clip someone else adds that names one from another of your songs gets nothing. A host stores what arrives; a guest
+holds it in memory (<code>assets.put(id, data, { session: true })</code>) until the song is kept (<code>assets.keep</code>) or left
+(<code>assets.forget</code>). When it's in, ui <code>'live:recording' { id }</code>, and a clip already playing comes in where it should be.</li>
 <li><strong>Files out</strong> (<code>ui/export.js</code>, the Song menu, <code>app.exporter</code>): the mix (24-bit, 48 kHz WAV), the release
 (<code>exportRelease</code>: the mix rendered with a 6 s tail and trimmed by <code>releaseTrim</code> from the first sample over −90 dBFS
 to the last, plus 50 ms; muted tracks are out because a render plays nothing muted; <code>measure.js</code> <code>lufs</code> and

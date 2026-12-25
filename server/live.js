@@ -17,21 +17,23 @@ export const LIVE_LIMITS = {
   queued: 3 * 1024 * 1024,       // what one studio hasn't read yet; past it the studio has stopped reading
   queuedTotal: 32 * 1024 * 1024, // the same across every room (503)
   sends: 900,                    // messages a minute from one studio (it sends about eight a second at most)
-  bytes: 6 * 1024 * 1024,        // a minute from one room, all of it at once if need be
+  bytes: 24 * 1024 * 1024,       // a minute out of one room, all of it at once if need be
   dayBytes: 28 * 1024 ** 3,      // a day out of every room together: what the sharing can cost is this (docs/REMOTE-MCP.md)
+  big: 64 * 1024,                // a message this size is a recording's part, or a whole song: past here it has to leave
+  bigSpare: 1024 * 1024,         // this much of its room's minute, and a quarter of the day, for the edits
   graceMs: 8000,                 // a studio that drops has this long to come back before the others are told
   heartbeatMs: 15000,
 };
 
-// A token bucket: take(n) -> 0, or the seconds to wait
+// A token bucket: take(n, spare) -> 0, or the seconds to wait until n fits with spare left over
 function bucket(perMin, cap) {
   let left = cap, at = Date.now();
-  return (n = 1) => {
+  return (n = 1, spare = 0) => {
     const t = Date.now();
     left = Math.min(cap, left + ((t - at) * perMin) / 60e3);
     at = t;
-    if (left >= n) { left -= n; return 0; }
-    return Math.max(1, Math.ceil(((n - left) * 60) / perMin));
+    if (left >= n + spare) { left -= n; return 0; }
+    return Math.max(1, Math.ceil(((n + spare - left) * 60) / perMin));
   };
 }
 
@@ -87,8 +89,8 @@ export function createRooms(limits = {}) {
     const got = await read(req);
     if (got.error) return true;
     if (got.tooBig) return json(413, { error: 'too big to send' }, { connection: 'close' });
-    const n = got.text.length * Math.max(1, R.peers.size - 1);
-    const wait = got.full || queued() + got.text.length > L.queuedTotal ? 5 : p.sends() || R.bytes(n) || day(n);
+    const n = got.text.length * Math.max(1, R.peers.size - 1), big = got.text.length > L.big;
+    const wait = got.full || queued() + got.text.length > L.queuedTotal ? 5 : p.sends() || R.bytes(n, big ? L.bigSpare : 0) || day(n, big ? L.dayBytes / 4 : 0);
     if (wait) return json(429, { error: 'too much at once', wait }, { 'retry-after': String(wait) });
     if (!SEALED.test(got.text)) return json(400, { error: 'not a sealed message' });
     tell(R, peer, JSON.stringify({ m: got.text }));

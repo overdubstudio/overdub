@@ -52,8 +52,8 @@ overdub/
                          transforms.js (note transforms and infill), arrange.js (Build a band),
                          grooves.js + grooves/ (the groove library: a style file per family, feel and humanising,
                          tap-to-find, the song creator), share.js (share links, forks), live.js +
-                         live-wire.js (two studios in one song, and the sealed wire between them), dawproject.js (DAWproject
-                         export), demo.js + demos/ (the fifteen demo songs)                            [core]
+                         live-audio.js + live-wire.js (two studios in one song, their recordings, and the sealed wire
+                         between them), dawproject.js (DAWproject export), demo.js + demos/ (the fifteen demo songs)                            [core]
                          jam.js (chords read from notes, jam tracks, tips, licks), fretboard.js (tunings, positions,
                          fingering in one hand position, tab text in and out), riff.js (the house riff writer),
                          playalong.js (judging what you play against a part)                           [jam]
@@ -2181,13 +2181,22 @@ local relay instead).
   or by that person. On the wire `'you'` is `guest:<name>-<browser>`; agents keep their ids. Note ids come from a lane
   per studio (`idNotes`, `seq.lane`), so two people adding notes to one clip never make one id twice. What arrives is
   held to the ops, the growth limits and a song `cleanProject` would leave as it is (`uncleanParts`). `track.arm`,
-  `track.input`, the reference and previews stay home; recordings don't cross yet. Taking
+  `track.input`, the reference and previews stay home. Taking
   someone out (`app.live.remove`) moves the session to a new secret, sealed for each studio that stays under its own
   ECDH key (`newBox`, sent with its join), since whoever left still holds the old one; one that's offline at that moment
   needs the new link. The link is `/app/#live=<secret>`:
   the room's name and the AES-GCM key are both made from the secret one way, so the relay carries only sealed text. A
   guest is `app.share.listening` (nothing autosaves; agents' deletions wait for Keep). `test/unit/live.test.js` runs
   whole sessions over a connection that drops.
+- **Recordings in a live session** (`core/live-audio.js`, `app.live.coming`). A clip's edit crosses at once; a studio
+  without its samples asks the room who has them and then asks for them a part at a time (131,072 samples), three
+  ahead, and everyone who needs a part takes it as it goes by. They cross as 16 bits under the recording's own peak,
+  packed losslessly from there (fixed prediction and Rice coding, `pack`), so a copy of a copy is the same copy.
+  Parts have their own lane in the wire (`live-wire.js`) and leave spare room at the relay (`bigSpare`), so edits
+  never wait behind one. A studio hands out only a recording it put in the song itself or got here (`look(mine)`): a
+  clip someone else adds that names one from another of your songs gets nothing. A host stores what arrives; a guest
+  holds it in memory (`assets.put(id, data, { session: true })`) until the song is kept (`assets.keep`) or left
+  (`assets.forget`). When it's in, ui `'live:recording' { id }`, and a clip already playing comes in where it should be.
 - **Files out** (`ui/export.js`, the Song menu, `app.exporter`): the mix (24-bit, 48 kHz WAV), the release
   (`exportRelease`: the mix rendered with a 6 s tail and trimmed by `releaseTrim` from the first sample over −90 dBFS
   to the last, plus 50 ms; muted tracks are out because a render plays nothing muted; `measure.js` `lufs` and

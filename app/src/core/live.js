@@ -36,7 +36,7 @@
 // device's code arrives held (devices/trust.js): each person decides what runs on their computer.
 //
 // Your own: which tracks you've armed and what they listen to, the reference track, what you're auditioning
-// (store.preview). Recordings don't cross yet: the clip does, and is silent where its audio isn't.
+// (store.preview). The samples behind a recording's clip follow on their own (core/live-audio.js).
 
 import { cleanProject, cleanName, newId } from './project.js';
 import { OP_TYPES } from './ops.js';

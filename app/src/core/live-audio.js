@@ -1,0 +1,249 @@
+// @ts-check
+// The recordings in a live session (core/live.js): the song's edits name them, and this fetches the samples behind the
+// ones a studio hasn't got from a studio that has. No network and no page: core/live-wire.js carries the messages,
+// ui/live.js wires it up, and test/unit/live-audio.test.js runs it in Node.
+//
+// A studio that finds a clip without its audio asks the room who has it, then asks one of them for it a part at a time
+// (a few seconds each), a few parts ahead. Everyone in the room hears a part go by and takes it if they need it, so
+// one take reaches seven people in one pass out of the studio that made it. A part that doesn't come is asked for again, from
+// someone else if whoever had it has gone. Edits go first: parts have a lane of their own in the wire and at the relay.
+//
+//   createLiveAudio({ peer, song, assets, session, send, on }) -> audio
+//     song() -> the song on screen;  assets: engine/assets.js;  session: what arrives is for this session only (a
+//     guest's, until they keep the song: assets.put's { session })
+//     on(type, detail): 'progress' | 'in' ({ id }) | 'nobody' ({ id }: nobody here has it, said once)
+//   audio.look(mine)      after every change: mine when it was made in this studio. Finds what's missing
+//   audio.receive(msg)    -> true when the message was one of these
+//   audio.check()         now and then: asks again for what hasn't come
+//   audio.gone(peer), audio.met()   someone left; someone came (they may have what nobody had)
+//   audio.coming          -> { ids, done } recordings on their way, and how much of them is here (0..1), or null
+//
+// Messages: { t: 'want', id }  { t: 'has', to, id, ...shape }  { t: 'want', from, id, i }  { t: 'part', id, i, ...shape, data }
+// shape: { sr, ch, len, peak }.
+//
+// A studio only hands out a recording it put in the song itself, or got here: someone else's clip naming a recording
+// from another of your songs gets nothing.
+//
+// The samples cross as 16 bits under the recording's own peak (the error is 96 dB below its loudest sample), packed
+// without further loss: each block is predicted from the samples before it and what's left is Rice coded, the way FLAC's
+// fixed predictors work. Packing a copy that crossed gives the same bytes again, so copies of copies don't wear.
+
+const PART = 1 << 17;          // samples in a part, all channels together
+const BLOCK = 2048, RAW = 24;  // samples predicted together; a run this long says the value follows whole
+const AHEAD = 3, WAIT_MS = 8000, SAID_MS = 2000;
+const MAX_CHANNELS = 8, MAX_BYTES = 1024 * 1024 * 1024;   // what a session may bring in, as samples in memory
+
+/* ---------------------------------------------------------------- packing */
+const guess = (x, i, order) => (order === 0 ? 0 : order === 1 ? x[i - 1] : order === 2 ? 2 * x[i - 1] - x[i - 2] : 3 * x[i - 1] - 3 * x[i - 2] + x[i - 3]);
+
+/** Whole numbers (17 bits at most) to bytes: @param {Int32Array[]} channels @returns {Uint8Array} */
+export function pack(channels) {
+  let out = new Uint8Array(1 << 16), at = 0, acc = 0, bits = 0;
+  const put = (v, n) => {
+    while (n > 0) {
+      const k = Math.min(8 - bits, n);
+      acc = (acc << k) | ((v >>> (n - k)) & ((1 << k) - 1));
+      bits += k; n -= k;
+      if (bits === 8) { if (at === out.length) { const b = new Uint8Array(at * 2); b.set(out); out = b; } out[at++] = acc; acc = 0; bits = 0; }
+    }
+  };
+  for (const x of channels) {
+    for (let from = 0; from < x.length; from += BLOCK) {
+      const to = Math.min(x.length, from + BLOCK);
+      let order = 0, least = Infinity;
+      for (let o = 0; o <= Math.min(3, from); o++) {
+        let sum = 0;
+        for (let i = from; i < to; i++) sum += Math.abs(x[i] - guess(x, i, o));
+        if (sum < least) { least = sum; order = o; }
+      }
+      const mean = (2 * least) / (to - from);
+      let k = 0;
+      while (k < 20 && (1 << (k + 1)) <= mean) k++;
+      put(order, 2); put(k, 5);
+      for (let i = from; i < to; i++) {
+        const d = x[i] - guess(x, i, order), u = d < 0 ? -2 * d - 1 : 2 * d, q = u >>> k;
+        if (q >= RAW) { put((1 << RAW) - 1, RAW); put(u, 24); } else { put((1 << (q + 1)) - 2, q + 1); put(u & ((1 << k) - 1), k); }
+      }
+    }
+  }
+  if (bits) put(0, 8 - bits);
+  return out.slice(0, at);
+}
+/** @param {Uint8Array} bytes @param {number} count channels @param {number} len samples in each @returns {Int32Array[]} */
+export function unpack(bytes, count, len) {
+  let at = 0, left = 0;   // (left: bits of bytes[at - 1] not read yet)
+  const get = (n) => {
+    let v = 0;
+    while (n > 0) {
+      if (!left) { if (at >= bytes.length) throw new Error('the recording is cut short'); at++; left = 8; }
+      const k = Math.min(left, n);
+      v = (v << k) | ((bytes[at - 1] >>> (left - k)) & ((1 << k) - 1));
+      left -= k; n -= k;
+    }
+    return v;
+  };
+  return Array.from({ length: count }, () => {
+    const x = new Int32Array(len);
+    for (let from = 0; from < len; from += BLOCK) {
+      const to = Math.min(len, from + BLOCK), order = get(2), k = get(5);
+      if (order > from || k > 20) throw new Error('not a recording');
+      for (let i = from; i < to; i++) {
+        let q = 0;
+        while (q < RAW && get(1)) q++;
+        const u = q === RAW ? get(24) : (q << k) | get(k);
+        x[i] = guess(x, i, order) + (u & 1 ? -((u + 1) >>> 1) : u >>> 1);
+      }
+    }
+    return x;
+  });
+}
+const toText = (b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+const fromText = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+/* ---------------------------------------------------------------- a recording in parts */
+const framesOf = (ch) => Math.floor(PART / ch);
+const partsOf = (s) => Math.ceil(s.len / framesOf(s.ch));
+const num = (x, lo, hi) => typeof x === 'number' && x >= lo && x <= hi;
+const shapeOf = (m) => (num(m.sr, 3000, 768000) && Number.isInteger(m.ch) && num(m.ch, 1, MAX_CHANNELS) && Number.isInteger(m.len) && num(m.len, 1, MAX_BYTES / 4 / m.ch) && num(m.peak, 0, 1e6)
+  ? { sr: m.sr, ch: m.ch, len: m.len, peak: m.peak } : null);
+const alike = (a, b) => a.sr === b.sr && a.ch === b.ch && a.len === b.len && a.peak === b.peak;
+
+function measure(buf) {
+  let peak = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) { const x = buf.getChannelData(c); for (let i = 0; i < x.length; i++) { const v = Math.abs(x[i]); if (v > peak) peak = v; } }
+  return { sr: buf.sampleRate, ch: Math.min(MAX_CHANNELS, buf.numberOfChannels), len: buf.length, peak };
+}
+function cut(buf, s, i) {
+  const n = framesOf(s.ch), scale = s.peak ? 32767 / s.peak : 0, out = [];
+  for (let c = 0; c < s.ch; c++) out.push(Int32Array.from(buf.getChannelData(c).subarray(i * n, (i + 1) * n), (v) => Math.round(v * scale)));
+  // (two sides of a stereo take are mostly the same: the second goes as its difference from the first)
+  if (s.ch === 2) for (let j = 0; j < out[1].length; j++) out[1][j] -= out[0][j];
+  return toText(pack(out));
+}
+function paste(channels, s, i, data) {
+  const n = framesOf(s.ch), got = unpack(fromText(data), s.ch, Math.min(n, s.len - i * n));
+  if (s.ch === 2) for (let j = 0; j < got[1].length; j++) got[1][j] += got[0][j];
+  got.forEach((x, c) => { const to = channels[c]; for (let j = 0; j < x.length; j++) to[i * n + j] = (x[j] / 32767) * s.peak; });
+}
+
+/* ---------------------------------------------------------------- a session's recordings */
+/**
+ * @param {{ peer: string, song: () => any, assets: any, session: boolean, send: (msg: object) => void, on?: (type: string, detail?: any) => void }} o
+ */
+export function createLiveAudio({ peer, song, assets, session, send, on = (_type, _detail) => {} }) {
+  let open = true, room = MAX_BYTES;
+  const seen = new Set();    // every recording the song has named
+  const ours = new Set();    // the ones this studio may hand out
+  const shapes = new Map();  // id -> shape, for the ones handed out
+  const sent = new Map();    // 'id:i' -> when that part last went out
+  const missing = new Map(); // id -> { from, shape, channels, have (a flag per part), got, asks: Map(i -> when), at, tries, told }
+  const post = (m) => { if (open) send({ ...m, peer }); };
+  const named = () => new Set((song().tracks || []).flatMap((t) => (t.clips || []).filter((c) => c.kind === 'audio' && typeof c.asset === 'string').map((c) => c.asset)));
+
+  function look(mine = false) {
+    const now = named();
+    for (const id of missing.keys()) if (!now.has(id)) drop(id);   // (its clip is gone)
+    for (const id of now) {
+      if (!seen.has(id)) { seen.add(id); if (mine) ours.add(id); }
+      if (missing.has(id) || assets.peek(id)) continue;
+      Promise.resolve(assets.get(id)).then((buf) => {
+        if (buf || !open || missing.has(id) || !named().has(id)) return;
+        missing.set(id, { from: null, shape: null, channels: null, have: null, got: 0, asks: new Map(), at: 0, tries: 0, told: false });
+        seek(id);
+      });
+    }
+  }
+  function drop(id) {
+    const m = missing.get(id);
+    if (m?.shape && m.got < partsOf(m.shape)) room += m.shape.len * m.shape.ch * 4;
+    missing.delete(id);
+  }
+  function seek(id) {
+    const m = missing.get(id);
+    m.from = null; m.asks.clear(); m.at = Date.now(); m.tries++;
+    post({ t: 'want', id });
+  }
+  // One recording at a time, in the order they were missed, a few parts ahead
+  function pull() {
+    for (const [id, m] of missing) {
+      if (!m.from) continue;
+      const parts = partsOf(m.shape);
+      for (let i = 0; i < parts && m.asks.size < AHEAD; i++) if (!m.have[i] && !m.asks.has(i)) { m.asks.set(i, Date.now()); post({ t: 'want', from: m.from, id, i }); }
+      return;
+    }
+  }
+  // -> whether this recording can come in under that shape
+  function begin(m, s) {
+    if (m.shape) return alike(m.shape, s);
+    if (s.len * s.ch * 4 > room) return false;
+    room -= s.len * s.ch * 4;
+    m.shape = s; m.have = new Uint8Array(partsOf(s));
+    m.channels = Array.from({ length: s.ch }, () => new Float32Array(s.len));
+    return true;
+  }
+
+  async function answer(m) {
+    if (!ours.has(m.id) || missing.has(m.id)) return;
+    const buf = await assets.get(m.id);
+    if (!buf || !open) return;
+    if (!shapes.has(m.id)) shapes.set(m.id, measure(buf));
+    const s = shapes.get(m.id);
+    if (m.i === undefined) { post({ t: 'has', to: m.peer, id: m.id, ...s }); return; }
+    if (m.from !== peer || !Number.isInteger(m.i) || !num(m.i, 0, partsOf(s) - 1)) return;
+    // (several asked at once: they all hear the one answer)
+    const key = `${m.id}:${m.i}`;
+    if (Date.now() - (sent.get(key) || 0) < SAID_MS) return;
+    sent.set(key, Date.now());
+    post({ t: 'part', id: m.id, i: m.i, ...s, data: cut(buf, s, m.i) });
+  }
+  function take(m) {
+    const w = missing.get(m.id), s = shapeOf(m);
+    if (!w || !s || !Number.isInteger(m.i) || !num(m.i, 0, partsOf(s) - 1) || typeof m.data !== 'string' || !begin(w, s) || w.have[m.i]) return;
+    try { paste(w.channels, s, m.i, m.data); } catch { return; }   // (asked for again when it's late)
+    w.have[m.i] = 1; w.got++; w.asks.delete(m.i); w.at = Date.now();
+    if (w.got < partsOf(s)) { on('progress'); pull(); return; }
+    missing.delete(m.id);
+    Promise.resolve(assets.put(m.id, { sr: s.sr, channels: w.channels }, { session })).then(() => { ours.add(m.id); on('in', { id: m.id }); });
+    pull();
+  }
+
+  return {
+    look,
+    receive(m) {
+      if (!open || !['want', 'has', 'part'].includes(m?.t)) return false;
+      if (typeof m.id !== 'string' || typeof m.peer !== 'string' || m.peer === peer) return true;
+      if (m.t === 'want') answer(m).catch((e) => console.warn('overdub live: a recording could not be sent', m.id, e?.message));
+      else if (m.t === 'part') take(m);
+      else {
+        const w = missing.get(m.id), s = shapeOf(m);
+        if (m.to === peer && w && !w.from && s && begin(w, s)) { w.from = m.peer; w.at = Date.now(); w.told = false; on('progress'); pull(); }
+      }
+      return true;
+    },
+    check() {
+      if (!open) return;
+      const now = Date.now();
+      for (const [id, m] of missing) {
+        if (m.from) {
+          for (const [i, at] of m.asks) if (now - at > WAIT_MS) m.asks.delete(i);
+          // (nothing at all for a while, with parts asked for: someone else may have it)
+          if (!m.asks.size && now - m.at > 2 * WAIT_MS && id === missing.keys().next().value) seek(id);
+        } else if (now - m.at > Math.min(60000, 2500 * 2 ** m.tries)) {
+          if (!m.told) { m.told = true; on('nobody', { id }); }
+          seek(id);
+        }
+      }
+      for (const [k, at] of sent) if (now - at > SAID_MS) sent.delete(k);
+      pull();
+    },
+    gone(who) { for (const [id, m] of missing) if (m.from === who) { m.tries = 0; seek(id); } pull(); },
+    met() { for (const [id, m] of missing) if (!m.from) { m.tries = 0; seek(id); } },
+    stop() { open = false; missing.clear(); },
+    get coming() {
+      const on = [...missing].filter(([, m]) => m.from);
+      if (!on.length) return null;
+      const sum = (f) => on.reduce((a, [, m]) => a + f(m), 0);
+      return { ids: on.map(([id]) => id), done: sum((m) => m.got) / sum((m) => partsOf(m.shape)) };
+    },
+  };
+}

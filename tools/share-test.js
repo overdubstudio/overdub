@@ -825,6 +825,29 @@ block(async (T) => {
   T.ok(/^guest:sam-/.test(at.by) && /an effect Sam wrote: Hush/.test(at.ask), `both hear each other's edits: Sam's part is signed ${at.by}, and Sam's device waits for Ann's say`);
   await shot('share-live');
 
+  // a take from each: the clip crosses, then the sound behind it
+  const record = (p, hz) => p.evaluate(async (f) => {
+    const { engine, store } = window.overdub, id = `a_take${f}`, x = Float32Array.from({ length: 48000 * 8 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * f * i) / 48000));
+    await engine.assets.put(id, { sr: 48000, channels: [x] });
+    store.dispatch([{ type: 'asset.add', asset: { id, kind: 'audio', name: 'Take', sr: 48000, channels: 1, duration: 8 } }, { type: 'track.add', ref: 'v', track: { name: `Take ${f}`, kind: 'audio' } }, { type: 'clip.add', track: '$v', clip: { kind: 'audio', asset: id, start: 0, length: 8 } }]);
+  }, hz);
+  const heard = async (p, hz) => {
+    await p.waitForFunction((f) => window.overdub.engine.assets.peek(`a_take${f}`), hz, { timeout: 20000 });
+    return p.evaluate(async (f) => {
+      const { engine, store } = window.overdub, id = `a_take${f}`;
+      const b = await engine.render({ from: 0, to: 4, tracks: [store.get().tracks.find((t) => t.name === `Take ${f}`).id] }), x = b.getChannelData(0);
+      let sum = 0;
+      for (const v of x) sum += v * v;
+      const kept = await new Promise((r) => { const q = indexedDB.open('overdub-assets'); q.onsuccess = () => { const g = q.result.transaction('assets').objectStore('assets').getKey(id); g.onsuccess = () => { q.result.close(); r(!!g.result); }; }; });
+      return { db: 10 * Math.log10(sum / x.length), kept };
+    }, hz);
+  };
+  await record(ann, 220);
+  await record(sam, 330);
+  const [annOwn, samGot, annGot] = [await heard(ann, 220), await heard(sam, 220), await heard(ann, 330)];
+  T.ok(samGot.db > -30 && Math.abs(samGot.db - annOwn.db) < 0.01 && annGot.db > -30, `a take sounds the same in both studios (${annOwn.db.toFixed(2)} and ${samGot.db.toFixed(2)} dBFS RMS)`);
+  T.ok(annGot.kept && !samGot.kept, 'the host stores what a guest records; a guest only holds the host\'s, until they keep the song');
+
   await ann.waitForTimeout(700);   // (the autosave: half a second)
   await ann.reload();
   await ready(ann);
@@ -857,7 +880,8 @@ block(async (T) => {
 
   await sam.click('.lv-leave');
   await sam.waitForFunction(() => window.overdub.live.state === 'off');
-  const home = await sam.evaluate(() => ({ bass: JSON.stringify(window.overdub.store.get()).includes('Sam bass'), listening: window.overdub.share.listening, hash: location.hash }));
+  const home = await sam.evaluate(() => ({ bass: JSON.stringify(window.overdub.store.get()).includes('Sam bass'), listening: window.overdub.share.listening, hash: location.hash, take: !!window.overdub.engine.assets.peek('a_take220') }));
+  T.ok(!home.take, 'and Ann\'s take went with the song');
   T.ok(!home.bass && !home.listening && !home.hash, 'Leave puts Sam back in their own song, as it was');
   T.ok(!realErrors(errors).length && !samErrors.length, 'no page errors (live)' + [...realErrors(errors), ...samErrors].join(' | '));
   await close();

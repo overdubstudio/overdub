@@ -24,7 +24,7 @@ const JS = /\.(js|mjs)$/;
 
 /* ------------------------------------------------------------ JavaScript, as far as this needs it */
 
-const WORD = /[\p{ID_Continue}$\u200c\u200d#@\\]/u;
+const WORD = /\p{ID_Continue}|[$#@\\]|\u200c|\u200d/u;
 // a slash after one of these begins a regular expression, not a division
 const BEFORE_RE = /^(return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/;
 // a line break after one of these can end the statement, so it is part of what the code says

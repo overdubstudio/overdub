@@ -15,7 +15,6 @@
 //               says: suite-map.js then goes by whole files for it
 import fs from 'node:fs';
 import path from 'node:path';
-import http from 'node:http';
 import childProcess from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Session } from 'node:inspector';

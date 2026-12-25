@@ -256,6 +256,15 @@ try {
   // and the song you had before the link is still in the Song menu
   await songMenu(b, 'Back to “MY OWN SONG”');
   T.ok(/MY OWN SONG/.test(forked) && await until(b, () => window.overdub.store.get().title === 'MY OWN SONG') && (await saved(b)).title === 'MY OWN SONG', `your own song survived it all: the Song menu brings it back ("${forked.slice(0, 80)}…")`);
+
+  // New song while listening to a link: what goes into Recent songs is yours, not theirs, and a reload opens the new one
+  const theirs = await E(b, async (h) => { await window.overdub.share.open(h); return window.overdub.share.listening && window.overdub.store.get().title; }, link.slice(link.indexOf('#')));
+  await b.click('.sm-btn');
+  await b.click('.sm-new');
+  await b.click('.sm-confirm .ew-btn-primary');
+  const blank = await until(b, () => window.overdub.store.get().title === 'Untitled' && !window.overdub.share.listening);
+  const put = await saved(b), recent = await E(b, () => window.overdub.exporter.recent().map((r) => r.title));
+  T.ok(blank && theirs === 'Late Bus' && put.title === 'Untitled' && recent[0] === 'MY OWN SONG' && recent.filter((t) => t === 'Late Bus').length < 2, `New song while listening to a link puts your own song in Recent songs, not theirs (your Late Bus from before is there too: ${recent.join(', ') || 'none'})`);
   const bugsB = pageErrors(B.errors);
   T.ok(!bugsB.length, 'no page errors (listener)' + bugsB.slice(0, 3).map((e) => ' | ' + e).join(''));
 } catch (e) {

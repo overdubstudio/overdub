@@ -1,7 +1,7 @@
 // Run every check in tools/ (each *-test.js prints ok/FAIL lines and exits 1 on failure) and summarise.
 //   node tools/run-all.js            all of them, three at a time
 //   node tools/run-all.js core mix   only those whose name contains one of the words
-//   node tools/run-all.js round-test.js   a whole file name picks that file alone (not arrange-around-test.js)
+//   node tools/run-all.js mix-test.js   a whole file name picks that file alone
 //   node tools/run-all.js --changed [BASE]   only the suites a change can affect, since the merge base with BASE
 //                                           (default origin/main), the working tree included: tools/changed.js says
 //                                           which and why; a change to the studio or the harness still runs them all
@@ -38,6 +38,12 @@ const only = changed || dueOnly ? [] : args;
 const git = (...a) => spawnSync('git', a, { cwd: ROOT, encoding: 'utf8' });
 const every = fs.readdirSync(HERE).filter((f) => /-test\.js$/.test(f)).sort();
 let tests = every.filter((f) => !only.length || only.some((w) => (/-test\.js$/.test(w) ? f === w : f.includes(w))));
+// a name that picks nothing is a typo, not a pass
+const unknown = only.filter((w) => !every.some((f) => (/-test\.js$/.test(w) ? f === w : f.includes(w))));
+if (unknown.length) {
+  console.log(`no suite is called ${unknown.map((w) => `"${w}"`).join(' or ')} (tools/*-test.js)`);
+  process.exit(1);
+}
 // --changed: the suites this change can reach, each with why; git that can't say runs them all
 if (changed) {
   const base = args[1] && !args[1].startsWith('-') ? args[1] : 'origin/main';

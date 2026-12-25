@@ -9,6 +9,7 @@
 //   renderCase(def, params, { long, sr, sweep, held })   { sha, rms, peak, errs, secs }: a short phrase (or a slice of
 //                     guitar and drums) through the KernelCore the AudioWorklet runs
 //   latencyOf(def)    { says, is }: the latency its def declares and its kernel reports, in samples at 48 kHz
+//   costOf(render)    { r, cpu }: what a render() of the above returns, and its share of real time on a quiet machine
 //   rings(def)        an instrument's notes let go: seconds until its last voice is free (Infinity: it never is)
 //   PINNED()          the defs pinned: every registered kernel device and the showcase's
 //   quickOpts(scene)  the seconds of a golden scene every run renders (null: the whole of it)
@@ -34,6 +35,45 @@ const SR = 48000,
   Q = 128;
 const cores = new Map(); // a KernelCore class for each sample rate
 export const CPU_MAX = 0.25; // of real time: the device check's budget (kernel/check.js)
+
+// What a render costs, as a share of real time on a fast core of an M5 Pro with nothing else to do. The clock is this
+// thread's CPU time, which waiting doesn't move but a slow or shared core does; so a fixed piece of work of a kernel's
+// kind (sines, filters, a delay line) is timed just before and just after it, and the render is counted in those.
+const REF_MS = 5.7; // what that work takes there (the least of 1,800, December 2026)
+const line = new Float32Array(48000);
+let warm = false;
+export function reference() {
+  let ph = 0,
+    a = 0,
+    b = 0,
+    w = 0;
+  for (let k = 0; k < 600 * 8; k++) {
+    for (let i = 0; i < 128; i++) {
+      ph += 0.031 + (k % 8) * 1e-3;
+      if (ph > 2 * Math.PI) ph -= 2 * Math.PI;
+      const x = Math.sin(ph) + 0.3 * line[(w + i * 37) % 48000];
+      a += 0.2 * (x - a);
+      b += 0.1 * (a - b);
+      line[(w + i) % 48000] = 0.5 * b;
+    }
+    w = (w + 16) % 48000;
+  }
+  return b;
+}
+const cpuMs = (f) => {
+  const a = process.threadCpuUsage(),
+    r = f(),
+    u = process.threadCpuUsage(a);
+  return [(u.user + u.system) / 1000, r];
+};
+export function costOf(render) {
+  for (let i = 0; !warm && i < 10; i++) reference();
+  warm = true;
+  const [before] = cpuMs(reference),
+    [ms, r] = cpuMs(render),
+    [after] = cpuMs(reference);
+  return { r, cpu: ((ms / ((before + after) / 2)) * REF_MS) / 1000 / r.secs };
+}
 
 export const PINNED = () =>
   [

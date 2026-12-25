@@ -71,6 +71,8 @@ import multiband from './multiband.js';
 import ducker from './ducker.js';
 import clipper from './clipper.js';
 import metalkit from './metalkit.js';
+import mainroom from './mainroom.js';
+import redlight from './redlight.js';
 import drumbus from './drumbus.js';
 import stack from './stack.js';
 import cab from './cab.js';
@@ -79,6 +81,6 @@ import rooms from './rooms.js';
 
 export const INSTRUMENTS = [poly, bass, keys, pluck, drums, pad, piano, organ, strings, bassguitar, guitar, ep, mallets, poly2, brass, choir, drumroom, wavetable, clubkit];
 export const EFFECTS = [eq, comp, verb, delay, chorus, filter, drive, crush, width, limiter, eq8, shaper, multiband, ducker, clipper, drumbus, stack, cab, bassrig, rooms];
-export const SAMPLED = [drumkit, upright, brushkit, handkit, grand, ensemble, vibes, ebass, eguitar, barisax, cello, flute, trumpet, metalkit];
+export const SAMPLED = [drumkit, upright, brushkit, handkit, grand, ensemble, vibes, ebass, eguitar, barisax, cello, flute, trumpet, metalkit, mainroom, redlight];
 export const BUILTINS = [...INSTRUMENTS, ...SAMPLED, ...EFFECTS];
 export default BUILTINS;

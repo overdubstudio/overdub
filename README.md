@@ -40,24 +40,25 @@ work too (`tools/compat-test.js` and `tools/phone-test.js` check them).
   notes untouched.
 - **The Guitar Studio, inside a DAW.** Plug a guitar into an audio interface and play it through the pedals, amps and
   cabs ported from [Claw'd-o-Matic](https://clawd.ajsmithhq.com): 101 pedals, 27 amps and 156 rigs, on any track. They
-  also work on synths and drums. Overdub adds 53 built-in instruments and effects of its own, named after things in a
+  also work on synths and drums. Overdub adds 55 built-in instruments and effects of its own, named after things in a
   studio: Patch Bay, Capstan, Lamp Tines, Pinch Roller, Gobo Kit, Room Tone, Baby Grand, Rotor Cabinet, Music Stands,
   Flatwound, Suitcase, Mallet Bag, DI Box, Step Ladder, Brass Rail, Risers, Studio A, Light Table, Sandbag, Virtuosity Kit,
   Parlour Upright, Rusty Brushes, Hand Crate, Full Stick, Rosin, Damper Bar, Roundwound, Hollow Body, Bell Up, Endpin,
-  Head Joint, Spit Valve and Rusty Sticks; Top Shelf, Squeeze Box, Stairwell, Echo Reel, Double Track, Keyhole, Hot Print, Chewed
+  Head Joint, Spit Valve, Rusty Sticks, Main Room and Red Light; Top Shelf, Squeeze Box, Stairwell, Echo Reel, Double Track, Keyhole, Hot Print, Chewed
   Tape, Gatefold, Red Line, Slide Rule, Scribble Strip, Gaffer Tape, Dim Switch, Clip Lamp, Drum Riser, Half Stack, Iso Cab and Y Cable. All are
-  synthesized but fourteen, which play
+  synthesized but sixteen, which play
   samples: Virtuosity Kit, a real jazz-club kit, Parlour Upright, a real upright piano, Rusty Brushes, a real kit played
   with brushes and mallets, Hand Crate, real hand percussion, Full Stick, a real concert grand, Rosin, a real string
   section, Damper Bar, a real vibraphone, Roundwound, a real five-string bass, Hollow Body, a real hollow-body electric
   guitar, Bell Up, a real baritone sax, Endpin, a real solo cello, Head Joint, a real flute, Spit Valve, a real
-  trumpet, and Rusty Sticks, a real kit hit hard with sticks. (Light Table's AKWF tables are recorded too: 108 single
+  trumpet, Rusty Sticks, a real kit hit hard with sticks, and Main Room and Red Light, two studio kits with every
+  microphone on a fader and a finished drum mix. (Light Table's AKWF tables are recorded too: 108 single
   cycles, nine to a table, and Half Stack, Iso Cab and Y Cable play six recorded 4x12 cabinets.)
 - **A second player.** The agent works on what you've selected. It proposes alternatives as A/B cards you
   audition and pick from, and it writes devices: describe a pedal and it writes the DSP, the studio checks it
   (level, peaks, tails, CPU, determinism), and a face appears that you can play. The
   [device library](https://overdubstudio.com/app/library.html) has 13 devices Claude wrote, each with the request
-  behind it, next to the 53 built-ins.
+  behind it, next to the 55 built-ins.
 - **Words that mean what you mean.** "Warmer" goes through a lexicon to real knob moves. For words people disagree on
   (warm, fat, tight), the first time you hear two readings and pick one, and the studio remembers it. Sixteen note
   transforms (humanize, strum, arpeggiate, chords from a melody, continue a phrase, fill a gap…) are in the piano

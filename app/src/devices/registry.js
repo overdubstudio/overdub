@@ -174,7 +174,7 @@ export function defineDevice(def, { replace = false } = {}) {
   // kernel data (docs/DEVICES.md "Kernel data"): only { name: 'sha256-<hex>' } survives; a song carries the hash, never the file
   const data = normData(def.data);
   if (data) norm.data = data; else delete norm.data;
-  for (const k of ['nod', 'kindLabel', 'claimedBy', 'via']) if (k in norm) { if (text(norm[k], '')) norm[k] = text(norm[k], ''); else delete norm[k]; }
+  for (const k of ['nod', 'credit', 'kindLabel', 'claimedBy', 'via']) if (k in norm) { if (text(norm[k], '')) norm[k] = text(norm[k], ''); else delete norm[k]; }
   if (prev && prev.source !== 'project' && norm.source === 'project' && !SHADOWED.has(id)) SHADOWED.set(id, prev);
   if (!prev) LIST.push(norm); else LIST[LIST.indexOf(prev)] = norm;
   DEFS.set(id, norm);

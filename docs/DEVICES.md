@@ -445,14 +445,15 @@ a track with one gets the drum grid.
   articulations, velocity that changes the sound, strokes that never repeat, and a mic mix you balance.
   Its design note is `docs/research/STUDIO-A.md`.
 - **Virtuosity Kit** (`core.drumkit`): a real jazz-club kit, recorded through a pair of overheads and played from
-  samples (below: [Virtuosity Kit](#virtuosity-kit-coredrumkit-a-sampled-kit)). One of the studio's fourteen sampled
+  samples (below: [Virtuosity Kit](#virtuosity-kit-coredrumkit-a-sampled-kit)). One of the studio's sixteen sampled
   instruments; the others are Parlour Upright (`core.upright`, a real upright piano), Full Stick (`core.grand`, a real
   concert grand), Rosin (`core.ensemble`, a real string section), Damper Bar (`core.vibes`, a real vibraphone),
   Roundwound (`core.ebass`, a real five-string bass), Hollow Body (`core.eguitar`, a real hollow-body electric guitar),
   Bell Up (`core.barisax`, a real baritone sax), Endpin (`core.cello`, a real solo cello), Head Joint (`core.flute`, a
   real flute) and Spit Valve (`core.trumpet`, a real trumpet) ([Melodic
-  kits](#melodic-kits-a-sampled-instrument-across-the-keyboard)), Rusty Brushes, Hand Crate and Rusty Sticks (`core.metalkit`, a
-  metal kit: [Rusty Sticks](#rusty-sticks-coremetalkit-a-metal-kit)).
+  kits](#melodic-kits-a-sampled-instrument-across-the-keyboard)), Rusty Brushes, Hand Crate, Rusty Sticks (`core.metalkit`, a
+  metal kit: [Rusty Sticks](#rusty-sticks-coremetalkit-a-metal-kit)), and Main Room and Red Light (`core.mainroom`,
+  `core.redlight`: [The mixed kits](#the-mixed-kits-main-room-and-red-light)).
 - **Rusty Brushes** (`core.brushkit`): a real kit played with brushes and mallets, where Virtuosity Kit has sticks
   (below: [Rusty Brushes](#rusty-brushes-corebrushkit-brushes-and-mallets)).
 - **Hand Crate** (`core.handkit`): real hand percussion, which plays a kit's beat as a hand player would
@@ -678,6 +679,47 @@ the samples come by kernel data, built from `tools/kits/big-rusty-sticks.js` by 
   Modern (the defaults), Natural (no trigger, more room), Tight (TIGHT 10, the room low).
 
 `tools/metalkit-test.js` holds it to this; the golden scenes `inst:core.metalkit#9e0becc0ce4f` and its `:trigger` twin pin its render.
+
+## The mixed kits: Main Room and Red Light
+
+Two kits recorded through a whole set of microphones, with a drum mix built in. `core.mainroom` is Naked Drums (Wilkinson
+Audio): a Yamaha Recording Custom kit in a studio live room. `core.redlight` is DRSKit (the DrumGizmo team): a handmade
+DRSDrums kit, thirteen microphones on every stroke. Both are CC BY 4.0, which asks a credit of the songs made with them
+too ([SOUNDS.md](SOUNDS.md)). One kernel plays both (`app/src/devices/builtin/mixkit.js`), with one set of knobs
+(`mixkit-params.js`), so a song can swap the kits and keep its mix. The recipes are `tools/kits/naked-drums.js` and
+`tools/kits/drskit.js`; `tools/kits/studio.js` builds them.
+
+- **What they play.** General MIDI, with Studio A's half-open hats on 23 and 24 and a tight one on 22. Main Room has four
+  toms, a second snare on 40, two crashes, a china and a splash (55); Red Light three toms, two crashes and the ride's
+  edge on 59. Any other note plays nothing.
+
+  | kit | strokes | snare | kick | over the wire | in memory |
+  |---|---|---|---|---|---|
+  | Main Room | 217 | 36 and 16 | 26 | 49.3 MB | 142 MB |
+  | Red Light | 213 | 40 | 22 | 48.1 MB | 124 MB |
+
+- **Strokes.** A velocity asks for a level; the strokes recorded nearest that velocity can answer, never either of the
+  piece's last two, and one is drawn from the seed and brought to the level, with 0.3 dB and 3 cents of its own.
+  DYNAMICS says how far soft notes fall; a soft note plays a softly hit drum whatever it says.
+- **The microphones.** Each stroke is up to three stems cut from one moment: the drum's own microphones, the overheads
+  and the room, so they add up in the time and the phase they were recorded in. The kick and the snare each have two (KICK
+  and BEATER, SNARE and WIRES). -40 is off. Bleed is what the overheads and the room heard; what one drum left in another's
+  close microphone isn't kept.
+- **The mix.** Each track has an equalizer; the kick, snare, toms, overheads and room a compressor; the close drums feed a
+  parallel compressor (SMASH) under the kit; then a bus compressor, a soft clip and a limiter. FINISH scales all of it: 100
+  is the finished mix, 0 the bare microphones at the same balance. CRUSH is the room's compressor. DAMP is how soon
+  the close microphones let go of a drum.
+- **Levels.** The drum phrase measures -16.9 LUFS on Main Room and -17.0 on Red Light, under -0.9 dBTP. The limiter's
+  1.5 ms look-ahead is declared as latency.
+- **Presets.** Record (the defaults), Tight, Big room, Dead and dry, Natural, Overheads, Smashed, Bare microphones.
+
+**A kernel technique they use.** Strokes don't play into their voices. A voice lives for the one block its note starts
+in, counting the frames it is asked for, and `process` works out where in the block that was (as Studio A's probes do)
+and plays every ringing stroke into its bus. So each microphone gets its own track inside one stereo instrument, and the
+host never sees a silent voice to cut short.
+
+`test/unit/mixkit.test.js` holds the kernel to this on a small made-up kit; the golden scenes `inst:core.mainroom#...` and
+`inst:core.redlight#...` pin the real ones.
 
 ## Drum Riser (`core.drumbus`): a drum bus
 

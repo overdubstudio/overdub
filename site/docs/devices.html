@@ -63,6 +63,7 @@
 <li><a href="#rusty-brushes-corebrushkit-brushes-and-mallets">Rusty Brushes (core.brushkit): brushes and mallets</a></li>
 <li><a href="#hand-crate-corehandkit-hand-percussion">Hand Crate (core.handkit): hand percussion</a></li>
 <li><a href="#rusty-sticks-coremetalkit-a-metal-kit">Rusty Sticks (core.metalkit): a metal kit</a></li>
+<li><a href="#the-mixed-kits-main-room-and-red-light">The mixed kits: Main Room and Red Light</a></li>
 <li><a href="#drum-riser-coredrumbus-a-drum-bus">Drum Riser (core.drumbus): a drum bus</a></li>
 <li><a href="#half-stack-iso-cab-and-y-cable-corestack-corecab-corebassrig-a-guitar-amp-that-renders">Half Stack, Iso Cab and Y Cable (core.stack, core.cab, core.bassrig): a guitar amp that renders</a></li>
 <li><a href="#echo-chamber-corerooms-measured-rooms">Echo Chamber (core.rooms): measured rooms</a></li>
@@ -82,7 +83,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Devices: writing instruments and effects</a></h1>
-    <p class="doc-meta">From <code>docs/DEVICES.md</code> (<a href="/docs/DEVICES.md">the Markdown</a>), about 73 min to read</p>
+    <p class="doc-meta">From <code>docs/DEVICES.md</code> (<a href="/docs/DEVICES.md">the Markdown</a>), about 75 min to read</p>
     <article class="prose">
 <p>Overdub's instruments and effects are <strong>devices</strong>: a small definition (id, name, params, look) plus either a Web Audio
 graph (<code>build(c, kit)</code>, trusted built-ins like the ported pedals and amps) or a <strong>kernel</strong>: a few dozen lines of pure DSP
@@ -501,14 +502,15 @@ on any character; 0 (KIT) is each character's own, as before.</li>
 articulations, velocity that changes the sound, strokes that never repeat, and a mic mix you balance.
 Its design note is <code>docs/research/STUDIO-A.md</code>.</li>
 <li><strong>Virtuosity Kit</strong> (<code>core.drumkit</code>): a real jazz-club kit, recorded through a pair of overheads and played from
-samples (below: <a href="#virtuosity-kit-coredrumkit-a-sampled-kit">Virtuosity Kit</a>). One of the studio's fourteen sampled
+samples (below: <a href="#virtuosity-kit-coredrumkit-a-sampled-kit">Virtuosity Kit</a>). One of the studio's sixteen sampled
 instruments; the others are Parlour Upright (<code>core.upright</code>, a real upright piano), Full Stick (<code>core.grand</code>, a real
 concert grand), Rosin (<code>core.ensemble</code>, a real string section), Damper Bar (<code>core.vibes</code>, a real vibraphone),
 Roundwound (<code>core.ebass</code>, a real five-string bass), Hollow Body (<code>core.eguitar</code>, a real hollow-body electric guitar),
 Bell Up (<code>core.barisax</code>, a real baritone sax), Endpin (<code>core.cello</code>, a real solo cello), Head Joint (<code>core.flute</code>, a
 real flute) and Spit Valve (<code>core.trumpet</code>, a real trumpet) (<a href="#melodic-kits-a-sampled-instrument-across-the-keyboard">Melodic
-kits</a>), Rusty Brushes, Hand Crate and Rusty Sticks (<code>core.metalkit</code>, a
-metal kit: <a href="#rusty-sticks-coremetalkit-a-metal-kit">Rusty Sticks</a>).</li>
+kits</a>), Rusty Brushes, Hand Crate, Rusty Sticks (<code>core.metalkit</code>, a
+metal kit: <a href="#rusty-sticks-coremetalkit-a-metal-kit">Rusty Sticks</a>), and Main Room and Red Light (<code>core.mainroom</code>,
+<code>core.redlight</code>: <a href="#the-mixed-kits-main-room-and-red-light">The mixed kits</a>).</li>
 <li><strong>Rusty Brushes</strong> (<code>core.brushkit</code>): a real kit played with brushes and mallets, where Virtuosity Kit has sticks
 (below: <a href="#rusty-brushes-corebrushkit-brushes-and-mallets">Rusty Brushes</a>).</li>
 <li><strong>Hand Crate</strong> (<code>core.handkit</code>): real hand percussion, which plays a kit's beat as a hand player would
@@ -719,6 +721,44 @@ the hats 0.15, the kick 0.1.</li>
 Modern (the defaults), Natural (no trigger, more room), Tight (TIGHT 10, the room low).</li>
 </ul>
 <p><code>tools/metalkit-test.js</code> holds it to this; the golden scenes <code>inst:core.metalkit#9e0becc0ce4f</code> and its <code>:trigger</code> twin pin its render.</p>
+<h2 id="the-mixed-kits-main-room-and-red-light"><a class="h-link" href="#the-mixed-kits-main-room-and-red-light">The mixed kits: Main Room and Red Light</a></h2>
+<p>Two kits recorded through a whole set of microphones, with a drum mix built in. <code>core.mainroom</code> is Naked Drums (Wilkinson
+Audio): a Yamaha Recording Custom kit in a studio live room. <code>core.redlight</code> is DRSKit (the DrumGizmo team): a handmade
+DRSDrums kit, thirteen microphones on every stroke. Both are CC BY 4.0, which asks a credit of the songs made with them
+too (SOUNDS.md). One kernel plays both (<code>app/src/devices/builtin/mixkit.js</code>), with one set of knobs
+(<code>mixkit-params.js</code>), so a song can swap the kits and keep its mix. The recipes are <code>tools/kits/naked-drums.js</code> and
+<code>tools/kits/drskit.js</code>; <code>tools/kits/studio.js</code> builds them.</p>
+<ul>
+<li><p><strong>What they play.</strong> General MIDI, with Studio A's half-open hats on 23 and 24 and a tight one on 22. Main Room has four
+toms, a second snare on 40, two crashes, a china and a splash (55); Red Light three toms, two crashes and the ride's
+edge on 59. Any other note plays nothing.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>kit</th><th>strokes</th><th>snare</th><th>kick</th><th>over the wire</th><th>in memory</th></tr></thead>
+<tbody>
+<tr><td>Main Room</td><td>217</td><td>36 and 16</td><td>26</td><td>49.3 MB</td><td>142 MB</td></tr>
+<tr><td>Red Light</td><td>213</td><td>40</td><td>22</td><td>48.1 MB</td><td>124 MB</td></tr>
+</tbody></table></div></li>
+<li><p><strong>Strokes.</strong> A velocity asks for a level; the strokes recorded nearest that velocity can answer, never either of the
+piece's last two, and one is drawn from the seed and brought to the level, with 0.3 dB and 3 cents of its own.
+DYNAMICS says how far soft notes fall; a soft note plays a softly hit drum whatever it says.</p></li>
+<li><p><strong>The microphones.</strong> Each stroke is up to three stems cut from one moment: the drum's own microphones, the overheads
+and the room, so they add up in the time and the phase they were recorded in. The kick and the snare each have two (KICK
+and BEATER, SNARE and WIRES). -40 is off. Bleed is what the overheads and the room heard; what one drum left in another's
+close microphone isn't kept.</p></li>
+<li><p><strong>The mix.</strong> Each track has an equalizer; the kick, snare, toms, overheads and room a compressor; the close drums feed a
+parallel compressor (SMASH) under the kit; then a bus compressor, a soft clip and a limiter. FINISH scales all of it: 100
+is the finished mix, 0 the bare microphones at the same balance. CRUSH is the room's compressor. DAMP is how soon
+the close microphones let go of a drum.</p></li>
+<li><p><strong>Levels.</strong> The drum phrase measures -16.9 LUFS on Main Room and -17.0 on Red Light, under -0.9 dBTP. The limiter's
+1.5 ms look-ahead is declared as latency.</p></li>
+<li><p><strong>Presets.</strong> Record (the defaults), Tight, Big room, Dead and dry, Natural, Overheads, Smashed, Bare microphones.</p></li>
+</ul>
+<p><strong>A kernel technique they use.</strong> Strokes don't play into their voices. A voice lives for the one block its note starts
+in, counting the frames it is asked for, and <code>process</code> works out where in the block that was (as Studio A's probes do)
+and plays every ringing stroke into its bus. So each microphone gets its own track inside one stereo instrument, and the
+host never sees a silent voice to cut short.</p>
+<p><code>test/unit/mixkit.test.js</code> holds the kernel to this on a small made-up kit; the golden scenes <code>inst:core.mainroom#...</code> and
+<code>inst:core.redlight#...</code> pin the real ones.</p>
 <h2 id="drum-riser-coredrumbus-a-drum-bus"><a class="h-link" href="#drum-riser-coredrumbus-a-drum-bus">Drum Riser (<code>core.drumbus</code>): a drum bus</a></h2>
 <p>What a record's drum bus does, as one insert on the drum track (the studio has no sends, so the parallel paths are inside it):
 <code>app/src/devices/builtin/drumbus.js</code>.</p>

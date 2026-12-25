@@ -64,6 +64,11 @@ import { TRUMPET_HASH } from '../app/src/devices/builtin/trumpet.js';
 import { RECIPE as STICKS_RECIPE } from './kits/big-rusty-sticks.js';
 import { METALKIT_HASH } from '../app/src/devices/builtin/metalkit.js';
 import { buildBlended } from './kits/blend.js';
+import { buildStudio } from './kits/studio.js';
+import { RECIPE as MAINROOM_RECIPE } from './kits/naked-drums.js';
+import { MAINROOM_HASH } from '../app/src/devices/builtin/mainroom.js';
+import { RECIPE as REDLIGHT_RECIPE } from './kits/drskit.js';
+import { REDLIGHT_HASH } from '../app/src/devices/builtin/redlight.js';
 import { RECIPE as CABS_RECIPE, cabBuilder } from './kits/jester-cabs.js';
 import { CABS_HASH } from '../app/src/devices/builtin/amp-lib.js';
 import { RECIPE as AIR_RECIPE, roomBuilder } from './kits/air-rooms.js';
@@ -368,6 +373,8 @@ async function buildLaidOut(recipe) {
 
 // a recipe that mixes each stroke from its microphones (tools/kits/blend.js)
 const buildMixed = (recipe) => buildBlended(recipe, fetchFile);
+// a recipe that keeps each stroke's microphones apart, for the mixing kernel (tools/kits/studio.js)
+const buildApart = (recipe) => buildStudio(recipe, fetchFile);
 
 // the cab bank (tools/kits/jester-cabs.js): two pinned zips from the author's site, each IR cut and levelled
 async function buildCabBank(recipe) {
@@ -394,6 +401,8 @@ const KITS = [[KIT_RECIPE, KIT_HASH, build], [UPRIGHT_RECIPE, UPRIGHT_HASH, buil
   [FLUTE_RECIPE, FLUTE_HASH, buildLaidOut],
   [TRUMPET_RECIPE, TRUMPET_HASH, buildLaidOut],
   [STICKS_RECIPE, METALKIT_HASH, buildMixed],
+  [MAINROOM_RECIPE, MAINROOM_HASH, buildApart],
+  [REDLIGHT_RECIPE, REDLIGHT_HASH, buildApart],
   [CABS_RECIPE, CABS_HASH, buildCabBank],
   [AIR_RECIPE, ROOMS_HASH, buildRoomBank]];
 

@@ -6,7 +6,7 @@
 // the gallery and the community shelf's gallery (a clip from a blob: URL) run under their content security policies with no violation; every AudioWorklet module is a file on the
 // studio's origin; and markup can't run script there: an injected inline script and an <iframe srcdoc> with a data:
 // script don't run, and a worklet module from a data: or blob: URL is refused. And the simple view (?view=simple, clean
-// storage) boots in each with no errors, on a blank song, and its Find opens and closes.
+// storage) boots in each with no errors, on a blank song, and its Find opens and closes. And two studios play in one song from a live link.
 //
 //   node tools/compat-test.js                        all four: chromium, webkit, firefox, chromium-phone
 //   node tools/compat-test.js webkit firefox         some of them (also BROWSERS=webkit,firefox)
@@ -708,6 +708,42 @@ async function simple(b, base, tag) {
   } finally { await context.close().catch(() => {}); }
 }
 
+// ------------------------------------------------------------------------------------------------ playing together live
+// Two studios in this browser in one song from a link: joined, an edit each way, and the box a studio that stays gets a
+// new link in opens for it alone (what goes on in a session is tools/share-test.js's and test/unit/live.test.js's).
+async function together(b, base, tag) {
+  const contexts = [], errors = [];
+  const studio = async (url) => {
+    const context = await b.browser.newContext(b.ctxOpts);
+    contexts.push(context);
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push('pageerror: ' + (e && (e.stack || e.message) || e)));
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForSelector('html[data-ready="1"]', { timeout: 45000 });
+    return page;
+  };
+  const set = (p, tempo) => p.evaluate((t) => { window.overdub.store.dispatch({ type: 'project.set', patch: { tempo: t } }); }, tempo);
+  const has = (p, tempo) => p.waitForFunction((t) => window.overdub.store.get().tempo === t, tempo, { timeout: 15000 }).then(() => true, () => false);
+  try {
+    const ann = await studio(base + '/app/?demo');
+    const { link } = await ann.evaluate(() => window.overdub.live.start({ name: 'Ann' }));
+    const sam = await studio(link);
+    await sam.fill('.lv-name', 'Sam');
+    await sam.click('.lv-join');
+    const on = await sam.waitForFunction(() => window.overdub.live.state === 'on', null, { timeout: 20000 }).then(() => true, () => false);
+    await set(ann, 97);
+    const there = await has(sam, 97);
+    await set(sam, 111);
+    const back = await has(ann, 111);
+    const boxed = await sam.evaluate(async () => {
+      const { newBox, boxFor } = await import('./src/core/live-wire.js');
+      const [mine, other] = [await newBox(), await newBox()], text = await boxFor(mine.pub, { secret: 'x' });
+      return (await mine.open(text)).secret === 'x' && await other.open(text).then(() => false, () => true);
+    });
+    T.ok(on && there && back && boxed && !errors.length, `${tag}: two studios play in one song from a link (joined ${on}, edits ${there} and ${back}, a new link sealed for one ${boxed})${list(errors)}`);
+  } finally { for (const c of contexts) await c.close().catch(() => {}); }
+}
+
 // ------------------------------------------------------------------------------------------------ the server
 {
   T.ok(JSON.stringify(byteRange('bytes=0-99', 1000)) === '[0,99]' && JSON.stringify(byteRange('bytes=900-', 1000)) === '[900,999]'
@@ -786,6 +822,7 @@ async function one(kind) {
     else { await studio(b, srv.url, kind); await landing(b, srv.url, kind); await pages(b, srv.url, kind); await shelf(b, srv.url, kind); }
   } catch (e) { T.ok(false, `${kind}: the run finished (${String(e && e.stack || e).split('\n').slice(0, 3).join(' ')})`); }
   try { await simple(b, srv.url, kind); } catch (e) { T.ok(false, `${kind}: the simple view's run finished (${String(e && e.stack || e).split('\n').slice(0, 3).join(' ')})`); }
+  if (!b.phone) try { await together(b, srv.url, kind); } catch (e) { T.ok(false, `${kind}: playing together finished (${String(e && e.stack || e).split('\n').slice(0, 3).join(' ')})`); }
   T.note(`${kind}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   await b.browser.close().catch(() => {});
 }

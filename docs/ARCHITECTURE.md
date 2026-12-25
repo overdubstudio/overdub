@@ -2181,7 +2181,10 @@ local relay instead).
   or by that person. On the wire `'you'` is `guest:<name>-<browser>`; agents keep their ids. Note ids come from a lane
   per studio (`idNotes`, `seq.lane`), so two people adding notes to one clip never make one id twice. What arrives is
   held to the ops, the growth limits and a song `cleanProject` would leave as it is (`uncleanParts`). `track.arm`,
-  `track.input`, the reference and previews stay home; recordings don't cross yet. The link is `/app/#live=<secret>`:
+  `track.input`, the reference and previews stay home; recordings don't cross yet. Taking
+  someone out (`app.live.remove`) moves the session to a new secret, sealed for each studio that stays under its own
+  ECDH key (`newBox`, sent with its join), since whoever left still holds the old one; one that's offline at that moment
+  needs the new link. The link is `/app/#live=<secret>`:
   the room's name and the AES-GCM key are both made from the secret one way, so the relay carries only sealed text. A
   guest is `app.share.listening` (nothing autosaves; agents' deletions wait for Keep). `test/unit/live.test.js` runs
   whole sessions over a connection that drops.

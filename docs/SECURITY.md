@@ -49,7 +49,8 @@ the agent asking before it takes anything out of a song from a link.
 - **A live session** (Play together live). The link holds a secret after its `#`; the messages are sealed with a key made
   from it (AES-GCM), so the relay sees which rooms are busy and how much passes through, never the song or the names.
   Whoever has the link can join, read and change the song, and could pose as another person in the session: the link is
-  the invitation, and there's no list of who may use it. Ending the session (or closing the host's tab) ends the link.
+  the invitation, and there's no list of who may use it. **Remove** moves the session to a new secret that the person
+  taken out never gets (they keep what they already saw). Ending the session (or closing the host's tab) ends the link.
 
 The threats: someone who sends a share link, a song file or a device file; a web page open while the local server
 runs; and text in a song written to steer an agent.

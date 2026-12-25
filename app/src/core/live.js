@@ -12,17 +12,21 @@
 //     me.id: 'guest:<name>-<browser>', how the others see you (core/share.js guestId)
 //     send(msg): to everyone else in the room.
 //     on(type, detail): 'song' | 'people' | 'edit' | 'lost' | 'refused' | 'away' (the host dropped out) | 'end'
+//       'move' (the host has a new room: { box }, sealed for this studio alone)
 //   live.receive(msg)     a message from the room, in the order the sender sent it
 //   live.connected()      the connection is up (again): a guest asks for the song, a host says it's here
 //   live.flush()          send what's waiting (the wire calls it, about eight times a second at most)
 //   live.gone(peer)       a studio dropped out
+//   live.expel(id)        host: takes a person out -> [{ peer, pk }], the studios that stay. They all have to move to a
+//                         new room, since whoever's out still has this one's link (ui/live.js remove)
 //   live.stop()           leave: the song stays as it is
 //
 // Messages (JSON; every one carries peer, the sender's id for this page load):
-//   guest: { t: 'join', who, at, ep, next }   { t: 'edit', n, after, by, label, key, ops }   { t: 'bye' }
+//   guest: { t: 'join', who, pk, at, ep, next }   { t: 'edit', n, after, by, label, key, ops }   { t: 'bye' }
 //   host:  { t: 'song', to, ep, seq, lane, ack, song, people }   { t: 'here', to?, ep, seq, ack? }
 //          { t: 'edit', ep, seq, from, n, who, by, label, key, ops, no? }   { t: 'people', people }
 //          { t: 'sum', ep, seq, sum }   { t: 'bye' }
+//          { t: 'out', to }   { t: 'move', to, box }
 // Every guest edit gets a seq, the refused ones too (no: why), so a gap in seq always means something was missed, and
 // the guest asks for the song again. sum is a hash of the song at that seq: a copy that differs is replaced.
 //
@@ -40,6 +44,7 @@ import { guardDevices, isHouseId, isAgentId, isGuestId, nestsPast, MAX_DEPTH, MA
 
 export const LANES = 16; // note id lanes: the host's is 0
 export const MAX_PEOPLE = 8;
+const MOVE_MS = 15000; // how long the others have to turn up in the new room
 const PER_EDIT = 5000; // ops in one change
 const TYPES = new Set([...OP_TYPES, 'notes.restore']); // (notes.restore: an undo putting deleted notes back, core/ops.js)
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -137,16 +142,17 @@ const personOf = (w) => (isObj(w) && isGuestId(w.id) ? { id: w.id, name: cleanNa
 
 /* ---------------------------------------------------------------- a session */
 /**
- * @param {{ store: any, host: boolean, me: { id: string, name: string }, peer: string, send: (msg: object) => void, on?: (type: string, detail?: any) => void }} o
+ * @param {{ store: any, host: boolean, me: { id: string, name: string }, peer: string, pk?: string | null, send: (msg: object) => void, on?: (type: string, detail?: any) => void }} o
  */
-export function createLive({ store, host, me, peer, send, on = (_type, _detail) => {} }) {
+export function createLive({ store, host, me, peer, pk = null, send, on = (_type, _detail) => {} }) {
   let open = true, joined = host, ep = host ? peer : null, seq = 0, n = 0, joining = false, doubted = false, summed = -1;
   let out = [];       // changes made here and not sent yet
   let pending = [];   // guest: changes sent or waiting, not back in the host's order yet, oldest first (out is its tail)
   let people = [{ ...me, host: !!host }];
-  const peers = new Map(); // host: peer -> { who, last (the newest n taken from them), lane }
+  const peers = new Map(); // host: peer -> { who, pk (its box, live-wire.js), here, last (the newest n taken from them), lane }
   const lanes = new Map(); // host: person id -> lane
   const taken = new Map(); // host: peer -> the newest n taken from them, kept when they drop out and come back
+  let moved = 0;           // host: when everyone was asked to another room, until they've had time to get there
   let asked = 0;           // when a guest last asked, or sent, without an answer yet
   let unclean = null;      // the parts of this copy that are unclean already (a very old file's), allowed to stay so
 
@@ -211,10 +217,11 @@ export function createLive({ store, host, me, peer, send, on = (_type, _detail) 
         // (the same person in two tabs: a lane each)
         let lane = lanes.get(who.id);
         while ([...peers.values()].some((x) => x.lane === lane)) lane = 1 + (lane % (LANES - 1));
-        p = { who, last: taken.get(m.peer) || 0, lane };
+        p = { who, pk: typeof m.pk === 'string' && m.pk.length < 200 ? m.pk : null, here: true, last: taken.get(m.peer) || 0, lane };
         peers.set(m.peer, p);
         learn([who]);
       }
+      p.here = true;
       p.last = Math.max(p.last, (Number(m.next) || 1) - 1);
       flush();
       if (m.ep === ep && m.at === seq) post({ t: 'here', to: m.peer, ep, seq, ack: p.last });
@@ -260,7 +267,7 @@ export function createLive({ store, host, me, peer, send, on = (_type, _detail) 
     if (!open || host) return;
     joining = true; asked = Date.now();
     const first = pending.find((p) => p.n);
-    post({ t: 'join', who: me, ep, at: joined ? seq : -1, next: first ? first.n : n + 1 });
+    post({ t: 'join', who: me, pk, ep, at: joined ? seq : -1, next: first ? first.n : n + 1 });
   }
   // (one that no longer fitted here is gone from pending: each says which came before it, so the host sees no gap)
   const again = () => { let after = 0; for (const p of pending) if (p.n) { post({ t: 'edit', n: p.n, after, ...wire(p) }); after = p.n; } };
@@ -294,6 +301,10 @@ export function createLive({ store, host, me, peer, send, on = (_type, _detail) 
       return;
     }
     if (m.t === 'full') { end('full'); return; }
+    if (joined && m.peer === ep && m.to) {
+      if (m.t === 'out') { end('out'); return; }
+      if (m.t === 'move') { on('move', { box: m.box }); return; }
+    }
     if (!joined) { if (m.t === 'here' && !m.to) ask(); return; }
     if (m.t === 'here') {
       if (m.ep !== ep || m.seq !== seq) { ask(); return; }
@@ -335,6 +346,15 @@ export function createLive({ store, host, me, peer, send, on = (_type, _detail) 
     if (host) { if (peers.delete(id)) sayPeople(); return; }
     if (id === ep) on('away');
   }
+  function expel(id) {
+    if (!host || !open) return [];
+    flush();
+    for (const [p, x] of peers) if (x.who.id === id) { post({ t: 'out', to: p }); peers.delete(p); }
+    for (const x of peers.values()) x.here = false;
+    moved = Date.now();
+    sayPeople();
+    return [...peers].map(([p, x]) => ({ peer: p, pk: x.pk }));
+  }
   function end(why) { if (!open) return; stop({ quiet: true }); on('end', { why }); }
   function stop({ quiet = false } = {}) {
     if (!open) return;
@@ -354,8 +374,9 @@ export function createLive({ store, host, me, peer, send, on = (_type, _detail) 
     check(patience = 5000) {
       if (!open) return;
       if (!host) { if (asked && Date.now() - asked >= patience) ask(); return; }
+      if (moved && Date.now() - moved > MOVE_MS) { moved = 0; for (const [p, x] of peers) if (!x.here) gone(p); }
       if (peers.size && !out.length && summed !== seq) { summed = seq; post({ t: 'sum', ep, seq, sum: songSum(store.live.settled(), me) }); }
     },
-    flush, gone, stop,
+    flush, gone, expel, stop,
   };
 }

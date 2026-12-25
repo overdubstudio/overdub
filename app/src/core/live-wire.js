@@ -40,6 +40,26 @@ export async function unseal(key, room, text) {
   return JSON.parse(json);
 }
 
+// Something for one studio alone, in a room where everyone has the key (the way into the next room, when someone is taken
+// out of this one): newBox() -> { pub, open(text) }; boxFor(pub, text) seals it so only that box opens it.
+const CURVE = { name: 'ECDH', namedCurve: 'P-256' };
+const between = async (mine, theirs) => {
+  const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: await crypto.subtle.importKey('raw', unb64(theirs), CURVE, false, []) }, mine, 256);
+  return crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', bits), 'AES-GCM', false, ['encrypt', 'decrypt']);
+};
+const pair = async () => {
+  const k = await crypto.subtle.generateKey(CURVE, false, ['deriveBits']);
+  return { mine: k.privateKey, pub: b64(new Uint8Array(await crypto.subtle.exportKey('raw', k.publicKey))) };
+};
+export async function newBox() {
+  const { mine, pub } = await pair();
+  return { pub, open: async (text) => { const [from, body] = String(text).split('.'); return unseal(await between(mine, from), 'box', body); } };
+}
+export async function boxFor(pub, msg) {
+  const once = await pair();
+  return `${once.pub}.${await seal(await between(once.mine, pub), 'box', msg)}`;
+}
+
 /**
  * @param {{ base: string, secret: string, peer: string, onMessage: (m: any) => void, onOpen: () => void, onDown: () => void,
  *   onGone: (peer: string) => void, onRefused: (status: number) => void, beat: () => void }} o
@@ -48,7 +68,7 @@ export async function openWire({ base, secret, peer, onMessage, onOpen, onDown, 
   const room = await roomFor(secret), key = await keyFor(secret);
   const at = (what) => `${base}/live/${room}/${what}?peer=${peer}`;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  let up = false, closed = false, sending = false, backoff = 500, stream = /** @type {AbortController | null} */ (null);
+  let up = false, closed = false, sending = false, backoff = 500, stream = /** @type {EventSource | null} */ (null);
   let queue = [];
 
   async function pump() {
@@ -74,40 +94,37 @@ export async function openWire({ base, secret, peer, onMessage, onOpen, onDown, 
     up = false; queue = [];   // (the session says again what the others missed: live.connected)
     onDown();
   }
+  // (an EventSource, not a fetch read as it comes: WebKit holds the last piece of one back until more arrives, which left
+  // edits a second or more late in Safari's engine)
+  const hear = () => new Promise((done) => {
+    const es = stream = new EventSource(at('events'));
+    let last = Date.now(), opened = false;
+    const watch = setInterval(() => { if (closed || Date.now() - last > STALL_MS) over(); }, 5000);
+    const over = () => { clearInterval(watch); es.close(); done(opened); };
+    let turn = Promise.resolve();   // messages are opened one after another, so they stay in order
+    es.onerror = over;
+    es.onmessage = ({ data }) => {
+      last = Date.now();
+      const ev = JSON.parse(data);
+      if (ev.ready) { opened = up = true; backoff = 500; onOpen(); pump(); }
+      else if (typeof ev.gone === 'string') turn = turn.then(() => { if (!closed) onGone(ev.gone); });
+      else if (typeof ev.m === 'string') {
+        // (one that won't open isn't from anyone with the link)
+        turn = turn.then(() => unseal(key, room, ev.m)).catch(() => null).then((m) => { if (m && !closed) { try { onMessage(m); } catch (e) { console.error('overdub live', e); } } });
+      }
+    };
+  });
   async function listen() {
     while (!closed) {
-      const ac = new AbortController();
-      stream = ac;
-      let last = Date.now(), watch;
-      try {
-        const res = await fetch(at('events'), { signal: ac.signal, cache: 'no-store', headers: { accept: 'text/event-stream' } });
-        if (!res.ok || !res.body) { onRefused(res.status); throw new Error(String(res.status)); }
-        watch = setInterval(() => { if (Date.now() - last > STALL_MS) ac.abort(); }, 5000);
-        const reader = res.body.getReader(), text = new TextDecoder();
-        let buf = '';
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done || closed) break;
-          last = Date.now();
-          buf += text.decode(value, { stream: true });
-          for (let i = buf.indexOf('\n\n'); i >= 0; i = buf.indexOf('\n\n')) {
-            const line = buf.slice(0, i); buf = buf.slice(i + 2);
-            if (!line.startsWith('data: ')) continue;
-            const ev = JSON.parse(line.slice(6));
-            if (ev.ready) { up = true; backoff = 500; onOpen(); pump(); }
-            else if (typeof ev.gone === 'string') onGone(ev.gone);
-            else if (typeof ev.m === 'string') {
-              // (one that won't open isn't from anyone with the link)
-              const m = await unseal(key, room, ev.m).catch(() => null);
-              if (m && !closed) { try { onMessage(m); } catch (e) { console.error('overdub live', e); } }
-            }
-          }
-        }
-      } catch { /* offline, refused, or let go */ }
-      clearInterval(watch);
-      ac.abort();
+      const opened = await hear();
       down();
       if (closed) break;
+      // (an EventSource never says why it was refused: ask)
+      if (!opened) {
+        const ac = new AbortController();
+        await fetch(at('events'), { signal: ac.signal, cache: 'no-store' }).then((r) => { if (!r.ok) onRefused(r.status); }, () => { /* offline */ });
+        ac.abort();
+      }
       await sleep(backoff * (0.8 + 0.4 * Math.random()));
       backoff = Math.min(15000, backoff * 2);
     }
@@ -121,7 +138,7 @@ export async function openWire({ base, secret, peer, onMessage, onOpen, onDown, 
       clearInterval(beats);
       for (let i = 0; i < 20 && up && (queue.length || sending); i++) await sleep(50);
       closed = true;
-      stream?.abort();
+      stream?.close();
     },
   };
 }

@@ -9,6 +9,7 @@
 //   on, host, people, link, invited, session                 session: core/live.js's, while there is one
 //   start({ name }) -> { ok, link }      host the song on screen        join({ name })     into the link's session
 //   stop()                               end it (host) or leave it (a guest goes back to their own song)
+//   remove(id)                           host: takes a person out. The link changes, and everyone else moves with it
 //   keep()                               a guest's copy of the song, theirs, and out of the session
 //   sheet(anchor), row()
 // }
@@ -20,7 +21,7 @@ import { popover } from './rack.js';
 import { RELAY, relayOverride } from '../agent/remote.js';
 import { browserId, guestId } from '../core/share.js';
 import { createLive } from '../core/live.js';
-import { openWire, newSecret, newPeer, liveSecret } from '../core/live-wire.js';
+import { openWire, newBox, boxFor, newSecret, newPeer, liveSecret } from '../core/live-wire.js';
 
 const KEPT = 'overdub:live';
 // The live site and its preview meet at the relay; a studio served from anywhere else (this machine) at its own server
@@ -52,20 +53,32 @@ export default function (app) {
   }
 
   async function open(host, key) {
-    const me = await whoAmI(), peer = newPeer();
-    const s = S = { host, secret: key, song: host ? store.get().id : null, live: null, wire: null, checks: 0 };
-    s.live = createLive({ store, host, me, peer, on: (type, d) => { if (S === s) heard(type, d); }, send: (m) => s.wire?.send(m) });
-    s.wire = await openWire({
-      base: base(), secret: key, peer,
-      onMessage: (m) => s.live.receive(m),
-      onOpen: () => { s.live.connected(); if (S === s && state === 'away') set('on'); },
-      onDown: () => { if (S === s && state === 'on') set('away'); },
-      onGone: (p) => s.live.gone(p),
-      onRefused: (code) => { if (S === s) refused(code); },
-      beat: () => s.live.flush(),
-    });
+    const me = await whoAmI(), peer = newPeer(), box = await newBox();
+    const s = S = { host, secret: key, song: host ? store.get().id : null, live: null, wire: null, box, checks: 0 };
+    s.live = createLive({ store, host, me, peer, pk: box.pub, on: (type, d) => { if (S === s) heard(type, d); }, send: (m) => s.wire?.send(m) });
+    await connect(s);
     s.checks = setInterval(() => s.live.check(), 1500);
     return s;
+  }
+  async function connect(s) {
+    const key = s.secret;
+    s.wire = await openWire({
+      base: base(), secret: key, peer: s.live.peer,
+      onMessage: (m) => s.live.receive(m),
+      onOpen: () => { if (s.secret !== key) return; s.live.connected(); if (S === s && state === 'away') set('on'); },
+      onDown: () => { if (S === s && s.secret === key && state === 'on') set('away'); },
+      onGone: (p) => { if (s.secret === key) s.live.gone(p); },
+      onRefused: (code) => { if (S === s && s.secret === key) refused(code); },
+      beat: () => { if (s.secret === key) s.live.flush(); },
+    });
+  }
+  // The same session in another room, under another link
+  async function move(s, key) {
+    const old = s.wire;
+    s.secret = key;
+    if (s.host) kept.set({ secret: key, song: s.song }); else { secret = key; try { history.replaceState(null, '', `#live=${key}`); } catch { /* the old link stays in the address */ } }
+    await old?.close();
+    if (S === s) await connect(s);
   }
   function close({ quiet = false } = {}) {
     const s = S;
@@ -87,6 +100,21 @@ export default function (app) {
     await open(true, key);
     kept.set({ secret: key, song: store.get().id });
     set('on');
+    return { ok: true, link: linkOf(key) };
+  }
+
+  // Whoever is out still has the link, so the link has to change: each studio that stays gets the new one sealed for it
+  // alone, and the old room is left empty.
+  async function remove(id) {
+    const s = S, who = others().find((p) => p.id === id);
+    if (!s?.host || !who) return { ok: false, error: 'they’re not in the session' };
+    const key = newSecret(), stay = s.live.expel(id);
+    for (const { peer, pk } of stay) {
+      const box = pk && await boxFor(pk, { secret: key }).catch(() => null);
+      if (box) s.wire.send({ t: 'move', to: peer, box, peer: s.live.peer });
+    }
+    await move(s, key);
+    ui.toast([byline(id, { app, name: who.name }), ' is out, and the old link no longer works. Their parts stay.'], { kind: 'ok', ms: 6000 });
     return { ok: true, link: linkOf(key) };
   }
 
@@ -134,12 +162,15 @@ export default function (app) {
       ui.toast(`Someone changed that first, so “${d.labels[d.labels.length - 1] || 'your last change'}” didn’t go in.`, { ms: 5000 });
     } else if (type === 'refused') {
       ui.toast(['A change from ', byline(d.who.id, { app, name: d.who.name }), ` was turned away: ${d.why}.`], { kind: 'bad' });
+    } else if (type === 'move') {
+      const s = S;
+      s.box.open(d.box).then((m) => { if (S === s && liveSecret(`#live=${m?.secret}`)) return move(s, m.secret); }).catch(() => { /* not for this studio */ });
     } else if (type === 'away') set('away');
     else if (type === 'end') {
       const wasIn = S.live.joined, host = others().find((p) => p.host)?.name || 'The host';
       close({ quiet: true });
-      const why = { host: `${host} ended the session. The song’s still here: Make it yours keeps it.`, full: 'That session is full.', device: 'That song has a device under a name this studio ships, so it can’t be played live here.', song: 'The song didn’t come through whole. Open the link again.' }[d.why];
-      ui.toast(why, { ms: 8000, kind: d.why === 'host' ? 'ok' : 'bad' });
+      const why = { host: `${host} ended the session. The song’s still here: Make it yours keeps it.`, out: `${host} took you out of the session. The song’s still here: Make it yours keeps it.`, full: 'That session is full.', device: 'That song has a device under a name this studio ships, so it can’t be played live here.', song: 'The song didn’t come through whole. Open the link again.' }[d.why];
+      ui.toast(why, { ms: 8000, kind: d.why === 'host' || d.why === 'out' ? 'ok' : 'bad' });
       secret = null; clearHash();
       if (wasIn) share.clearLive();
       set('off');
@@ -201,6 +232,7 @@ export default function (app) {
         h('div.sh-h', h('b', 'Play together live'), h('small', on ? (here.length ? [...names(here, app), here.length === 1 ? ' is here.' : ' are here.'] : 'Nobody’s here yet. Send the link.') : 'Whoever opens the link is in this song with you, agents and all.')),
         on ? h('div.sh-row', field, h('button.ew-btn.ew-btn-primary.ew-btn-small.lv-copy', { type: 'button', onclick: () => copyLink(field) }, icon('copy', { size: 13 }), 'Copy link'))
           : h('div.sh-row', h('label.sh-sign.lv-sign', h('span', 'Your name'), nameIn), h('button.ew-btn.ew-btn-primary.ew-btn-small.lv-start', { type: 'button', onclick: go }, 'Start and copy link')),
+        ...(on ? here.map((p) => h('div.sh-row.lv-who', byline(p.id, { app, name: p.name }), h('button.ew-btn.ew-btn-small.lv-out', { type: 'button', title: 'The link changes too. Everyone else stays in.', onclick: () => { pop.close(); remove(p.id); } }, 'Remove'))) : []),
         h('small.sh-note', 'It lasts while this tab is open, and the song stays yours. Anyone with the link can change it, so send it to people you’d let at the desk. Undo takes back your own changes, not theirs.'),
         h('small.sh-note', 'Recordings don’t cross yet: the clip shows up on the other side, silent.'),
         on ? h('button.ew-btn.ew-btn-small.lv-end', { type: 'button', onclick: () => { pop.close(); stop(); } }, 'End the session') : '');
@@ -238,7 +270,7 @@ export default function (app) {
   app.live = {
     get state() { return state; }, get on() { return !!S; }, get host() { return !!S?.host; }, get people() { return S?.live.people || []; },
     get link() { return S ? linkOf(S.secret) : null; }, get invited() { return state === 'invited' || state === 'joining'; }, get session() { return S?.live || null; },
-    start, join, stop, keep, sheet, row,
+    start, join, stop, remove, keep, sheet, row,
   };
   window.addEventListener('hashchange', () => { const k = liveSecret(location.hash); if (k && k !== S?.secret) invite(k); });
   window.addEventListener('pagehide', () => { if (S && !S.host) S.live.stop(); });
@@ -256,6 +288,8 @@ const CSS = `
 .lv-name { width: 130px; flex: none; }
 .lv-sign { flex: 1; min-width: 0; }
 .lv-end { justify-self: start; }
+.lv-who { justify-content: space-between; align-items: center; }
+.lv-who .by { font-weight: 700; }
 @media (max-width: 700px) {
   .ew-shell .lv-row { flex-wrap: wrap; }
   .ew-shell .lv-row .sh-b-line { white-space: normal; }

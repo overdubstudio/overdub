@@ -210,6 +210,31 @@ test('each part is signed by whoever played it, and undo takes back only your ow
   assert.deepEqual([sam.get().tempo, by(sam, 41), by(sam, 43), by(sam, 45)], [was, 'you', 'claude', undefined]);
 });
 
+test('someone taken out is told, the others keep their place, and one who never turns up in the new room is let go', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
+  const r = room(['Ann', 'Sam', 'Jo', 'Kit']);
+  const [ann, sam, jo, kit] = r.studios;
+  const stay = ann.live.expel(jo.live.me.id);
+  assert.deepEqual(
+    stay.map((s) => s.peer),
+    ['p1', 'p3'],
+  );
+  r.settle();
+  assert.deepEqual([sam.ended, jo.ended, kit.ended], [null, 'out', null]);
+  // Sam arrives in the new room with a change made on the way; Kit doesn't
+  kit.up = false;
+  sam.store.dispatch({ type: 'project.set', patch: { tempo: 101 } });
+  sam.live.connected();
+  r.settle();
+  t.mock.timers.tick(20000);
+  r.settle();
+  assert.equal(ann.store.get().tempo, 101);
+  assert.deepEqual(
+    ann.live.people.map((p) => p.name),
+    ['Ann', 'Sam'],
+  );
+});
+
 test('what no song could hold is turned away, and nobody signs as someone else', () => {
   const r = room(['Ann', 'Mal']);
   const [ann, mal] = r.studios;

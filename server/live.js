@@ -3,7 +3,7 @@
 // link's #, so what goes through here can't be read here. Used by the relay (server/relay.js) and, on this machine, by
 // the local server (server/serve.js, register below).
 //
-//   GET  <prefix>/<room>/events?peer=<id>   SSE: { ready, others } | { m: '<sealed>' } | { gone: '<peer>' }
+//   GET  <prefix>/<room>/events?peer=<id>   SSE: { ready, others } | { m: '<sealed>' } | { gone: '<peer>' } | { ping }
 //   POST <prefix>/<room>/send?peer=<id>     body: the sealed text; only from a peer whose stream is open
 //
 // room: 22 characters made one way from the link's secret (app/src/core/live-wire.js roomFor), so holding it is having
@@ -17,7 +17,8 @@ export const LIVE_LIMITS = {
   queued: 3 * 1024 * 1024,       // what one studio hasn't read yet; past it the studio has stopped reading
   queuedTotal: 32 * 1024 * 1024, // the same across every room (503)
   sends: 900,                    // messages a minute from one studio (it sends about eight a second at most)
-  bytes: 6 * 1024 * 1024,        // a minute from one room, all of it at once if need be: what the sharing costs is this
+  bytes: 6 * 1024 * 1024,        // a minute from one room, all of it at once if need be
+  dayBytes: 28 * 1024 ** 3,      // a day out of every room together: what the sharing can cost is this (docs/REMOTE-MCP.md)
   graceMs: 8000,                 // a studio that drops has this long to come back before the others are told
   heartbeatMs: 15000,
 };
@@ -37,6 +38,7 @@ function bucket(perMin, cap) {
 export function createRooms(limits = {}) {
   const L = { ...LIVE_LIMITS, ...limits };
   const rooms = new Map(); // room -> { peers: Map(id -> { res, sends, grace }), bytes }
+  const day = bucket(L.dayBytes / 1440, L.dayBytes);
   const queued = () => { let n = 0; for (const r of rooms.values()) for (const p of r.peers.values()) n += p.res?.writableLength || 0; return n; };
   const leave = (id, R, peer) => {
     R.peers.delete(peer);
@@ -62,7 +64,7 @@ export function createRooms(limits = {}) {
     old?.end();
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no', ...headers });
     res.write(`data: ${JSON.stringify({ ready: true, others: R.peers.size - 1 })}\n\n`);
-    const ping = setInterval(() => res.write(': ping\n\n'), L.heartbeatMs);
+    const ping = setInterval(() => res.write('data: {"ping":1}\n\n'), L.heartbeatMs);
     res.on('close', () => {
       clearInterval(ping);
       if (p.res !== res) return;
@@ -85,7 +87,8 @@ export function createRooms(limits = {}) {
     const got = await read(req);
     if (got.error) return true;
     if (got.tooBig) return json(413, { error: 'too big to send' }, { connection: 'close' });
-    const wait = got.full || queued() + got.text.length > L.queuedTotal ? 5 : p.sends() || R.bytes(got.text.length * Math.max(1, R.peers.size - 1));
+    const n = got.text.length * Math.max(1, R.peers.size - 1);
+    const wait = got.full || queued() + got.text.length > L.queuedTotal ? 5 : p.sends() || R.bytes(n) || day(n);
     if (wait) return json(429, { error: 'too much at once', wait }, { 'retry-after': String(wait) });
     if (!SEALED.test(got.text)) return json(400, { error: 'not a sealed message' });
     tell(R, peer, JSON.stringify({ m: got.text }));

@@ -870,6 +870,10 @@ signed by whoever played it. Up to eight people fit in one session.
 - The song is the host's, and saves on their computer as usual. The session lasts while their tab is open, and a reload
   picks it up again. A guest's own song is put by: **Keep a copy** takes this one home, **Leave** goes back to yours.
 
+To take someone out, open **Play together live** again and press **Remove** beside their name. The link changes, so the
+one they have stops working; everyone else stays in. Copy the new link to invite anyone after that. The parts they
+played stay.
+
 Anyone with the link can join and change the song, so send it to people you'd let at the desk. The song is sealed in
 your browser before it's sent and the key is in the link, so the server passing it along can't read it.
 

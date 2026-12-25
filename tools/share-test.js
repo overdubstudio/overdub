@@ -832,6 +832,29 @@ block(async (T) => {
   await ann.waitForFunction(() => window.overdub.store.get().tempo === 111, null, { timeout: 15000 });
   T.ok(await ann.evaluate(() => window.overdub.live.host), 'the host\'s reload picks the session up, and Sam\'s next edit lands');
 
+  // Jo joins, and Ann takes Jo out: the link changes under Sam, who stays, and Jo's no longer opens the song
+  const jo = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await jo.goto(live);
+  await ready(jo);
+  await jo.fill('.lv-name', 'Jo');
+  await jo.click('.lv-join');
+  await ann.waitForFunction(() => window.overdub.live.people.length === 3, null, { timeout: 15000 });
+  await ann.click('.sm-btn');
+  await ann.click('.sm-live');
+  await ann.locator('.lv-who', { hasText: 'Jo' }).locator('.lv-out').click();
+  await jo.waitForFunction(() => window.overdub.live.state === 'off', null, { timeout: 15000 });
+  await sam.waitForFunction((was) => location.href !== was && window.overdub.live.state === 'on', live, { timeout: 15000 });
+  await edit(sam, { type: 'project.set', patch: { tempo: 123 } });
+  await ann.waitForFunction(() => window.overdub.store.get().tempo === 123, null, { timeout: 15000 });
+  const links = [await ann.evaluate(() => window.overdub.live.link), await sam.evaluate(() => location.href)];
+  await jo.goto('about:blank');
+  await jo.goto(live);
+  await ready(jo);
+  await jo.click('.lv-join');
+  await jo.waitForTimeout(1500);
+  T.ok(links[0] === links[1] && links[0] !== live && await jo.evaluate(() => window.overdub.live.state) === 'joining' && await ann.evaluate(() => window.overdub.live.people.length) === 2,
+    'Remove takes Jo out for good: Sam moved to the new link and still plays along, and the old one opens nothing');
+
   await sam.click('.lv-leave');
   await sam.waitForFunction(() => window.overdub.live.state === 'off');
   const home = await sam.evaluate(() => ({ bass: JSON.stringify(window.overdub.store.get()).includes('Sam bass'), listening: window.overdub.share.listening, hash: location.hash }));

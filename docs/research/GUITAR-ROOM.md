@@ -182,7 +182,7 @@ stay.
 | Tweaks on the stage | Go to the song's copy; Save to rack keeps them |
 | Riff library | Across songs, tagged with the song's name when it has one; design for many |
 | Footswitch | Not really; a MIDI piano sustain pedal might work |
-| Other places | Hold the basement, blues bar and kitchen |
+| Other places | Hold the basement, blues bar and kitchen (the basement and the blues bar were rebuilt as guitar rooms and opened 2026-12-24, after AJ asked for more rooms: `core/liveroom/guitar/rooms.js`; the kitchen is still held, the front room does its job) |
 | Drums | A simple guide beat by default, easy to swap |
 | Bass | Off by default; follow-my-playing isn't good enough yet |
 | Tone room | Another room is fine; strong defaults; saved stacks load live; mics on the cab for advanced people |

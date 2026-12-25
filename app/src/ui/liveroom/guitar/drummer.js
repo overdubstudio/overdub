@@ -54,8 +54,12 @@ import { createBook } from './drummer-book.js';
 const EPS = 1e-6;
 const MINE = /^(drummer|tap|countin|meter|meter:\d{1,2}\/\d{1,2}|tempo:[+-]?\d{1,3}|beat:(prev|next|[1-9]))$/;
 // the kit as each place has it (./drummer-kit.js look): the club's VOID on a double kick; the front room's HUSH, one
-// kick, in wood
-const KIT_LOOK = { acoustic: { name: 'HUSH', double: false, palette: 'bluesbar' } };
+// kick, in wood; the basement's SUMP PUMP, blue; the blues bar's LAST CALL
+const KIT_LOOK = {
+  acoustic: { name: 'HUSH', double: false, palette: 'bluesbar' },
+  basement: { name: 'SUMP PUMP', double: false, palette: 'basement' },
+  bluesbar: { name: 'LAST CALL', double: false, palette: 'bluesbar' },
+};
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const reduced = () => { try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; } catch { return false; } };
 
@@ -400,7 +404,7 @@ export function mount(R) {
     const e = engine(), playing = jam.state.on;
     const list = riser(), beat = jam.state.on ? jam.state.beat : roomBeat();
     const step = playing && e?.playing ? stepAt(grooveOfBeat(song(), beat), e.beat - jam.state.start, { bpb: bpb() }) : null;
-    return { riser: list, beat, card: cardOf(beat, list)?.id ?? null, playing, audition: R.gr.jam.audition, step, countIn: R.gprefs.get().countIn, max: RISER_MAX };
+    return { riser: list, beat, card: cardOf(beat, list)?.id ?? null, playing, audition: R.gr.jam.audition, step, countIn: R.gprefs.get().countIn, max: RISER_MAX, place: roomOf(song())?.place || 'metal' };
   };
   const book = createBook({ el: panel, act, look });
   offs.push(R.on('cam', (d) => { if (d?.to === 'kit') book.render(true); }));

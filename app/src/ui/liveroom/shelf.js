@@ -32,6 +32,7 @@ import { labelOf, titleDice } from '../../core/liveroom/label.js';
 import { LINES as SHELF } from '../../core/liveroom/lines/shelf.js';
 import { LINES as STAGE } from '../../core/liveroom/lines/stage.js';
 import { songAssets } from '../export.js';
+import { isGuitarPlace } from '../../core/liveroom/guitar/rooms.js';
 import { footage } from '../../video/footage.js';
 
 // (the shelf's own lines, and coming back's, which are the stage's: back.where, back.assets)
@@ -41,7 +42,7 @@ const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const roomy = (p) => isObj(p?.room);
 // the screen a room song plays on: the kitchen table's own, else the stage
 // (the metal club is the guitar room's screen, ./guitar/)
-const stageOf = (p) => (p?.room?.place === 'kitchen' ? 'kitchen' : p?.room?.place === 'metal' || p?.room?.place === 'acoustic' ? 'guitar' : 'stage');
+const stageOf = (p) => (p?.room?.place === 'kitchen' ? 'kitchen' : isGuitarPlace(p?.room) ? 'guitar' : 'stage');
 const MB = (b) => Math.round(b / 1e6);
 const sizeOf = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b < 1e6 ? 'under 1 MB' : `${MB(b)} MB`);
 const mmss = (x) => `${Math.floor(Math.round(x) / 60)}:${String(Math.round(x) % 60).padStart(2, '0')}`;

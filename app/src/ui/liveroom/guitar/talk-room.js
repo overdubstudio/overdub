@@ -21,13 +21,17 @@
 
 import { h } from '../../dom.js';
 import { rigOf } from '../../../core/liveroom/guitar/rig.js';
-import { roomOf } from '../../../core/liveroom/model.js';
+import { roomOf, NAMES } from '../../../core/liveroom/model.js';
+import { ROOMS } from '../../../core/liveroom/guitar/rooms.js';
 import { sourceOf, voiceOf } from '../../../core/liveroom/guitar/acoustic.js';
 import { TUNINGS } from '../../../core/fretboard.js';
 import { TAPE_LINES as T_ } from './tape-lines.js';
 import { voiceWords } from './voice-plans.js';
 
 const kbd = (k) => h('kbd', k);
+// the electric rooms, for the talkback's Claude (core/liveroom/guitar/rooms.js)
+const electricWords = (place) => { const r = ROOMS[place]; return r ? `${NAMES.place[place]}: ${r.what.amp}, a drummer on ${r.what.kit}` : 'the metal club'; };
+
 export const IDEAS = ['Give me a beat that’s more thrash.', 'Tighten my tone up.', 'Name these parts.', 'Take the tempo to 140.'];
 const HOLD_MS = 9000;
 
@@ -98,7 +102,7 @@ export function createTalk(R, { tray = null } = {}) {
     const sel = (v?.parts || []).find((c) => c.id === card);
     const kept = tray ? tray.rows().slice(0, 5).map((r) => `${r.name} (${Math.round(r.bars * 4) / 4} bars at ${Math.round(r.tempo)})`) : [];
     return [
-      `The human is in the live room's guitar room (${room?.place === 'acoustic' ? `the front room: an acoustic guitar ${sourceOf(p) === 'pickup' ? 'plugged in on its pickup' : 'on a mic'}, no amp, the drummer on brushes` : 'the metal club'}) with a guitar in their hands, reading your reply in the talkback strip: answer in a sentence or two.`,
+      `The human is in the live room's guitar room (${room?.place === 'acoustic' ? `the front room: an acoustic guitar ${sourceOf(p) === 'pickup' ? 'plugged in on its pickup' : 'on a mic'}, no amp, the drummer on brushes` : electricWords(room?.place)}) with a guitar in their hands, reading your reply in the talkback strip: answer in a sentence or two.`,
       // (the front room's two options, room.source and room.voice: core/liveroom/guitar/acoustic.js)
       room?.place === 'acoustic' ? frontWords(p) : '',
       `They're at: ${R.gr.world === 'shop' ? 'the shop' : `the stage${R.gr.cam && R.gr.cam !== 'stage' ? `, close on the ${R.gr.cam}` : ''}`}.`,

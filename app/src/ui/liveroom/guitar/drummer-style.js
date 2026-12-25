@@ -97,7 +97,7 @@ export const CSS = `
 .grd-gv { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; padding: 7px 0 9px; border-bottom: 1px dotted var(--paper-rule); }
 .grd-gv .grd-gn { font-weight: 700; font-size: 13.5px; color: var(--ink); }
 .grd-gv .grd-gn small { font-weight: 400; color: var(--ink-3); margin-left: 6px; font-size: 12px; }
-.grd-gv .grd-vmini { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(16, 1fr); gap: 1px; max-width: 300px; }
+.grd-gv .grd-vmini { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(var(--steps, 16), 1fr); gap: 1px; max-width: 300px; }
 .grd-gv .grd-vmini i { height: 4px; background: #16130f12; } .grd-gv .grd-vmini i.h1 { background: #16130f80; } .grd-gv .grd-vmini i.h2 { background: #16130f; }
 .grd-gv[data-playing="1"] .grd-gn::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #c98a10; margin-right: 6px; vertical-align: 1px; }
 `;

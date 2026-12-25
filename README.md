@@ -25,7 +25,8 @@ work too (`tools/compat-test.js` and `tools/phone-test.js` check them).
   drummer plays a guide beat on the riser, and the camera goes closer to the head, the cab and its mics, the kit, the
   board, the tuner and the tape. Takes are counted in, kept or tossed, and both sides of a part go on the same rig;
   the tape is always rolling, so the riff you just played can be kept; the shop through the door has the amps and
-  pedals. It's the same song as the control room behind the glass (`⌘G`), signed the same way, and **Send the song**
+  pedals. The basement (punk) and the blues bar (a shuffle) are the same stage with their own amp, kit and beats. It's
+  the same song as the control room behind the glass (`⌘G`), signed the same way, and **Send the song**
   puts it and its recordings in one `.overdub.zip` that opens again anywhere. `?studio` goes straight to the control
   room.
 - **A real DAW.** Tracks, clips, an arranger with sections and loops, a piano roll, a step grid for drums, a mixer and

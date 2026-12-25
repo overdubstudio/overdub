@@ -87,6 +87,7 @@ export function createSpiral({ lo = 36, hi = 96, key = null, tuner = false, labe
   // The still part (the lamp, the spokes and their names, the spiral, the octave marks): painted once for a size, a key
   // and a range, and laid under every frame, which then draws only what moves.
   const back = document.createElement('canvas'), bg2 = back.getContext('2d');
+  back.className = 'ew-spiral-back';   // never in the page (a check reads what is written on it)
   let backSig = '';
   function backdrop() {
     const w = C.w, h = C.h, k = st.key, sig = [w, h, C.dpr, st.lo, st.hi, st.labels, k ? `${k.root} ${k.scale}` : '', faces].join('|');

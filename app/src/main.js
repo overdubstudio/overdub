@@ -281,7 +281,7 @@ async function boot() {
   app.siteConfig = cfg && typeof cfg === 'object' ? cfg : null;
 
   window.overdub = app;
-  root.replaceChildren(); // (the page's "Setting up the studio" line)
+  document.querySelector('.boot-note')?.remove(); // (the page's "Setting up the studio" line)
   app.ui = createShell(root, app);
   // the workspace (ui/workspace.js): which features are on screen, More, the view switch; before the panels register
   try { installWorkspace(app.ui, app, workspace); } catch (e) { console.error('overdub: the workspace failed to start', e); }

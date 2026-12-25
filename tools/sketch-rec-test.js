@@ -855,7 +855,7 @@ try {
       const a = window.overdub, drawn = new Set(), orig = CanvasRenderingContext2D.prototype.fillText;
       a.store.dispatch({ type: 'project.set', patch: { key: { root: 'C', scale: 'minor' } } }, { by: 'you', label: 'key C minor' });
       a.ui.show('sketch'); a.input.emit('sketch:mode', 'tap'); a.input.emit('sketch:mode', 'hum');
-      CanvasRenderingContext2D.prototype.fillText = function (s, ...r) { if (this.canvas.closest?.('.ew-spiral')) drawn.add(String(s)); return orig.call(this, s, ...r); };
+      CanvasRenderingContext2D.prototype.fillText = function (s, ...r) { if (this.canvas.closest?.('.ew-spiral, .ew-spiral-back')) drawn.add(String(s)); return orig.call(this, s, ...r); };
       await new Promise((r) => setTimeout(r, 400));
       CanvasRenderingContext2D.prototype.fillText = orig;
       a.store.undo();

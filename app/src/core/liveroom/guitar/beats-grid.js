@@ -1,18 +1,24 @@
 // @ts-check
 // The drummer's grids and small plans [core; the guitar room's DRUMMER stream] (docs/research/GUITAR-ROOM.md §2.2,
 // §2.7; design/mock/guitar-room-2/ shot 03d, the drummer's book). Pure: what the riser's cards and the book draw (a
-// groove's bar as rows of sixteen steps), what a click on a step makes of a card's bar, the riser's cards as the song
+// groove's bar as rows of steps), what a click on a step makes of a card's bar, the riser's cards as the song
 // holds them, the book's shelves, the tempo and a tap. beats.js holds the song's beats and their plans (its exports are
 // frozen); this file is the drummer stream's own, beside it.
 //
 //   RISER_MAX = 5                    the cards the riser holds (the song may keep up to model.js ROOM_LIMITS.pins)
-//   STEPS = 16                       a bar's steps (sixteenths in 4/4; a groove in triplets has 12: ./steps.js stepsOf)
-//   rowsOf(groove, { bpb }) -> [{ row, label, cells: number[16 | 12] }]   a groove's first bar, a row per piece it plays,
+//   STEPS = 16                       a 4/4 bar's steps
+//   stepsOf(groove, { bpb }) -> n    a bar's steps in the groove's own meter (./steps.js): sixteenths, 16 in 4/4 and 12 in
+//                                    3/4 and 6/8; a groove in triplets three to a beat, 12 in 4/4 and 9 in 3/4
+//   rowsOf(groove, { bpb }) -> [{ row, label, cells: number[steps] }]   a groove's first bar, a row per piece it plays,
 //                                    cymbals at the top, the kick at the foot; a cell 0 (rest), 1 (a hit), 2 (an accent)
 //   miniOf(groove, { bpb }) -> { top, snare, kick }   three rows of steps for a card's little picture (the top: whichever
 //                                    cymbal keeps time)
 //   stepped(groove, row, step, { bpb }) -> hits [{ t, row, v }]   the groove's first bar as a card keeps it (pins[].hits)
 //                                    with one step turned: a rest takes a hit, a hit an accent, an accent goes
+//   stepAt(groove, into, { bpb }) -> 0.. | null   the step of the groove's bar heard `into` beats after the drummer
+//                                    began, the song's bars bpb long: each plays the top of a bar of the groove
+//                                    (beats.js), so a 4/4 card in 3/4 lights its first twelve steps; null when nothing of the
+//                                    bar is left (a 3/4 card's in 4/4) or before the start
 //   riserOf(p) -> [{ id, groove, name, label, edited, g }]   the riser's cards (beats.js DEFAULT_PINS when the song has
 //                                    none), each with its groove (g, null when the book has no such groove)
 //   shortName(name) -> string        a card's name from a groove's ("Double-kick gallop" -> "Double-kick gallop" cut to
@@ -46,7 +52,7 @@ import { ACOUSTIC_PINS_BY_METER, acousticPins } from './acoustic.js';
 import { STEPS, stepsOf } from './steps.js';
 
 export const RISER_MAX = 5;
-export { STEPS };
+export { STEPS, stepsOf };
 export const TEMPO = Object.freeze({ lo: 40, hi: 260 });
 const EPS = 1e-6;
 const r4 = (x) => Math.round(x * 10000) / 10000;
@@ -62,7 +68,7 @@ const bpbOf = (g, bpb) => bpb || beatsPerBar(g?.meter || [4, 4]);
 const stepOf = (t, bpb, n) => { const k = Math.round((t / bpb) * n); return t < bpb - EPS && k < n ? k : -1; };
 
 export function rowsOf(g, { bpb = 0 } = {}) {
-  const B = bpbOf(g, bpb), N = stepsOf(g, B), rows = new Map();
+  const B = bpbOf(g, bpb), N = stepsOf(g, { bpb: B }), rows = new Map();
   for (const x of g?.hits || []) {
     const k = stepOf(x.t, B, N);
     if (k < 0 || typeof x.row !== 'string') continue;
@@ -77,7 +83,7 @@ export function rowsOf(g, { bpb = 0 } = {}) {
 }
 
 export function miniOf(g, { bpb = 0 } = {}) {
-  const B = bpbOf(g, bpb), N = stepsOf(g, B), out = { top: Array(N).fill(0), snare: Array(N).fill(0), kick: Array(N).fill(0) };
+  const B = bpbOf(g, bpb), N = stepsOf(g, { bpb: B }), out = { top: Array(N).fill(0), snare: Array(N).fill(0), kick: Array(N).fill(0) };
   const count = new Map();
   for (const x of g?.hits || []) if (TOPS.includes(x.row) && stepOf(x.t, B, N) >= 0) count.set(x.row, (count.get(x.row) || 0) + 1);
   const top = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 'hat';
@@ -92,7 +98,7 @@ export function miniOf(g, { bpb = 0 } = {}) {
 }
 
 export function stepped(g, row, step, { bpb = 0 } = {}) {
-  const B = bpbOf(g, bpb), N = stepsOf(g, B);
+  const B = bpbOf(g, bpb), N = stepsOf(g, { bpb: B });
   const bar = (g?.hits || []).filter((x) => x.t < B - EPS && typeof x.row === 'string').map((x) => ({ t: r4(x.t), row: x.row, v: r4(Math.max(0.05, Math.min(1, x.v))) }));
   const at = (x) => x.row === row && stepOf(x.t, B, N) === step;
   const here = bar.filter(at);
@@ -101,6 +107,12 @@ export function stepped(g, row, step, { bpb = 0 } = {}) {
   else if (here.every((x) => x.v < 0.95)) out = bar.map((x) => (at(x) ? { ...x, v: 1 } : x));
   else out = bar.filter((x) => !at(x));
   return out.sort((a, b) => a.t - b.t || a.row.localeCompare(b.row)).slice(0, 256);
+}
+
+export function stepAt(g, into, { bpb = 0 } = {}) {
+  if (!(into >= 0)) return null;
+  const B = bpbOf(g, 0), t = into % (bpb || B);
+  return t < B - EPS ? Math.floor((t / B) * stepsOf(g) + EPS) : null;
 }
 
 export const shortName = (name) => String(name || 'Beat').split(/[,:(]/)[0].trim().split(/\s+/).slice(0, 2).join(' ').slice(0, 12).trim() || 'Beat';

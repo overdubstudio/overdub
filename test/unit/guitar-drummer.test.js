@@ -4,6 +4,7 @@
 // a preview that leaves the song and History as they were; the riser's cards, each one step; a step's click; the tempo
 // and a tap's.
 import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import { checks } from './helpers/check.js';
 import { createProject } from '../../app/src/core/project.js';
 import { createStore } from '../../app/src/core/store.js';
@@ -25,6 +26,27 @@ function club({ verse = true } = {}) {
     });
   return store;
 }
+
+test("a card in another meter than the song's is edited and lit in its own", () => {
+  const g = B.grooveOfBeat({}, 'metal/gallop');
+  assert.deepEqual(g.meter || [4, 4], [4, 4]);
+  // every step of every row the book draws: only that cell changes, whatever the song's meter is
+  for (const r of G.rowsOf(g))
+    for (let k = 0; k < G.STEPS; k++) {
+      const after = G.rowsOf({ ...g, hits: G.stepped(g, r.row, k) });
+      for (const q of G.rowsOf(g)) {
+        const want = q.cells.map((x, i) => (q.row === r.row && i === k ? (x + 1) % 3 : x));
+        const got = after.find((x) => x.row === q.row)?.cells || Array(G.STEPS).fill(0);
+        assert.deepEqual(got, want, `${r.row} step ${k + 1}: the ${q.row} row`);
+      }
+    }
+  const lit = (gr, bpb, beats) => beats.map((b) => G.stepAt(gr, b, { bpb }));
+  // a 4/4 card on a song in 3/4: each bar of the song plays its first three beats
+  assert.deepEqual(lit(g, 3, [0, 1, 2.75, 3, 4, 5.9]), [0, 4, 11, 0, 4, 11]);
+  // a 3/4 card on a song in 4/4: nothing of it is left on beat 4
+  assert.deepEqual(lit({ meter: [3, 4], hits: [] }, 4, [0, 1.5, 2.9, 3, 3.9, 4]), [0, 6, 11, null, null, 0]);
+  assert.deepEqual(lit(g, 4, [-0.1, 0, 1.5, 3.99, 4]), [null, 0, 6, 15, 0]);
+});
 
 test("the beats' plans", async () => {
   const T = checks();

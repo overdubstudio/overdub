@@ -33,6 +33,9 @@
 //                                              the device list comes in (false: nothing opens, gone)
 //     voice.home() -> Promise   the guitar's input back as it was (a plugged-in interface on its channel; one that
 //                                              wasn't open: the room's choice, livepath.js chooseInput)
+//                                              (away and home run one at a time, in the order asked: an Again the moment
+//                                              a voice take lands waits for the guitar's input, then takes the mic)
+//     voice.settled() -> Promise   once the last of them asked for is done
 //     voice.isAway() -> bool    the input is on the voice device (gr.voiceAway: the split above leaves it alone)
 
 import { h, css } from '../../dom.js';
@@ -139,9 +142,18 @@ export function mountVoice(R) {
 
   /* ------------------------------------------------------------------------------------------- the voice device */
   let home = null;   // the guitar's input before the voice device opened: { open, device, channel, monitoring }
+  // one at a time, in the order asked. An input takes a moment to open, and until it has audio.state is still the last
+  // one's: an away() that read it then remembered the mic as the guitar's input, and took it for already open
+  let turns = Promise.resolve(), aways = 0;
+  const inTurn = (fn) => { const r = turns.then(fn); turns = r.catch(() => {}); return r; };
   async function devices() { try { return (await audio()?.devices?.()) || []; } catch { return []; } }
   async function device() { return voiceDeviceOf(await devices(), { pref: R.gprefs.get().voiceInput, voice: voiceOf(store.get()) }); }
-  async function away({ still = () => true } = {}) {
+  function away(o = {}) {
+    aways++;
+    return inTurn(() => { aways--; return goAway(o); });
+  }
+  async function goAway({ still = () => true } = {}) {
+    if (!still()) return { ok: false, gone: true };
     const a = audio();
     if (!a) return { ok: false, line: 'gtake.input' };
     const dev = await device();
@@ -157,21 +169,22 @@ export function mountVoice(R) {
     if (!a.state.open || (a.state.realId && a.state.realId !== dev.id)) return { ok: false, line: 'gtake.vmic', dev };
     return { ok: true, dev };
   }
-  async function goHome() {
+  const goHome = () => inTurn(comeHome);
+  async function comeHome() {
     const was = home;
     home = null;
     const a = audio();
-    if (!a || !was) { gr.voiceAway = false; return; }
+    if (!a || !was) { if (!aways) gr.voiceAway = false; return; }
     try {
       if (was.open && was.device) await a.open({ device: was.device, channel: was.channel, capture: true, role: 'instrument', monitor: was.device === a.state.realId ? was.monitoring : 'auto' });
       else await a.openBest?.({ role: 'instrument', capture: true });
-    } catch (e) { console.warn('guitar room: the guitar’s input back', e?.message || e); } finally { if (!home) gr.voiceAway = false; }
+    } catch (e) { console.warn('guitar room: the guitar’s input back', e?.message || e); } finally { if (!aways) gr.voiceAway = false; }
     lastTry = performance.now() - 2000;
     try { R.remonitor?.(); } catch { /* fine */ }
   }
 
   return {
-    device, devices, away, home: goHome, isAway: () => !!gr.voiceAway,
+    device, devices, away, home: goHome, settled: () => turns, isAway: () => !!gr.voiceAway,
     on: () => voiceOn(store.get()),
     async arm(track) {
       if (!voiceOn(store.get())) return { ok: true, split: false };

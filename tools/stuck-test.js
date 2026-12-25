@@ -4,7 +4,7 @@
 //   1. Live keys, on the REAL clock (render quanta turn as they do under a player): a key let go before the engine was
 //      up never sounds; musical typing lets go on blur, on Cmd let go (macOS sends no keyup) and when the page hides,
 //      offs in the same quantum as their ons included.
-//   The rest on the fast clock (tools/fast-clock.js):
+//   The rest on the fast clock (tools/fast-clock.js), which is held first to being live to the app and not an export:
 //   2. Every instrument at once, on long overlapping chords, a pitch that overlaps itself and sixteenths, stopped after
 //      seeks, loops, tempo changes, replays, auditions and stop-plays: 1 s on nothing is held, 5 s on all is silent,
 //      and the watchdog never had to step in. Then, on every kernel: a tap inside one quantum lets go by its own off,
@@ -87,6 +87,28 @@ const prep = () => page.evaluate(async () => {
   window.__load = async (p) => { const o = window.overdub; o.store.load(p, { by: 'overdub' }); await o.engine.settled(); o.engine.metronome = false; };
   await window.overdub.engine.start();
 });
+
+/* ------------------------------------------------------------------ the fast clock itself: the app must take it for live */
+// (kernel/host.js builds a kernel for an export on an offline context: no transport ticks, no watchdog. Were the fast
+// clock's context ever read as one, every suite on it would check the export's side and call it the studio's)
+async function clockIsLive() {
+  const r = await page.evaluate(async () => {
+    const { engine } = window.overdub, w = window.__w;
+    await window.__load(window.__song('p_live', [window.__tr('t_live', 'core.keys', window.__clip(16, [[60, 0, 1]]))]));
+    const n = engine.instance('t_live'), post = n.node.port.postMessage.bind(n.node.port), ticks = [];
+    n.node.port.postMessage = (m, ...a) => { if (m?.type === 'transport' && m.playing) ticks.push(m.beat); return post(m, ...a); };
+    await engine.play(0); await w(1100); engine.stop(); await w(600);
+    delete n.node.port.postMessage;
+    const out = { ticks: ticks.length, onward: ticks.slice(2).every((b, i) => b > ticks[i + 1]), held: null };
+    const t0 = performance.now();
+    n.on('stuck', (d) => { out.held ??= { why: d.why, p: d.p, ms: Math.round(performance.now() - t0) }; });
+    post({ type: 'on', p: 77, v: 0.7, time: engine.ctx.currentTime });
+    await w(900);
+    return out;
+  });
+  t.ok(r.ticks >= 15 && r.ticks <= 30 && r.onward, `on the fast clock a kernel is told where the song is as it plays, as live (${r.ticks} ticks in 1.1 s, each further on)`);
+  t.ok(r.held?.why === 'held' && r.held.p === 77 && r.held.ms < 600, `and its watchdog runs: a held note nobody holds is let go (${JSON.stringify(r.held)})`);
+}
 
 /* ------------------------------------------------------------------ 2. every instrument */
 async function everyInstrument() {
@@ -318,6 +340,7 @@ const run = async (name, fn) => { if (only.length && !only.includes(name)) retur
 await run('keys', liveKeys);
 errs.push(...s.errors);
 await fast(s); await ready(); await prep();
+await run('clock', clockIsLive);
 await run('polite', politeStop);
 await run('end', songEnd);
 await run('asked', onlyAsked);

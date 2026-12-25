@@ -160,6 +160,34 @@ async function oneFile(t) {
     t.ok(JSON.stringify(s3.map.anchors) === JSON.stringify(s1.map.anchors) && /Original is off its grid by \d+ ms/.test(line3), `half a bar leaves the grid where it was, and get_project says so ("${(line3.match(/Original is off its grid by \d+ ms/) || [''])[0]}")`);
     await E(page, () => window.overdub.store.undo());
 
+    // the tempo lane: there with the map; a mark dragged, the 1 and the meter from it are one step each by you, and
+    // a loop at another tempo dropped on the song follows the grid
+    const lane = await E(page, () => { const r = document.querySelector('.ar-ruler').getBoundingClientRect(), a = window.overdub.arranger; return { on: document.querySelector('.ar-main').classList.contains('ar-mapped'), range: document.querySelector('.ar-c-tempo-r').textContent, y: r.bottom - 12, x: a.xOf(12) }; });
+    await page.mouse.move(lane.x, lane.y); await page.mouse.down();
+    for (const d of [2, 4, 5]) await page.mouse.move(lane.x + d, lane.y);
+    await page.mouse.up();
+    const nud = await state(page);
+    const moved = nud.map.anchors.filter((a, i) => Math.abs(a.sec - s1.map.anchors[i].sec) > 1e-6);
+    t.ok(lane.on && /^\d+\.\d–\d+\.\d$/.test(lane.range) && moved.length === 1 && moved[0].beat === 12 && nud.hist.length === h0 + 1, `the tempo lane shows (${lane.range}); a mark dragged moves that bar line alone, "${nud.hist[nud.hist.length - 1].label}"`);
+    await E(page, () => window.overdub.store.undo());
+    await page.click('button[aria-label^="Meter "]');
+    await page.locator('text=/^3\\/4/').first().click();
+    const waltz = await E(page, () => { const p = window.overdub.store.get(); return { m: p.meter.join('/'), map: JSON.stringify(p.tempoMap) }; });
+    t.ok(waltz.m === '3/4' && waltz.map !== JSON.stringify(s1.map), 'the transport\'s Meter puts a flip in 3/4 and moves the grid with it');
+    await E(page, () => window.overdub.store.undo());
+    const loop = await E(page, async (name) => {
+      const app = window.overdub, sr = 44100, x = new AudioBuffer({ numberOfChannels: 1, length: Math.round((8 * 60 / 120) * sr), sampleRate: sr }), d = x.getChannelData(0);
+      for (let b = 0; b < 8; b++) for (let i = 0; i < 6000; i++) d[Math.round(b * 0.5 * sr) + i] = 0.6 * Math.exp(-i / 1200) * Math.sin(i * 0.05);
+      const r = await app.importers.importAudio([{ name, buffer: x }], { beat: 8 });
+      const p = app.store.get(), f = app.store.findClip(r.clips[0]);
+      const { beatToSec } = await import('/app/src/core/music.js');
+      const out = await app.engine.render({ sr, tail: 0, tracks: [f.track.id] }), y = out.getChannelData(0);
+      const late = [0, 1, 2, 3, 4, 5, 6, 7].map((b) => { const at = Math.round(beatToSec(p, 8 + b) * sr); let i = at - 2000; while (i < at + 4000 && Math.abs(y[i]) < 0.01) i++; return ((i - at) / sr) * 1000; });
+      app.store.undo();
+      return { warp: f.clip.warp, length: f.clip.length, late, text: r.text };
+    }, 'Hat Loop 120 bpm.wav');
+    t.ok(loop.warp?.bpm === 120 && loop.length === 8 && loop.late.every((x) => Math.abs(x) < 6), `a 120 BPM loop follows the drifting grid: ${loop.length} beats, its hits within ${Math.max(...loop.late.map(Math.abs)).toFixed(1)} ms of the song's ("${loop.text}")`);
+
     // the readings (R27): the found grid, double, half, the other downbeat; each plays with the click; Back puts the
     // found one back; Use this one keeps the pick, one step by you
     const before = await state(page);

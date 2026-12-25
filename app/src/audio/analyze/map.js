@@ -10,7 +10,7 @@
 //
 //   mapOf(times, counts, bpb) -> { start (beats), off (song seconds of recording time 0), firstDownbeat (s), tempo
 //       (nominal), anchors: [{ beat, sec }] } | null
-//   readingsOf({ times, cum, bpb, phase, alt, tg }) -> [{ id, why, ...mapOf }]   found first; then double, half, the
+//   readingsOf({ times, cum, bpb, phase, alt, tg, compound }) -> [{ id, why, ...mapOf }]   found first; then double, half, the
 //       other downbeat and (when the tempogram has a pulse in threes) two thirds. Each a complete map.
 // Pure.
 import { checkAnchors, mapNominal } from '../../core/music.js';
@@ -50,9 +50,24 @@ export function mapOf(times, counts, bpb) {
   return { start: r6(start), off: r6(off), firstDownbeat: r6(d), tempo: mapNominal(anchors), bpb, anchors };
 }
 
+// beats in threes at this pulse or slower are counted in 6/8; a faster one is a song in four with triplets, and 12/8
+// is offered beside it
+export const COMPOUND_BPM = 100;
+
 const WHY_SHIFT = (k, bpb) => (k === 1 ? 'The 1 is a beat later' : k === bpb - 1 ? 'The 1 is a beat earlier' : `The 1 is ${k} beats later`);
 
-export function readingsOf({ times, cum, bpb, phase, alt, tg }) {
+// The same map with its beats counted in quarters where each heard beat is three eighths: 6/8 (or 12/8). Seconds and
+// bar lines stay; a heard beat is one and a half song beats.
+function inEighths(m, meter) {
+  const x = (b) => r6(b * 1.5), anchors = m.anchors.map((a) => ({ beat: x(a.beat), sec: a.sec }));
+  return { ...m, start: x(m.start), tempo: mapNominal(anchors), bpb: 1.5 * m.bpb, meter, anchors };
+}
+
+// offbeat: what is half way between the beats sounds as strong, so the beat may be there: a reading offers it. three:
+// the accents lean to threes, not enough to call it: a reading in 3/4
+// compound: null, or 2 or 4, the heard beats a bar of a song whose beats fall in threes: then the found reading is in
+// 6/8 or 12/8, so its eighths are on the grid, and the plain 4/4 one follows it
+export function readingsOf({ times, cum, bpb, phase, alt, tg, compound = null, offbeat = false, three = false }) {
   const counts = (ph) => {
     const i0 = cum.findIndex((c) => mod(c - ph, bpb) === 0);
     if (i0 < 0) return null;
@@ -62,7 +77,17 @@ export function readingsOf({ times, cum, bpb, phase, alt, tg }) {
   const found = counts(phase);
   if (!found) return out;
   const add = (id, why, t, c) => { const m = mapOf(t, c, bpb); if (m) out.push({ id, why, ...m }); };
-  add('found', "The recording's own tempo", times, found);
+  if (compound) {
+    const meter = [3 * compound, 8], slow = tg.global.bpm <= COMPOUND_BPM, six = (id, why, c) => { const m = c && mapOf(times, c, compound), e = m && inEighths(m, meter); if (e && !checkAnchors(e.anchors)) out.push({ id, why, ...e }); };
+    if (slow) six('found', "The recording's own tempo", found);
+    if (out.length) add('straight', 'In four, with triplets', times, found);
+    // (6/8 has two heard beats a bar: a 1 two beats over would be the same bar lines)
+    const other = compound === 2 ? mod(phase + 1, bpb) : alt;
+    if (other != null && out.length) six('downbeat', WHY_SHIFT(mod(other - phase, compound), compound), counts(other));
+    if (out.length) return out;
+    add('found', "The recording's own tempo", times, found);
+    six('eighths', `In ${meter.join('/')}: every triplet on the grid`, found);
+  } else add('found', "The recording's own tempo", times, found);
   // double: a beat between each two
   {
     const t = [], c = [];
@@ -82,6 +107,9 @@ export function readingsOf({ times, cum, bpb, phase, alt, tg }) {
     const oc = counts(alt);
     if (oc) add('downbeat', WHY_SHIFT(mod(alt - phase, bpb), bpb), times, oc);
   }
+  // half a beat later: every beat moved to half way to the next
+  if (offbeat) add('offbeat', 'The beat is half a beat later', times.map((t, i) => (i + 1 < times.length ? t + (times[i + 1] - t) / (2 * Math.max(1, found[i + 1] - found[i])) : t + (t - times[i - 1]) / (2 * Math.max(1, found[i] - found[i - 1])))), found);
+  if (three && bpb === 4) { const m = mapOf(times, found, 3); if (m) out.push({ id: 'three', why: 'In three', ...m }); }
   // two thirds: a beat every one and a half, where the tempogram hears threes
   if (tg && tg.octave.triplet >= 0.7) {
     const at = new Map(found.map((c, i) => [c, times[i]]));

@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 166 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 169 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -134,12 +134,16 @@ are covered by <code>tools/compat-test.js</code>.</li>
   app/src/engine/        engine.js (context, transport, scheduler, tracks, mixer), strip.js (channel strips),
                          schedule.js (what plays when), click.js (the click's sound), render.js (offline, in the browser), node/render.js (the
                          canonical Node renderer), node/check.js + check-render.js (the device check in Node, the
-                         kernel in a child process), fallback.js, assets.js (audio in IndexedDB), clock.js   [engine]
+                         kernel in a child process), fallback.js, assets.js (audio in IndexedDB), clock.js,
+                         stretcher.js (the stretched copies of warped clips, kept per asset)   [engine]
   app/src/audio/         measure.js (the ears: LUFS, true peak, spectrum...), testsignals.js            [dsp]
+                         stretch.js (a recording at another speed, its pitch kept: clip.warp) + stretch-worker.js [dsp]
                          analyze/ (Flip a song's chores: beats, the tempo map and its readings, tuning, key,
                          chords, sections; a Worker, the overdub-analysis cache, resultToOps)       [analyze]
   app/src/core/flip.js   Flip a song as ops: labelStem / labelFiles (a file's role by its name), songNameOf,
                          planFlip (the import, one step), planStems (the split's stems, the house's step)  [core]
+  app/src/core/regrid.js the tempo map put right: the meter, the 1, one bar line, one tempo again          [core]
+  app/src/core/loops.js  a loop's own tempo: from its name, its length or by ear; planFollow              [core]
   app/src/jobs/          the job layer: index.js (jobs.run, progress, cancel), cache.js (overdub-jobs), fake.js
                          (the tests' runner), stems/ (the local stems runner, off without a site config:
                          dsp.js, pool.js + dsp-worker.js, runner.js)                                 [jobs]
@@ -189,6 +193,8 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          (the stage's hum steps), beatwindow.js (the click view's two bars and the ball),
                          coach-strip.js (the next parts, docked under the arranger, app.coach),
                          flip.js (Flip a song: the import, the split, the analysis, the readings; app.flip),
+                         tempolane.js (the tempo lane under the bars, on a mapped song), follow.js (Match the tempo,
+                         app.follow),
                          devices-io.js                                                                  [core / ui]
   app/src/ui/liveroom/   the live room in front of the glass: index.js (app.liveRoom, the overlay, the screens'
                          registry from screens.js, the held keys), door-decide.js (which side a load opens on),
@@ -276,6 +282,8 @@ Point  = { t /* song beat */, v /* the param's own units: dB, -1..1, Hz */, c? /
 Clip   = { id: 'c_x', kind: 'notes', start, length, name?, color?, mute?, notes: [Note], by,
            tuning?: 'drop-d' /* fretboard.js TUNINGS id */, capo?: 1..12 }   <span class="c">// what its tab is written in (absent: standard, none)</span>
        | { id: 'c_x', kind: 'audio', start, length, asset: 'a_x', offset: 0 /* s into asset */, gain: 0, name?, mute?, by }
+         <span class="c">// warp?: { bpm: 20..400 } the tempo it was played at: it follows the song's (&quot;Loops that follow&quot;, below);</span>
+         <span class="c">//   absent, it plays as recorded</span>
          <span class="c">// mute: true keeps the clip and plays it nowhere (live, renders, the Node render); absent = playing</span>
          <span class="c">// take?: 'tk_x' the take group a recording stacked (clips on one track sharing it; the unmuted one plays)</span>
          <span class="c">// tail?: beats (0 &lt; tail &lt; length) at the clip's end that ring past its part (&quot;Overlapping takes&quot;, below):</span>
@@ -316,6 +324,26 @@ the grid with its recording for a whole-bar move of the conformed clip (the arra
 less than a bar, or a move that doesn't carry the map, leaves the map alone). <code>time.insert</code>, <code>time.remove</code> and
 <code>shiftMap</code> carry <code>clipStart</code> too. <code>mapStats(p)</code> gives the nominal tempo, the 5th-95th percentile bar tempos, the free
 spans (past the first downbeat, more than a bar with no anchor: where the analysis heard no pulse) and the drift.</p>
+<p><strong>Putting it right</strong> (<code>core/regrid.js</code>; pure, each returns ops for one dispatch and a sentence). <code>planRegrid(p, { meter?, one? })</code> sets the meter or says which beat is a 1: everything moves together by less than a bar, by the ops
+<code>time.insert</code> / <code>time.remove</code> would use at 0, until that beat (left out: the recording's first downbeat) is on a bar
+line; the map gets anchors on the new bar lines, on the line it already ran; sections and the loop go to whole bars.
+<code>planNudge(p, beat, sec)</code> puts one anchor on its hit, held between its neighbours at 20..400 BPM, and puts every
+unwarped audio clip (and <code>clipStart</code>) back at the second it was at, as <code>planUnmark</code> does; <code>planMark</code> and
+<code>planUnmark</code> add and drop one; <code>planOneTempo</code> clears the map and keeps every recording's length in seconds. None moves
+a recording against the notes. A song has one meter: a single odd bar has no place to be written yet. In the studio
+they are the <strong>tempo lane</strong> (<code>ui/tempolane.js</code>): the ruler's last strip, there only while a map is (<code>.ar-mapped</code>), with
+the held tempo per bar, a tick to drag at each anchor, and its menu; the transport's Meter goes through
+<code>setMeter</code> there, so on a mapped song it is a <code>planRegrid</code>.</p>
+<p><strong>Loops that follow</strong> (<code>clip.warp: { bpm }</code>, audio clips; core/music.js <code>warpPlan</code>). A warped clip's own seconds per
+beat are <code>60 / bpm</code>, so its beats sit on the song's at any tempo, on a map too; <code>clipSecs</code> and <code>clipBeatsBefore</code> are
+the conversions every cut, comp and export uses, and <code>length</code> stays in song beats. The sound is a stretched copy
+(<code>audio/stretch.js</code>: hits copied as they were and landed to the sample, the rest through a phase-locked vocoder, and what
+overlapping frames cancelled in a dense mix measured against the recording and given back, band by band; its
+own FFT and sines, so it is bit-exact wherever it runs), made in a Worker for the live engine
+(<code>engine/stretcher.js</code>, shared per asset store, the least used let go) and in place for the renders. A clip whose
+speed is already right is played from its asset. <code>ui/follow.js</code> (<code>app.follow</code>) reads a loop's tempo (its name,
+else the analysis on the clip repeated to 20 s, squared with whole bars by <code>core/loops.js</code> <code>readLoop</code>) and an
+import whose name says its tempo lands warped. The clip the grid follows can't be warped from the studio.</p>
 <p>In the arranger the axis stays in beats, so the bar lines stay evenly spaced and every note, section and lane keeps its
 place; what follows the map is the recording itself: an audio clip's waveform is drawn in its own seconds through the
 map, so its downbeats sit on the bar lines. Free spans are hatched in pencil over the lanes and marked &quot;free&quot; on the
@@ -442,7 +470,7 @@ the house returns null), never a stripe, a tint or a fill (<code>design/LINER-NO
 <tr><td><code>insert.set</code></td><td><code>track</code>, <code>insert</code>, <code>patch: { on?, params?, key? }</code> (params merge; key: <code>{ track }</code> or null, below)</td></tr>
 <tr><td><code>clip.add</code></td><td><code>track</code>, <code>clip: Partial&lt;Clip&gt;</code> (notes may be the text format, or <code>grid</code>), <code>ref?</code></td></tr>
 <tr><td><code>clip.remove</code></td><td><code>track</code>, <code>clip</code></td></tr>
-<tr><td><code>clip.set</code></td><td><code>track</code>, <code>clip</code>, <code>patch: { start?, length?, name?, color?, offset?, gain?, mute?, take?, tuning?, capo?, tail? }</code> (<code>mute: true</code> silences the clip and keeps it; <code>false</code> stores no flag; <code>tuning</code> and <code>capo</code>, a notes clip's, for its tab: <code>null</code> or capo 0 removes them; <code>tail</code>, an audio clip's ring past its part in beats, shorter than the clip: <code>null</code> removes it)</td></tr>
+<tr><td><code>clip.set</code></td><td><code>track</code>, <code>clip</code>, <code>patch: { start?, length?, name?, color?, offset?, gain?, mute?, take?, tuning?, capo?, tail?, warp? }</code> (<code>warp: { bpm }</code>, an audio clip's own tempo, 20..400: it follows the song's; <code>null</code>: as recorded; <code>mute: true</code> silences the clip and keeps it; <code>false</code> stores no flag; <code>tuning</code> and <code>capo</code>, a notes clip's, for its tab: <code>null</code> or capo 0 removes them; <code>tail</code>, an audio clip's ring past its part in beats, shorter than the clip: <code>null</code> removes it)</td></tr>
 <tr><td><code>clip.move</code></td><td><code>track</code>, <code>clip</code>, <code>toTrack?</code>, <code>start?</code></td></tr>
 <tr><td><code>notes.add</code></td><td><code>track</code>, <code>clip</code>, <code>notes: [Note] | &quot;text&quot;</code> (or <code>grid</code>)</td></tr>
 <tr><td><code>notes.remove</code></td><td><code>track</code>, <code>clip</code>, <code>ids: [noteId]</code></td></tr>
@@ -945,12 +973,13 @@ Worker, which is where the studio runs it (<code>client.js</code> → <code>work
 <div class="code" data-lang="js"><pre><code>analyze({ sr, mix?, stems?: { vocals?, drums?, bass?, other? } }, { onProgress? }) → {
   version: ANALYZER_VERSION, input: 'drums' | 'stems' | 'mix' | 'vocals', lowConfidence, sure, why: [...],
   bpb, tempo, beats: [s], free: [[t0, t1]], tuning /* cents */, key: { root, scale, name },
-  readings: [{ id: 'found' | 'double' | 'half' | 'downbeat' | 'twothirds', why, tempo, bpb, start, off, anchors }],
+  readings: [{ id: 'found' | 'double' | 'half' | 'downbeat' | 'twothirds' |
+    'straight' | 'eighths' | 'offbeat' | 'three', why, tempo, bpb, start, off, anchors }],
   chords: [{ start, end, t0, t1, root, quality, name }], sections: [{ name, start, length, t0, t1, key? }],
 }
 analyzeAudio(input, { onProgress, signal, cache }) → Promise&lt;{ result, key, cached, ms }&gt;   <span class="c">// client.js</span>
 resultToOps(p, result, reading, { clips }) → ops      <span class="c">// toOps.js: what the song keeps (house-signed, one step)</span>
-readingOps(p, result, reading, { clips }) → ops       <span class="c">// the grid alone: picking another reading</span></code></pre></div>
+readingOps(p, result, reading, { clips }) → ops       <span class="c">// picking another reading: the grid, and all on it</span></code></pre></div>
 <ul>
 <li><strong>Inputs, in order.</strong> The beat from the drum stem, else the non-vocal stems summed, else the mix; the vocal alone only
 when nothing else exists, and then the result is low confidence. The harmony from the bass and other stems (else the
@@ -959,14 +988,21 @@ mix). Everything is downmixed and resampled to 22,050 Hz (<code>resample.js</cod
 <li><strong>Beats</strong> (<code>onset.js</code>, <code>tempo.js</code>, <code>beats.js</code>): log spectral flux in four bands (STFT 2,048 / hop 256); a tempogram
 (8 s windows every 1 s, 50–220 BPM, a log-Gaussian prior at 120) whose period is a Viterbi path over the windows;
 Ellis's dynamic-programming beats held to that period; each beat moved onto its attack; a median and a two-bar line
-through the intervals. Where the tempogram's salience is low or the beats have nothing under them the time is
+through the intervals. A record made to a click is one straight line instead (<code>steadyBeats</code>, <code>steady</code> in the result):
+taken when one period and phase score at least 0.7 of the free path, so loud offbeats can't pull
+the beat over, and not when the line misses the attacks in the first
+or last 16 beats, or drifts round them in between (a song that changes speed); a breakdown on the offbeats, with the
+beat where it was after, keeps the line.
+Where the tempogram's salience is low or the beats have nothing under them the time is
 <strong>free</strong>: no beats, no anchors, the grid straight between its neighbours.</li>
-<li><strong>Downbeats and the map</strong> (<code>downbeats.js</code>, <code>map.js</code>): the kick, the snare and the harmony's change at each beat,
-scored by the tap door's weights (<code>input/rounds.js</code> <code>accentScore</code>), a Viterbi over the bar phase, 3/4 when the
-accents repeat in threes. One anchor a downbeat, placed by the spec's rule: the recording starts at beat
+<li><strong>Downbeats and the map</strong> (<code>downbeats.js</code>, <code>map.js</code>): the kick, the snare, the whole mix's accent and the harmony's
+change at each beat, scored by the tap door's weights (<code>input/rounds.js</code> <code>accentScore</code>), a Viterbi over the bar
+phase, 3/4 when the accents plainly repeat in threes and clearly better than in fours. Beats that divide in threes
+(<code>thirdsOf</code>) at 100 BPM or slower are read in 6/8 or 12/8 (<code>meter</code> in the result, <code>bpb</code> in quarters). One anchor a downbeat, placed by the spec's rule: the recording starts at beat
 <code>bpb·k − d/s</code> (offset 0), its first downbeat <code>d</code> on a bar line, and the map's first segment runs at the first bar's
-tempo. The <strong>readings</strong> are whole maps too: double, half, the other downbeat, and two thirds when the pulse is in
-threes. <code>sure</code> is false (show them) when the 1 is unclear, the half or double tempo scores close, most of the
+tempo. The <strong>readings</strong> are whole maps too: double, half, the other downbeat, two thirds when the pulse is in
+threes, <code>straight</code> (a 6/8 song in four), <code>eighths</code> (a faster song with triplets, in 12/8 or 6/8), <code>offbeat</code> (half a
+beat later, when what is there sounds as strong) and <code>three</code> (accents that lean to 3/4). <code>sure</code> is false (show them) when the 1 is unclear, the half or double tempo scores close, most of the
 recording is free, or only a vocal was read.</li>
 <li><strong>Key and chords</strong> (<code>chroma.js</code>, <code>key.js</code>, <code>chords.js</code>): tuning first (a histogram of peaks' cents off A440), then
 treble and bass chroma pooled to half bars on the map, read by <code>core/jam.js</code>'s own recogniser (<code>chordViterbi</code>,
@@ -1216,8 +1252,8 @@ from &lt;name&gt;&quot; (<code>resultToOps</code> on every clip of the flip, the
 landed (&quot;Flip: Night Bus is in. Grid follows the recording, 95.9 BPM, drifting 94.4–97.0. Key B major. 4 sections.&quot;),
 with <strong>Other readings</strong>. When the analysis is unsure (<code>result.sure</code> false) the readings step opens by itself
 (<code>app.start.choose</code>): &quot;Which one nods along with the vocal?&quot;, each reading played from the bar before its first
-downbeat with the click on; picks are <code>readingOps</code> by <code>'you'</code> joined into one step; Back undoes them (or puts the
-found grid back when something came between). The progress line is the arranger's (<code>syncJob</code> in its <code>frame</code>:
+downbeat with the click on; picks are <code>readingOps</code> by <code>'you'</code>, each in place of the last, so one step; everything played to
+the recording goes with it. Back undoes it (or puts the found grid back when something came between). The progress line is the arranger's (<code>syncJob</code> in its <code>frame</code>:
 <code>app.flip.line()</code>): one sentence (&quot;Splitting… 40%. About 7 s on this computer's graphics card.&quot;, &quot;Finding the
 beat…&quot;, &quot;Marking sections…&quot;), a hairline that fills while the split measures, and its actions (Cancel). An undo of
 the import ends the chores quietly. The analysis, its ops and the job layer load on the first flip, not with the

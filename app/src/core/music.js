@@ -216,6 +216,39 @@ export function beatsBefore(p, at, secs) {
   return A ? at - mapBeat(A, mapSec(A, at) - secs) : secs / (60 / p.tempo);
 }
 
+// A clip that follows the song's tempo (clip.warp: { bpm }, the recording's own tempo): each beat of it is a beat of the
+// song, so its seconds are the recording's (60 / bpm a beat) whatever the song's tempo or map, and it is stretched to
+// fit when it plays (audio/stretch.js). A clip without one plays its seconds as they were recorded.
+//
+//   clipSecs(p, c, beats, at)         the seconds of its recording that `beats` beats from song beat `at` take
+//   clipBeatsBefore(p, c, at, secs)   the beats before song beat `at` that `secs` seconds of its recording take
+//   warpPlan(p, c) -> { key, points } | null   how it is stretched: points [[seconds from the clip's start as it plays,
+//       seconds into its file], ...], straight between; key: the same for clips that sound the same. null: it plays as
+//       recorded (no warp, or the song runs at its own tempo there)
+export const warpBpm = (c) => (c && c.kind === 'audio' && c.warp && c.warp.bpm > 0 ? c.warp.bpm : 0);
+export function clipSecs(p, c, beats, at) {
+  const w = warpBpm(c);
+  return w ? (beats * 60) / w : beatSecs(p, beats, at);
+}
+export function clipBeatsBefore(p, c, at, secs) {
+  const w = warpBpm(c);
+  return w ? (secs * w) / 60 : beatsBefore(p, at, secs);
+}
+const PLANS = new WeakMap();   // (clips and maps are never mutated in place, so a plan holds while both stand)
+export function warpPlan(p, c) {
+  const w = warpBpm(c);
+  if (!w) return null;
+  const A = anchorsOf(p), had = PLANS.get(c);
+  if (had && had.A === A && had.tempo === p.tempo && had.start === c.start && had.length === c.length && had.offset === c.offset && had.bpm === w) return had.plan;
+  const r = (x) => Math.round(x * 1e6) / 1e6, off = +c.offset || 0, end = c.start + c.length;
+  const beats = [c.start, ...(A ? A.filter((a) => a.beat > c.start + 1e-6 && a.beat < end - 1e-6).map((a) => a.beat) : []), end];
+  const points = beats.map((b) => [r(beatSecs(p, b - c.start, c.start)), r(off + ((b - c.start) * 60) / w)]);
+  const own = points.every((q, i) => !i || Math.abs(q[0] - points[0][0] - (q[1] - points[0][1])) < 2e-5);
+  const plan = own ? null : { key: `${c.asset}|${points.map((q) => q.join(':')).join(' ')}`, points };
+  PLANS.set(c, { A, tempo: p.tempo, start: c.start, length: c.length, offset: c.offset, bpm: w, plan });
+  return plan;
+}
+
 // The clock of a render or a scheduler that starts at beat `from` (time 0 there):
 //   sec(beat), beat(sec), bpmAt(beat), spbAt(beat), span(a, b) (seconds from beat a to b), mapped, bpm, spb
 //   segments(): [{ time, beat, bpm }] from `from` on, where each map segment starts (the kernels' transport)

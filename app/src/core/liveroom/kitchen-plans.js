@@ -292,7 +292,8 @@ const readingOf = (result, reading) => (isObj(reading) ? reading : (result?.read
 function gridOps(p, R, take) {
   /** @type {any[]} */
   const ops = [];
-  if (beatsPerBar(p.meter || [4, 4]) !== R.bpb) ops.push({ type: 'project.set', patch: { meter: [R.bpb, 4] } });
+  const mt = R.meter || [R.bpb, 4];
+  if (beatsPerBar(p.meter || [4, 4]) !== R.bpb || (R.meter && p.meter?.join() !== mt.join())) ops.push({ type: 'project.set', patch: { meter: mt } });
   ops.push({ type: 'tempo.map', map: { anchors: R.anchors.map((a) => ({ beat: a.beat, sec: a.sec })), clip: take.clip, clipStart: R.start } });
   const c = clipOf(p, take.clip);
   const dur = Number(take.read?.result?.duration);

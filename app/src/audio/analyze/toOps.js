@@ -8,12 +8,15 @@
 //     as block chords in one notes clip on a muted track named Chords (when there is no Chords track yet)
 //   readingOps(p, result, reading, { clips }) -> ops    another grid: meter, map and placement (R27: picking another
 //     reading replaces the map in one step); the map keeps clipStart (where the conformed clip sits on it), each
-//     audio clip's length becomes its recording's seconds on the new grid, and the sections and the Chords clip move
-//     with it, so each stays at its point in the recording
+//     audio clip's length becomes its recording's seconds on the new grid, and everything else goes with it (the
+//     sections, the Chords clip, every other clip and its notes, the lanes, a loop that is on), so each stays at its
+//     point in the recording. Notes keep their authors
 //   flipSummary(result, reading?, { clip }) -> 'Grid follows Original, 68.4 BPM, drifting 66.9-70.2. Key D minor.
 //     8 sections.'
 // reading: a reading from result.readings, or its id ('found' when left out). clips: [{ track, clip }] (ids).
-import { beatToSec, beatsPerBar, mapBeat, mapSec } from '../../core/music.js';
+import { beatToSec, beatsPerBar, mapBeat, mapSec, warpBpm } from '../../core/music.js';
+import { lanesOf } from '../../core/automation.js';
+import { laneWrite } from '../../core/arrangement.js';
 
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const pick = (result, reading) => (reading && typeof reading === 'object' ? reading : result.readings.find((r) => r.id === (reading || 'found')) || result.readings[0]);
@@ -21,13 +24,14 @@ const pick = (result, reading) => (reading && typeof reading === 'object' ? read
 export function readingOps(p, result, reading, { clips = [] } = {}) {
   const R = pick(result, reading);
   if (!R) return [];
-  return [...gridOps(p, R, clips), ...replaceOps(p, result, R, clips[0] && clips[0].clip)];
+  return [...gridOps(p, R, clips), ...replaceOps(p, result, R, clips.map((c) => c.clip))];
 }
 
 // the grid alone: meter, map and the recording's clips placed on it
 function gridOps(p, R, clips) {
   const ops = [];
-  if (beatsPerBar(p.meter) !== R.bpb) ops.push({ type: 'project.set', patch: { meter: [R.bpb, 4] } });
+  const meter = R.meter || [R.bpb, 4];
+  if (beatsPerBar(p.meter) !== R.bpb || (R.meter && p.meter.join() !== meter.join())) ops.push({ type: 'project.set', patch: { meter } });
   ops.push({ type: 'tempo.map', map: { anchors: R.anchors.map((a) => ({ beat: a.beat, sec: a.sec })), ...(clips[0] ? { clip: clips[0].clip, clipStart: R.start } : {}) } });
   for (const c of clips) {
     // an audio clip lasts its seconds on the new grid (from where it now starts), so none of the recording is cut
@@ -37,18 +41,18 @@ function gridOps(p, R, clips) {
   return ops;
 }
 
-// The sections (with their keys) and the Chords clip follow the grid (R27): each stays at its point in the recording.
+// Everything else in the song follows the grid (R27): each thing stays at its point in the recording.
 // While they are still as the flip placed them on the reading the song has now, they become what the flip places on R
 // (so Back and a second pick land exactly); anything the person has changed moves by its seconds instead.
 const sameAnchors = (a, b) => a.length === b.length && a.every((x, i) => Math.abs(x.beat - b[i].beat) < 1e-9 && Math.abs(x.sec - b[i].sec) < 1e-9);
 const notePrint = (ns) => ns.map((n) => `${n.p}@${r4(n.t)}:${r4(n.d)}`).sort().join(' ');
-function replaceOps(p, result, R, conformed) {
+function replaceOps(p, result, R, placed) {
   const m = p && p.tempoMap;
   if (!m || !Array.isArray(m.anchors) || m.anchors.length < 2) return [];
   const prev = result.readings.find((r) => sameAnchors(r.anchors, m.anchors));
   if (prev === R) return [];
   let c0 = null;
-  for (const t of p.tracks || []) for (const c of t.clips || []) if (c.id === conformed) c0 = c;
+  for (const t of p.tracks || []) for (const c of t.clips || []) if (c.id === placed[0]) c0 = c;
   if (!c0) return [];
   // a beat on the song's grid now -> the beat at the same point in the recording on R's grid
   const s0 = beatToSec(p, c0.start), r0 = mapSec(R.anchors, R.start);
@@ -75,26 +79,39 @@ function replaceOps(p, result, R, conformed) {
       if (n && (n.start !== s.start || n.length !== s.length)) ops.push({ type: 'section.set', section: s.id, patch: { start: n.start, length: n.length } });
     });
   }
-  for (const t of p.tracks || []) {
-    if (t.name !== 'Chords') continue;
-    for (const c of t.clips || []) {
-      if (c.kind !== 'notes' || !(c.notes && c.notes.length)) continue;
-      const was = prev && c.start === 0 && chordsFor(result, prev);
-      if (was && notePrint(was.notes) === notePrint(c.notes)) {
-        const next = chordsFor(result, R);
-        if (!next.notes.length) continue;
-        ops.push({ type: 'notes.replace', track: t.id, clip: c.id, notes: next.notes });
-        if (next.length !== c.length) ops.push({ type: 'clip.set', track: t.id, clip: c.id, patch: { length: next.length } });
-        continue;
-      }
-      const patch = c.notes.map((n) => {
-        const a = move(c.start + n.t) - c.start, b = move(c.start + n.t + n.d) - c.start;
-        return { id: n.id, t: r4(Math.max(0, a)), d: r4(Math.max(1 / 16, b - Math.max(0, a))) };
-      });
-      ops.push({ type: 'notes.set', track: t.id, clip: c.id, notes: patch });
-      const end = patch.reduce((x, n) => Math.max(x, n.t + n.d), 0), len = Math.max(bar, Math.ceil(end / bar) * bar);
-      if (len > c.length) ops.push({ type: 'clip.set', track: t.id, clip: c.id, patch: { length: len } });
+  const at = (b) => r4(Math.max(0, move(b)));
+  for (const t of p.tracks || []) for (const c of t.clips || []) {
+    if (placed.includes(c.id)) continue;
+    if (t.name === 'Chords' && c.kind === 'notes' && c.notes?.length && prev && c.start === 0 && notePrint(chordsFor(result, prev).notes) === notePrint(c.notes)) {
+      const next = chordsFor(result, R);
+      if (!next.notes.length) continue;
+      ops.push({ type: 'notes.replace', track: t.id, clip: c.id, notes: next.notes });
+      if (next.length !== c.length) ops.push({ type: 'clip.set', track: t.id, clip: c.id, patch: { length: next.length } });
+      continue;
     }
+    // (what would land before the song starts is held at its start)
+    const start = at(c.start), length = Math.max(0.25, r4(at(c.start + c.length) - start)), k = length / c.length;
+    const patch = { start, length };
+    if (c.tail) patch.tail = r4(c.tail * k);
+    // (a loop that follows the tempo covers other beats now: at the same speed, its own tempo in them is as many more)
+    const own = warpBpm(c) * k;
+    if (own >= 20 && own <= 400 && Math.abs(k - 1) > 0.02) patch.warp = { bpm: r4(own) };
+    if (Object.keys(patch).some((x) => (x === 'warp' ? true : Math.abs(patch[x] - c[x]) > 1e-6))) ops.push({ type: 'clip.set', track: t.id, clip: c.id, patch });
+    if (c.kind !== 'notes' || !c.notes?.length) continue;
+    const notes = [];
+    for (const n of c.notes) {
+      const t0 = at(c.start + n.t), x = { id: n.id, t: r4(Math.max(0, t0 - start)), d: Math.max(1 / 64, r4(at(c.start + n.t + n.d) - t0)) };
+      if (Math.abs(x.t - n.t) > 1e-6 || Math.abs(x.d - n.d) > 1e-6) notes.push(x);
+    }
+    if (notes.length) ops.push({ type: 'notes.set', track: t.id, clip: c.id, notes, _keepBy: true });
+  }
+  for (const l of lanesOf(p)) {
+    const w = laneWrite(l, l.lane.points, l.lane.points.map((x) => ({ ...x, t: at(x.t) })));
+    if (w) ops.push(w);
+  }
+  if (p.loop?.on) {
+    const start = Math.round(at(p.loop.start) / bar) * bar, end = Math.max(start + bar, Math.round(at(p.loop.end) / bar) * bar);
+    if (start !== p.loop.start || end !== p.loop.end) ops.push({ type: 'project.set', patch: { loop: { on: true, start, end } } });
   }
   return ops;
 }

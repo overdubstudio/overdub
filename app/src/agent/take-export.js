@@ -16,7 +16,7 @@
 // true the recording from its first sample (the lead-in and everything past the part). 24-bit by default; 32 keeps
 // every sample exactly as the asset store has it.
 
-import { beatToSec } from '../core/music.js';
+import { clipSecs } from '../core/music.js';
 import { clipTail } from '../core/project.js';
 
 export const TOOL = {
@@ -42,7 +42,7 @@ export function audioTakes(p) {
   for (const t of p?.tracks || []) {
     for (const c of t.clips || []) {
       if (c.kind !== 'audio' || !c.asset) continue;
-      const seconds = beatToSec(p, c.start + c.length) - beatToSec(p, c.start);
+      const seconds = clipSecs(p, c, c.length, c.start);
       const bpb = (p.meter && p.meter[0]) || 4;
       out.push({ id: c.id, name: c.name || '', track: t.name || '', track_id: t.id, bars: `${round(c.start / bpb + 1, 2)}–${round((c.start + c.length) / bpb + 1, 2)}`, seconds: round(seconds), asset: c.asset, muted: !!c.mute, ...(c.take ? { take: c.take } : {}), ...(clipTail(c) ? { ring_beats: clipTail(c) } : {}) });
     }
@@ -68,7 +68,7 @@ export function pickTake(p, q) {
 export function stretchOf(p, clip, sr, len, whole = false) {
   if (whole) return [0, len];
   const s0 = Math.max(0, Math.min(len, Math.round((+clip.offset || 0) * sr)));
-  const span = beatToSec(p, clip.start + clip.length) - beatToSec(p, clip.start);
+  const span = clipSecs(p, clip, clip.length, clip.start);
   return [s0, Math.max(s0, Math.min(len, s0 + Math.floor(span * sr + 1e-6)))];
 }
 

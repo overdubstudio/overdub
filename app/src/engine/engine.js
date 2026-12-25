@@ -133,7 +133,7 @@
 // can stay stuck. The feed opens once the strips are rebuilt (or after 1.5 s, whatever is slow). play() waits for it.
 
 import { songEnd as projectSongEnd } from '../core/project.js';
-import { hasTempoMap, mapSec, mapBeat, mapTempo, beatToSec as songBeatToSec, secToBeat as songSecToBeat, beatSecs } from '../core/music.js';
+import { hasTempoMap, mapSec, mapBeat, mapTempo, beatToSec as songBeatToSec, secToBeat as songSecToBeat, beatSecs, warpPlan } from '../core/music.js';
 import { onDevices } from '../devices/registry.js';
 import { Strip, trackSpec, masterSpec, audibility, mixAt, keyPlan } from './strip.js';
 import { createClock } from './clock.js';
@@ -141,6 +141,7 @@ import { notesIn, audioIn, lastSound, playBuffer, autoIn, lanesOf, lanePos, lane
 import { noteExpr } from '../kernel/expr.js';
 import { renderProject, probeLatency } from './render.js';
 import { assets as sharedAssets } from './assets.js';
+import { stretcherOf } from './stretcher.js';
 import { emitter, frame, beatsPerBarOf, sleep, soon, afterAudio, ramp, dbToGain } from './util.js';
 import { clickSamples, sticksSamples } from './click.js';
 
@@ -176,6 +177,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
   const strips = new Map();          // track id -> Strip
   let stopTick = null, meterIv = null;
   let lastTempo = null;
+  const stretcher = stretcherOf(assets);                            // the clips that follow the tempo, stretched ahead
   const click = { on: false, whileRecording: false, level: 0 };   // the click's options (level: dB)
   let recording = false, clickBus = null;                          // a take is running (the recorder sets it)
   const clickOn = () => click.on && (!click.whileRecording || recording);   // (the count-in's clicks ignore it)
@@ -317,7 +319,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     songBeatAt: (t) => (T.playing ? (t <= T.startT ? T.s0 : uToSong(timeToU(t))) : T.cursor),
   });
 
-  const report = (err) => {
+  const report = stretcher.report = (err) => {
     const e = { ...err, at: Date.now() };
     console.warn('overdub engine:', e.message);
     ev.emit('error', e);
@@ -386,6 +388,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
       transportEvt('tempo');
     }
     assets.prefetch(p).catch(() => {});
+    stretcher.want(p);
   }
 
   // A mapped song's clock changed while playing (its map set, changed or cleared; the practice speed): from where the
@@ -867,7 +870,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
       }
       if (e.audio) {
         const w = clips.get(k);
-        if (w && w.a.clip.asset === e.asset && (+w.a.clip.offset || 0) === e.offset && Math.abs(w.t1 + e.c - e.end) <= eps) continue;
+        if (w && w.a.clip.asset === e.asset && (warpPlan(p, w.a.clip)?.key || '') === e.warp && (+w.a.clip.offset || 0) === e.offset && Math.abs(w.t1 + e.c - e.end) <= eps) continue;
         if (e.h) e.h.fadeOut(e.t > safe ? e.t : safe);
         e.dropped = true;
         T.scheduled.delete(k);
@@ -905,16 +908,19 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
   // Play an audio clip from t0 to t1 (intoSec into it). Returns its scheduled entry ({ audio, t, end, h, ... }); h, the
   // playing handle, comes later if the samples are still loading.
   function startAudio(a, t0, t1, intoSec, entry = null, c = 0) {
-    const e = entry || { audio: true, t: t0, end: t1, c, h: null, asset: a.clip.asset, offset: +a.clip.offset || 0, track: a.track };
+    const e = entry || { audio: true, t: t0, end: t1, c, h: null, asset: a.clip.asset, offset: +a.clip.offset || 0, warp: '', track: a.track };
+    // (a clip that follows the tempo plays its stretched copy, from the clip's start: stretcher.js)
+    const plan = warpPlan(P(), a.clip);
+    e.warp = plan ? plan.key : '';
     const s = strips.get(a.track);
     if (!s) return e;
-    const buf = assets.peek(a.clip.asset);
+    const got = plan ? stretcher.peek(a.clip, plan) : null, buf = plan ? got?.buffer : assets.peek(a.clip.asset);
     if (!buf) {
       waitingAudio.push({ a, t0, t1, intoSec, gen: T.gen, entry: e });
       assets.get(a.clip.asset).then((b) => { if (!b) report({ kind: 'asset', track: a.track, asset: a.clip.asset, message: `audio asset "${a.clip.asset}" is missing` }); });
       return e;
     }
-    const h = playBuffer(ctx, buf, s.head, { t0, offset: (+a.clip.offset || 0) + intoSec, t1, gainDb: +a.clip.gain || 0 });
+    const h = playBuffer(ctx, buf, s.head, { t0, offset: (plan ? got.at : +a.clip.offset || 0) + intoSec, t1, gainDb: +a.clip.gain || 0 });
     if (h) { sources.add(h); h.src.addEventListener('ended', () => sources.delete(h)); }
     e.h = h;
     return e;
@@ -927,7 +933,10 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     for (let i = waitingAudio.length - 1; i >= 0; i--) {
       const w = waitingAudio[i];
       if (w.gen !== T.gen || now >= w.t1 || !T.playing) { waitingAudio.splice(i, 1); continue; }
-      if (!assets.peek(w.a.clip.asset)) continue;
+      const plan = warpPlan(P(), w.a.clip);
+      // (its recording may have come after the stretch was first asked for, or the stretch failed: asked again)
+      if (plan && !stretcher.peek(w.a.clip, plan)) { if (assets.peek(w.a.clip.asset)) stretcher.ensure(w.a.clip, plan); continue; }
+      if (!plan && !assets.peek(w.a.clip.asset)) continue;
       waitingAudio.splice(i, 1);
       const t0 = Math.max(w.t0, now + 0.01);
       if (w.entry.dropped) continue;

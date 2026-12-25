@@ -345,7 +345,7 @@ Tracks may be named by id or exact name; `'master'` takes inserts. All times are
 { type: 'insert.set', track, insert, patch: { on?, params?, preset?, key? } }   // key: { track } (a sidechain, below) or null
 { type: 'master.set', patch: { gain?, clip? } }   // clip: 'clean' (a hard ceiling at 0 dBFS, after a limiter) or 'soft' (the default)
 { type: 'clip.add', track, ref?, clip: { start, length, name?, notes?: "text", grid? } }
-{ type: 'clip.set', track, clip, patch: { start?, length?, name?, mute?, take?, tuning?, capo?, tail? } }   // mute: true keeps it, silent; take: 'tk_…' its take group (null: none); tuning, capo: a notes clip's, for tab; tail: an audio take's ring past its part, in beats at its end (null: none); clip.remove / clip.move { toTrack?, start? }
+{ type: 'clip.set', track, clip, patch: { start?, length?, name?, mute?, take?, tuning?, capo?, tail?, warp? } }   // mute: true keeps it, silent; take: 'tk_…' its take group (null: none); tuning, capo: a notes clip's, for tab; tail: an audio take's ring past its part, in beats at its end (null: none); warp: { bpm } an audio clip's own tempo: it follows the song's, stretched, pitch kept (null: as recorded; set length too, to the loop's beats); clip.remove / clip.move { toTrack?, start? }
 { type: 'notes.add' | 'notes.replace', track, clip, notes: "text" }     // notes.remove { ids } / notes.set { notes: [{ id, p?, t?, d?, v?, s?, f? }] }
 { type: 'section.add', section: { name, start, length, key? } }          // section.set / section.remove; key: its own key ("F# minor")
 { type: 'section.move', section, before }   // the section and everything in it to before another (id or name; null: the end), the bars between closing up
@@ -628,6 +628,10 @@ the sections line. Read `get_guide { topic: "workflows", section: "flip" }` then
 - **The grid** changes only through `apply_ops` with `tempo.map` (`{ map: { anchors: [{ beat: 0, sec: 0 }, …], clip }
   }`, or `null` to clear it), or readings offered as `propose_variations`. `project.set { tempo }` is refused while a
   map is set. You can't bring files in or start a split: tell the person how.
+
+- **A loop that doesn't match** follows the song with `clip.set { patch: { warp: { bpm: 95 }, length: 8 } }`: 95 is the
+  tempo it was made at, 8 its beats. It is stretched with its pitch kept, through a tempo map too. Never warp the
+  recording the grid follows.
 
 The tool count doesn't change: `workflows` is a guide topic, not a tool.
 

@@ -10,6 +10,7 @@
 //   await assets.get(id)       -> AudioBuffer (or null if there is no such asset)
 //   assets.peek(id)            -> the AudioBuffer if it is already loaded, else null (synchronous; the scheduler uses it)
 //   await assets.has(id) / assets.remove(id) / assets.list() -> [{ id, sr, channels, duration }]
+//   assets.came                -> a Set of fn(id), each called when put() brings a recording in (engine/stretcher.js)
 //
 // AudioBuffers are not tied to a context (a source on a 48 kHz context plays a 44.1 kHz buffer, resampled), so one
 // decoded copy serves the live context and every offline render.
@@ -77,6 +78,7 @@ export function createAssets() {
       const rec = toRecord(id, data);
       const buf = toBuffer(rec);
       mem.set(id, buf);
+      for (const fn of api.came) fn(id);
       loading.delete(id);
       const d = await db();
       if (d) { try { await tx(d, 'readwrite', (s) => s.put(rec)); } catch (e) { console.warn('overdub assets: could not store', id, e && e.message); } }
@@ -84,6 +86,7 @@ export function createAssets() {
     },
 
     peek(id) { return mem.get(id) || null; },
+    came: /** @type {Set<(id: string) => void>} */ (new Set()),
 
     get(id) {
       if (mem.has(id)) return Promise.resolve(mem.get(id));

@@ -13,16 +13,18 @@
 //     'sections' (the sections, then the key and the chords, which lean on where the sections start)
 //
 //   result = { version: ANALYZER_VERSION, input: 'drums' | 'stems' | 'mix' | 'vocals', lowConfidence, duration (s),
-//     sure (false: show the readings), why: [...] (what made it unsure), bpb, tempo (the found reading's nominal),
-//     beats: [s], free: [[t0, t1]] (s), downbeat: { margin }, tuning (cents), readings: [{ id: 'found' | 'double' |
-//     'half' | 'downbeat' | 'twothirds', why, tempo, bpb, start, off, firstDownbeat, anchors }], key: { root, scale,
+//     sure (false: show the readings), why: [...] (what made it unsure), steady (made to a click: one straight line of
+//     beats), bpb, meter? ([6, 8] or [12, 8]; else bpb/4), tempo (the found reading's nominal), beats: [s],
+//     free: [[t0, t1]] (s), downbeat: { margin }, tuning (cents), readings: [{ id: 'found' | 'double' | 'half' |
+//     'downbeat' | 'twothirds' | 'straight' | 'eighths' | 'offbeat' | 'three', why, tempo, bpb (song beats a bar),
+//     meter?, start, off, firstDownbeat, anchors }], key: { root, scale,
 //     name, confidence } | null, chords: [{ start, end (found reading's beats), t0, t1, root, quality, name, pcs }],
 //     sections: [{ name, start, length (beats), t0, t1, key? }] }
 // Times in the result are seconds into the recording; beats are song beats on the found reading's grid.
 import { downmix, resample } from './resample.js';
 import { onsetEnvelope } from './onset.js';
 import { tempogram } from './tempo.js';
-import { trackBeats, refineBeats, smoothBeats, freeOf } from './beats.js';
+import { trackBeats, steadyBeats, refineBeats, smoothBeats, freeOf, thirdsOf } from './beats.js';
 import { chromaOf } from './chroma.js';
 import { downbeatsOf } from './downbeats.js';
 import { readingsOf } from './map.js';
@@ -30,10 +32,12 @@ import { keyFromChroma, checkKey, tonicKey, sectionKey } from './key.js';
 import { chordsOf } from './chords.js';
 import { sectionsOf } from './sections.js';
 
-export const ANALYZER_VERSION = 1;
+export const ANALYZER_VERSION = 2;
 export const ANALYSIS_SR = 22050;
 // unsure of the tempo when the half or double tempo scores this close to the found one (tempo.js rival)
 export const RIVAL = 0.85;
+// a third of the beat sounds this many times what half of it does: the beat is in threes
+export const THREES = 2.5;
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const r6 = (x) => Math.round(x * 1e6) / 1e6;
 
@@ -76,14 +80,20 @@ export function analyze(input, { onProgress = null } = {}) {
   const ons = onsetEnvelope(xr, ANALYSIS_SR);
   const tg = tempogram(ons.env, ons.fps);
   const raw = trackBeats(ons.env, ons.fps, tg);
-  const refined = refineBeats(raw, xr, ANALYSIS_SR, ons.fps);
+  const steady = steadyBeats(raw, ons.env, ons.fps, tg);
+  const refined = refineBeats(steady || raw, xr, ANALYSIS_SR, ons.fps, !!steady);
   const { keep, free } = freeOf(refined, ons.env, ons.fps, tg, duration);
   const kept = refined.filter((_, i) => keep[i]);
-  const beats = smoothBeats(kept);
+  const beats = steady ? kept : smoothBeats(kept);
   const xh = pick.harmony === pick.rhythm ? xr : to22(pick.harmony);
   const chroma = chromaOf(xh, ANALYSIS_SR);
   const db = downbeatsOf(beats, { bands: ons.bands, fps: ons.fps, chroma });
-  const readings = readingsOf({ times: beats, cum: db.cum, bpb: db.bpb, phase: db.phase, alt: db.alt, tg });
+  // (beats in threes, both thirds sounded and nothing half way: 6/8, or 12/8 where a bar's two halves differ. A shuffle
+  // leaves out the first third, and stays 4/4)
+  const th = thirdsOf(beats, ons.env, ons.fps);
+  const inThrees = db.bpb === 4 && beats.length >= 16 && th.thirds > 0.6 && th.thirds > THREES * th.half && th.lesser > 0.6 * th.thirds;
+  const halves = db.scores[db.phase] > 0 ? 1 - db.scores[(db.phase + 2) % 4] / db.scores[db.phase] : 0;
+  const readings = readingsOf({ times: beats, cum: db.cum, bpb: db.bpb, phase: db.phase, alt: db.alt, tg, compound: inThrees ? (halves > 0.35 ? 4 : 2) : null, offbeat: beats.length >= 16 && th.half > 0.8 * th.on, three: db.bpb === 4 && !!db.meter && db.meter.r3 > db.meter.r4 && db.meter.r3 > 0.1 });
   const found = readings[0] || null;
 
   progress('key');
@@ -124,7 +134,9 @@ export function analyze(input, { onProgress = null } = {}) {
     duration: r4(duration),
     sure: !why.length,
     why,
-    bpb: db.bpb,
+    steady: !!steady,
+    bpb: found ? found.bpb : db.bpb,
+    ...(found?.meter ? { meter: found.meter } : {}),
     tempo: found ? found.tempo : null,
     beats: beats.map(r6),
     free: free.map(([a, b]) => [r4(a), r4(b)]),

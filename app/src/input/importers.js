@@ -19,10 +19,12 @@
 // A file dropped on the arranger lands where it was dropped (app.arranger.locate); MIDI dropped elsewhere starts at
 // bar 1, audio dropped elsewhere goes on a new audio track at the playhead's bar. ui/reference.js takes its own drops.
 // An audio clip's length in beats is its seconds at the song's tempo, or on the song's tempo map from where it lands
-// (core/music.js): a recording is never stretched; the grid can bend to it instead.
+// (core/music.js): a recording isn't stretched, the grid can bend to it instead; a loop whose name says its tempo is
+// (clip.warp, core/loops.js), so it matches the song's.
 
 import { newId, songEnd, LIMITS } from '../core/project.js';
 import { beatsPerBar, validMeter, hasTempoMap, beatToSec, secToBeat } from '../core/music.js';
+import { tempoInName, isLoop, readLoop } from '../core/loops.js';
 import { labelStem, labelFiles, songNameOf } from '../core/flip.js';
 export { labelStem };
 import { css } from '../ui/dom.js';
@@ -371,7 +373,7 @@ export default function (app) {
     const at = Math.max(0, beat == null ? Math.floor((app.engine?.beat || 0) / bpb) * bpb : beat);
     const target = track ? p.tracks.find((t) => t.id === track) || null : null;
     const ops = [];
-    const assets = [];
+    const assets = [], follows = [];
     let index = target ? p.tracks.indexOf(target) + 1 : p.tracks.length;
     decoded.forEach((d, i) => {
       const id = newId('a');
@@ -381,7 +383,16 @@ export default function (app) {
       let tref;
       if (i === 0 && target && target.kind === 'audio') tref = target.id;
       else { ops.push({ type: 'track.add', ref: 'au' + i, index: index++, track: { name: base, kind: 'audio', instrument: null } }); tref = '$au' + i; }
-      // (in beats: the seconds it lasts at the song's tempo, or on its tempo map from where it lands; never stretched)
+      // a loop that names its tempo ("Dusty Break 95 bpm") and lasts whole bars at it follows the song's, stretched
+      // with its pitch kept (core/loops.js); on a song with nothing in it there is no tempo to follow yet
+      const named = p.tracks.some((t) => t.clips.length) ? tempoInName(d.name) : null;
+      if (named && isLoop(d.buf.duration, named, bpb)) {
+        const rd = readLoop(d.buf.duration, { name: d.name, song: p.tempo, bpb });
+        if (Math.abs(rd.bpm - p.tempo) > 0.01 || hasTempoMap(p)) follows.push({ name: d.name, ...rd });
+        ops.push({ type: 'clip.add', track: tref, ref: 'ac' + i, clip: { kind: 'audio', start: at, length: rd.bars * bpb, asset: id, offset: 0, gain: 0, name: base, warp: { bpm: rd.bpm } } });
+        return;
+      }
+      // (in beats: the seconds it lasts at the song's tempo, or on its tempo map from where it lands; not stretched)
       const beats = hasTempoMap(p) ? secToBeat(p, beatToSec(p, at) + d.buf.duration) - at : d.buf.duration * (p.tempo / 60);
       const length = Math.max(1 / 16, Math.round(beats * 10000) / 10000);
       ops.push({ type: 'clip.add', track: tref, ref: 'ac' + i, clip: { kind: 'audio', start: at, length, asset: id, offset: 0, gain: 0, name: base } });
@@ -401,10 +412,15 @@ export default function (app) {
     const text = decoded.length === 1
       ? `${decoded[0].name} is in: ${secs(decoded[0].buf.duration)} on ${where(0)}, from bar ${bar}.`
       : `${decoded.length} audio files are in, from bar ${bar}: ${decoded.map((d, i) => `${d.name} on ${where(i)}`).join(', ')}.`;
-    if (!quiet) toast(text, 'ok', { ms: 6000, action: undoAction });
+    const one = (x) => String(Math.round(x * 10) / 10);
+    // (a loop's worth of audio that isn't whole bars at this tempo: the toast offers to match it)
+    const lone = decoded.length === 1 && !follows.length ? decoded[0].buf.duration : 0;
+    const offer = lone >= 1 && lone <= 40 && p.tracks.some((t) => t.clips.length) && !isLoop(lone, p.tempo, bpb) && app.follow && clips[0];
+    const more = follows.length ? ` ${follows.length === 1 ? 'It follows' : `${follows.length} of them follow`} ${hasTempoMap(p) ? 'the grid' : `${one(p.tempo)} BPM`}, stretched from ${follows.map((f) => one(f.bpm)).join(', ')}.` : '';
+    if (!quiet) toast(text + more, 'ok', { ms: 6000, action: offer ? { label: 'Match the tempo', run: () => app.follow.match(clips[0]) } : undoAction });
     if (trackIds[0]) ui?.select?.({ track: trackIds[0], clip: clips[0] || null, notes: [] });
     ui?.emit?.('import', { kind: 'audio', clips, tracks: trackIds });
-    return { ok: true, txn: r.txn, clips, tracks: trackIds, assets: assets.map((a) => a.id), text };
+    return { ok: true, txn: r.txn, clips, tracks: trackIds, assets: assets.map((a) => a.id), text: text + more };
   }
 
   // importFlip(files) -> { name, files: [{ role, name, buf }], failed: [names] }: Flip a song's files decoded and

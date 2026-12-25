@@ -54,6 +54,8 @@
 // All off and the output meter (meters). Their keys still work, and a press brings the part back (ui.keys feature).
 // app.transport.openKey(anchor) opens the key's popover under anchor (More's Key row, on a phone).
 
+import { METERS, setMeter } from './tempolane.js';
+import { planOneTempo } from '../core/regrid.js';
 import { h, css, icon, clamp, byline, authorOf, tok } from './dom.js';
 import { palette, popover, menu, closePopover, fmtClock, MOD } from './arrange-kit.js';
 import { lanesOf } from '../core/automation.js';
@@ -61,7 +63,6 @@ import { songEnd } from '../core/project.js';
 import { hasTempoMap } from '../core/music.js';
 import { newPartFor } from '../core/sounds.js';
 
-const METERS = [[4, 4], [3, 4], [6, 8], [2, 4], [5, 4], [7, 8], [12, 8]];
 const SCALE_LIST = [['major', 'Major'], ['minor', 'Minor'], ['dorian', 'Dorian'], ['mixolydian', 'Mixolydian'], ['phrygian', 'Phrygian'],
   ['lydian', 'Lydian'], ['harmonicMinor', 'Harmonic minor'], ['minorPentatonic', 'Minor pentatonic'], ['majorPentatonic', 'Major pentatonic'], ['blues', 'Blues']];
 const ROOTS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -679,7 +680,7 @@ function mountTransport(el, app) {
   // a song on a tempo map (a flip: the grid follows a recording) has no one tempo to set: the readout says what it
   // follows, and a drag, a key or a type says why it doesn't move (the op's own refusal)
   const mapClip = () => { const pr = p(); for (const t of pr.tracks) for (const c of t.clips) if (c.id === pr.tempoMap?.clip) return c.name || t.name; return 'a recording'; };
-  const mapSay = () => { if (!hasTempoMap(p())) return false; ui.toast(`The grid follows ${mapClip()}. Clear the map to set a tempo.`); return true; };
+  const mapSay = () => { if (!hasTempoMap(p())) return false; ui.toast(`The grid follows ${mapClip()}. Clear the map to set a tempo.`, { action: { label: 'One tempo again', run: () => { const pl = planOneTempo(p()); const r = store.dispatch(pl.ops, { by: 'you', label: 'one tempo again' }); ui.toast(r.ok ? pl.summary : r.error); } } }); return true; };
   tempo.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || tempo.querySelector('input')) return;
     if (findingSay() || lockedSay(app, 'Tempo') || mapSay()) { e.preventDefault(); return; }
@@ -741,7 +742,7 @@ function mountTransport(el, app) {
   /* ------------------------------------------------ meter and key: spec-sheet labels over their values */
   const meterV = h('span.tp-val.num', '4/4');
   const meterB = h('button.tp-chip.tp-spec.tp-meter-sig', { type: 'button', dataset: { feature: 'song-settings' }, title: 'Time signature', onclick: () => !lockedSay(app, 'The meter') && menu(meterB, [{ head: 'Time signature' },
-    ...METERS.map((m) => ({ label: m.join('/'), sub: m[0] === p().meter[0] && m[1] === p().meter[1] ? '●' : '', run: () => store.dispatch({ type: 'project.set', patch: { meter: m } }, { by: 'you', label: `meter ${m.join('/')}` }) }))]) },
+    ...METERS.map((m) => ({ label: m.join('/'), sub: m[0] === p().meter[0] && m[1] === p().meter[1] ? '●' : '', run: () => setMeter(app, m) }))]) },
   h('small.tp-lab', 'Meter'), meterV);
   const keyV = h('span.tp-val');
   const keyB = h('button.tp-chip.tp-key.tp-spec', { type: 'button', title: 'Key: what the piano roll, agents and devices follow', onclick: () => openKey() }, h('small.tp-lab', 'Key'), keyV);

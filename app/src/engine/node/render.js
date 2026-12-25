@@ -56,7 +56,8 @@ import { notesIn, audioIn, autoIn, lanesOf, mixGrid, GRID } from '../schedule.js
 import { audibility, trackSpec, masterSpec, softClipCurve, SC_K, keyPlan } from '../strip.js';
 import { dbToGain, beatsPerBarOf } from '../util.js';
 import { dataFor } from './data.js';
-import { timeline } from '../../core/music.js';
+import { timeline, warpPlan } from '../../core/music.js';
+import { stretch } from '../../audio/stretch.js';
 import { normData } from '../../kernel/odk.js';
 
 export const Q = 128;   // the render quantum: kernels see exactly the blocks the AudioWorklet sees
@@ -340,12 +341,16 @@ export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, t
       ? { type: 'on', p: note.p | 0, v: Number.isFinite(note.v) ? +note.v : 0.8, time: t, f: Math.round(t * sr), x: noteExpr(note, tl.mapped ? tl.spbAt(e.n.at) : spb, e.n.into) }
       : { type: 'off', p: note.p | 0, time: t, f: Math.round(t * sr) });
   }
-  // audio clips
+  // audio clips (one that follows the tempo plays its stretched copy, from the clip's start: core/music.js warpPlan)
+  const stretched = new Map();
+  const stretchedOf = (asset, plan) => { if (!stretched.has(plan.key)) stretched.set(plan.key, { sr: asset.sr, channels: stretch(asset, plan.points) }); return stretched.get(plan.key); };
   for (const a of audioIn(p, from, to, { fresh: true, tracks: want })) {
     const s = byId.get(a.track);
-    const asset = assets && (assets[a.clip.asset] || (assets.get && assets.get(a.clip.asset)));
+    let asset = assets && (assets[a.clip.asset] || (assets.get && assets.get(a.clip.asset)));
+    const plan = asset ? warpPlan(p, a.clip) : null;
+    if (plan) asset = stretchedOf(asset, plan);
     if (!asset) { warn({ kind: 'asset', track: a.track, asset: a.clip.asset, message: `audio asset "${a.clip.asset}" is missing: that clip is silent` }); continue; }
-    const t0 = T(a.at) + held(a.track), offset = (+a.clip.offset || 0) + (a.intoSec ?? a.into * spb);
+    const t0 = T(a.at) + held(a.track), offset = (plan ? 0 : +a.clip.offset || 0) + (a.intoSec ?? a.into * spb);
     const dur = asset.channels[0].length / asset.sr, left = dur - (offset >= 0 ? offset : 0);
     if (left <= 0.001) continue;
     let t1 = Math.min(T(a.end) + held(a.track), t0 + left);

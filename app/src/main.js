@@ -29,6 +29,7 @@ const DEVICE_MODULES = ['./devices/builtin/index.js', './devices/guitar/index.js
 const MODULES = [
   './ui/transport.js', './ui/arranger.js',
   './ui/round.js', // ?view=round only (a prototype): the section as a circle, a ring per track, over the simple view
+  './ui/follow.js', // app.follow: an audio clip that follows the song's tempo, stretched (the clip menu's Match the tempo)
   './ui/pianoroll.js', './ui/drumgrid.js', './ui/rack.js', './ui/mixer.js',
   './ui/browser.js', './ui/inspector.js', './ui/export.js', './ui/sketch.js', './input/index.js',
   './agent/transforms-tool.js', // the `transform` tool (core/transforms.js); before the bridges so MCP clients list it

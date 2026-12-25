@@ -362,7 +362,7 @@ they ask. &quot;Tidy the timing&quot; means the stage's Tight level: say how man
 { type: 'insert.set', track, insert, patch: { on?, params?, preset?, key? } }   <span class="c">// key: { track } (a sidechain, below) or null</span>
 { type: 'master.set', patch: { gain?, clip? } }   <span class="c">// clip: 'clean' (a hard ceiling at 0 dBFS, after a limiter) or 'soft' (the default)</span>
 { type: 'clip.add', track, ref?, clip: { start, length, name?, notes?: &quot;text&quot;, grid? } }
-{ type: 'clip.set', track, clip, patch: { start?, length?, name?, mute?, take?, tuning?, capo?, tail? } }   <span class="c">// mute: true keeps it, silent; take: 'tk_…' its take group (null: none); tuning, capo: a notes clip's, for tab; tail: an audio take's ring past its part, in beats at its end (null: none); clip.remove / clip.move { toTrack?, start? }</span>
+{ type: 'clip.set', track, clip, patch: { start?, length?, name?, mute?, take?, tuning?, capo?, tail?, warp? } }   <span class="c">// mute: true keeps it, silent; take: 'tk_…' its take group (null: none); tuning, capo: a notes clip's, for tab; tail: an audio take's ring past its part, in beats at its end (null: none); warp: { bpm } an audio clip's own tempo: it follows the song's, stretched, pitch kept (null: as recorded; set length too, to the loop's beats); clip.remove / clip.move { toTrack?, start? }</span>
 { type: 'notes.add' | 'notes.replace', track, clip, notes: &quot;text&quot; }     <span class="c">// notes.remove { ids } / notes.set { notes: [{ id, p?, t?, d?, v?, s?, f? }] }</span>
 { type: 'section.add', section: { name, start, length, key? } }          <span class="c">// section.set / section.remove; key: its own key (&quot;F# minor&quot;)</span>
 { type: 'section.move', section, before }   <span class="c">// the section and everything in it to before another (id or name; null: the end), the bars between closing up</span>
@@ -577,14 +577,17 @@ track, all before an agent is asked anything. <code>get_project</code>'s summary
 <p>(and, when a move left the recording off its grid, &quot;Original is off its grid by 120 ms&quot;); each section's own key is on
 the sections line. Read <code>get_guide { topic: &quot;workflows&quot;, section: &quot;flip&quot; }</code> then. In a flip:</p>
 <ul>
-<li><strong>The chores are done.</strong> The map (<code>tempoMap</code>), the key, the sections and their keys, the Chords track and the muted
-stems are the studio's; don't redo them.</li>
-<li><strong>Sound design is your job</strong>: <code>adjust</code>, <code>highlight</code>, <code>propose_variations</code>, <code>render_and_measure</code> (with
-<code>targets: &quot;bass-music&quot;</code> once there is a drop), measured before and after.</li>
-<li><strong>The drop is theirs.</strong> Never offer <code>arrange_song</code>, <code>arrange_around</code>, <code>make_jam_track</code>, <code>drum_track</code> or
-<code>suggest_riff</code>, and never write notes on a playing track unless the person names it.</li>
-<li><strong>The grid</strong> changes only through <code>apply_ops</code> with <code>tempo.map</code> (<code>{ map: { anchors: [{ beat: 0, sec: 0 }, …], clip } }</code>, or <code>null</code> to clear it), or readings offered as <code>propose_variations</code>. <code>project.set { tempo }</code> is refused while a
-map is set. You can't bring files in or start a split: tell the person how.</li>
+<li><p><strong>The chores are done.</strong> The map (<code>tempoMap</code>), the key, the sections and their keys, the Chords track and the muted
+stems are the studio's; don't redo them.</p></li>
+<li><p><strong>Sound design is your job</strong>: <code>adjust</code>, <code>highlight</code>, <code>propose_variations</code>, <code>render_and_measure</code> (with
+<code>targets: &quot;bass-music&quot;</code> once there is a drop), measured before and after.</p></li>
+<li><p><strong>The drop is theirs.</strong> Never offer <code>arrange_song</code>, <code>arrange_around</code>, <code>make_jam_track</code>, <code>drum_track</code> or
+<code>suggest_riff</code>, and never write notes on a playing track unless the person names it.</p></li>
+<li><p><strong>The grid</strong> changes only through <code>apply_ops</code> with <code>tempo.map</code> (<code>{ map: { anchors: [{ beat: 0, sec: 0 }, …], clip } }</code>, or <code>null</code> to clear it), or readings offered as <code>propose_variations</code>. <code>project.set { tempo }</code> is refused while a
+map is set. You can't bring files in or start a split: tell the person how.</p></li>
+<li><p><strong>A loop that doesn't match</strong> follows the song with <code>clip.set { patch: { warp: { bpm: 95 }, length: 8 } }</code>: 95 is the
+tempo it was made at, 8 its beats. It is stretched with its pitch kept, through a tempo map too. Never warp the
+recording the grid follows.</p></li>
 </ul>
 <p>The tool count doesn't change: <code>workflows</code> is a guide topic, not a tool.</p>
 <h2 id="the-bass-ducks-under-the-kick-dim-switch-coreducker-and-keys"><a class="h-link" href="#the-bass-ducks-under-the-kick-dim-switch-coreducker-and-keys">The bass ducks under the kick: Dim Switch (<code>core.ducker</code>) and keys</a></h2>

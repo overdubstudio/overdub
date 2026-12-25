@@ -48,7 +48,7 @@
 // for millions of notes.
 
 import { newId, LIMITS, songSize, isTakeId, clipTail, clipBodyEnd } from './project.js';
-import { beatsPerBar, beatSecs, beatsBefore, hasTempoMap, mapInsert, mapRemove } from './music.js';
+import { beatsPerBar, clipSecs, clipBeatsBefore, hasTempoMap, mapInsert, mapRemove } from './music.js';
 import { lanesOf, specFor, cutLane, spliceLane, insertTime, removeTime, laneKey, mkPoint, rt, valueBefore, valueAt, pointBy } from './automation.js';
 import { partOf } from './liveroom/model.js';
 
@@ -280,6 +280,8 @@ function sliceNotes(notes, from, to, { trim = false, tails = false, drums = fals
 }
 // a piece of a clip keeps the tuning and capo its tab is written for (a whole copy is a clone, and keeps them anyway)
 function tabOf(c, x) { if (c.tuning) x.tuning = c.tuning; if (c.capo) x.capo = c.capo; return x; }
+// a piece of a clip that follows the song's tempo still does
+const warpOf = (c) => (c.warp ? { warp: { bpm: c.warp.bpm } } : {});
 const sortNotes = (ns) => ns.sort((a, b) => a.t - b.t || a.p - b.p || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 const sameNotes = (a, b) => a.length === b.length && JSON.stringify(sortNotes(a.slice())) === JSON.stringify(sortNotes(b.slice()));
 // Rewrite a clip's notes exactly (ids and authors kept): notes.replace's restore form.
@@ -297,7 +299,7 @@ function halves(p, t, c, at) {
   tabOf(c, right);
   const left = { length: r4(rel) };
   if (c.kind === 'audio') {
-    Object.assign(right, { asset: c.asset, offset: r4((+c.offset || 0) + beatSecs(p, rel, c.start)), gain: +c.gain || 0 });
+    Object.assign(right, { asset: c.asset, offset: r4((+c.offset || 0) + clipSecs(p, c, rel, c.start)), gain: +c.gain || 0, ...warpOf(c) });
     // a take's tail (its ring past its part) stays at its end: with the right half when the cut is in the body; cut in
     // the tail, the left keeps what of it is left and the right is ring alone, an ordinary clip
     const tl = clipTail(c);
@@ -505,14 +507,14 @@ export function planTimeRemove(p, op = {}, ctx = null) {
         if (!pieces.length) { ops.push({ type: 'clip.remove', track: t.id, clip: c.id }); removed++; continue; }
         // (the piece that ends where the body did keeps the tail)
         const ends = (x) => tl > 0 && Math.abs(x[1] - e) < EPS;
-        const at0 = (x) => ({ start: r4(cs(x[0])), length: r4(len(x) + (ends(x) ? tl : 0)), offset: r4((+c.offset || 0) + beatSecs(p, x[0] - s, s)) });
+        const at0 = (x) => ({ start: r4(cs(x[0])), length: r4(len(x) + (ends(x) ? tl : 0)), offset: r4((+c.offset || 0) + clipSecs(p, c, x[0] - s, s)) });
         const first = at0(pieces[0]);
         const patch = {};
         for (const k of ['start', 'length', 'offset']) if (Math.abs((k === 'offset' ? +c.offset || 0 : c[k]) - first[k]) > EPS) patch[k] = first[k];
         if (tl > 0 && !ends(pieces[0])) patch.tail = null;
         if (Object.keys(patch).length) ops.push({ type: 'clip.set', track: t.id, clip: c.id, patch });
         if (pieces[1]) {
-          const x = { id: mint('c'), kind: 'audio', asset: c.asset, gain: +c.gain || 0, by: c.by, ...at0(pieces[1]), ...(ends(pieces[1]) ? { tail: tl } : {}) };
+          const x = { id: mint('c'), kind: 'audio', asset: c.asset, gain: +c.gain || 0, by: c.by, ...warpOf(c), ...at0(pieces[1]), ...(ends(pieces[1]) ? { tail: tl } : {}) };
           if (c.name) x.name = c.name;
           if (c.color) x.color = c.color;
           // (a muted clip stays muted; a take stays in its folder, which closes up around the cut like a notes take)
@@ -616,7 +618,7 @@ export function planSectionDuplicate(p, op = {}, ctx = null) {
         x.notes = from > s ? sliceNotes(c.notes, from - s, end - s, { trim: e > b + EPS, tails: true, drums: isDrums(t) })
           : e > b + EPS ? sliceNotes(c.notes, 0, end - s, { trim: true }) : clone(c.notes);
         notes += x.notes.length;
-      } else if (from > s) x.offset = r4((+c.offset || 0) + beatSecs(p, from - s, s));
+      } else if (from > s) x.offset = r4((+c.offset || 0) + clipSecs(p, c, from - s, s));
       clips.push({ track: t.id, clip: x.id, from: c.id });
       ops.push({ type: 'clip.add', track: t.id, clip: x });
     }
@@ -867,7 +869,7 @@ function joins(a, b, p) {
   if (a === b) return true;
   if (a.kind !== b.kind) return false;
   if (a.kind !== 'audio') return true;
-  return a.asset === b.asset && (+a.gain || 0) === (+b.gain || 0) && Math.abs((+b.offset || 0) - ((+a.offset || 0) + beatSecs(p, b.start - a.start, a.start))) < 1e-3;
+  return a.asset === b.asset && (a.warp?.bpm || 0) === (b.warp?.bpm || 0) && (+a.gain || 0) === (+b.gain || 0) && Math.abs((+b.offset || 0) - ((+a.offset || 0) + clipSecs(p, a, b.start - a.start, a.start))) < 1e-3;
 }
 function cutsOf(clips) {
   const xs = [];
@@ -972,7 +974,7 @@ function rebuildFolder(p, t, f, cuts, plays, drop = new Set()) {
           if (src.name) x.name = src.name;
           if (src.color) x.color = src.color;
           if (w.mute) x.mute = true;
-          if (src.kind === 'audio') Object.assign(x, { asset: src.asset, offset: r4((+src.offset || 0) + beatSecs(p, w.start - src.start, src.start)), gain: +src.gain || 0 });
+          if (src.kind === 'audio') Object.assign(x, { asset: src.asset, offset: r4((+src.offset || 0) + clipSecs(p, src, w.start - src.start, src.start)), gain: +src.gain || 0, ...warpOf(src) });
           else x.notes = ns;
           ops.push({ type: 'clip.add', track: t.id, clip: x });
         }
@@ -1187,7 +1189,7 @@ function reshape(p, t, c, pieces, mint) {
     const keepTail = tl > 0 && pc0.end >= ce - EPS && pc0.start < ce - EPS;
     const pc = keepTail ? { ...pc0, end: fullEnd(c) } : pc0;
     const notes = c.kind !== 'notes' ? null : pc.notes || (pc.start > cs + EPS ? sliceNotes(c.notes, pc.start - cs, pc.end - cs, { trim: pc.end < ce - EPS, tails: true, drums }) : sliceNotes(c.notes, 0, pc.end - cs, { trim: pc.end < ce - EPS }));
-    const offset = c.kind === 'audio' ? r4((+c.offset || 0) + beatSecs(p, pc.start - cs, cs)) : null;
+    const offset = c.kind === 'audio' ? r4((+c.offset || 0) + clipSecs(p, c, pc.start - cs, cs)) : null;
     if (i === 0) {
       const patch = {};
       if (!near(pc.start, cs)) patch.start = r4(pc.start);
@@ -1205,7 +1207,7 @@ function reshape(p, t, c, pieces, mint) {
     if (c.name) x.name = c.name;
     if (c.color) x.color = c.color;
     tabOf(c, x);
-    if (c.kind === 'audio') Object.assign(x, { asset: c.asset, offset, gain: +c.gain || 0, ...(keepTail ? { tail: tl } : {}) });
+    if (c.kind === 'audio') Object.assign(x, { asset: c.asset, offset, gain: +c.gain || 0, ...warpOf(c), ...(keepTail ? { tail: tl } : {}) });
     else x.notes = notes;
     if (pc.patch && pc.patch.name) x.name = pc.patch.name;
     const mute = pc.patch && 'mute' in pc.patch ? pc.patch.mute : !!c.mute;
@@ -1349,7 +1351,7 @@ function windowOps(p, t, c, start, end) {
     for (const n of c.notes) (n.t - delta < -1e-6 ? gone : keep).push(n);
     if (gone.length) ops.push({ type: 'notes.remove', track: t.id, clip: c.id, ids: gone.map((n) => n.id) });
     if (keep.length) ops.push({ type: 'notes.set', track: t.id, clip: c.id, notes: keep.map((n) => ({ id: n.id, t: r4(Math.max(0, n.t - delta)) })) });
-  } else ops[0].patch.offset = Math.max(0, r4((c.offset || 0) + beatSecs(p, delta, c.start)));
+  } else ops[0].patch.offset = Math.max(0, r4((c.offset || 0) + clipSecs(p, c, delta, c.start)));
   return ops;
 }
 
@@ -1369,7 +1371,7 @@ export function planClipTrim(p, op = {}, ctx = null) {
   }
   // an audio clip's window opens no earlier than its file starts: the start stops there, and the recording stays on
   // the beats it was played on (an offset can't go below 0, so a start past it would slide the whole file earlier)
-  if (c.kind === 'audio') start = Math.max(start, r4(c.start - beatsBefore(p, c.start, +c.offset || 0)));
+  if (c.kind === 'audio') start = Math.max(start, r4(c.start - clipBeatsBefore(p, c, c.start, +c.offset || 0)));
   if (!(start >= 0) || end - start < MIN_CLIP - EPS) throw new Error(`a clip must run at least ${MIN_CLIP} beats from a start >= 0${c.kind === 'audio' && start > 0 ? ` (an audio clip starts no earlier than its recording, beat ${r4(start)} here)` : ''}`);
   const ops = Math.abs(start - c.start) < 1e-9 && Math.abs(end - fullEnd(c)) < 1e-9 ? [] : windowOps(p, t, c, start, end);
   const uncovered = [], covered = [];

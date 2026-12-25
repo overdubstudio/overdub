@@ -133,6 +133,8 @@ export default function (app) {
           const a = store.get().assets?.[clip.asset];
           kids.push(h('div.in-facts', facts, fact('Audio', a?.name || clip.asset, a ? `${a.duration?.toFixed?.(1) ?? '?'} s · ${a.channels === 1 ? 'mono' : 'stereo'}` : '')));
           kids.push(num('Offset', () => +(store.clip(t.id, clip.id)?.offset || 0).toFixed(3), (v) => dispatch({ type: 'clip.set', track: t.id, clip: clip.id, patch: { offset: Math.max(0, v) } }, 'clip offset'), { step: 0.01, min: 0, unit: 's' }));
+          // (its own tempo: set, it follows the song's, stretched; 0, it plays as recorded: ui/follow.js)
+          if (app.follow && !app.follow.can(clip.id)) kids.push(num('Own tempo', () => +(store.clip(t.id, clip.id)?.warp?.bpm || 0).toFixed(2), (v) => app.follow.set(clip.id, v > 0 ? Math.max(20, Math.min(400, v)) : null, { quiet: true }), { step: 0.1, min: 0, unit: 'BPM' }));
           kids.push(num('Gain', () => +(store.clip(t.id, clip.id)?.gain || 0).toFixed(1), (v) => dispatch({ type: 'clip.set', track: t.id, clip: clip.id, patch: { gain: v } }, 'clip gain'), { step: 0.5, unit: 'dB' }));
         }
         // the same as the clip menu's, as buttons (no right-click or long press needed)

@@ -753,8 +753,9 @@ function mountRoll(el, app) {
     ui.keys.add({ key: 'ArrowLeft', mod: 'shift+alt', when: mine, run: () => pickNote(-1, 't', true), label: 'Add the previous note', group: 'Notes' }),
     ui.keys.add({ key: 'ArrowUp', mod: 'shift+alt', when: mine, run: () => resize(1), label: 'Longer notes', group: 'Notes' }),
     ui.keys.add({ key: 'ArrowDown', mod: 'shift+alt', when: mine, run: () => resize(-1), label: 'Shorter notes', group: 'Notes' }),
-    ui.keys.add({ key: 'Enter', when: () => mine() && document.activeElement === scroller, run: () => addNote(false), label: 'Add a note after the picked one', group: 'Notes', first: true }),
-    ui.keys.add({ key: 'Enter', mod: 'shift', when: () => mine() && document.activeElement === scroller, run: () => addNote(true), label: 'Add a note over it, for a chord', group: 'Notes', first: true }),
+    // (a held Enter is one note)
+    ui.keys.add({ key: 'Enter', when: () => mine() && document.activeElement === scroller, run: (e) => { if (!e.repeat) addNote(false); }, label: 'Add a note after the picked one', group: 'Notes', first: true }),
+    ui.keys.add({ key: 'Enter', mod: 'shift', when: () => mine() && document.activeElement === scroller, run: (e) => { if (!e.repeat) addNote(true); }, label: 'Add a note over it, for a chord', group: 'Notes', first: true }),
     ui.keys.add({ key: 'Delete', when: mine, run: del, label: 'Delete the selected notes', group: 'Notes' }),
     ui.keys.add({ key: 'Backspace', when: mine, run: del, label: 'Delete the selected notes', group: 'Notes' }),
     ui.keys.add({ key: 'ArrowUp', when: mine, run: () => transpose(1, false), label: 'Transpose up', group: 'Notes' }),

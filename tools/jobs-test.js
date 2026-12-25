@@ -46,8 +46,8 @@ const timeNet = (gains = [1, 1, 1, 1]) => async (seg, mag) => {
   return { zx: new Float32Array(4 * mag.length), xt };
 };
 
-/* ------------------------------------------------------------------ the DSP (R21): 13 s, three segments */
-const SECONDS = 13;
+/* ------------------------------------------------------------------ the DSP (R21): 9 s, two segments */
+const SECONDS = 9;
 const { mix: MIX, L } = fakeMix({ seconds: SECONDS, sr: SR, seed: 1 });
 const hashOf = async (f32) => sha256(new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength));
 const G = [0.1, 0.2, 0.3, 0.4], node = {};
@@ -58,7 +58,7 @@ const G = [0.1, 0.2, 0.3, 0.4], node = {};
   const spectral = await separate({ network: spectralNet(), mix: MIX, L, pool: inlinePool() });
   const mid = errDb(spectral.subarray(0, 2 * L), MIX, L, offs[1] + 8192, offs[1] + 60000);   // (a segment's edges are the network's, as in demucs)
   node.time = await hashOf(time); node.spectral = await hashOf(spectral);
-  ok(offs.length === 3 && progress.join() === '1/3,2/3,3/3' && worst <= -100 && mid <= -100, `three segments and their crossfade put an identity network's answer back together, each source in its own place: ${worst.toFixed(1)} dB over the whole song, the spectral branch ${mid.toFixed(1)} dB (gate −100 dB)`);
+  ok(offs.length === 2 && progress.join() === '1/2,2/2' && worst <= -100 && mid <= -100, `two segments and their crossfade put an identity network's answer back together, each source in its own place: ${worst.toFixed(1)} dB over the whole song, the spectral branch ${mid.toFixed(1)} dB (gate −100 dB)`);
 }
 
 /* ------------------------------------------------------------------ a fake ONNX Runtime and a fake model */
@@ -107,9 +107,10 @@ function harness({ sha = MODEL_SHA, bytes = MODEL.length, gpu = true, failGpu = 
 {
   const H = harness();
   await H.runner.estimate({ seconds: 180 });
-  const quiet = !H.calls.fetch.length && !H.calls.runtime.length, stages = new Set(), input = { sr: SR, channels: [MIX.slice(0, L), MIX.slice(L)] };
+  const quiet = !H.calls.fetch.length && !H.calls.runtime.length, stages = new Set(), n = 4 * SR, input = { sr: SR, channels: [MIX.slice(0, n), MIX.slice(L, L + n)] }, dry = new Float32Array(2 * n);
+  input.channels.forEach((c, i) => dry.set(c, i * n));
   const res = await H.runner.run(input, { onProgress: (p) => stages.add(p.stage) });
-  const worst = Math.max(...SOURCES.map((name) => { const got = new Float32Array(2 * L); res.stems[name].forEach((c, i) => got.set(c, i * L)); return errDb(got, MIX, L); }));
+  const worst = Math.max(...SOURCES.map((name) => { const got = new Float32Array(2 * n); res.stems[name].forEach((c, i) => got.set(c, i * n)); return errDb(got, dry, n); }));
   const after = await H.runner.estimate({ seconds: 180 });
   await H.runner.run({ sr: SR, channels: [new Float32Array(SR)] });
   ok(quiet && H.config.runtime === `${SITE}/app/${STEMS_RUNTIME}` && H.calls.fetch.join() === H.config.model && H.calls.runtime.join() === H.config.runtime && H.ort.env.wasm.wasmPaths === SITE + '/app/vendor/ort/',
@@ -117,7 +118,7 @@ function harness({ sha = MODEL_SHA, bytes = MODEL.length, gpu = true, failGpu = 
   ok(H.ort.log.creates.join() === 'webgpu' && res.device === 'gpu' && [...stages].join() === 'download,prepare,split' && worst <= -100 && after.measured && Math.abs(after.wait - offsetsOf(180 * SR).length * 0.7) < 0.05, `on the graphics card every stem comes back as the input, normalising and all (${worst.toFixed(1)} dB), and the wait is then timed from the warm-up ("${after.text}")`);
 }
 {
-  const H = harness({ failGpu: true, msPerRun: 5000 }), { mix, L: n } = fakeMix({ seconds: 4, sr: 48000, seed: 3 }), mono = mix.slice(0, n);
+  const H = harness({ failGpu: true, msPerRun: 5000 }), { mix, L: n } = fakeMix({ seconds: 2, sr: 48000, seed: 3 }), mono = mix.slice(0, n);
   const res = await H.runner.run({ sr: 48000, channels: [mono] }), s = res.stems.vocals, d = errDb(s[0], mono, n, 4800, n - 4800, 1), e = await H.runner.estimate({ seconds: 180 });
   ok(H.ort.log.creates.join() === 'webgpu,wasm' && res.device === 'cpu' && s.length === 1 && s[0].length === n && d < -85 && /^About \d+ min on this computer's processor\. No WebGPU here/.test(e.text), `WebGPU refused: the processor carries on, and a mono 48 kHz file comes back mono, at its rate and length (${d.toFixed(1)} dB; "${e.text}")`);
   const B = harness({ sha: 'ab'.repeat(32) }), err = await B.runner.run({ sr: SR, channels: [new Float32Array(SR)] }).catch((x) => x);

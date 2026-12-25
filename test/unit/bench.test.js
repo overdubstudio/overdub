@@ -143,6 +143,33 @@ test("every oracle's ops apply, and what it wrote scores full marks on every che
     T.ok(!short.length, `${id}: ${short}`);
   }
 });
+test('a wrong answer loses on the note checks: every note a semitone up, a line that rubs', () => {
+  const notes = (song, only) =>
+    song.tracks.filter((t) => !only || only(t)).flatMap((t) => t.clips.flatMap((c) => c.notes || []));
+  const wrong = (id, kinds, spoil) => {
+    const task = loadTask(id),
+      start = startSong(task),
+      { song } = applyOps(start, oracleOf(id));
+    spoil(song, start);
+    const s = scoreTask({ ...task, checks: task.checks.filter((c) => kinds.includes(c.kind)) }, song, { start });
+    return s.checks.filter((c) => kinds.includes(c.kind));
+  };
+  const up = (song) => {
+    for (const n of notes(song)) n.p += 1;
+  };
+  for (const id of ids.filter((x) => loadTask(x).checks.some((c) => c.kind === 'unchanged'))) {
+    const cs = wrong(id, ['unchanged', 'transposed'], up);
+    T.ok(cs.length && cs.every((c) => c.value === 0 && c.score === 0), `${id}: ${JSON.stringify(cs)}`);
+  }
+  const [rub] = wrong('write-counter-melody', ['clashes'], (song, start) => {
+    const was = new Set(start.tracks.map((t) => t.id)),
+      hook = song.tracks.find((t) => t.name === 'Hook');
+    const line = song.tracks.find((t) => !was.has(t.id));
+    line.clips = structuredClone(hook.clips).map((c) => ({ ...c, id: `${c.id}x` }));
+    for (const n of notes(song, (t) => t === line)) n.p += 1;
+  });
+  T.ok(rub.value >= 4 && rub.score < 0.5, `the hook a semitone up rubs on the strong beats: ${JSON.stringify(rub)}`);
+});
 test('determinism', () => {
   // (fresh renders and fresh random ids; the mixes and the longer songs under BENCH_ALL)
   const twice = process.env.BENCH_ALL ? ids : [...QUICK.slice(0, 4), 'write-bassline'];

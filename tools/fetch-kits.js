@@ -53,6 +53,8 @@ import { RECIPE as EBASS_RECIPE } from './kits/karoryfer-bass.js';
 import { EBASS_HASH } from '../app/src/devices/builtin/ebass.js';
 import { RECIPE as EGUITAR_RECIPE } from './kits/karoryfer-guitar.js';
 import { EGUITAR_HASH } from '../app/src/devices/builtin/eguitar.js';
+import { RECIPE as ACOUSTIC_RECIPE } from './kits/meta-steel.js';
+import { ACOUSTIC_HASH } from '../app/src/devices/builtin/acoustic.js';
 import { RECIPE as BARISAX_RECIPE } from './kits/karoryfer-barisax.js';
 import { BARISAX_HASH } from '../app/src/devices/builtin/barisax.js';
 import { RECIPE as CELLO_RECIPE } from './kits/karoryfer-cello.js';
@@ -69,6 +71,7 @@ import { CABS_HASH } from '../app/src/devices/builtin/amp-lib.js';
 import { RECIPE as AIR_RECIPE, roomBuilder } from './kits/air-rooms.js';
 import { ROOMS_HASH } from '../app/src/devices/builtin/rooms-lib.js';
 import { fetchPublished } from './kits/published.js';
+import { openZipRanged } from './kits/zip.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -360,9 +363,20 @@ function writePacked(file, bytes) {
 const mb = (x) => (x / 1e6).toFixed(2) + ' MB';
 const sizes = (s) => `${mb(s.gzOdk)} gzipped as .odk, ${mb(s.gzOdkz)} as .odkz (${(100 * (1 - s.gzOdkz / s.gzOdk)).toFixed(0)}% less)`;
 
+// a recipe whose sound files are a release zip's members (Meta's steel guitar): those come out of the pinned zip by range
+// (tools/kits/zip.js), its licence and documents from the pinned commit as ever
+function zipFetcher(recipe) {
+  let zip = null;
+  return async (r, file, want = r.files[file]) => {
+    if (!(file in r.files)) return fetchFile(r, file, want);
+    zip ??= await openZipRanged(r.zip, { cache: CACHE, offline: OFFLINE, members: r.files });
+    return zip.read(file, want);
+  };
+}
+
 // a recipe that lays out its own regions (tools/kits/build.js)
 async function buildLaidOut(recipe) {
-  const r = await buildInstrument(recipe, fetchFile);
+  const r = await buildInstrument(recipe, recipe.zip ? zipFetcher(recipe) : fetchFile);
   return { ...r, hash: 'sha256-' + sha256(r.bytes) };
 }
 
@@ -389,6 +403,7 @@ const KITS = [[KIT_RECIPE, KIT_HASH, build], [UPRIGHT_RECIPE, UPRIGHT_HASH, buil
   [GRAND_RECIPE, GRAND_HASH, buildLaidOut],
   [ENSEMBLE_RECIPE, ENSEMBLE_HASH, buildLaidOut], [VIBES_RECIPE, VIBES_HASH, buildLaidOut],
   [EBASS_RECIPE, EBASS_HASH, buildLaidOut], [EGUITAR_RECIPE, EGUITAR_HASH, buildLaidOut],
+  [ACOUSTIC_RECIPE, ACOUSTIC_HASH, buildLaidOut],
   [BARISAX_RECIPE, BARISAX_HASH, buildLaidOut],
   [CELLO_RECIPE, CELLO_HASH, buildLaidOut],
   [FLUTE_RECIPE, FLUTE_HASH, buildLaidOut],

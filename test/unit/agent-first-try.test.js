@@ -190,3 +190,11 @@ test('a phrase can be tried on a track without touching the song', async () => {
   assert.match((await studio.run('render_and_measure', { notes: 'A2@0:1' })).error, /one instrument track/);
   assert.equal(JSON.stringify(studio.song()), was);
 });
+
+test('the master, measured, is the mix', async () => {
+  const studio = await openStudio(startSong(loadTask('device-tremolo')));
+  const mix = await studio.run('render_and_measure', { bars: [1, 1] });
+  const master = await studio.run('render_and_measure', { bars: [1, 1], tracks: ['master'] });
+  assert.equal(master.lufs, mix.lufs);
+  assert.match(master.scope, /the mix/);
+});

@@ -1870,6 +1870,8 @@ function keyNote(app, m) {
   return rel ? `${keyLabel(k)} (the song's key; the estimate, ${m.key.root} ${m.key.scale}, is its relative ${m.key.scale})` : null;
 }
 async function renderAndMeasure(app, input, signal) {
+  // (tracks: ["master"] is the mix)
+  if (asList(input.tracks).length === 1 && asList(input.tracks)[0] === 'master') input = { ...input, tracks: undefined };
   const sc = scratchOf(app, input);
   if (sc.error) return sc.error;
   const rg = sc.range && ['bars', 'from', 'to', 'section'].every((k) => input[k] == null) ? sc.range : rangeOf(app, input);

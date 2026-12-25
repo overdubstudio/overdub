@@ -15,6 +15,7 @@
 //   createBandEngine({ engine }) -> E
 //     await E.ready(rig)          the strips built for a rig, its samples in
 //     E.begin(host, { sec0 }) / E.end({ ring })     the loop
+//     await E.swap(rig, beat)     the four players' instruments changed at a bar line, nothing cut -> the beat, or null
 //     E.heardSec(perfMs?)         the scheduling-clock second heard at that moment (host.grid.beatAt of it is the beat)
 //     E.you.on(p, v) / off(p)     your own sound, now
 //     E.at(part, p, v, on, off)   a note at a time ; E.audio(buffer, at, offset) your recorded take, played back
@@ -85,17 +86,49 @@ export function createBandEngine({ engine, onTick = () => {}, onNote = () => {} 
     return building;
   }
 
+  // Another band's instruments mid-jam: four new strips are built and their samples fetched while the old ones play on.
+  // From a bar line at or after both `beat` and what's already planned, notes go to the new ones; the old ring out.
+  let coming = null, gen = 0;
+  async function swap(rig, beat = 0) {
+    const h0 = host, my = ++gen, fresh = new Map();
+    const drop = () => { for (const s of fresh.values()) s.dispose(); return null; };
+    const base = { clock, bpm: () => bpm, report: (e) => { errors.push(e); console.warn('live band:', e.message); }, onGraph: () => {} };
+    try {
+      await Promise.all(PARTS.map((id) => {
+        const r = rig[id], s = new Strip(ctx, { ...base, id: `lb${my}:${id}`, dest: master.input, meters: true });
+        fresh.set(id, s); s.setMix({ gain: r.gain || 0, pan: r.pan || 0, audible: true });
+        return s.sync(trackSpec({ instrument: { device: r.device, params: r.params || {} }, inserts: (r.inserts || []).map((x, i) => ({ id: `lb${my}_${id}_${i}`, device: x.device, params: x.params || {}, on: x.on !== false })) }));
+      }));
+    } catch (e) { drop(); throw e; }
+    const until = performance.now() + 9000, is = (st) => [...fresh.values()].some((s) => s.instance('instrument')?.data?.state === st);
+    while (is('loading') && performance.now() < until) await new Promise((r) => setTimeout(r, 60));
+    if (is('missing') || is('loading') || !h0 || host !== h0 || my !== gen || h0.done) return drop();
+    if (coming) settle(true);
+    const at = Math.ceil(Math.max(beat, h0.frontier) / h0.bpb - 1e-6) * h0.bpb;
+    coming = { fresh, beat: at, sec: h0.grid.secAt(at) };
+    return at;
+  }
+  function settle(now = false) {
+    if (!coming || (!now && ctx.currentTime < coming.sec)) return;
+    const old = PARTS.map((id) => strips.get(id));
+    for (const [id, s] of coming.fresh) strips.set(id, s);
+    coming = null; rigSig = '';
+    comp = Math.max(comp, ...[...strips.keys()].map(own));
+    setTimeout(() => { for (const s of old) s?.dispose(); }, 4000);
+  }
+
   const at = (id, p, v, on, off) => {
-    const x = inst(id);
+    if (coming && host) coming.sec = host.grid.secAt(coming.beat);      // (the tempo may have moved since)
+    const st = coming && on >= coming.sec - 0.03 && coming.fresh.get(id) || strips.get(id), x = st?.instance('instrument');
     if (!x) return;
-    const shift = comp - own(id);
+    const shift = Math.max(0, comp - st.latency());
     try { x.noteOn(p, v, on + shift); } catch { return; }
     // the same key struck again before it was let go: the first lets go just before the second
-    for (const o of offs) if (o.id === id && o.p === p && o.t > on - 0.004) o.t = on - 0.004;
-    offs.push({ id, p, t: off, shift });
+    for (const o of offs) if (o.x === x && o.p === p && o.t > on - 0.004) o.t = on - 0.004;
+    offs.push({ x, p, t: off, shift });
   };
   // note-offs wait here until nothing planned later can move them (the frontier's gone past)
-  const sendOffs = (until) => { for (let i = offs.length - 1; i >= 0; i--) if (offs[i].t < until) { const o = offs.splice(i, 1)[0]; try { inst(o.id)?.noteOff(o.p, Math.max(ctx.currentTime, o.t + o.shift)); } catch { /* gone */ } } };
+  const sendOffs = (until) => { for (let i = offs.length - 1; i >= 0; i--) if (offs[i].t < until) { const o = offs.splice(i, 1)[0]; try { o.x.noteOff(o.p, Math.max(ctx.currentTime, o.t + o.shift)); } catch { /* gone */ } } };
 
   // The second of the band's own clock being heard at a moment of the page's. The context's clock moves in steps of a
   // hardware buffer, so it is read as the engine reads it (engine.js ctxTimeAt): its leading edge over the last second.
@@ -123,17 +156,18 @@ export function createBandEngine({ engine, onTick = () => {}, onNote = () => {} 
       if (host.frontier !== before) { push(log.leads, (t0 - heardSec(a)) * 1000); push(log.margins, (t0 - now) * 1000); }
       bpm = host.grid.bpmAt(host.frontier);
       sendOffs(host.done ? Infinity : host.grid.secAt(host.frontier));
+      settle();
       onTick(now, ahead);
     }
     const ms = performance.now() - a;
     push(log.work, ms); log.busy += ms;
   }
 
-  const quiet = () => { const t = ctx?.currentTime || 0; for (const id of strips.keys()) { const x = inst(id); try { x?.flush?.(t); x?.allOff(t); } catch { /* gone */ } } offs.length = 0; held.clear(); for (const s of players) { try { s.stop(); } catch { /* done */ } } players.clear(); };
+  const quiet = () => { const t = ctx?.currentTime || 0; gen++; settle(true); for (const id of strips.keys()) { const x = inst(id); try { x?.flush?.(t); x?.allOff(t); } catch { /* gone */ } } offs.length = 0; held.clear(); for (const s of players) { try { s.stop(); } catch { /* done */ } } players.clear(); };
   const players = new Set();
 
   return {
-    ready, at, heardSec, sendOffs,
+    ready, swap, at, heardSec, sendOffs,
     get ctx() { return ctx; },
     get comp() { return comp; },
     get running() { return !!host; },

@@ -7,7 +7,7 @@ import '../../app/src/devices/guitar/index.js';
 import { getDevice } from '../../app/src/devices/registry.js';
 import { cleanProject, validateProject, songSize, sizeError, HOUSE } from '../../app/src/core/project.js';
 import { beatToSec } from '../../app/src/core/music.js';
-import { sessionToSong } from '../../app/src/core/liveband/song.js';
+import { sessionToSong, summaryLines } from '../../app/src/core/liveband/song.js';
 import { createBrain } from '../../app/src/core/liveband/brain.js';
 import { rigFor } from '../../app/src/core/liveband/rigs.js';
 import { simulate } from '../../tools/liveband/sim.js';
@@ -90,4 +90,17 @@ test('a recording is cut, never stretched: the song keeps its seconds', () => {
     for (let k = 0; first + k < src + c.length - 0.5; k++) assert.ok(Math.abs((sec(first + k) + offset - c.offset) - (beatToSec(p, Math.round(c.start) + k) - t0)) < 0.004, `clip at ${c.start}, beat ${k}`);
   }
   assert.match(r.summary.join(' '), /the song moves with you/);
+});
+
+test('the last word: a tag, a second verse that is not the first, nothing a semitone off a chord you hold, and lines that are true', () => {
+  for (const [id, { project: p, plan, summary }] of songs) {
+    assert.deepEqual(summaryLines(runs.get(id), { seed: 1 }), summary); assert.doesNotMatch(summary.join(' '), /solo/i);
+    const you = notesOf(track(p, 'You') || { clips: [] }), tag = plan.sections.find((s) => s.role === 'tag');
+    assert.equal(!!tag, /falls away/.test(summary.join(' ')), id); assert.equal(/on mallets/.test(summary.join(' ')), !!track(p, 'Double')?.clips.some((c) => c.start === 0), id);
+    const chords = []; for (const n of you.slice().sort((a, b) => a.t - b.t)) { const g = chords.at(-1); if (g && n.t - g[0].t < 0.09) g.push(n); else chords.push([n]); }
+    for (const g of chords.filter((x) => new Set(x.map((n) => n.p % 12)).size >= 3)) for (const name of ['Keys', 'Guitar', 'Strings', 'Horns', 'Pad']) for (const n of notesOf(track(p, name) || { clips: [] })) {
+      const over = Math.min(n.t + n.d, ...g.map((x) => x.t + x.d)) - Math.max(n.t, g[0].t); if (over < 0.6 || g.some((x) => (x.p - n.p) % 12 === 0)) continue;
+      assert.ok(!g.some((x) => [1, 11].includes((((x.p - n.p) % 12) + 12) % 12)), `${id}: ${name} ${n.p} at ${n.t}`);
+    }
+  }
 });

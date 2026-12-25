@@ -16,7 +16,7 @@ import { createHost, createCountIn, createGrid, sessionToRaw, summarize, PARTS }
 import { createBrain } from '../../core/liveband/brain.js';
 import { createProject, newId } from '../../core/project.js';
 import { isMinorKey } from '../../core/jam.js';
-import { SCALES } from '../../core/music.js';
+import { SCALES, noteName } from '../../core/music.js';
 import { createBandEngine } from './engine.js';
 import { padsFor, voicing, standIn as standInPart } from './player.js';
 import { mountRoom, STYLES } from './room.js';
@@ -66,13 +66,14 @@ export default function (app) {
   const B = {
     mode: 'idle', style: style0, key: saved.key?.root && SCALES[saved.key.scale] ? saved.key : { ...STYLES[style0].key }, tempo: Number.isFinite(saved.tempo) ? saved.tempo : STYLES[style0].tempo, sound: saved.sound === 'keys' ? 'keys' : 'guitar',
     rig: null, session: null, sessionBeat: 0, asked: [], reply: '', error: '', seed: 0, standIn: false, chord: null, hits: { drums: [], bass: [], keys: [], guitar: [], you: [] }, load: '',
-    guitar: { open: false, ears: null, monitor: false, level: 0, earMs: 0, error: '', label: '' }, replay: null, replayBeat: 0, taps: [], asking: false,
+    guitar: { open: false, ears: null, monitor: false, level: 0, earMs: 0, error: '', label: '' }, all: [], replay: null, replayBeat: 0, taps: [], asking: false, heard: { n: 0, at: 0, label: '' }, plan: null, onto: null,
   };
   let brain = createBrain, host = null, script = null, words = null, director = null, song = null, rigs = null, asset = null, view = null, countIn = null, startGen = 0, ringT = 0, lastStats = null, idN = 0, asks = 0;
   const parts = Promise.all([optional('../../core/liveband/words.js').then((m) => { words = m; }), optional('../../core/liveband/song.js').then((m) => { song = m; }), optional('../../core/liveband/rigs.js').then((m) => { rigs = m; }), optional('../../agent/liveband-director.js').then((m) => { director = m; })]);
   const save = () => { try { localStorage.setItem(PREFS, JSON.stringify({ style: B.style, key: B.key, tempo: B.tempo, sound: B.sound })); } catch { /* private mode */ } };
   const changed = () => view?.update();
-  const mode = (m) => { B.mode = m; changed(); };
+  const mode = (m) => { B.mode = m; changed(); topBar(); };
+  function topBar() { const on = !['idle', 'done'].includes(B.mode), b = document.querySelector('.tp-play'); document.documentElement.classList.toggle('lb-live', on); if (b) { b.title = on ? 'Stop the band (Space)' : 'Play from the marker (Space)'; b.setAttribute('aria-label', on ? 'Stop the band (Space)' : 'Play (Space)'); } }
   const live = () => B.mode === 'playing';
 
   const E = createBandEngine({ engine, onTick: tick, onNote: (n) => { const l = B.hits[n.part]; l.push({ p: n.p, v: n.v, on: n.on, off: n.off, script: n.script }); if (l.length > 160) l.splice(0, 80); } });
@@ -103,7 +104,7 @@ export default function (app) {
     brain = o.createBrain || createBrain;   // (tools and checks bring their own)
     set(o);
     clearTimeout(ringT);
-    Object.assign(B, { error: '', reply: '', asked: [], standIn: !!o.standIn, seed: o.seed ?? (Date.now() % 100000) + 1, chord: null });
+    Object.assign(B, { error: '', reply: '', asked: [], replyBy: null, heard: { n: 0, at: 0, label: '' }, plan: null, onto: null, standIn: !!o.standIn, seed: o.seed ?? (Date.now() % 100000) + 1, chord: o.chord || null });
     for (const k of Object.keys(B.hits)) B.hits[k] = [];
     dropAsset();
     B.session = null;
@@ -122,12 +123,13 @@ export default function (app) {
     return { ok: true, tempo: B.tempo, key: B.key, style: B.style };
   }
   function go({ sec0, count = 0 }) {
+    B.all = [];
     host = createHost({ createBrain: brain, seed: B.seed, style: B.style, key: B.key, tempo: B.tempo, sec0, rig: B.rig, lead: (0.13 * B.tempo) / 60 });
     const spb = 60 / B.tempo;
     for (let i = count; i > 0; i--) { const t = sec0 - i * spb; E.at('drums', 37, i === count ? 0.7 : 0.5, t, t + 0.1); B.hits.drums.push({ p: 37, v: 0.6, on: t, off: t + 0.1 }); }
     if (B.standIn) script = { notes: standInPart({ key: B.key, style: B.style, bars: 32, seed: B.seed, sound: B.sound }), i: 0, due: [], told: false }; else script = null;
     if (ear) ear.worker.postMessage({ type: 'record' });
-    if (B.chord) host.hear({ type: 'chord', beat: 0, name: B.chord });
+    if (B.chord) { host.hear({ type: 'chord', beat: 0, name: B.chord }); heardYou(B.chord); }
     E.begin(host);
     mode(count ? 'count' : 'playing');
   }
@@ -141,7 +143,7 @@ export default function (app) {
     for (const a of B.asked) if (!a.landed && heard >= a.lands - 0.02) { a.landed = true; if (B.asked.every((x) => x.landed) && !B.asking) B.reply = ''; changed(); }
     if (B.asked.length && B.asked[0].landed && heard > B.asked[0].lands + 8) { B.asked.shift(); changed(); }
     if (host.done && B.mode !== 'ringing' && heard >= host.endBeat - 0.05) {
-      const h = host; B.mode = 'ringing'; E.end({ ring: true }); lastStats = null; keepStats(h);
+      const h = host; mode('ringing'); E.end({ ring: true }); lastStats = null; keepStats(h);
       changed(); ringT = setTimeout(() => finish(h, h.endBeat), 2400);
     }
   }
@@ -163,10 +165,14 @@ export default function (app) {
     host = null; script = null; B.reply = ''; B.asking = false;
     if (!keep || beat < 1) { ear?.worker.postMessage({ type: 'stop', id: 0 }); mode('idle'); return null; }
     const s = B.session = h.session({ beat });
+    // (one set of instruments a session: the ones most of it was played on)
+    if (B.onto && B.onto.beat < beat / 2) { s.style = B.onto.style; s.rig = B.onto.rig; }
+    s.asked = B.all.filter((a) => a.lands < beat).map((a) => ({ beat: a.lands, label: a.label, by: a.by, d: a.d }));
     if (B.standIn) s.player.standIn = true;
     B.sessionBeat = beat;
     if (ear) keepTake(h, s);
     mode('done');
+    Promise.resolve(ear ? B.taking : null).then(() => setTimeout(() => { if (B.session === s && !host) arrange(); }, 60));
     return s;
   }
   const hush = () => { const t = E.ctx ? E.heardSec() : 0; for (const k of Object.keys(B.hits)) B.hits[k] = B.hits[k].filter((n) => n.on <= t).map((n) => (n.off > t ? { ...n, off: t } : n)); };
@@ -179,6 +185,8 @@ export default function (app) {
     for (const d of script.due) if (d.off) { try { E.you.off(d.p); } catch { /* gone */ } }
     script = null; B.standIn = false; B.reply = 'You’re in. The stand-in steps out.'; changed();
   }
+  // what went to the band just now, for the screen: set only where the host is told
+  const heardYou = (label) => { B.heard = { n: B.heard.n + 1, at: performance.now(), label }; };
   function press(p, v = 0.75, perf = performance.now(), kept = false) {
     stepIn();
     if (!E.strip('you')) { tune().then(() => E.you.on(p, v)).catch(() => {}); }
@@ -188,7 +196,7 @@ export default function (app) {
     sounding.set(p, { id, kept });
     B.hits.you.push({ p, v, on: t, off: Infinity }); if (B.hits.you.length > 160) B.hits.you.splice(0, 80);
     if (B.mode === 'listen') counted(perf / 1000);
-    if (host) host.hear({ type: 'on', id, p, v, beat: host.grid.beatAt(t), kept });
+    if (host) { host.hear({ type: 'on', id, p, v, beat: host.grid.beatAt(t), kept }); if (!kept) heardYou(noteName(p)); }
   }
   function release(p, perf = performance.now()) {
     const s = sounding.get(p);
@@ -212,13 +220,15 @@ export default function (app) {
     padUp(true);
     const ps = voicing(name, B.sound);
     B.chord = name;
-    if (host) host.hear({ type: 'chord', beat: heardBeat(perf), name, v });
+    if (host) { host.hear({ type: 'chord', beat: heardBeat(perf), name, v }); heardYou(name); }
     if (!ps.length) return;
     padHeld = ps; padAt = perf;
     const gap = B.sound === 'keys' ? 4 : 13;
     press(ps[0], v, perf, true);
     strumT = ps.slice(1).map((p, i) => setTimeout(() => press(p, v * (0.95 - 0.03 * i), performance.now(), true), (i + 1) * gap));
     strumT.push(setTimeout(() => padUp(true), (8 * 60000) / B.tempo));
+    // nobody playing yet: a chord is the way in. It rings, two clicks, and they're on it
+    if (B.mode === 'idle' && here()) { const gen0 = startGen; engine.start().then(() => { if (startGen === gen0 && B.mode === 'idle') return start({ chord: name, count: 2 }); }).catch(() => {}); }
     changed();
   }
   function padUp(now = false) { if (!padHeld || (!now && performance.now() - padAt < 350)) return; strumT.forEach(clearTimeout); strumT = []; for (const p of padHeld) release(p); padHeld = null; }
@@ -234,12 +244,12 @@ export default function (app) {
     }
     S.due.sort((a, b) => a.beat - b.beat);
     while (S.due.length && S.due[0].beat <= heard) host.hear(S.due.shift().ev);
-    if (!S.told && heard >= 31 * 4) { S.told = true; tell({ do: 'ending', bars: 1 }); B.reply = 'The stand-in called the ending.'; }
+    if (!S.told && heard >= 31 * 4) { S.told = true; tell({ do: 'ending', bars: 1 }, { by: 'overdub' }); B.reply = 'The stand-in called the ending.'; }
     if (heard > 40 * 4) setTimeout(() => stop(), 0);
   }
 
   /* ------------------------------------------------------------------------------------------- a real guitar */
-  let ear = null, lent = false, takeJobs = new Map(), takeN = 0;
+  let s0audio = null, ear = null, lent = false, takeJobs = new Map(), takeN = 0;
   const guitar = {
     async open() {
       const audio = app.input?.audio;
@@ -296,7 +306,7 @@ export default function (app) {
     if (m.type === 'heard') for (const e of m.evs) {
       const t = inputSec(e.sec);
       if (e.type === 'on') { stepIn(); if (B.mode === 'listen') counted(performance.now() / 1000 + t - E.heardSec()); B.hits.you.push({ p: e.p ?? 52, v: e.v ?? 0.6, on: E.heardSec(), off: E.heardSec() + 0.25 }); if (B.hits.you.length > 160) B.hits.you.splice(0, 80); }
-      if (host) { const { sec, ...ev } = e; host.hear({ ...ev, ...(ev.id != null ? { id: `g${ev.id}` } : {}), beat: host.grid.beatAt(t) }); }
+      if (host) { const { sec, ...ev } = e; host.hear({ ...ev, ...(ev.id != null ? { id: `g${ev.id}` } : {}), beat: host.grid.beatAt(t) }); if (e.type === 'on') heardYou(e.p != null ? noteName(e.p) : 'a chord'); }
     }
   }
   // the take, cut to the band's grid: its first sample is what you played on the band's 1
@@ -308,7 +318,7 @@ export default function (app) {
       const n = Math.max(1, Math.round((h.grid.secAt(s.length) - h.grid.secAt(0)) * sr0)), from = Math.round((h.grid.secAt(0) + lag) * sr0) - t.f0, x = new Float32Array(n);
       const a = Math.max(0, from), z = Math.min(t.x.length, from + n);
       if (z > a) x.set(t.x.subarray(a, z), a - from);
-      asset = newId('a');
+      asset = newId('a'); s0audio = { [asset]: { sr: sr0, channels: [x.slice()] } };
       await engine.assets.put(asset, { sr: sr0, channels: [x] });
       s.player = { kind: 'audio', asset, start: 0, length: s.length, offset: 0, notes: s.player.notes, sound: s.player.sound, assetInfo: { sr: sr0, channels: 1, duration: n / sr0 } };
       changed();
@@ -325,6 +335,7 @@ export default function (app) {
       let r;
       try { r = words?.parseWords ? words.parseWords(text, { state: host ? { ...host.state(), tempo: host.grid.bpmAt(heardBeat()) } : null }) : plainWords(text); } catch (e) { console.warn('band: the words', e); r = plainWords(text); }
       const asked = (r.directions || []).map((d) => ask(d, by)).filter(Boolean);
+      B.replyBy = null;
       B.reply = r.reply || (asked.length ? '' : host ? 'Didn’t catch that. Try “half-time”, “keys out” or “build for four”.' : 'Start the band first, then tell them.');
       changed();
       if (r.unsure && host && director?.direct) askDirector(text, asked.length > 0);
@@ -342,15 +353,27 @@ export default function (app) {
       const r = await director.direct(text, { app, state: h.state(), log: h.brain.log(), alive: () => host === h });
       if (host !== h || n !== asks || !r) return;
       (r.directions || []).forEach((d) => ask(d, 'claude'));
-      if (r.reply && !(partly && r.dropped === 'not connected')) B.reply = r.reply;
+      if (r.reply && !(partly && r.dropped === 'not connected')) { B.reply = r.reply; B.replyBy = r.dropped === 'not connected' ? null : 'claude'; }
     } catch (e) { console.warn('band: the director', e); } finally { if (n === asks) { B.asking = false; changed(); } }
+  }
+  // a new style is new instruments too, on a bar line. Your own sound stays as it is under your hands
+  async function restyle(style, lands) {
+    const h = host, was = B.rig;
+    B.style = style; save(); changed();
+    try {
+      let rig = rigNow(), at = await E.swap(rig, lands);
+      if (at == null && host === h && B.style === style && rigs?.rigFor) at = await E.swap(rig = rigNow(true), lands);
+      if (at == null || host !== h) return;
+      B.rig = { ...rig, you: was.you, master: was.master }; B.onto = { style, rig: B.rig, beat: at }; changed();
+    } catch (e) { console.warn('band: the instruments', e); }
   }
   function ask(d, by = 'you') {
     if (!d || !host) return null;
     const r = host.tell(d), a = { label: nameOf(d), d, lands: r.lands, bar: r.bar, landed: false, by };
     if (d.do === 'key' && d.key?.root) { B.key = typeof d.key === 'string' ? B.key : { root: d.key.root, scale: SCALES[d.key.scale] ? d.key.scale : 'major' }; save(); }
     B.asked = B.asked.filter((o) => o.landed || o.d.do !== d.do || o.d.part !== d.part);
-    B.asked.push(a);
+    if (d.do === 'style' && STYLES[d.style]) restyle(d.style, r.lands);
+    B.all.push(a); B.asked.push(a);
     if (B.asked.length > 5) B.asked.shift();
     return a;
   }
@@ -391,18 +414,29 @@ export default function (app) {
     if (ok) ui.show('arranger');
     return ok;
   }
+  // The song this jam would be, worked out as soon as it's over, so the screen can show it before it's asked for
+  let made = null;
+  function arrange() {
+    const s = B.session;
+    if (!s || !song?.sessionToSong) return null;
+    if (made?.s === s && made.kind === s.player.kind) return made.r;
+    const r = song.sessionToSong(s, { seed: s.seed, assets: s.player.kind === 'audio' ? s0audio : null });
+    if (!r?.project) throw new Error('no song came back');
+    // (a script played it: the song doesn't call that You)
+    if (s.player.standIn) for (const t of r.project.tracks) if (t.id === 't_you' || t.name === 'You') { t.name = 'Stand-in'; for (const c of t.clips) c.name = 'Stand-in'; }
+    made = { s, r, kind: s.player.kind };
+    B.plan = { ...r.plan, title: r.project.title, summary: [].concat(r.summary?.text || r.summary || []) };
+    changed();
+    return r;
+  }
   async function makeSong() {
     await B.taking;
-    const s = B.session;
-    if (!s) return false;
+    if (!B.session) return false;
     if (!song?.sessionToSong) { B.error = 'The arranger for jams isn’t here. Keep the raw jam as tracks instead.'; changed(); return false; }
     try {
-      const r = await song.sessionToSong(s, { seed: s.seed });
-      if (!r?.project) throw new Error('no song came back');
-      // (a script played it: the song doesn't call that You)
-      if (s.player.standIn) for (const t of r.project.tracks) if (t.id === 't_you' || t.name === 'You') { t.name = 'Stand-in'; for (const c of t.clips) c.name = 'Stand-in'; }
-      const line = typeof r.summary === 'string' ? r.summary : r.summary?.text || '';
-      return await openAs(r.project, `The jam is a song: “${r.project.title}”.${line ? ` ${line}` : ''}`);
+      const r = arrange(), ok = await openAs(r.project, `The jam is a song: “${r.project.title}”.`);
+      if (ok) { try { engine.seek(0); await engine.play(0); } catch (e) { console.warn('band: play', e); } }
+      return ok;
     } catch (e) { console.error('band: the song', e); B.error = `The song didn’t come together: ${e.message}. The jam is still here.`; changed(); return false; }
   }
   async function keepRaw() {
@@ -434,9 +468,9 @@ export default function (app) {
     hear(ev) { if (ev?.type === 'chord') return pad(ev.name, ev.v); if (ev?.type === 'on') return Number.isFinite(ev.beat) ? host?.hear({ id: `h${++idN}`, ...ev }) : press(ev.p, ev.v); if (ev?.type === 'off') return release(ev.p); return host?.hear(ev); },
     session: () => B.session,
     ready: () => parts.then(tune), get taking() { return B.taking || Promise.resolve(null); },
-    state: () => ({ mode: B.mode, style: B.style, key: B.key, tempo: host ? host.grid.bpmAt(heardBeat()) : B.tempo, sound: B.sound, standIn: B.standIn && !!script, beat: host ? heardBeat() : null, asked: B.asked.map((a) => ({ label: a.label, bar: a.bar, landed: a.landed })), reply: B.reply, error: B.error, guitar: { ...B.guitar }, band: host?.state() || null }),
+    state: () => ({ mode: B.mode, style: B.style, key: B.key, tempo: host ? host.grid.bpmAt(heardBeat()) : B.tempo, sound: B.sound, standIn: B.standIn && !!script, beat: host ? heardBeat() : null, asked: B.asked.map((a) => ({ label: a.label, bar: a.bar, landed: a.landed, by: a.by })), plan: B.plan, reply: B.reply, error: B.error, guitar: { ...B.guitar }, band: host?.state() || null }),
     stats: () => (host ? E.stats : lastStats || E.stats),
-    _: { B, E, get host() { return host; }, heardBeat, taps: TAPS, pads: () => padsFor(B.key, B.style), counting: () => countIn?.count || 0, words: () => !!words, song: () => !!song },
+    _: { B, E, get ear() { return ear; }, get host() { return host; }, heardBeat, taps: TAPS, pads: () => padsFor(B.key, B.style), counting: () => countIn?.count || 0, words: () => !!words, song: () => !!song },
   };
 
   /* ------------------------------------------------------------------------------------------- the panel */
@@ -457,6 +491,10 @@ export default function (app) {
     I.expr = (src, x, kind) => (here() ? E.you.expr(x) : ex(src, x, kind));
     if (kt) I.recorder.keysTrack = (...a) => (here() ? null : kt(...a));
   }
+  // The top bar is the song's. While the band plays its one square stops the band, whoever presses it; a song started any
+  // other way stops the band too, so only one of them is ever playing
+  const bandOn = () => !!host || ['loading', 'listen', 'replay', 'ringing'].includes(B.mode);
+  if (app.transport?.playStop) { const ps = app.transport.playStop; app.transport.playStop = (...a) => { if (here() && bandOn()) { stop(); return Promise.resolve(); } return ps(...a); }; }
   engine.on('transport', () => { if (engine.playing && (host || B.mode === 'replay')) stop(); });
   engine.on('silence', () => { if (host || B.mode === 'replay') stop(); E.renew(); });
 

@@ -25,9 +25,9 @@ export async function asAudio(session, { sr = 48000 } = {}) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const arg = (k, d = null) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]?.startsWith('--') || process.argv[i + 1] == null ? true : process.argv[i + 1]; };
-  const { loadBrain, simulate, score } = await import('./sim.js'), { scenes } = await import('./scenes.js'), { sessionToSong } = await import('../../app/src/core/liveband/song.js');
+  const { loadBrain, simulate, score } = await import('./sim.js'), { scenes } = await import('./scenes.js'), { hidden } = await import('./hidden.js'), { sessionToSong } = await import('../../app/src/core/liveband/song.js');
   const create = await loadBrain(String(arg('brain', 'plain'))), only = arg('scene') ? String(arg('scene')).split(',') : null;
-  for (const scene of scenes(only)) {
+  for (const scene of [...scenes(only), ...hidden(only)]) {
     let session = toSession(simulate(create, scene), { light: !arg('full'), player: arg('audio') ? 'audio' : 'keys' }), assets = null;
     if (arg('audio')) ({ session, assets } = await asAudio(session));
     const { project: p, summary, plan } = sessionToSong(session, { seed: 1, assets });

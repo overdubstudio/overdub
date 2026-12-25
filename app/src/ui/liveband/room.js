@@ -31,7 +31,7 @@ export function mountRoom(root, app, band) {
 
   /* ---- the head: how it will sound */
   const field = (label, el) => h('label.lb-f', h('span', label), el);
-  const style = h('select.lb-sel', { 'aria-label': 'Style', onchange: () => { const s = style.value; if (playing()) { band.tell({ do: 'style', style: s }); band.set({ style: s, keep: true, tempo: B.tempo }); } else band.set({ style: s }); } }, Object.entries(STYLES).map(([id, s]) => h('option', { value: id }, s.label)));
+  const style = h('select.lb-sel', { 'aria-label': 'Style', onchange: () => { const s = style.value; if (playing()) band.tell({ do: 'style', style: s }); else band.set({ style: s }); } }, Object.entries(STYLES).map(([id, s]) => h('option', { value: id }, s.label)));
   const keyTo = () => { const k = { root: rootSel.value, scale: scale.value }; if (playing()) band.tell({ do: 'key', key: k }); band.set({ key: k }); };
   const rootSel = h('select.lb-sel', { 'aria-label': 'Key', onchange: keyTo }, ROOTS.map((r) => h('option', { value: r }, r)));
   const scale = h('select.lb-sel', { 'aria-label': 'Major, minor or blues', onchange: keyTo }, ['major', 'minor', 'blues', 'dorian', 'mixolydian'].map((s) => h('option', { value: s }, s)));
@@ -41,17 +41,18 @@ export function mountRoom(root, app, band) {
   const head = h('header.lb-head', field('Style', style), h('div.lb-f', h('span', 'Key'), h('div.lb-pair', rootSel, scale)), h('div.lb-f', h('span', 'Tempo'), h('div.lb-pair', tempo, tapB)), field('Your sound', sound));
 
   /* ---- now: the chord, the bar, how hard */
-  const chord = h('div.lb-chord.num'), chordLab = h('div.lb-lab', 'The band hears'), next = h('div.lb-next'), bar = h('div.lb-bar.num'), barLab = h('div.lb-lab', 'Bar');
+  const chord = h('div.lb-chord.num'), chordLab = h('div.lb-lab', 'The band hears'), next = h('div.lb-next'), then = h('div.lb-then.num'), thenLab = h('div.lb-lab'), heardDot = h('i'), heardT = h('span'), heard = h('div.lb-heard', heardDot, heardT), bar = h('div.lb-bar.num'), barLab = h('div.lb-lab', 'Bar');
   const lamps = h('div.lb-lamps', { 'aria-hidden': 'true' }, [0, 1, 2, 3].map(() => h('i'))), energy = h('i'), energyBox = h('div.lb-energy', { role: 'meter', 'aria-label': 'Energy', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('span.lb-lab', 'Energy'), h('div.lb-energy-t', energy)), sect = h('div.lb-sect');
   const stopB = h('button.btn.btn-rec.lb-stop', { type: 'button', onclick: () => band.stop() }, 'Stop', h('kbd', 'Space'));
-  const now = h('section.lb-now', { 'aria-label': 'What the band hears' }, h('div.lb-now-chord', chordLab, chord, next), h('div.lb-now-bar', barLab, h('div.lb-bar-row', bar, lamps), sect), energyBox, stopB);
+  const now = h('section.lb-now', { 'aria-label': 'What the band hears' }, h('div.lb-now-chord', chordLab, chord, heard), h('div.lb-now-next', thenLab, then, next), h('div.lb-now-bar', barLab, h('div.lb-bar-row', bar, lamps), sect), energyBox, stopB);
 
   /* ---- before and after */
-  const startB = h('button.btn.btn-go.lb-start', { type: 'button', onclick: () => band.start() }, 'Start the band'), countB = h('button.btn', { type: 'button', onclick: () => band.listen() }, 'Count it in by playing'), standB = h('button.btn', { type: 'button', onclick: () => band.start({ standIn: true }) }, 'Hear it with a stand-in');
-  const hello = h('section.lb-hello', h('div', h('h2.disp', 'Drums, bass, keys and guitar are in the room'), h('p', 'Start them, then play over the top. They follow your chords, your speed and how hard you lean in.')), h('div.lb-acts', startB, countB, standB), h('p.lb-small', 'The stand-in is a script, not a person: it plays 32 bars so you can hear the band react.'));
-  const songB = h('button.btn.btn-go', { type: 'button', onclick: () => run(songB, band.makeSong) }, 'Make it a song'), playB = h('button.btn', { type: 'button', onclick: () => band.replay() }, 'Play it back'), rawB = h('button.btn', { type: 'button', onclick: () => run(rawB, band.keepRaw) }, 'Keep the raw jam as tracks'), againB = h('button.btn', { type: 'button', onclick: () => band.start() }, 'Go again');
+  const startB = h('button.btn.btn-go.lb-start', { type: 'button', onclick: () => (B.guitar.open ? band.listen() : band.start()) }, 'Start the band'), plugB = h('button.btn', { type: 'button', onclick: () => run(plugB, band.guitar.open) }, 'Plug in a guitar'), countB = h('button.btn', { type: 'button', onclick: () => (B.guitar.open ? band.start() : band.listen()) }, 'Count it in by playing'), standB = h('button.btn', { type: 'button', onclick: () => band.start({ standIn: true }) }, 'Hear it with a stand-in');
+  const helloT = h('h2.disp'), helloP = h('p');
+  const hello = h('section.lb-hello', h('div', helloT, helloP), h('div.lb-acts', startB, plugB, countB, standB), h('p.lb-small', 'The stand-in is a script, not a person: it plays 32 bars so you can hear the band react. Play anything and it steps out.'));
+  const songB = h('button.btn.btn-go', { type: 'button', onclick: () => run(songB, band.makeSong) }, 'Make it a song'), planEl = h('div.lb-plan', { role: 'list', 'aria-label': 'The song this makes' }), told = h('p.lb-told'), playB = h('button.btn', { type: 'button', onclick: () => band.replay() }, 'Play it back'), rawB = h('button.btn', { type: 'button', onclick: () => run(rawB, band.keepRaw) }, 'Keep the raw jam as tracks'), againB = h('button.btn', { type: 'button', onclick: () => band.start() }, 'Go again');
   const sumT = h('h2.disp'), sumP = h('p');
-  const after = h('section.lb-after', h('div', sumT, sumP), h('div.lb-acts', songB, playB, rawB, againB), h('p.lb-small', 'A song or the tracks open as a new song. The one on screen goes to Recent songs.'));
+  const after = h('section.lb-after', h('div', sumT, sumP), planEl, told, h('div.lb-acts', songB, playB, rawB, againB), h('p.lb-small', 'The song opens and plays. The one on screen goes to Recent songs.'));
   async function run(b, f) { if (b.disabled) return; b.disabled = true; try { await f(); } finally { b.disabled = false; update(); } }
 
   // the last four bars, everyone on their own line, you on top: who answered whom
@@ -103,7 +104,28 @@ export function mountRoom(root, app, band) {
   phone.addEventListener('change', settle); settle();
   buildHands();
 
-  let lastState = 0, st = null;
+  // the song it would be: its sections, as wide as they are long, and what was done to get there
+  function drawPlan() {
+    const P = B.mode === 'done' ? B.plan : null;
+    planEl.hidden = told.hidden = !P;
+    if (!P || planEl.plan === P) return;
+    planEl.plan = P;
+    put(planEl, P.sections.map((x) => h('div.lb-sec', { role: 'listitem', dataset: { role: x.role }, style: { flexGrow: x.bars }, title: (x.chords || []).join('  ') }, h('b', x.name), h('small', `${x.bars}`))));
+    text(told, P.summary.slice(0, 2).join(' '));
+  }
+  // The changes the band has played round, only when it has: the last bars of its own log, the same twice running
+  let roundN = -1, roundT = '';
+  function round() {
+    const h0 = band._.host, n = h0 ? Math.floor(band._.heardBeat() / h0.bpb) : 0;
+    if (n === roundN) return roundT;
+    roundN = n; roundT = '';
+    let bars = []; try { bars = (h0?.brain.log().bars || []).filter((b) => b.bar < n); } catch { /* no log */ }
+    const w = bars.map((b) => (b.chords || []).map(chordName).join(' '));
+    for (const k of [1, 2, 4, 8, 12]) { const a = w.slice(-k), b = w.slice(-2 * k, -k); if (b.length === k && a.every((x, i) => x && x === b[i])) { roundT = k === 1 ? `Staying on ${a[0]}` : `Round of ${k}: ${a.join(', ')}`; break; } }
+    return roundT;
+  }
+
+  let lastState = 0, st = null, was = 'idle';
   /* ------------------------------------------------------------------------------------------- what changed */
   function update() {
     const m = B.mode, k = B.key;
@@ -115,15 +137,20 @@ export function mountRoom(root, app, band) {
     buildHands();
     hello.hidden = m !== 'idle' && !(m === 'loading'); after.hidden = m !== 'done'; now.hidden = !['count', 'listen', 'playing', 'ringing', 'replay'].includes(m);
     tape.cv.hidden = now.hidden || m === 'listen';
-    startB.disabled = m === 'loading'; text(startB, m === 'loading' ? 'Getting the instruments out…' : 'Start the band');
-    countB.disabled = standB.disabled = m === 'loading';
+    startB.disabled = m === 'loading'; text(startB, m === 'loading' ? 'Getting the instruments out…' : B.guitar.open ? 'Count it in by playing' : 'Start the band');
+    text(countB, B.guitar.open ? 'Start on clicks' : 'Count it in by playing'); plugB.hidden = B.guitar.open;
+    text(helloT, B.guitar.open ? 'Your guitar is in. Play four even beats' : 'Tap a chord. The band comes in on it');
+    text(helloP, B.guitar.open ? `Press Count it in, then strum four. They come in on the next one, at your speed.${B.guitar.kind === 'interface' ? '' : ' It’s a microphone: put headphones on, so it hears you and not the band.'}` : 'Any pad below, or keys 1 to 7. Drums, bass, keys and guitar follow your chords, your speed and how hard you lean in.');
+    if (m === 'done' && was !== 'done') body.scrollTop = root.scrollTop = 0;
+    was = m; drawPlan();
+    countB.disabled = plugB.disabled = standB.disabled = m === 'loading';
     talk.classList.toggle('lb-off', !playing());
     const st = band._.host?.state();
     tapBs.forEach((b, i) => { const t = TAPS[i]; text(b, t.alt?.when(st) ? t.alt.label : t.label); b.disabled = !playing(); });
     for (const p of PARTS) cells[p].solo.hidden = !playing();
     if (m === 'done' && B.session) { const s = summarize(B.session), n = s.notes, who = B.session.player.kind === 'audio' ? 'Your guitar is recorded' : B.session.player.standIn ? `The stand-in played ${n.you} notes` : n.you ? `You played ${n.you} notes` : 'You didn’t play'; text(sumT, `${s.bars} bar${s.bars === 1 ? '' : 's'}, ${clock(s.seconds)}`); text(sumP, `${STYLES[B.session.style]?.label}${B.session.key ? `, ${keyLabel(B.session.key)}` : ''}, ${Math.round(s.tempo)}${Math.abs(s.tempoEnd - s.tempo) >= 1 ? ` to ${Math.round(s.tempoEnd)}` : ''} BPM. ${who}; drums ${n.drums}, bass ${n.bass}, keys ${n.keys}, guitar ${n.guitar}.`); }
-    text(plug, B.guitar.open ? 'Unplug' : 'Plug in a guitar'); hearMe.hidden = !B.guitar.open; hearMe.setAttribute('aria-pressed', String(!!B.guitar.monitor)); lvl.parentElement.hidden = !B.guitar.open;
-    text(gLine, B.guitar.error || (B.guitar.open ? `${B.guitar.label}. ${B.guitar.monitor ? 'You’re in the band’s mix.' : B.guitar.kind === 'mic' ? 'A microphone: use headphones, then Hear yourself.' : 'The band hears you; you don’t, yet.'}` : matchMedia('(pointer: coarse)').matches ? 'Or a MIDI keyboard.' : 'Or MIDI, or your computer keys (` turns them on).'));
+    plug.hidden = !B.guitar.open && !hello.hidden; text(plug, B.guitar.open ? 'Unplug' : 'Plug in a guitar'); hearMe.hidden = !B.guitar.open; hearMe.setAttribute('aria-pressed', String(!!B.guitar.monitor)); lvl.parentElement.hidden = !B.guitar.open;
+    text(gLine, B.guitar.error || (B.guitar.open ? `${B.guitar.label}. ${B.guitar.monitor ? 'You’re in the band’s mix.' : B.guitar.kind === 'mic' ? 'A microphone. Headphones on, so it hears you and not the band.' : 'The band hears you; you don’t, yet.'}` : matchMedia('(pointer: coarse)').matches ? 'Or a MIDI keyboard.' : 'Or MIDI, or your computer keys (` turns them on).'));
     said(true);
     lastState = 0;
   }
@@ -133,11 +160,11 @@ export function mountRoom(root, app, band) {
   function said(force = false) {
     const beat = playing() ? band._.heardBeat() : null, bpb = band._.host?.bpb || 4;
     const rows = (playing() ? B.asked : []).map((a) => { const left = beat == null ? 0 : Math.ceil(a.lands - beat); return [a.label, a.by, a.landed ? (took(a) ? `since bar ${a.bar}` : `asked at bar ${a.bar}`) : left > bpb ? `at bar ${a.bar}` : `at bar ${a.bar}, in ${Math.max(1, left)}`, a.landed]; });
-    const sig = JSON.stringify([rows, B.reply, B.error, B.asking]);
+    const sig = JSON.stringify([rows, B.reply, B.replyBy, B.error, B.asking]);
     if (sig === saidSig && !force) return;
     saidSig = sig;
     put(asked, rows.map(([l, by, w, d]) => h('li' + (d ? '.lb-landed' : ''), h('b', l.replace(/,$/, '')), ' ', by !== 'you' ? [byline(by, { app }), ' '] : null, h('span.mono', w))));
-    text(reply, B.error || (B.asking ? `${B.reply} Asking Claude.`.trim() : B.reply)); reply.classList.toggle('lb-bad', !!B.error);
+    put(reply, B.error || (B.asking ? `${B.reply} Asking Claude.`.trim() : B.reply), !B.error && !B.asking && B.reply && B.replyBy ? [' ', byline(B.replyBy, { app })] : null); reply.classList.toggle('lb-bad', !!B.error);
   }
 
   /* ------------------------------------------------------------------------------------------- every frame */
@@ -159,11 +186,17 @@ export function mountRoom(root, app, band) {
 
   function slow(m) {
     if (!now.hidden) {
-      const rep = m === 'replay' ? logAt(B.replayBeat) : null, c = m === 'replay' ? rep?.chord : chordName(st?.chord), nx = m === 'replay' ? '' : chordName(st?.next);
-      text(chordLab, m === 'listen' ? 'Count it in' : m === 'replay' ? 'Playing it back' : m === 'count' ? 'Counting in' : m === 'ringing' ? 'The last hit' : B.standIn ? 'The band hears the stand-in' : 'The band hears');
+      const rep = m === 'replay' ? logAt(B.replayBeat) : null, c = m === 'replay' ? rep?.chord : chordName(st?.chord), nx = m === 'playing' ? chordName(st?.next) : '';
+      text(chordLab, m === 'listen' ? 'Count it in' : m === 'replay' ? phone.matches ? 'Playing it back' : 'The song is stopped. Your jam, played back' : m === 'count' ? 'Counting in' : m === 'ringing' ? 'The last hit' : B.standIn ? 'The band hears the stand-in' : phone.matches || m !== 'playing' ? 'The band hears' : 'The song is stopped. The band hears');
       text(chord, m === 'listen' ? `${band._.counting()} of 4` : m === 'count' ? 'Ready' : c || 'Listening');
       chord.classList.toggle('lb-word', m === 'listen' || m === 'count' || !c);
-      text(next, m === 'listen' ? 'Four even beats, a chord or a note on each. The band comes in on the next one.' : nx && nx !== c && m === 'playing' ? `then ${nx}, it thinks` : '');
+      const known = nx && c && nx !== c;
+      text(thenLab, known ? 'Next, it thinks' : ''); text(then, known ? nx : '');
+      text(next, m === 'listen' ? 'Four even beats, a chord or a note on each. They come in on the next.' : m === 'playing' ? round() : '');
+      heard.hidden = m === 'replay' || m === 'ringing' || m === 'listen' || (B.standIn && !B.heard.n);
+      const ago = performance.now() - B.heard.at;
+      heardDot.classList.toggle('on', !!B.heard.n && ago < 260);
+      text(heardT, !B.heard.n ? (B.guitar.open ? 'Nothing from your guitar yet' : 'Nothing from you yet: tap a chord') : ago < 4000 ? `Heard you: ${B.heard.label}` : `Last heard: ${B.heard.label}`);
       text(barLab, m === 'count' ? 'Beat' : 'Bar');
       const e = Math.round(100 * clamp(m === 'replay' ? rep?.energy || 0 : +st?.energy || 0, 0, 1));
       energy.style.transform = `scaleX(${e / 100})`; energyBox.setAttribute('aria-valuenow', e);
@@ -284,10 +317,23 @@ const CSS = `
 .lb-body { flex: 1 0 auto; display: flex; flex-direction: column; padding: 0 24px; }
 .lb-lab { font-size: 12px; line-height: 1.3; color: var(--text-3); }
 .lb-now, .lb-hello, .lb-after { min-height: 148px; padding: 16px 0 14px; }
-.lb-now { display: grid; grid-template-columns: minmax(0, 1.5fr) auto minmax(110px, .7fr) auto; gap: 0 36px; align-items: center; }
+.lb-now { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto minmax(80px, .5fr) auto; gap: 0 24px; align-items: center; }
 .lb-chord { margin: 4px 0 3px; font-size: 76px; white-space: nowrap; overflow: hidden; padding: 0 .12em .06em 0; }
 .lb-chord.lb-word { font-size: 40px; line-height: 76px; color: var(--text-2); }
-.lb-next { min-height: 20px; font-size: 14px; color: var(--text-2); }
+.lb-next { min-height: 20px; max-width: 250px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.lb-now-next { min-width: 0; }
+.lb-then { min-height: 44px; font-size: 38px; line-height: 44px; white-space: nowrap; color: var(--text-2); }
+.lb-heard { display: flex; align-items: center; gap: 8px; min-height: 20px; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.lb-heard i { flex: none; width: 11px; height: 11px; background: var(--line); }
+.lb-heard i.on { background: var(--human); }
+.lb-plan { display: flex; gap: 3px; }
+.lb-sec { flex: 1 1 0; min-width: 0; padding: 7px 8px 6px; border-top: 3px solid var(--line-2); background: var(--bg-2); overflow: hidden; }
+.lb-sec[data-role='chorus'] { border-top-color: var(--text); }
+.lb-sec b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-sec small { font-size: 12px; color: var(--text-3); }
+.lb-after p.lb-told { margin: 0; font-size: 13px; }
+/* the top bar is the song's: while the band plays, its play is the band's stop and its numbers stand back */
+.lb-live .tp-play .ico-play { display: none; } .lb-live .tp-play .ico-stop { display: inline-grid; }
 .lb-bar-row { display: flex; align-items: center; gap: 16px; min-height: 52px; }
 .lb-bar { font-size: 44px; min-width: 1.4em; }
 .lb-lamps { display: flex; gap: 6px; }
@@ -370,7 +416,8 @@ const CSS = `
   .ew-shell .lb-body { padding: 0 12px; }
   .ew-shell .lb-now { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 14px; min-height: 0; padding: 8px 0; order: 1; }
   .ew-shell .lb-chord { font-size: 46px; margin: 0; } .ew-shell .lb-chord.lb-word { font-size: 26px; line-height: 46px; }
-  .ew-shell .lb-next { min-height: 17px; font-size: 13px; }
+  .ew-shell .lb-now-next { grid-column: 1 / -1; order: 3; display: flex; align-items: baseline; gap: 8px; min-height: 20px; } .ew-shell .lb-then { min-height: 0; font-size: 18px; line-height: 20px; } .ew-shell .lb-next { min-height: 0; max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ew-shell .lb-sec { padding: 6px 5px; } .ew-shell .lb-sec b { font-size: 12px; }
   .ew-shell .lb-now-bar { width: 108px; } .ew-shell .lb-bar { font-size: 28px; min-width: 0; } .ew-shell .lb-bar-row { min-height: 34px; gap: 8px; }
   .ew-shell .lb-lamps { gap: 4px; } .ew-shell .lb-lamps i { width: 8px; height: 8px; } .ew-shell .lb-lamps i:first-child { width: 13px; }
   .ew-shell .lb-energy { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; } .ew-shell .lb-energy-t { flex: 1; margin: 0; }

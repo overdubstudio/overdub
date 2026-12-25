@@ -88,13 +88,24 @@ function readBars(J, assets) {
     const w = new Float64Array(12); for (const x of mine[b]) w[x.p % 12] += Math.min(2, x.d) * x.v;
     const total = sum([...w]), next = (logged.get(b + 1)?.chords || []).map((c) => parseChord(c.name, key)).filter(Boolean), named = [...chords.map((c) => c.ch), ...next];
     let heard = false;
+    // (and a chord you are still holding from the bar before is the chord until you let go or change)
+    const o0 = b * bpb, held = you.filter((x) => x.t < o0 - LEAN && x.t > o0 - 3 * bpb && x.t + x.d > o0 + 1), still = [...new Set(held.map((x) => x.p % 12))].length >= 3 && !mine[b].some((x) => x.t < o0 + 0.6);
+    if (still && !chordal(mine[b])) { const until = Math.max(...held.map((x) => x.t + x.d)) - o0, after = chords.filter((c) => c.off >= Math.min(until, bpb)); heard = chords[0].ch.root !== last.root; chords.length = 0; chords.push({ off: 0, ch: last }, ...after.filter((c) => c.off > 0)); }
     if (chordal(mine[b])) {
       const grips = []; for (const g of gripsOf(mine[b])) { const pcs = [...new Set(g.map((x) => x.p % 12))]; if (pcs.length < 3) continue; const t = g[0].t - b * bpb, off = t < 0.6 ? 0 : clamp(Math.round(t * 2) / 2, 0, bpb - 0.5), ch = readGrip(g, pcs, named, key, keyPcs); if (ch && grips[grips.length - 1]?.ch.root !== ch.root) grips.push({ off, ch }); }
       if (grips.length) {
-        if (grips[0].off > 0 && grips[0].ch.root !== last.root) grips.unshift({ off: 0, ch: last });
+        // (chops on two and four are the bar's chord all bar; a first grip later than that, or one that ends a held chord, is a change)
+        const rung = you.some((x) => x.t < o0 - LEAN && x.t > o0 - 3 * bpb && x.t + x.d > o0 + 0.5) || mine[b][0].t < o0 + grips[0].off - 0.3;
+        if (grips[0].off > (rung ? 0 : 1) && grips[0].ch.root !== last.root) grips.unshift({ off: 0, ch: last });
         grips[0].off = 0; const at = (list, off) => { let c = list[0].ch; for (const x of list) if (x.off <= off) c = x.ch; return c; };
         heard = [0, bpb / 2].some((o) => at(grips, o).root !== at(chords, o).root); chords.length = 0; chords.push(...grips);
       }
+    }
+    // a chord picked one note at a time says as much: the bar's notes are a chord from around here with its root at the
+    // bottom, and not the one on the chart
+    else if (total && !still) {
+      const pcs = [...w.keys()].filter((x) => w[x] > total * 0.08), low = mine[b].reduce((a, x) => (x.p < a.p ? x : a)), off = pcs.filter((x) => !chords.some((c) => c.ch.pcs.includes(x))).length;
+      if (pcs.length === 3 && off && low.t < o0 + 1) { const ch = [...named, ...keyPcs.flatMap((x) => ['', 'm'].map((q) => parseChord(['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'][x] + q, key)))].find((c) => c && c.root === low.p % 12 && pcs.every((x) => c.pcs.includes(x))); if (ch) { heard = true; chords.length = 0; chords.push({ off: 0, ch }); } }
     }
     last = chords[chords.length - 1].ch;
     const ons = []; for (const x of mine[b]) if (!ons.length || x.t - ons[ons.length - 1].t > 0.09) ons.push({ t: x.t, v: x.v, n: 1 }); else { const o = ons[ons.length - 1]; o.v = Math.max(o.v, x.v); o.n++; }
@@ -241,7 +252,19 @@ function placeTakes(J, F, cast, L) {
   }
   // the same part of the song comes in the order you played it (the last chorus stays last)
   for (const role of ['verse', 'chorus']) { const at = spots.filter((x) => x.role === role && !x.last), sorted = at.map((x) => ({ take: x.take, src: x.src })).sort((a, b) => a.src[0] - b.src[0]); at.forEach((x, i) => Object.assign(x, sorted[i])); }
+  // ... unless the second verse would then be the smaller one: a song goes up
+  const vs = spots.filter((x) => x.role === 'verse'), hot = (x) => mean(x.take.map((u) => u.e));
+  if (vs.length > 1 && hot(vs[0]) > hot(vs.at(-1)) + 0.1) { const up = vs.map((x) => ({ take: x.take, src: x.src })).sort((a, b) => hot(a) - hot(b)); vs.forEach((x, i) => Object.assign(x, up[i])); }
   return used;
+}
+
+// The hook: the four bars at the top of a phrase in the last chorus where your top line says most. The intro gives it away,
+// and it comes back on its own at the end
+const topLine = (ns) => gripsOf(ns).map((g) => g.reduce((a, x) => (x.p > a.p ? x : a)));
+function findHook(J, R, L) {
+  const last = L.list.find((s) => s.last), tries = []; if (J.audio || !last?.src || J.n < 8) return null;
+  for (let i = 0; i + 4 <= last.src.length; i += 4) { const src = last.src.slice(i, i + 4), line = src.flatMap((b) => topLine(R.bars[b].mine)), kinds = new Set(line.map((n) => n.p)).size; if (line.length >= 4 && kinds >= 3 && R.bars[src[0]].playing) tries.push([src, Math.min(12, line.length) + 2 * Math.min(6, kinds) + (i ? 0 : 3)]); }
+  return tries.sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 }
 
 /* ------------------------------------------------------------------------------------------ the band, re-arranged */
@@ -311,23 +334,25 @@ function arrangeBand(J, R, F, L, seed) {
   let at = 0, prevPad = null;
   const verse = L.list.find((x) => x.role === 'verse'), last = L.list.find((x) => x.last);
   for (const [si, s] of L.list.entries()) {
-    s.at = at; if (s.role === 'intro') { const v = verse.src; s.src = v.slice(v.length >= s.bars ? v.length - s.bars : 0).slice(0, s.bars); while (s.src.length < s.bars) s.src.push(v[s.src.length % v.length]); s.mine = false; } else if (s.role === 'ending') continue; else s.mine = s.take.some((u) => u.play > 0);
+    s.at = at; if (s.role === 'intro') { const v = L.hook || verse.src; s.src = L.hook ? v.slice(0, s.bars) : v.slice(v.length >= s.bars ? v.length - s.bars : 0).slice(0, s.bars); while (s.src.length < s.bars) s.src.push(v[s.src.length % v.length]); s.mine = false; } else if (s.role === 'ending') continue; else if (s.role !== 'tag') s.mine = s.take.some((u) => u.play > 0);
     const nth = L.list.slice(0, si).filter((x) => x.role === s.role).length, next = L.list[si + 1];
     for (let i = 0; i < s.bars; i++) {
       const brk0 = s.role === 'bridge', want = bars[s.src[i]], b = at + i, half = i < s.bars / 2, end = i === s.bars - 1, hot = s.role === 'chorus';
       for (const c of want.chords) chordsAt.push({ beat: b * bpb + c.off, name: c.ch.name, ch: c.ch });
       // the drums
       const unit = brk0 && s.take[Math.floor(i / F.U)], d = unit?.bare ? want : source('drums', want, i, hot), quiet = s.role === 'verse' && nth === 0, brk = s.role === 'bridge';
-      const inBreak = brk && half && s.bars >= 4;
+      const tag = s.role === 'tag', inBreak = (brk && half && s.bars >= 4) || tag, second = s.role === 'verse' && nth > 0, climb = brk && !half ? 0.85 + (0.3 * (i - s.bars / 2 + 1)) / (s.bars / 2) : 1;
       if (!(s.role === 'intro' && half && s.bars >= 4 && J.style !== 'reggae')) take('drums', d, want, b, (n) => {
         if (CRASH.has(n.p) && !(hot && i === 0)) return null;                                    // (crashes are the arrangement's to give)
         if (inBreak && n.p !== 36 && !HATS.has(n.p) && n.p !== 51 && n.p !== 37) return null;     // the bridge drops to time and air
         if (inBreak) return n.p === 36 && n.t > 0.2 ? null : { ...n, v: n.v * 0.75 };
         if (quiet && half) return n.p === 46 ? { ...n, p: 42, v: n.v * 0.8 } : n.p === 40 ? null : { ...n, v: n.v * 0.86 };
-        return { ...n, v: n.v * (hot ? (s.last ? 1.12 : 1.07) : s.role === 'intro' ? 0.85 : 0.94) };
+        return { ...n, v: n.v * (hot ? (s.last ? 1.12 : 1.07) : s.role === 'intro' ? 0.85 : 0.94) * climb };
       }); else if (i > 0 || s.bars < 4) take('drums', d, want, b, (n) => (HATS.has(n.p) || n.p === 51 || n.p === 70 ? { ...n, v: n.v * 0.8 } : null));
-      if (hot && st.lift) for (const k of st.lift[1]) if (k / 4 < bpb) out.drums.push({ p: st.lift[0], t: b * bpb + snap(k), d: 0.1, v: (k % 4 === 0 ? 0.5 : 0.4) * (0.94 + 0.12 * rand()) });
-      if (i === 0 && (hot || (nth > 0 && s.role === 'verse'))) { out.drums = out.drums.filter((n) => !(CRASH.has(n.p) && Math.abs(n.t - b * bpb) < 0.1) && !(HATS.has(n.p) && Math.abs(n.t - b * bpb) < 0.06)); out.drums.push({ p: 49, t: b * bpb, d: 1, v: hot ? 0.85 : 0.6 }); if (!out.drums.some((n) => n.p === 36 && Math.abs(n.t - b * bpb) < 0.1)) out.drums.push({ p: 36, t: b * bpb, d: 0.2, v: 0.85 }); }
+      if (hot && st.lift) for (const k of s.last ? [0, 2, 4, 6, 8, 10, 12, 14] : st.lift[1]) if (k / 4 < bpb) out.drums.push({ p: st.lift[0], t: b * bpb + snap(k), d: 0.1, v: (k % 4 === 0 ? 0.5 : 0.4) * (0.94 + 0.12 * rand()) });
+      if (s.last && ['funk', 'pop', 'reggae'].includes(J.style)) for (const k of [4, 12]) if (k / 4 < bpb) out.drums.push({ p: 39, t: b * bpb + k / 4, d: 0.1, v: 0.6 });
+      if (second && J.style !== 'jazz') for (const k of [2, 6, 10, 14]) if (k / 4 < bpb) out.drums.push({ p: 70, t: b * bpb + snap(k), d: 0.1, v: 0.32 * (0.94 + 0.12 * rand()) });
+      if (i === 0 && (hot || second || tag)) { out.drums = out.drums.filter((n) => !(CRASH.has(n.p) && Math.abs(n.t - b * bpb) < 0.1) && !(HATS.has(n.p) && Math.abs(n.t - b * bpb) < 0.06)); out.drums.push({ p: 49, t: b * bpb, d: 1, v: hot ? 0.85 : 0.6 }); if (!out.drums.some((n) => n.p === 36 && Math.abs(n.t - b * bpb) < 0.1)) out.drums.push({ p: 36, t: b * bpb, d: 0.2, v: 0.85 }); }
       if (s.last && s.bars >= 8 && i === s.bars / 2) out.drums.push({ p: 57, t: b * bpb, d: 1, v: 0.75 });
       // a fill into the next section, unless the drummer already played one there
       const busy = d.band.drums.filter((n) => [41, 43, 45, 47, 48, 50].includes(n.p) || (n.p === 38 && n.t - d.b * bpb > bpb - 1.05)).length >= 3;
@@ -341,14 +366,21 @@ function arrangeBand(J, R, F, L, seed) {
       if (!(s.role === 'intro' && half && s.bars >= 4)) { if (inBreak) for (const c of want.chords) out.bass.push({ p: nearestPitch(c.ch.root, 36, 28, 47), t: b * bpb + c.off, d: ((want.chords[want.chords.indexOf(c) + 1]?.off ?? bpb) - c.off) * 0.95, v: 0.6 }); else take('bass', source('bass', want, i, hot), want, b, (n) => ({ ...n, v: n.v * (hot ? 1.04 : 0.96) })); }
       // one comping part in verse one, both after; the bridge's first half leaves only what holds the chord
       for (const p of [lead, other]) {
+        if (tag && p === lead && !J.audio && chordal(want.mine) && out.bass.length) continue;    // (your chords are the harmony there)
         if (p === other && ((s.role === 'verse' && nth === 0) || s.role === 'intro' || inBreak)) continue;
-        take(p, source(p, want, i, hot && p === lead), want, b, (n) => ({ ...n, v: n.v * (hot ? 1.1 : inBreak ? 0.8 : 0.95) }));
+        take(p, source(p, want, i, hot && p === lead), want, b, (n) => ({ ...n, v: n.v * (hot ? 1.1 : inBreak ? 0.8 : 0.95) * climb }));
       }
-      // what holds the chords: the choruses, the bridge, the end of the last verse
-      if (st.pad && (hot || brk) && !(hot && nth === 0 && L.list.filter((x) => x.role === 'chorus').length > 2 && half)) want.chords.forEach((c, k) => { const v = voice(c.ch.pcs.slice(0, 4), [55, 76], prevPad); prevPad = v; const len = (want.chords[k + 1]?.off ?? bpb) - c.off; for (const p of v) extra.pad.push({ p, t: b * bpb + c.off, d: len * 0.98, v: hot ? 0.55 : 0.42 }); });
-      if (st.horns && hot) { const c = (off) => voice([...new Set([chordOf(want, off).root, ...chordOf(want, off).pcs])].slice(0, 4), [58, 77], prevPad), hits = i % 4 === 3 ? [[2, 0.3, 0.7], [shuffle ? 2.667 : 2.5, 1.2, 0.8]] : i % 2 === 0 ? [[0, 0.3, 0.75]] : []; for (const [t, d2, v] of hits) { const ps = c(t); prevPad = ps; for (const p of ps) extra.horns.push({ p, t: b * bpb + t, d: d2, v }); } }
+      // what holds the chords: the choruses, the bridge, the second half of a second verse
+      if (st.pad && (hot || brk || tag || (second && !half)) && !(hot && nth === 0 && L.list.filter((x) => x.role === 'chorus').length > 2 && half)) want.chords.forEach((c, k) => { const v = voice(c.ch.pcs.slice(0, 4), [55, 76], prevPad); prevPad = v; const len = (want.chords[k + 1]?.off ?? bpb) - c.off; for (const p of v) extra.pad.push({ p, t: b * bpb + c.off, d: len * 0.98, v: hot ? 0.55 : 0.42 }); });
+      if (st.horns && (hot || (second && i % 4 === 3))) { const c = (off) => voice([...new Set([chordOf(want, off).root, ...chordOf(want, off).pcs])].slice(0, 4), [58, 77], prevPad), hits = i % 4 === 3 ? [[2, 0.3, 0.7], [shuffle ? 2.667 : 2.5, 1.2, 0.8]] : i % 2 === 0 ? [[0, 0.3, 0.75]] : []; for (const [t, d2, v] of hits) { const ps = c(t); prevPad = ps; for (const p of ps) extra.horns.push({ p, t: b * bpb + t, d: d2, v }); } }
     }
     at += s.bars;
+  }
+  // a breath before the two entrances that matter: the band clears out from under the fill, a beat before verse one, two
+  // before the last chorus
+  for (const [s, len] of [[L.list.find((x) => x.role === 'verse'), 1], [last, bpb >= 4 ? 2 : 1]]) {
+    const z = s.at * bpb, a = z - len; if (s.at < 2) continue;
+    for (const [k, ns] of [...PARTS.slice(1).map((p) => [p, out[p]]), ...Object.entries(extra)]) { const left = ns.filter((n) => n.t < a - 0.05 || n.t >= z - 0.05); for (const n of left) if (n.t < a && n.t + n.d > a) n.d = Math.max(0.05, a - n.t); if (out[k]) out[k] = left; else extra[k] = left; }
   }
   // the ending: everyone on the one, once, and it rings
   const E = L.list.at(-1), lastBar = bars[last.src.at(-1)], tonic = R.key ? parsePc(R.key.root) : chordOf(bars[last.src[0]]).root;
@@ -365,6 +397,22 @@ function arrangeBand(J, R, F, L, seed) {
   for (const p of PARTS) { const seen = new Map(); out[p] = out[p].sort((a, b) => a.t - b.t || a.p - b.p).filter((n) => { const k = n.p, x = seen.get(k); if (x != null && n.t - x < 0.04) return false; seen.set(k, n.t); return true; }); }
   out.bass.forEach((n, i) => { const m = out.bass[i + 1]; if (m && n.t + n.d > m.t && m.t > n.t + 0.03) n.d = Math.max(0.05, m.t - n.t); });
   return { out, extra, chordsAt, bars: at + 2, lead, other, did, style: st };
+}
+
+// The last word on harmony is what your hands were on: under a chord you hold, a band note a semitone from one of yours
+// that isn't in your chord either moves to the nearest note that is
+function yieldTo(B, mine) {
+  const grips = gripsOf(mine.slice().sort((a, b) => a.t - b.t)).filter((g) => new Set(g.map((n) => n.p % 12)).size >= 3).map((g) => ({ a: g[0].t, z: median(g.map((n) => n.t + n.d)), pcs: [...new Set(g.map((n) => n.p % 12))] }));
+  let moved = 0;
+  for (const [part, ns] of [...PARTS.slice(1).map((p) => [p, B.out[p]]), ...Object.entries(B.extra)]) for (const n of ns) {
+    const pc = n.p % 12, hit = grips.find((g) => Math.min(g.z, n.t + n.d) - Math.max(g.a, n.t) > Math.min(0.3, n.d * 0.6) && !g.pcs.includes(pc) && g.pcs.some((x) => [1, 11].includes((x - pc + 12) % 12)));
+    if (!hit) continue;
+    // (held over from before your change: let go at the change instead)
+    if (n.t < hit.a - 0.3) { n.d = Math.max(0.05, hit.a - n.t); moved++; continue; }
+    n.p = hit.pcs.map((x) => nearestPitch(x, n.p, part === 'bass' ? 28 : 40, part === 'bass' ? 55 : 88)).sort((x, y) => Math.abs(x - n.p) - Math.abs(y - n.p))[0]; moved++;
+  }
+  for (const k of ['keys', 'guitar']) { const seen = new Set(); B.out[k] = B.out[k].filter((n) => { const id = Math.round(n.t * 32) + ':' + n.p; return !seen.has(id) && seen.add(id); }); }
+  return moved;
 }
 
 /* ------------------------------------------------------------------------------------------ your take */
@@ -433,7 +481,7 @@ function placeAudio(J, runs, T, songBars) {
 // PHRASE is the phrase's own energy at power 2 and its velocity. OVER is where the song sits each part against its
 // level under you in the jam: you forward, the comping back. Real parts land within about 2 LU of it.
 const TOUCH = { 'core.ep': 2.9, 'core.piano': 3.8, 'core.grand': 3, 'core.upright': 3, 'core.organ': 0.6, 'core.guitar': 2, 'core.eguitar': 3, 'core.bassguitar': 1.2, 'core.ebass': 0.7, 'core.bass': 1.2, 'core.drumroom': 1.6, 'core.drums': 1.5 };
-const PHRASE = { drums: [1.25, 0.65], bass: [-2.39, 0.75], keys: [1.13, 0.6], guitar: [-3.26, 0.6], you: [0.38, 0.65] }, OVER = { you: 3, drums: 0.5, bass: 1.5, keys: 0, guitar: -1 };
+const PHRASE = { drums: [1.25, 0.65], bass: [-2.39, 0.75], keys: [1.13, 0.6], guitar: [-3.26, 0.6], you: [0.38, 0.65] }, OVER = { you: 2.2, drums: 1.5, bass: 2, keys: 0.5, guitar: -0.5 };
 function louder(part, notes, spb, bpb, gear = {}) {
   if (!notes.length) return -60;
   const k = (gear.inserts || []).some((x) => /^amp\./.test(x.device)) ? 1 : TOUCH[gear.device] ?? 2, live = new Set(notes.map((n) => Math.floor(n.t / bpb))).size * bpb * spb, [e, v] = PHRASE[part];
@@ -448,9 +496,14 @@ export function sessionToSong(session, { seed = 1, assets = null } = {}) {
   if (never) L.list = L.list.map((s) => ({ ...s, name: s.name }));
   // an ending you called: the bar the band hit together is the song's, with what you played on it
   const E = L.list.at(-1), hit = endBar(J, R, ending); if (hit != null && !never) E.src = hit + 1 < J.n ? [hit, hit + 1] : [hit];
+  L.hook = never ? null : findHook(J, R, L);
+  // no ending called: the band falls away, the first two bars of the hook come round once more, and then the last hit
+  const lastC = L.list.find((s) => s.last), bye = (L.hook || lastC.src || []).slice(0, 2);
+  if (!never && hit == null && J.n >= 12 && bye.length === 2 && bye.some((b) => R.bars[b].playing)) L.list.splice(-1, 0, { role: 'tag', name: 'Tag', src: bye, bars: 2, mine: true });
   const B = arrangeBand(J, R, F, L, seed), runs = never ? [] : runsOf(J, L), T = tempoOf(J, L, runs, B.bars), spb = 60 / T.tempo;
   const rig = session?.rig?.drums?.device ? session.rig : rigFor(J.style, { player: J.audio ? 'audio' : 'keys', light: true }), r0 = rigFor(J.style, { player: J.audio ? 'audio' : 'keys', light: true });
   const mine = J.audio ? { clips: placeAudio(J, runs, T, B.bars), tidied: 0, most: 0 } : placeNotes(J, runs, B.bars);
+  if (!J.audio) yieldTo(B, mine.clips.flatMap((c) => c.notes.map((n) => ({ ...n, t: n.t + c.start, d: Math.min(n.d, c.length - n.t) }))));
   const P = build(J, R, L, B, T, { rig, r0, mine, never, spb });
   const plan = { bars: B.bars, seconds: P.seconds, tempo: T.tempo, tempoFrom: T.range.map(r1), chords: B.chordsAt.map(({ beat, name }) => ({ beat, name })), unused: 0, tidied: mine.tidied,
     sections: L.list.map((s) => ({ name: s.name, role: s.role, bar: s.at + 1, bars: s.bars, from: s.src && (s.mine || s.role === 'ending') && !never ? spans(s.src) : [], bandFrom: s.src ? spans(s.src) : [], chords: s.src && s.role !== 'ending' ? wordsOf(s.src.map((b) => R.bars[b])) : [B.chordsAt.at(-1).name] })) };
@@ -475,12 +528,18 @@ function build(J, R, L, B, T, { rig, r0, mine, never, spb }) {
   const loud = L.list.filter((s) => s.role === 'chorus'), inLoud = (n) => loud.some((s) => n.t >= s.at * bpb - LEAN && n.t < (s.at + s.bars) * bpb - LEAN);
   const G = (part, notes, gear) => { const hot = notes.filter(inLoud); return r1(clamp((gear.gain || 0) + clamp(OVER[part] - louder(part, hot.length ? hot : notes, spb, bpb, gear), -8, 8), -24, 8)); };
   const lane = (points) => ({ points: points.map(([t, v, c]) => ({ t: r4(Math.max(0, t)), v: r1(v), ...(c ? { c } : {}) })), by: HOUSE });
-  // a fader that sits back in the verses and comes up a beat before each chorus
-  const ride = (g, back) => { const p = [[0, g - back]]; for (const [i, s] of L.list.entries()) { const up = s.role === 'chorus' || s.role === 'ending', was = L.list[i - 1] && (L.list[i - 1].role === 'chorus' || L.list[i - 1].role === 'ending'); if (i && up !== !!was) p.push([s.at * bpb - (up ? 1 : 0.01), g - (up ? back : 0)], [s.at * bpb, g - (up ? 0 : back)]); } return lane(p); };
+  // a fader that sits back in the verses, a little less in the second, climbs through the bridge, comes up a beat before
+  // each chorus and keeps its last bit for the last one
+  const seat = (s, i) => (s.last || s.role === 'ending' ? 0 : s.role === 'chorus' ? 0.25 : s.role === 'verse' && L.list.slice(0, i).some((x) => x.role === 'verse') ? 0.8 : s.role === 'tag' ? 0.7 : 1);
+  const ride = (g, back) => { const p = []; let v = g; L.list.forEach((s, i) => { const to = g - back * seat(s, i), t = s.at * bpb; if (i) p.push([t - (to > v ? 1 : 0.01), v]); p.push([t, to]); v = to; if (s.role === 'bridge') { v = g - back * 0.4; p.push([t + (s.bars * bpb) / 2, to], [t + s.bars * bpb - 1.01, v]); } }); return lane(p); };
   const you = rig.you?.inserts || rig.you?.device ? rig.you : r0.you, by = J.player.standIn ? HOUSE : 'you';
   // your fader, ridden by section: a little under half of the difference to the choruses back, so a soft verse is still heard, and never
-  // so far up that the choruses don't stand at least 1.8 dB over it
-  const db = (b) => 20 * Math.log10(R.rec[b].rms + 1e-5), follow = (g, notes) => { const e = L.list.map((s) => (!s.mine ? null : J.audio ? mean(s.src.filter((b) => db(b) > -50).map(db)) : louder('you', notes.filter((n) => n.t >= s.at * bpb - LEAN && n.t < (s.at + s.bars) * bpb - LEAN), spb, bpb, you))), ref = L.list.map((s, i) => (s.role === 'chorus' ? e[i] : null)).filter((x) => x != null && x > -50), mid = ref.length ? mean(ref) : 0, p = []; L.list.forEach((s, i) => { const d = !ref.length || e[i] == null || e[i] <= -50 ? 0 : clamp(s.role === 'chorus' ? (mid - e[i]) * 0.45 : Math.min((mid - e[i]) * 0.45, mid - e[i] - 1.8), -2.5, 3); if (i) p.push([s.at * bpb - 0.5, p[p.length - 1][1]]); p.push([s.at * bpb, g + d]); }); return p.some((x) => Math.abs(x[1] - g) > 0.4) ? { auto: { gain: lane(p) } } : {}; };
+  // so far up that the choruses don't stand well over it (4 dB as the velocities
+  // read, less as it renders: a driven sound evens out how hard you played)
+  const db = (b) => 20 * Math.log10(R.rec[b].rms + 1e-5), follow = (g, notes) => { const e = L.list.map((s) => (!s.mine ? null : J.audio ? mean(s.src.filter((b) => db(b) > -50).map(db)) : louder('you', notes.filter((n) => n.t >= s.at * bpb - LEAN && n.t < (s.at + s.bars) * bpb - LEAN), spb, bpb, you))), ref = L.list.map((s, i) => (s.role === 'chorus' ? e[i] : null)).filter((x) => x != null && x > -50), mid = ref.length ? mean(ref) : 0, p = []; L.list.forEach((s, i) => { const d = !ref.length || e[i] == null || e[i] <= -50 ? 0 : s.role === 'tag' ? -2 : clamp(s.role === 'chorus' ? (mid - e[i]) * 0.45 : Math.min((mid - e[i]) * 0.35, mid - e[i] - 4), -3, 3); if (i) p.push([s.at * bpb - 0.5, p[p.length - 1][1]]); p.push([s.at * bpb, g + d]); }); return p.some((x) => Math.abs(x[1] - g) > 0.4) ? { auto: { gain: lane(p) } } : {}; };
+  // where you play the chorus no harder than the verse, the band has to make the difference
+  const part = (role) => { const x = J.audio ? [] : mine.clips.flatMap((c) => c.notes.map((n) => ({ ...n, t: n.t + c.start }))).filter((n) => L.list.some((s) => s.role === role && n.t >= s.at * bpb - LEAN && n.t < (s.at + s.bars) * bpb - LEAN)); return x.length ? louder('you', x, spb, bpb, you) : null; };
+  const pv = part('verse'), pc = part('chorus'), more = never || pv == null || pc == null ? 0.8 : clamp(0.6 * (3 - (pc - pv)), 0, 2.4);
   if (!never && mine.clips.length) {
     // a recording is trimmed to the level the rig's amp was set for (rigs.js: about -18 LUFS in), so it breaks up as it should
     const trim = J.audio && R.rec ? r1(clamp(-18 - (median(L.list.filter((x) => x.mine && x.role === 'chorus').flatMap((x) => x.src.filter((b) => db(b) > -50).map(db))) || -18), -12, 12)) : 0;
@@ -492,29 +551,41 @@ function build(J, R, L, B, T, { rig, r0, mine, never, spb }) {
     if (p === 'drums') inserts.push({ device: 'core.drumbus', params: { attack: 5, squash: 0.3, comp_attack: 25, comp_release: 180, drive: 0.1, mix: 0.8 }, on: true, by: HOUSE });
     // the bass gives way to the kick for a moment, so both are heard
     if (p === 'bass') inserts.push({ device: 'core.ducker', params: { mode: 0, depth: 3, attack: 2, hold: 10, release: 110, thresh: -30, key_lo: 30, key_hi: 150 }, on: true, by: HOUSE, key: { track: 't_drums' } });
-    tracks.push({ id: `t_${p}`, name: NAME[p], kind: 'instrument', instrument: { device: gear.device, params: { ...gear.params } }, inserts, gain: g, pan: gear.pan || 0, by: HOUSE, clips: cut(ns, NAME[p]), ...(p === 'drums' ? { auto: { gain: ride(g, 2.2) } } : p === 'bass' ? { auto: { gain: ride(g, 1.8) } } : { auto: { gain: ride(g, 2.4) } }) });
+    tracks.push({ id: `t_${p}`, name: NAME[p], kind: 'instrument', instrument: { device: gear.device, params: { ...gear.params } }, inserts, gain: g, pan: gear.pan || 0, by: HOUSE, clips: cut(ns, NAME[p]), ...(p === 'drums' ? { auto: { gain: ride(g, 2.2 + more) } } : p === 'bass' ? { auto: { gain: ride(g, 1.8 + more) } } : { auto: { gain: ride(g, 2.4 + more) } }) });
   }
   const air = () => ({ device: 'core.verb', params: { size: 0.6, decay: 2.2, mix: 0.22, lowcut: 300 }, on: true, by: HOUSE });
-  if (B.extra.pad.length) { const [name, device, params] = B.style.pad, g = PAD_GAIN[device] ?? -14; extras.push(name.toLowerCase()); tracks.push({ id: 't_pad', name, kind: 'instrument', instrument: { device, params: { ...params } }, inserts: [{ device: 'core.eq', params: { hp: 260, midf: 2000, mid: -2, q: 0.7 }, on: true, by: HOUSE }, { device: 'core.width', params: { width: 1.3 }, on: true, by: HOUSE }], gain: g, pan: 0, by: HOUSE, clips: cut(B.extra.pad, name), auto: { gain: lane(L.list.flatMap((s) => (s.role === 'bridge' ? [[s.at * bpb, g - 4], [(s.at + s.bars) * bpb - 0.01, g + 1]] : s.role === 'chorus' ? [[s.at * bpb, g - (s.last ? 0 : 1.5)], [(s.at + s.bars) * bpb - 0.01, g]] : s.role === 'ending' ? [[s.at * bpb, g], [end, g - 6]] : []))) } }); }
+  if (B.extra.pad.length) { const [name, device, params] = B.style.pad, g = PAD_GAIN[device] ?? -14; extras.push(name.toLowerCase()); tracks.push({ id: 't_pad', name, kind: 'instrument', instrument: { device, params: { ...params } }, inserts: [{ device: 'core.eq', params: { hp: 260, midf: 2000, mid: -2, q: 0.7 }, on: true, by: HOUSE }, { device: 'core.width', params: { width: 1.3 }, on: true, by: HOUSE }], gain: g, pan: 0, by: HOUSE, clips: cut(B.extra.pad, name), auto: { gain: lane(L.list.flatMap((s) => (s.role === 'verse' ? [[s.at * bpb, g - 5], [(s.at + s.bars) * bpb - 0.01, g - 3]] : s.role === 'tag' ? [[s.at * bpb, g - 3]] : s.role === 'bridge' ? [[s.at * bpb, g - 4], [(s.at + s.bars) * bpb - 0.01, g + 1]] : s.role === 'chorus' ? [[s.at * bpb, g - (s.last ? 0 : 1.5)], [(s.at + s.bars) * bpb - 0.01, g]] : s.role === 'ending' ? [[s.at * bpb, g], [end, g - 6]] : []))) } }); }
   if (B.extra.horns.length) { extras.push('horns'); tracks.push({ id: 't_horns', name: 'Horns', kind: 'instrument', instrument: { device: 'core.brass', params: { horn: 0, players: 1, bite: 0.6, scoop: 0.25, breath: 0.3, vibrato: 0.1, attack: 0.02, release: 0.1 } }, inserts: [{ device: 'core.eq', params: { hp: 220 }, on: true, by: HOUSE }, air()], gain: PAD_GAIN.horns, pan: -0.15, by: HOUSE, clips: cut(B.extra.horns, 'Horns') }); }
-  // a double: the last chorus has your part again, on another sound an octave away, tucked under
+  // the hook's own sound: your top line, quoted in the intro before you come in and tucked under you at the top of each
+  // chorus; the last chorus has all of your part on it, an octave away
   const last = L.list.find((s) => s.last);
   if (!J.audio && !never && mine.clips.length) {
-    const a = last.at * bpb, z = a + last.bars * bpb, ns = mine.clips.flatMap((c) => c.notes.map((n) => ({ ...n, t: n.t + c.start }))).filter((n) => n.t >= a - LEAN && n.t < z - LEAN), up = median(ns.map((n) => n.p)) < 70 ? 12 : 0, dev = J.player.sound?.device === 'core.mallets' ? 'core.ep' : 'core.mallets';
-    if (ns.length) { extras.push('double'); tracks.push({ id: 't_double', name: 'Double', kind: 'instrument', instrument: { device: dev, params: dev === 'core.ep' ? { voice: 0, trem: 0.1 } : DOUBLE[J.style] || DOUBLE.pop }, inserts: [{ device: 'core.eq', params: { hp: 250 }, on: true, by: HOUSE }, air()], gain: r1(PAD_GAIN.double - clamp(louder('you', ns, spb, bpb), -4, 6)), pan: 0.25, by: HOUSE, double: undefined, clips: [{ id: 'c', kind: 'notes', start: a, length: last.bars * bpb, by: HOUSE, name: `Double: ${last.name.toLowerCase()}`, notes: nid(ns.map((n) => ({ ...n, p: Math.min(100, n.p + up), t: Math.max(0, n.t - a), v: n.v * 0.8 }))) }] }); }
+    const all = mine.clips.flatMap((c) => c.notes.map((n) => ({ ...n, t: n.t + c.start }))), within = (s, bars = s.bars) => all.filter((n) => n.t >= s.at * bpb - LEAN && n.t < (s.at + bars) * bpb - LEAN).map((n) => ({ ...n, t: Math.max(0, n.t - s.at * bpb) })), full = within(last);
+    const dev = J.player.sound?.device === 'core.mallets' ? 'core.ep' : 'core.mallets', clips = [];
+    if (full.length) {
+      const put = (s, ns, v) => { const up = median(ns.map((n) => n.p)) < 70 ? 12 : 0; if (ns.length) clips.push({ id: 'c', kind: 'notes', start: s.at * bpb, length: s.bars * bpb, by: HOUSE, name: `Double: ${s.name.toLowerCase()}`, notes: nid(ns.map((n) => ({ ...n, p: Math.min(100, n.p + up), v: clamp(n.v * v, 0.05, 1) }))) }); };
+      const intro = L.list[0], line = L.hook ? L.hook.slice(0, intro.bars).flatMap((b, i) => topLine(R.bars[b].mine).map((n) => ({ ...n, t: Math.max(0, n.t - b * bpb + i * bpb) }))) : [];
+      put(intro, line.filter((n) => n.t < intro.bars * bpb - 1).map((n) => ({ ...n, d: Math.min(n.d, intro.bars * bpb - 1 - n.t) })), 0.85); if (line.length) extras.push('hook');
+      const early = L.list.filter((s) => s.role === 'chorus' && !s.last); for (const s of early) put(s, topLine(within(s, Math.min(4, s.bars))), 1); if (early.some((s) => within(s, 4).length)) extras.push('tops');
+      put(last, full, 0.7); extras.push('double');
+      tracks.push({ id: 't_double', name: 'Double', kind: 'instrument', instrument: { device: dev, params: dev === 'core.ep' ? { voice: 0, trem: 0.1 } : DOUBLE[J.style] || DOUBLE.pop }, inserts: [{ device: 'core.eq', params: { hp: 250 }, on: true, by: HOUSE }, air()], gain: r1(PAD_GAIN.double - clamp(louder('you', full, spb, bpb), -4, 6)), pan: 0.25, by: HOUSE, clips });
+    }
   }
-  for (const t of tracks) { delete t.double; t.mute = false; t.solo = false; t.arm = false; }
+  for (const t of tracks) { t.mute = false; t.solo = false; t.arm = false; }
   const mapSecs = T.map ? T.map.anchors.at(-1).sec : end * spb;
   const project = createProject({ title: `${{ neosoul: 'Neo-soul', lofi: 'Lo-fi' }[J.style] || J.style[0].toUpperCase() + J.style.slice(1)} jam${R.key ? ` in ${R.key.root}${isMinorKey(R.key) ? ' minor' : ''}` : ''}`, tempo: T.tempo, meter: J.meter.slice(), key: R.key || { root: 'C', scale: 'major' }, tracks, loop: { on: false, start: 0, end },
     sections: L.list.map((s) => ({ id: 's', name: s.name, start: s.at * bpb, length: s.bars * bpb })), ...(T.map ? { tempoMap: T.map } : {}),
     ...(J.audio ? { assets: { [J.player.asset]: { kind: 'audio', name: 'Your take', ...(J.player.assetInfo || {}) } } } : {}),
-    master: { gain: 0, clip: 'clean', inserts: [{ device: 'core.comp', params: { threshold: -12, ratio: 1.6, attack: 30, release: 220, knee: 8, auto: 0, makeup: 0 }, on: true, by: HOUSE }, { device: 'core.limiter', params: { gain: MASTER_PUSH, ceiling: -1.2, release: 120 }, on: true, by: HOUSE }] } });
+    master: { gain: 0, clip: 'clean', inserts: [{ device: 'core.comp', params: { threshold: -12, ratio: 1.4, attack: 30, release: 220, knee: 8, auto: 0, makeup: 0 }, on: true, by: HOUSE }, { device: 'core.limiter', params: { gain: MASTER_PUSH, ceiling: -1.2, release: 120 }, on: true, by: HOUSE }] } });
   project.meta.authors = { [HOUSE]: { kind: 'house' }, ...(by === 'you' ? { you: { kind: 'human' } } : {}) };
   let k = 0; for (const t of project.tracks) for (const c of t.clips) c.id = `c_${k++}`;
   return { project: cleanProject(stableIds(project, `liveband:${J.style}:${J.n}:${J.you.length}`)), extras, seconds: mapSecs };
 }
-const PAD_GAIN = { 'core.strings': -8, 'core.pad': -9, 'core.organ': -10, horns: -12, double: -8 }, MASTER_PUSH = 1;
+const PAD_GAIN = { 'core.strings': -8, 'core.pad': -9, 'core.organ': -10, horns: -9, double: -4 }, MASTER_PUSH = 1;
 const DOUBLE = { funk: { }, pop: { } };
+
+// The summary alone, for a screen or an agent that only wants to say what was done
+export const summaryLines = (session, opts) => sessionToSong(session, opts).summary;
 
 /* ------------------------------------------------------------------------------------------ what was done, in words */
 function tell(J, R, F, L, B, T, { cast, mine, plan, never, hit, kept, extras }) {
@@ -524,16 +595,18 @@ function tell(J, R, F, L, B, T, { cast, mine, plan, never, hit, kept, extras }) 
   if (never) { out.push(`You sat this one out, so it is the band on its own: ${plan.bars} bars, ${time(plan.seconds)}, with room on top for you.`); out.push(`It goes ${shape}.`); } else {
     out.push(`${plan.bars} bars, ${time(plan.seconds)}, made from ${plural(J.n, 'bar')} of jam: ${shape}.`);
     out.push(cast.why === 'told' ? `The chorus is where you called it, ${where(chorus)}.` : cast.why === 'changes' ? `The chorus is ${where(chorus)}: other chords${mean(cast.chorus.map((u) => u.e)) > mean(cast.verse.map((u) => u.e)) + 0.1 ? ', and you lean in there' : ''}.` : cast.why === 'harder' ? `The chorus is ${where(chorus)}, where you played hardest.` : `You played one part all the way, so the band makes the chorus: it is your ${where(chorus)} with more under it.`);
-    const again = [...new Set(L.list.filter((s) => s.take && s.role !== 'intro').flatMap((s) => s.src))].length, total = sum(L.list.filter((s) => s.take).map((s) => s.src.length));
-    out.push(`Your part is as you played it${mine.tidied ? `, apart from ${plural(mine.tidied, 'late or early hit')} moved half way to the beat, ${Math.round((mine.most * 60000) / T.tempo)} ms at most` : ''}${total > again ? `; ${plural(total - again, 'bar')} of it come round twice` : ''}.${plan.unused ? ` ${plural(plan.unused, 'bar')} of the jam didn't make it.` : ''}`);
+    const times = new Map(); for (const b of L.list.filter((s) => s.mine && s.src).flatMap((s) => s.src)) times.set(b, (times.get(b) || 0) + 1); const again = [...times.values()].filter((x) => x > 1).length;
+    out.push(`Your part is as you played it${mine.tidied ? `, apart from ${plural(mine.tidied, 'late or early hit')} moved half way to the beat, ${Math.round((mine.most * 60000) / T.tempo)} ms at most` : ''}${again ? `; ${plural(again, 'bar')} of it ${again === 1 ? 'is' : 'are'} used more than once` : ''}.${plan.unused ? ` ${plural(plan.unused, 'bar')} of the jam didn't make it.` : ''}`);
   }
-  const one = NAME[B.lead].toLowerCase(), adds = extras.filter((x) => x !== 'double'), bits = [];
+  const one = NAME[B.lead].toLowerCase(), adds = extras.filter((x) => !['double', 'hook', 'tops'].includes(x)), v2 = L.list.filter((s) => s.role === 'verse')[1], also = [...B.extra.pad, ...B.extra.horns].some((n) => v2 && n.t >= v2.at * J.bpb && n.t < (v2.at + v2.bars) * J.bpb), bits = [];
   if (B.out[B.lead].length && B.out[B.other].length) bits.push(`only ${one}, bass and drums ${never ? 'in the first verse' : 'behind you in the first verse'}`);
-  if (adds.length) bits.push(`${adds[0] === 'horns' ? 'horns' : adds[0] === 'organ bed' ? 'an organ bed' : adds[0] === 'pad' ? 'a pad' : 'strings'} in the ${L.list.some((s) => s.role === 'bridge') && adds[0] !== 'horns' ? 'choruses and the bridge' : 'chorus'}`);
+  if (adds.length) bits.push(`${adds[0] === 'horns' ? 'horns' : adds[0] === 'organ bed' ? 'an organ bed' : adds[0] === 'pad' ? 'a pad' : 'strings'} in ${list([...(also ? ['verse 2'] : []), L.list.filter((s) => s.role === 'chorus').length > 1 ? 'the choruses' : 'the chorus', ...(L.list.some((s) => s.role === 'bridge') && adds[0] !== 'horns' ? ['the bridge'] : [])])}`);
   if (extras.includes('double')) bits.push(`your part doubled in the last chorus`);
+  if (extras.includes('hook')) out.push(`The intro quotes your top line from ${where({ src: L.hook.slice(0, L.list[0].bars) })} on ${J.player.sound?.device === 'core.mallets' ? 'electric piano' : 'mallets'} before you come in.`);
   if (bits.length) out.push(`${bits.length > 1 ? 'The band is thinned and thickened to give it a shape' : 'The arrangement'}: ${list(bits)}.`);
-  const br = L.list.find((s) => s.role === 'bridge'); if (br) out.push(`The bridge drops to time and long bass notes for ${plural(Math.ceil(br.bars / 2), 'bar')}, then the band comes back in.`);
+  const br = L.list.find((s) => s.role === 'bridge'); if (br) out.push(`The bridge drops to time and long bass notes for ${plural(Math.ceil(br.bars / 2), 'bar')}, then the band comes back in and climbs.`);
+  const tag = L.list.find((s) => s.role === 'tag'); if (tag) out.push(`After the last chorus the band falls away and ${where(tag)} of yours ${tag.src.length === 1 ? 'comes' : 'come'} round once more.`);
   if (T.range[1] / T.range[0] > 1.02) out.push(T.map ? `You moved between ${r1(T.range[0])} and ${r1(T.range[1])} BPM, and the song moves with you.` : `You moved between ${r1(T.range[0])} and ${r1(T.range[1])} BPM; the song sits at ${r1(T.tempo)}.`);
-  out.push(hit != null && !never ? `It ends on the hit you called, bar ${bar(hit)}, and rings.` : `It ends on ${B.chordsAt.at(-1).name}, everyone on the one, and rings.`);
+  out.push(hit != null && !never ? `It ends on the hit you called, bar ${bar(hit)}, and rings.` : `It ends on ${B.chordsAt.at(-1).name}, the band on the one together, and rings.`);
   return out;
 }

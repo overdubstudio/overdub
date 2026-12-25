@@ -10,7 +10,7 @@
 // The band moves over: with you at a keyboard the band's keys pick up something else, so two pianos never fight.
 //
 // light: nothing to download, so it starts at once. The full rig swaps in the sampled bass, guitar and pianos; `kits`
-// says which and how big (MB over the wire, as node tools/fetch-kits.js reports the packed file). The drums are the same in
+// says which and how big (MB over the wire, as node tools/fetch-kits.js reports the packed file). The drums are the same kits in
 // both: Gobo Kit and Studio A are synthesized and play every drum number in CONTRACT.md, and none of the sampled kits
 // has a tambourine, a shaker or a clap (Virtuosity Kit has no rim either), so a band on one would lose those hits.
 //
@@ -93,7 +93,7 @@ const GUITAR = {
 };
 // (an amp model is the dearest thing in the rig, about a seventh of a core on the machine that measured it, so the light
 // rig's band guitar goes without: a speaker's shape from one EQ, and a drive where the style wants dirt. Yours keeps its amp)
-const DIRT = { rock: { drive: 0.45, bias: 0.25, tone: 5000 }, blues: { drive: 0.25, bias: 0.3, tone: 5000 } };
+const DIRT = { rock: { drive: 0.45, bias: 0.25, tone: 5000 } };
 const YOUR_AMP = {
   funk: amp('amp.clean', { gain: 5, treble: 6.5 }), neosoul: amp('amp.dumble', { gain: 2.5, treble: 5.5, level: 8 }), rock: amp('amp.plexi', { gain: 5 }), blues: amp('amp.bassman', { gain: 6 }),
   pop: amp('amp.jangle', { gain: 5, level: 8 }), lofi: amp('amp.clean', { gain: 5, treble: 5, level: 8.5 }), jazz: amp('amp.clean', { gain: 4, treble: 4.5, level: 9.5 }), reggae: amp('amp.clean', { gain: 4.5, treble: 6 }),
@@ -114,14 +114,14 @@ export const LEVEL = {
 // the faders those targets came to (dB), by style: [light, full] for each part; you: { keys, guitar, audio }, each
 // [light, full]; beside: the band's keys when you are at a keyboard. Audio assumes an input recorded near -18 LUFS.
 const GAIN = {
-  funk: { you: {keys: [-0.9, -0.9], guitar: [-4.2, -0.9], audio: [-1.4, -1.4]}, drums: [-0.6, -0.6], bass: [-3.9, -0.1], keys: [-6.1, -6.1], guitar: [-6.2, 1.9], beside: [-5.7, -5.7] },
-  neosoul: { you: {keys: [-0.6, -0.6], guitar: [-3, -3.1], audio: [-4, -4]}, drums: [-1.1, -1.1], bass: [-4.2, -2.3], keys: [-3.5, -3.5], guitar: [-4.1, 0.8], beside: [-5.5, -5.5] },
-  rock: { you: {keys: [-2.2, -0.1], guitar: [0.3, -0.5], audio: [0.7, 0.7]}, drums: [-1.3, -1.3], bass: [-3.7, -0.4], keys: [-8.5, -8.5], guitar: [-3.1, 1.6], beside: [-6.6, -6.6] },
-  blues: { you: {keys: [-1.1, -2.3], guitar: [0.6, -0.8], audio: [-1.4, -1.4]}, drums: [-1.9, -1.9], bass: [-4.9, -2], keys: [-6.2, -6.2], guitar: [-5.1, 1], beside: [-6.2, -6.2] },
-  pop: { you: {keys: [-2, -0.4], guitar: [-3.2, -3.8], audio: [-4.4, -4.4]}, drums: [-1.5, -1.5], bass: [-4.4, -1.4], keys: [-4.8, -6.1], guitar: [-4.6, 1], beside: [-6.2, -6.2] },
-  lofi: { you: {keys: [-0.5, -0.5], guitar: [-2.3, -4.4], audio: [-6.9, -6.9]}, drums: [-2.9, -2.9], bass: [-2.6, -4.4], keys: [-3.9, -3.9], guitar: [-3.7, -0.6], beside: [-0.2, -10] },
-  jazz: { you: {keys: [-0.3, 1], guitar: [-1.5, -4.3], audio: [-7.1, -7.1]}, drums: [-3.6, -3.6], bass: [-5, -3.4], keys: [-2.6, -5.1], guitar: [-4, -0.5], beside: [-3.7, -3.7] },
-  reggae: { you: {keys: [-1.5, -2.2], guitar: [0.4, 1], audio: [0.2, 0.2]}, drums: [-1.4, -1.4], bass: [-4.9, -4.9], keys: [-6.6, -6.6], guitar: [-4.2, 3.9], beside: [-6.6, -6.6] },
+  funk: { you: {keys: [-0.9, -0.9], guitar: [-4.2, -0.9], audio: [-1.4, -1.4]}, drums: [-0.5, -0.6], bass: [-5, -0.1], keys: [-6.5, -6.1], guitar: [-6.2, 1.9], beside: [-6.4, -5.7] },
+  neosoul: { you: {keys: [-0.6, -0.6], guitar: [-3, -3.1], audio: [-4, -4]}, drums: [-1, -1.1], bass: [-4.8, -2.3], keys: [-3.9, -3.5], guitar: [-4.1, 0.8], beside: [-5.9, -5.5] },
+  rock: { you: {keys: [-2.2, -0.1], guitar: [0.3, -0.5], audio: [0.7, 0.7]}, drums: [-1.2, -1.3], bass: [-4.5, -0.4], keys: [-9.9, -8.5], guitar: [-3.1, 1.6], beside: [-7.7, -6.6] },
+  blues: { you: {keys: [-1, -2.3], guitar: [0.6, -0.8], audio: [-1.4, -1.4]}, drums: [-1.8, -1.9], bass: [-5.6, -2], keys: [-6.9, -6.2], guitar: [-4.1, 1], beside: [-6.9, -6.2] },
+  pop: { you: {keys: [-2, -0.4], guitar: [-3.2, -3.8], audio: [-4.4, -4.4]}, drums: [-1.4, -1.5], bass: [-5.3, -1.4], keys: [-5.7, -6.1], guitar: [-4.6, 1], beside: [-6.4, -6.2] },
+  lofi: { you: {keys: [-0.5, -0.5], guitar: [-2.3, -4.4], audio: [-6.9, -6.9]}, drums: [-2.9, -2.9], bass: [-3.3, -4.4], keys: [-4.1, -3.9], guitar: [-3.7, -0.6], beside: [-0.8, -10] },
+  jazz: { you: {keys: [-0.3, 1], guitar: [-1.5, -4.3], audio: [-7.1, -7.1]}, drums: [-3.6, -3.6], bass: [-5.7, -3.4], keys: [-3.4, -5.1], guitar: [-4, -0.5], beside: [-4.1, -3.7] },
+  reggae: { you: {keys: [-1.4, -2.2], guitar: [0.4, 1], audio: [0.2, 0.2]}, drums: [-1.4, -1.4], bass: [-5.7, -4.9], keys: [-7, -6.6], guitar: [-4.2, 3.9], beside: [-7, -6.6] },
 };
 
 export const LIVE_STYLES = Object.keys(DRUMS);
@@ -133,12 +133,15 @@ export function rigFor(style, { player = 'keys', light = false } = {}) {
   const K = KEYS[s], [di, tone, dynamics, bandAmp] = GUITAR[s];
   const axe = light ? { name: 'Guitar', device: 'core.guitar', params: di } : { name: 'Guitar', device: 'core.eguitar', params: { tone, dynamics } };
   const [size, decay, mix] = ROOM[s], room = verb(size, decay, mix);
-  const lead = atKeys ? { ...K.you[i], inserts: [eq({ hp: 60 }), room] }
+  // every device costs a laptop 1.5 to 2% of a core while you play, so the light rig keeps the inserts that are the sound
+  // (your room, the guitar's speaker) and leaves the tidying to where the parts are played; the drums skip the bleed too
+  const tidy = (x) => (light ? [] : [eq(x)]), kit = DRUMS[s];
+  const lead = atKeys ? { ...K.you[i], inserts: [...tidy({ hp: 60 }), room] }
     : { ...(who === 'audio' ? { device: null, params: {} } : { ...axe, params: light ? { ...di, mute: 0 } : { tone, dynamics: 100 } }), inserts: [YOUR_AMP[s], room] };
   const out = {
-    drums: { ...DRUMS[s], inserts: [], gain: g(G?.drums), pan: 0 },
-    bass: { ...BASS[s][i], inserts: [eq({ hp: 32, lowf: 250, midf: 300, mid: -2 })], gain: g(G?.bass), pan: 0 },
-    keys: { ...(atKeys ? K.beside : K.band)[i], inserts: [eq({ hp: 150, midf: 2000, mid: -2, q: 0.7 })], gain: g(atKeys ? G?.beside : G?.keys), pan: -0.3 },
+    drums: { ...kit, params: { ...kit.params, ...(light && kit.device === 'core.drumroom' ? { bleed: 0 } : {}) }, inserts: [], gain: g(G?.drums), pan: 0 },
+    bass: { ...BASS[s][i], inserts: tidy({ hp: 32, lowf: 250, midf: 300, mid: -2 }), gain: g(G?.bass), pan: 0 },
+    keys: { ...(atKeys ? K.beside : K.band)[i], inserts: tidy({ hp: 150, midf: 2000, mid: -2, q: 0.7 }), gain: g(atKeys ? G?.beside : G?.keys), pan: -0.3 },
     guitar: { ...axe, inserts: light ? [...(DIRT[s] ? [fx('core.drive', DIRT[s])] : []), eq({ hp: 190, midf: 2400, mid: 2, q: 0.8, highf: 3800, high: -5, lp: 5200 })] : [bandAmp, eq({ hp: 190, midf: 2200, mid: -1.5, q: 0.7 })], gain: g(G?.guitar), pan: 0.4 },
     you: { ...lead, name: 'You', gain: g(G?.you?.[who]), pan: 0 },
     // (a ceiling, not loudness: at a middling energy it does nothing, and it catches everyone landing at once)

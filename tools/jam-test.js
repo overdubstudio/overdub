@@ -78,7 +78,7 @@ const boot = async (opts = {}) => {
 
   // ---- it opens from its tab, and the song keeps playing across
   const tabs = await E(() => [...document.querySelectorAll('.ew-region-center > .ew-tabs [role=tab]')].map((t) => ({ name: t.textContent, shown: t.getClientRects().length > 0 })));
-  T.ok(tabs.map((t) => t.name).join(' ') === 'Arrange Jam' && tabs.every((t) => t.shown), `the center region shows two tabs: ${tabs.map((t) => t.name).join(', ')}`);
+  T.ok(tabs.map((t) => t.name).join(' ') === 'Arrange Jam Band' && tabs.every((t) => t.shown), `the center region shows three tabs: ${tabs.map((t) => t.name).join(', ')}`);
   // ... in the arranger's toolbar row, so they take no height from the song
   const row = await E(() => { const t = document.querySelector('.ew-region-center > .ew-tabs').getBoundingClientRect(), b = document.querySelector('.ar-bar').getBoundingClientRect(), add = document.querySelector('.ar-bar > *').getBoundingClientRect(); return { top: Math.round(t.top - b.top), bottom: Math.round(b.bottom - t.bottom), gap: Math.round(add.left - t.right) }; });
   T.ok(row.top === 0 && row.bottom >= 0 && row.gap >= 8, `the tabs sit in the arranger's toolbar row, before its first control (${row.gap} px clear), not in a row of their own`);

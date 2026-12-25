@@ -143,6 +143,7 @@ function mountGrid(el, app) {
   let paint = null;             // { mode: 'add'|'remove', v, cells: Map key -> {p,i} }
   let dirty = true, hover = null;
   let at = { p: null, i: 0 };   // the keyboard's square: its row's note, its step in the clip
+  let keyed = false;            // the squares are being used from the keyboard: the square is drawn, and Delete is its
   let barClip = null;
   const flash = flasher(1300);
   const bpb = () => music.beatsPerBar(store.get().meter);
@@ -385,13 +386,13 @@ function mountGrid(el, app) {
   }
   cellWrap.addEventListener('pointerdown', (e) => {
     if (!cur || e.button !== 0) return;
-    ui.state.focus = 'drumgrid';
+    ui.state.focus = 'drumgrid'; keyed = false;
     const r = cellWrap.getBoundingClientRect();
     const c = cellAt(e.clientX - r.left, e.clientY - r.top);
     if (!c) return;
     focusBar = clamp(c.bar, 0, bars() - 1);
     syncBar();
-    if (c.header) { dirty = true; return; }
+    if (c.header) { at.i = focusBar * spb(); dirty = true; return; }
     at = { p: c.p, i: c.i };
     if (e.pointerType === 'touch') {
       cancelHold();
@@ -508,11 +509,13 @@ function mountGrid(el, app) {
     else if (y + g.rh > main.scrollTop + main.clientHeight) main.scrollTop = y + g.rh - main.clientHeight;
   }
   function moveCell(dr, di) {
+    keyed = true;
     keepCell();
     at = { p: rows[clamp(rows.indexOf(at.p) + dr, 0, rows.length - 1)], i: clamp(at.i + di, 0, lastStep()) };
     keepCell(); sayCell();
   }
   function setCell(level) {
+    keyed = true;
     keepCell();
     const n = hitAt(), cells1 = new Map([[at.p + ':' + at.i, { p: at.p, i: at.i }]]);
     if (level && n) {
@@ -525,8 +528,20 @@ function mountGrid(el, app) {
     }
     sayCell();
   }
-  cellWrap.addEventListener('focus', () => { if (cur) { if (Math.floor(at.i / spb() / perPage) !== page) at.i = page * perPage * spb(); keepCell(); sayCell(); } });
-  cellWrap.addEventListener('blur', () => { dirty = true; });
+  // Delete on a square clears its hit; after a click on a bar's number or a square it clears the bar, as it always has
+  function deleteCell() {
+    if (!keyed) { clearBar(); return; }
+    if (hitAt()) setCell(false); else sayCell();
+  }
+  // (a click's focus moves nothing: the click said which bar; from the keyboard it's the bar last picked)
+  cellWrap.addEventListener('focus', () => {
+    keyed = !!cur && cellWrap.matches(':focus-visible');
+    if (!keyed) return;
+    ui.state.focus = 'drumgrid';
+    if (Math.floor(at.i / spb()) !== focusBar) at.i = focusBar * spb();
+    keepCell(); sayCell();
+  });
+  cellWrap.addEventListener('blur', () => { keyed = false; dirty = true; });
 
   const mine = () => ui.state.focus === 'drumgrid' && !!cur && ui.visible('drumgrid');
   const offs = [
@@ -539,8 +554,8 @@ function mountGrid(el, app) {
     ui.keys.add({ key: 'Enter', when: onCells, run: () => setCell(false), label: 'Add or clear the hit', group: 'Beat', first: true }),
     ui.keys.add({ key: 'Enter', mod: 'shift', when: onCells, run: () => setCell(true), label: 'Accent, hit or ghost', group: 'Beat', first: true }),
     ui.keys.add({ key: 'Escape', when: onCells, run: () => document.querySelector('.ar-scroll')?.focus(), label: 'Back to the arrangement', group: 'Beat', hidden: true }),
-    ui.keys.add({ key: 'Delete', when: onCells, run: () => { if (hitAt()) setCell(false); else sayCell(); }, label: 'Clear the hit', group: 'Beat' }),
-    ui.keys.add({ key: 'Backspace', when: onCells, run: () => { if (hitAt()) setCell(false); else sayCell(); }, label: 'Clear the hit', group: 'Beat', hidden: true }),
+    ui.keys.add({ key: 'Delete', when: onCells, run: deleteCell, label: 'Clear the hit', group: 'Beat' }),
+    ui.keys.add({ key: 'Backspace', when: onCells, run: deleteCell, label: 'Clear the hit', group: 'Beat', hidden: true }),
     ui.keys.add({ key: 'ArrowRight', when: mine, run: () => setPage(page + 1), label: 'Later bars', group: 'Beat' }),
     ui.keys.add({ key: 'ArrowLeft', when: mine, run: () => setPage(page - 1), label: 'Earlier bars', group: 'Beat' }),
     ui.keys.add({ key: 'KeyC', mod: 'mod', when: mine, run: copyBar, label: 'Copy the focused bar', group: 'Beat' }),
@@ -618,7 +633,7 @@ function mountGrid(el, app) {
       }
     }
     // the keyboard's square, while the squares have focus
-    if (document.activeElement === cellWrap && rows.includes(at.p) && !(cellWrap.matches(':focus') && !cellWrap.matches(':focus-visible'))) {
+    if (keyed && document.activeElement === cellWrap && rows.includes(at.p)) {
       const k = Math.floor(at.i / G.steps) - page * perPage;
       if (k >= 0 && k < G.nb) { g.strokeStyle = pal.accent2; g.lineWidth = 2; g.strokeRect(k * (G.barW + G.gap) + (at.i % G.steps) * G.cw + 1, G.head + rows.indexOf(at.p) * G.rh + 1, G.cw - 2, G.rh - 2); }
     }

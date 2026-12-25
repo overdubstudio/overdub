@@ -866,6 +866,22 @@ blocks.push(async (T) => {
   await press('ArrowUp');
   const f = await now();
   T.ok(/pr-scroll/.test(f.focus) && f.notes !== e.notes && /beat/.test(f.said) && f.said !== e.said, `edits: Esc goes back to the arrangement; a note picked in the next clip and moved up is said where it lands (${JSON.stringify([e.said, f.said])})`);
+  // a bar picked by its number with the mouse stays picked: Clear and Delete take that bar, not the keyboard's square
+  await E(() => { const t = overdub.store.get().tracks[0]; overdub.ui.select({ track: t.id, clip: t.clips[0].id }); overdub.ui.show('drumgrid'); overdub.drumgrid.setPage(0); });
+  await sleep(300);
+  const perBar = () => E(() => { const n = Array(8).fill(0); for (const x of overdub.store.get().tracks[0].clips[0].notes) n[Math.floor(x.t / 4 + 0.02)]++; return n; });
+  const box = await page.locator('.dg-cellwrap').boundingBox();
+  const was = await perBar(), bar2 = [box.x + (box.width / await E(() => overdub.drumgrid.perPage())) * 1.5, box.y + 6];
+  await page.locator('.dg-btn', { hasText: 'Copy' }).click();
+  await page.mouse.click(...bar2);
+  await page.locator('.dg-btn', { hasText: 'Clear' }).click();
+  const cleared = await perBar();
+  await press('ControlOrMeta+z');
+  await page.mouse.click(...bar2);
+  await press('Delete');
+  const deleted = await perBar();
+  const want = was.map((n, i) => (i === 1 ? 0 : n)).join();
+  T.ok(cleared.join() === want && deleted.join() === want, `edits: a bar picked by its number is the one Clear and Delete empty (${was} → ${cleared} and ${deleted})`);
   const names = await E(async () => { overdub.ui.show('mixer'); await new Promise((r) => setTimeout(r, 300)); return [...document.querySelectorAll('.mx-b')].map((x) => x.getAttribute('aria-label')); });
   T.ok(names.length > 3 && new Set(names).size === names.length, `edits: every mute, solo and arm in the mixer names its track (${names.slice(0, 3).join(' | ')})`);
   const errs = errors.filter((x) => !ignorable(x));

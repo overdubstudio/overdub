@@ -165,6 +165,7 @@ export function createShell(root, app) {
       if (phone() && layout.open.bottom && layout.bottomH > sheetMax() - 56) { layout.bottomH = sheetMax(); applyLayout(); }
       // tucked away, it comes back at the size it had (not the sliver it passed through on the way down)
       if (phone() && !layout.open.bottom) layout.bottomH = Math.max(splitV._keep, Math.round(window.innerHeight * 0.36));
+      delete lent.bottom;
       saveLayout();
     },
   });
@@ -241,7 +242,12 @@ export function createShell(root, app) {
     return (e && e.isTrusted && PERSON.test(e.type)) ? 'you' : (ui.state.actor || 'you');
   };
   // save: false opens or closes it for now without remembering (the workspace tidying up after a view change)
-  function setOpen(region, open, { save = true } = {}) {
+  // lend: true (a blank song's sheet on a phone, ui/start.js) is for now even when something else saves the layout:
+  // ui.giveBack(region) puts it back as it was, unless it was opened or closed by hand since
+  const lent = {};
+  ui.giveBack = (region) => { if (region in lent) { const was = lent[region]; delete lent[region]; if (layout.open[region] !== was) setOpen(region, was, { save: false }); } };
+  function setOpen(region, open, { save = true, lend = false } = {}) {
+    if (lend) { if (!(region in lent)) lent[region] = !!layout.open[region]; save = false; } else if (save) delete lent[region];
     // an empty pane (every panel in it put away, in the simple view) opening by hand or by key brings back its first
     // panel: B opens the Browser, signed by whoever reached (reacher, above)
     if (open && !layout.open[region] && region !== 'top' && ui.workspace) {
@@ -261,7 +267,7 @@ export function createShell(root, app) {
     try { const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); if (s) return { ...def, ...s, open: { ...def.open, ...(s.open || {}) }, tabs: { ...(s.tabs || {}) } }; } catch { /* fresh */ }
     return def;
   }
-  function saveLayout() { try { localStorage.setItem(STORE_KEY, JSON.stringify(layout)); } catch { /* private mode */ } }
+  function saveLayout() { try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...layout, open: { ...layout.open, ...lent } })); } catch { /* private mode */ } }
   if (window.innerWidth < 900) { layout.open.left = false; layout.open.right = false; applyLayout(); }
   // a phone's sheet starts just under half the screen, so the arrangement stays in view (drag it taller from there)
   if (phone()) { layout.bottomH = Math.round(window.innerHeight * (window.innerHeight < 720 ? 0.4 : 0.45)); applyLayout(); }

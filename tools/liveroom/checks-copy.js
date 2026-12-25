@@ -85,7 +85,7 @@ export function renders(line, unknown = new Set()) {
 // sentences: a full stop or a question mark (not inside a number, not an ellipsis) ends one
 export const sentences = (s) => (String(s).trim().match(/[^.?]+(?:[.?]+(?=\s|$)|$)/g) || []).map((x) => x.trim()).filter((x) => /[\p{L}\p{N}]/u.test(x)).length;
 
-const LABELS = /^(door\.slate\.|shelf\.control$)/;
+const LABELS = /^(door\.slate\.|door\.start\.(tap|hum|keys)$|shelf\.control$)/;
 // Every rule a rendered line breaks: [{ rule, why }]
 export function breaks(id, text) {
   const out = [];

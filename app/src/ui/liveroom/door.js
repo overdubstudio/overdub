@@ -1,6 +1,8 @@
 // The door [ui; stream F] (docs/research/LIVE-ROOM-MODE.md §2.1, §3.1, §3.2): Where are we playing? Four places, each
 // a still crop of its room (ui/liveroom/pixels drawCrop) with its kick head, a slate and a line; 1-4 to pick, Enter on
-// the focused card, or a tap. Under them the quiet ways out: the control room's own door (a blank song, ui/start.js
+// the focused card, or a tap. Under them (over them on a phone, which has no guitar plugged in) the ways in with no
+// guitar: Tap a beat, Hum a tune, Play the keys, each straight onto Start a song's stage (ui/start.js) on a blank song.
+// Then the quiet ways out: the control room's own door (a blank song, ui/start.js
 // doorOf draws it there) and a song the house made (Boiler Room, playing, in the control room). It adds the 'door'
 // screen to the registry (ui/liveroom/screens.js) when it's imported.
 //
@@ -149,13 +151,20 @@ const CSS = `
 .lrd-line { font-size: 14px; line-height: 1.4; color: var(--text-2); }
 .lrd-iface { font-size: 13px; color: var(--text-3); }
 .lrd-num { font: 12px var(--font-mono); color: var(--text-3); }
+.lrd-start { width: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 28px; padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.lrd-start-w { display: flex; flex-direction: column; gap: 6px; max-width: 44ch; }
+.lrd-start-t { margin: 0; font-size: 22px; line-height: 1.1; }
+.lrd-start-s { margin: 0; font-size: 14px; line-height: 1.4; color: var(--text-2); }
+.lrd-start-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.lrd-start-acts .btn { height: 44px; padding: 0 18px; font-size: 15px; }
 .lrd-quiet { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .lrd-link { background: none; border: 0; padding: 10px 6px; min-height: 44px; color: var(--text-2); font: inherit; font-size: 15px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .lrd-link:hover, .lrd-link:focus-visible { color: var(--text); outline: none; text-decoration-color: currentColor; }
 .lrd-small { margin: 0; font-size: 13px; color: var(--text-3); }
-@media (max-width: 1100px) { .lrd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* (the places in two rows push the ways in with no guitar off a tablet's screen: they go over them) */
+@media (max-width: 1100px) { .lrd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lrd-cards:not([data-n="1"]) ~ .lrd-start { order: -1; } .lr-h { order: -2; } }
 .lrd-cards[data-n="1"] { grid-template-columns: minmax(0, 440px); justify-content: center; }
-@media (max-width: 640px) { .lrd-cards { grid-template-columns: 1fr; } .lrd-num { display: none; } .lrd-card { padding: 12px; } }
+@media (max-width: 640px) { .lrd-cards { grid-template-columns: 1fr; } .lrd-num { display: none; } .lrd-card { padding: 12px; } .lrd-start { order: -1; padding: 14px 0; } .lr-h { order: -2; } .lrd-start-acts, .lrd-start-acts .btn { width: 100%; } }
 `;
 
 // an audio input that isn't the phone's own: a USB interface
@@ -213,6 +222,11 @@ screens.add({
       if (!blank && app.exporter?.newSong) await app.exporter.newSong();
       app.liveRoom.close();
     }
+    // a first idea with no guitar: through the glass, onto the stage
+    async function begin(kind) {
+      await control();
+      app.start?.open?.({ kind });
+    }
     // a song the house made, playing in the control room
     async function house() {
       previews.stop();
@@ -250,6 +264,9 @@ screens.add({
     const root = h('div.lrd',
       h('h1.lr-h.disp', say('door.ask')),
       h('div.lrd-cards', { role: 'group', 'aria-label': say('door.ask'), dataset: { n: String(cards.length) } }, cards),
+      h('section.lrd-start', { 'aria-label': say('door.start') },
+        h('div.lrd-start-w', h('h2.lrd-start-t.disp', say('door.start')), h('p.lrd-start-s', say('door.start.sub'))),
+        h('div.lrd-start-acts', ['tap', 'hum', 'keys'].map((kind) => h('button.btn', { type: 'button', dataset: { start: kind }, onclick: () => begin(kind) }, say(`door.start.${kind}`))))),
       h('div.lrd-quiet',
         h('button.lrd-link.lrd-nogtr', { type: 'button', onclick: control }, say('door.nogtr')),
         // (held with the places: the door offers the club and the control room; press('house') still plays it)
@@ -304,6 +321,7 @@ screens.add({
         if (pl !== id) return { ok: false, error: `There’s no place called ${pl}.` };
         if (id === 'shelf') { app.liveRoom.open({ screen: 'shelf' }); return { ok: true }; }
         if (id === 'house') { house(); return { ok: true }; }
+        if (/^start:(tap|hum|keys)$/.test(id)) { begin(id.slice(6)); return { ok: true }; }
         if (id === 'nogtr') { control(); return { ok: true }; }
         return false;
       },

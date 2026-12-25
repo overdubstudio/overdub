@@ -184,11 +184,14 @@ export function createQwerty(app, input) {
   const strip = h('div.ew-qw', { role: 'group', 'aria-label': 'Musical typing', hidden: true });
   document.body.append(strip);
   let dockHost = null;
+  // (returns the host it was docked in, for one that borrows the strip and gives it back)
   q.dock = (host) => {
+    const was = dockHost;
     dockHost = host || null;
     if (strip.parentNode !== (dockHost || document.body)) (dockHost || document.body).append(strip);
     strip.classList.toggle('docked', !!dockHost);
     paint();
+    return was;
   };
   const touchOnly = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
   // the line in the strip's head, floating or docked, recording or not: what the grid and the key do to what you play

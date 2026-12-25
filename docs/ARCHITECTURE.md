@@ -1242,7 +1242,13 @@ wrap (`foldRounds`) and played at Tight on the preview track. **Done** lands the
 click's tempo. The hum steps are `ui/start-hum.js`: over a beat (H puts the beat in and records in `'take'` mode onto a
 new Melody track with one bar of count-in; the beat and the tune are one undo step through the recorder's `join`; the
 steadiest round is kept) and free (the pitch trace and the notes as they form, `humReadingsOf` for the readings, a
-side-stick tick on a preview track while they're heard). On `'in'` the stage hosts the sound card (`app.sounds.setHost`,
+side-stick tick on a preview track while they're heard). **Play the keys** is the free step with `S.hum.keys`: `keysIn`
+(`start-hum.js`) stands in for the mic, taking `input` note events from musical typing, MIDI or the on-screen keys
+(`touchKeys`, `ui/sketch.js`) onto a sound kept in the preview, and nothing is in History until Done. While it's up
+`input.hostKeys(fn)` makes that preview track what `input.target('keys')` answers, and capture is told no track. The
+hum step's keys over the song (`S.hum.mode` `'keys'`) use the same preview to be tried on the loop before Play. Both hum
+steps open the mic before the count-in or a dispatch; a mic that won't open is a line on the stage and a way to the
+keys. On `'in'` the stage hosts the sound card (`app.sounds.setHost`,
 `offer({ track, from: 'take', take })`; its Keep is a `.btn`, its own undo step) and its primary is the run's next part
 (`app.coach.after`).
 
@@ -1279,7 +1285,8 @@ never stored: a reload ends the run. **Put a beat under it** opens Grooves at th
 bar, bars })`, whose Put reads **Use it**). **Build a band around it** lists the `STYLES` rows: ↓/↑ hear one through
 `agent/arrange-tool.js` `buildBand(..., { preview: true })` (`store.preview`, nothing in History); **Keep the band** is
 one measured dispatch signed `'overdub'` (the house: unsigned on the lanes). It points at the controls it names with
-`ui.point`. `app.coach = { expect(door), after(landing), dock(door, clips?), go(step), band(), preview(i), keep(),
+`ui.point`. At `'end'` the run stays, Share its primary once the song is 8 bars, until `ui/share.js` emits `'share:made'`
+(a link copied or handed over). `app.coach = { expect(door), after(landing), dock(door, clips?), go(step), band(), preview(i), keep(),
 notThis(), end(), state(), beatUnder() }`.
 
 **Flip a song** (`ui/flip.js`, `app.flip`; the pure parts `core/flip.js`, `audio/analyze/`, `jobs/`; spec 0014): the
@@ -1310,7 +1317,7 @@ useJobs(jobs) }` (`useJobs`: the tests' fake runner).
 its take). Each step advances on the real event (transport, capture `add`, a kept clip by you, an agent's request or
 notes). State in `overdub:onboard`; never starts under `navigator.webdriver` unless `?coach` or `start({ force })`.
 Never starts by itself in the simple view: there it comes from **Tap a beat**
-(`firstMinute`), the Song menu's **Take one** or `?coach`. The Song menu's **Take one** restarts it. `app.onboard = { start({ force?, restart? }), stop(), skip(), done(), ask(),
+(`firstMinute`), the Song menu's **Take one** or `?coach`. Nor over a song with no clips, whose door is Start a song's. The Song menu's **Take one** restarts it. `app.onboard = { start({ force?, restart? }), stop(), skip(), done(), ask(),
 firstMinute(kind = 'tap'), keysOver(), step, index, steps, active, state, take }`; ui event `'onboard'`.
 `firstMinute()` is the first minute (`docs/research/RECORDING-UX.md` 3.3; **Tap a beat** on the card and on a new
 song's blank sheet): a Drums track if the song has none, selected, a 2-bar loop at the marker, the click, Sketch on

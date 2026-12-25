@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 166 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 167 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -1172,7 +1172,13 @@ wrap (<code>foldRounds</code>) and played at Tight on the preview track. <strong
 click's tempo. The hum steps are <code>ui/start-hum.js</code>: over a beat (H puts the beat in and records in <code>'take'</code> mode onto a
 new Melody track with one bar of count-in; the beat and the tune are one undo step through the recorder's <code>join</code>; the
 steadiest round is kept) and free (the pitch trace and the notes as they form, <code>humReadingsOf</code> for the readings, a
-side-stick tick on a preview track while they're heard). On <code>'in'</code> the stage hosts the sound card (<code>app.sounds.setHost</code>,
+side-stick tick on a preview track while they're heard). <strong>Play the keys</strong> is the free step with <code>S.hum.keys</code>: <code>keysIn</code>
+(<code>start-hum.js</code>) stands in for the mic, taking <code>input</code> note events from musical typing, MIDI or the on-screen keys
+(<code>touchKeys</code>, <code>ui/sketch.js</code>) onto a sound kept in the preview, and nothing is in History until Done. While it's up
+<code>input.hostKeys(fn)</code> makes that preview track what <code>input.target('keys')</code> answers, and capture is told no track. The
+hum step's keys over the song (<code>S.hum.mode</code> <code>'keys'</code>) use the same preview to be tried on the loop before Play. Both hum
+steps open the mic before the count-in or a dispatch; a mic that won't open is a line on the stage and a way to the
+keys. On <code>'in'</code> the stage hosts the sound card (<code>app.sounds.setHost</code>,
 <code>offer({ track, from: 'take', take })</code>; its Keep is a <code>.btn</code>, its own undo step) and its primary is the run's next part
 (<code>app.coach.after</code>).</p>
 <p>Over the song, <code>open({ kind, over: { track, clip } })</code> reopens the stage with the song as the guide: the loop over the
@@ -1199,7 +1205,8 @@ rule; each step has one <code>.btn-go</code>, up to two text buttons and ×. Its
 never stored: a reload ends the run. <strong>Put a beat under it</strong> opens Grooves at the song's tempo (<code>app.grooves.fit({ bpm, bar, bars })</code>, whose Put reads <strong>Use it</strong>). <strong>Build a band around it</strong> lists the <code>STYLES</code> rows: ↓/↑ hear one through
 <code>agent/arrange-tool.js</code> <code>buildBand(..., { preview: true })</code> (<code>store.preview</code>, nothing in History); <strong>Keep the band</strong> is
 one measured dispatch signed <code>'overdub'</code> (the house: unsigned on the lanes). It points at the controls it names with
-<code>ui.point</code>. <code>app.coach = { expect(door), after(landing), dock(door, clips?), go(step), band(), preview(i), keep(), notThis(), end(), state(), beatUnder() }</code>.</p>
+<code>ui.point</code>. At <code>'end'</code> the run stays, Share its primary once the song is 8 bars, until <code>ui/share.js</code> emits <code>'share:made'</code>
+(a link copied or handed over). <code>app.coach = { expect(door), after(landing), dock(door, clips?), go(step), band(), preview(i), keep(), notThis(), end(), state(), beatUnder() }</code>.</p>
 <p><strong>Flip a song</strong> (<code>ui/flip.js</code>, <code>app.flip</code>; the pure parts <code>core/flip.js</code>, <code>audio/analyze/</code>, <code>jobs/</code>; spec 0014): the
 door's fourth row opens the file picker (<code>importers.pickFlip</code>, one file or several, the formats Import audio takes;
 local files only, nothing is ever fetched from a link). <code>importers.importFlip</code> decodes and labels them
@@ -1226,7 +1233,7 @@ studio. <code>app.flip = { pick(), flip(files, { split? }), line(), cancel(), re
 its take). Each step advances on the real event (transport, capture <code>add</code>, a kept clip by you, an agent's request or
 notes). State in <code>overdub:onboard</code>; never starts under <code>navigator.webdriver</code> unless <code>?coach</code> or <code>start({ force })</code>.
 Never starts by itself in the simple view: there it comes from <strong>Tap a beat</strong>
-(<code>firstMinute</code>), the Song menu's <strong>Take one</strong> or <code>?coach</code>. The Song menu's <strong>Take one</strong> restarts it. <code>app.onboard = { start({ force?, restart? }), stop(), skip(), done(), ask(), firstMinute(kind = 'tap'), keysOver(), step, index, steps, active, state, take }</code>; ui event <code>'onboard'</code>.
+(<code>firstMinute</code>), the Song menu's <strong>Take one</strong> or <code>?coach</code>. Nor over a song with no clips, whose door is Start a song's. The Song menu's <strong>Take one</strong> restarts it. <code>app.onboard = { start({ force?, restart? }), stop(), skip(), done(), ask(), firstMinute(kind = 'tap'), keysOver(), step, index, steps, active, state, take }</code>; ui event <code>'onboard'</code>.
 <code>firstMinute()</code> is the first minute (<code>docs/research/RECORDING-UX.md</code> 3.3; <strong>Tap a beat</strong> on the card and on a new
 song's blank sheet): a Drums track if the song has none, selected, a 2-bar loop at the marker, the click, Sketch on
 Tap, and the loop playing, so the ball is moving before a sound is made; R records and each pass layers.

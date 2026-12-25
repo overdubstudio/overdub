@@ -7,12 +7,17 @@
 //   LINES: { [id]: { text(vars) -> string, once? } }   once: said once per song (ui/liveroom/prefs.js said/mark keeps
 //          it from coming back after a reload). Ids are unique across every lines/*.js file.
 //
-// The door's (ui/liveroom/door.js, §3.1): its question, its quiet links, and each place's card (the slate in mono
+// The door's (ui/liveroom/door.js, §3.1): its question, the ways in with no guitar, its quiet links, and each place's card (the slate in mono
 // capitals, the line under it). The cards' numbers are the places' starting tempos (core/liveroom/places.js setupOf).
 
 export const LINES = {
   'door.ask': { text: () => 'Where are we playing?' },
-  'door.nogtr': { text: () => 'No guitar? Hum, tap or play keys in the control room.' },
+  'door.start': { text: () => 'No guitar? Start here.' },
+  'door.start.sub': { text: () => 'Nothing to plug in, and no music theory. Play at any speed; the studio keeps time for you.' },
+  'door.start.tap': { text: () => 'Tap a beat' },
+  'door.start.hum': { text: () => 'Hum a tune' },
+  'door.start.keys': { text: () => 'Play the keys' },
+  'door.nogtr': { text: () => 'Or look round the control room first.' },
   'door.house': { text: ({ title = 'Boiler Room' } = {}) => `Hear one the house made: ${title}.` },
   'door.local': { text: () => 'Your takes stay in this browser.' },
   'door.phone.iface': { text: () => 'Needs an interface on a phone.' },

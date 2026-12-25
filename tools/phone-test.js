@@ -805,6 +805,26 @@ async function coachPhone(pw, srvUrl, run) {
     T.ok(inside(go) && go.h >= 43.5, `${label}: the strip docks, its primary inside the screen as a 44 px target (${go ? `${go.l},${go.t}..${go.r},${go.b}, ${go.h} px` : 'missing'})`);
     await noSideways('with the strip');
     await shot('tune');
+    // Play keys over it: keys to tap before the take and during it, and what they play is what goes in
+    await page.locator('.cs-more', { hasText: 'Play keys over it' }).tap();
+    await page.waitForSelector('.st-keys .sk-tk-k');
+    // (the line over them turns each helper off and on, and says so)
+    const snapSays = () => E(() => [...document.querySelectorAll('.st-keys .ew-snap-p')].map((b) => b.dataset.on).join());
+    const snapWas = await snapSays();
+    for (const n of [0, 1]) await page.locator('.st-keys .ew-snap-p').nth(n).tap();
+    const snapOff = [await snapSays(), await E(() => document.querySelectorAll('.st-keys .sk-tk-k').length)].join();
+    for (const n of [0, 1]) await page.locator('.st-keys .ew-snap-p').nth(n).tap();
+    T.ok(snapWas === 'true,true' && snapOff === 'false,false,13' && (await snapSays()) === snapWas, `${label}: the stage's keys show snapping and scale as they are switched (${snapWas} → ${snapOff} keys)`);
+    await page.tap('.st-stage .st-hum');
+    await page.waitForFunction(() => window.overdub.input.recorder.state === 'rec' && document.querySelector('.st-stage .st-done'));
+    const pianoKeys = await page.$$('.st-keys .sk-tk-k');
+    for (const i of [0, 2, 4]) { await pianoKeys[i].tap(); await sleep(250); }
+    await page.tap('.st-stage .st-done');
+    await page.waitForFunction(() => window.overdub.start.step === 'in');
+    const over = await E(() => ({ notes: window.overdub.store.get().tracks.map((t) => t.clips.filter((c) => !c.mute).reduce((n, c) => n + c.notes.length, 0)), toasts: document.querySelectorAll('.ew-toast').length }));
+    T.ok(over.notes.length === 2 && over.notes[1] === 3 && !over.toasts, `${label}: Play keys over it has keys to tap: 3 played, ${over.notes[1]} in, and no toast over the stage's buttons (${over.toasts})`);
+    await E(() => window.overdub.start.close({ to: 'song' }));
+    await sleep(300);
     // Build a band around it: the rows as a bottom sheet
     await E(() => window.overdub.coach.go('band'));
     await sleep(150);

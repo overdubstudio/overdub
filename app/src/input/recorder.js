@@ -1500,7 +1500,7 @@ export function createRecorder(app, input, opts = {}) {
       const text = merged.length ? `${plan.summary} Nothing new to add.` : 'Nothing played in that take, so the song is as it was.';
       if (r.nothing) res.nothing = r.nothing;
       if (r.quiet) return res;
-      if (!(r.audioTrack && !audioRes)) { try { app.ui?.toast?.(text, { ms: 4000 }); } catch { /* ok */ } }   // (the mic said why already)
+      if (!(r.audioTrack && !audioRes) && !app.start?.step) { try { app.ui?.toast?.(text, { ms: 4000 }); } catch { /* ok */ } }   // (the mic said why already; Start a song's stage says it in its own line)
       try { app.ui?.announce?.(text); } catch { /* ok */ }
       return res;
     }
@@ -1572,6 +1572,8 @@ export function createRecorder(app, input, opts = {}) {
     let line = null;
     try { line = app.sounds?.toastLine?.(res) || null; } catch { line = null; }
     const parts = [text, shown ? ' ' : null, shown, more ? ' ' : null, more, own ? ' ' : null, own, line ? ' ' : null, line].filter(Boolean);
+    // (Start a song's stage says what went in, with its own Undo: a toast there sits over its buttons and the strip's)
+    if (app.start?.step) return res;
     app.ui?.toast?.(parts.length > 1 ? parts : text, { kind: 'ok', ms: 6000, action: { label: 'Undo', run: () => store.undo({ by: 'you' }) } });
     return res;
   }

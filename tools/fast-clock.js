@@ -252,8 +252,10 @@ export function drive(page) {
 }
 
 // s: a session tools/pw.js open() made (it launches the browser; nothing here does). The page is loaded again, on the
-// fast clock: what open's `init` and its route were still hold.
-export async function fast(s, { fakeAudio = null, rate = 48000 } = {}) {
+// fast clock: what open's `init` and its route were still hold. to: a route to go to instead, so a suite with nothing to
+// do on the real clock can open a page that costs nothing and boot the studio once.
+export async function fast(s, { fakeAudio = null, rate = 48000, to = null } = {}) {
+  if (to) s.url = s.base + to;
   if (fakeAudio) await s.context.route('**/__fake-capture.wav', (r) => r.fulfill({ contentType: 'audio/wav', body: fs.readFileSync(fakeAudio) }));
   await s.context.addInitScript(install, { rate, fakeUrl: fakeAudio ? '/__fake-capture.wav' : null });
   drive(s.page);

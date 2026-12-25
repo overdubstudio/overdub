@@ -16,12 +16,12 @@
 //      it go; Play waiting on the killswitch loses to the killswitch, Space and a cancelled count; a take and your own
 //      playback outlive an agent's play; a monitored guitar coming back in is never faded.
 //   6. In 7/8 the click starts every bar and a 1-bar count-in is one bar.
-//   node tools/stuck-test.js            STUCK_TRIALS=60 for a long fuzz (default 3: each kind of act once), STUCK_SEED=n
+//   node tools/stuck-test.js            STUCK_TRIALS=60 for a long fuzz (default 2: each kind of act once), STUCK_SEED=n
 import { open, tally } from './pw.js';
 import { fast } from './fast-clock.js';
 
 const t = tally('stuck');
-const TRIALS = Math.max(2, +process.env.STUCK_TRIALS || 3), SEED = +process.env.STUCK_SEED || 20261001;
+const TRIALS = Math.max(2, +process.env.STUCK_TRIALS || 2), SEED = +process.env.STUCK_SEED || 20261001;
 const real = (errors) => errors.filter((e) => !/Failed to load resource|favicon/i.test(e));
 const s = await open('/app/', { query: 'new' });
 const { page } = s;
@@ -114,9 +114,9 @@ async function everyInstrument() {
     const kinds = ['seek', 'tempo', 'loop', 'replay', 'audition', 'stopplay'];
     for (let i = 0; i < trials; i++) {
       await engine.play(bt(4));
-      for (let j = 0; j < 2; j++) {
+      for (let j = 0; j < 3; j++) {
         await w(30 + rnd() * 400);
-        const a = kinds[(2 * i + j) % kinds.length]; out.acts++;
+        const a = kinds[(3 * i + j) % kinds.length]; out.acts++;
         if (a === 'seek') engine.seek(bt(8));
         else if (a === 'tempo') store.dispatch({ type: 'project.set', patch: { tempo: Math.round(base * (0.6 + rnd() * 0.9)) } }, { by: 'you' });
         else if (a === 'loop') { const b = Math.max(0, engine.beat); store.dispatch({ type: 'project.set', patch: { loop: { on: true, start: Math.max(0, Math.floor(b) - 2), end: Math.floor(b * 4 + 1 + rnd() * 3) / 4 + 0.25 } } }, { by: 'you' }); }

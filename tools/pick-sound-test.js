@@ -19,8 +19,8 @@ import { humWav } from './fake-wav.js';
 const T = tally('pick-sound');
 const HUM = humWav(path.join(OUTDIR, 'pick-sound', 'hum.wav'));
 const C_MAJOR = new Set([0, 2, 4, 5, 7, 9, 11]);   // the hummed line's key
-const s = await open('/app/', { query: 'view=simple', fakeAudio: HUM });
-await fast(s, { fakeAudio: HUM });
+const s = await open('/tools/engine-test.html', { fakeAudio: HUM });
+await fast(s, { fakeAudio: HUM, to: '/app/?view=simple' });
 const { page } = s, E = (fn, a) => page.evaluate(fn, a), wait = (ms) => page.waitForTimeout(ms);
 const until = (fn, a, ms = 8000) => page.waitForFunction(fn, a, { timeout: ms }).then(() => true, () => false);
 const ready = () => page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });

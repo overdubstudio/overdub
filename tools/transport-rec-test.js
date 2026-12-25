@@ -14,8 +14,8 @@ import { open, tally } from './pw.js';
 import { fast, lightBand } from './fast-clock.js';
 
 const T = tally('transport-rec');
-const s = await open('/app/', { query: 'demo', width: 1440, height: 900 });
-await fast(s);
+const s = await open('/tools/engine-test.html', { width: 1440, height: 900 });
+await fast(s, { to: '/app/?demo' });
 const { page } = s, E = (fn, a) => page.evaluate(fn, a), wait = (ms) => page.waitForTimeout(ms), key = (k) => page.keyboard.press(k);
 const until = (fn, a, ms = 12000) => page.waitForFunction(fn, a, { timeout: ms }).then(() => true, () => false);
 const rec = (st) => until((st) => window.overdub.input.recorder.state === st, st);

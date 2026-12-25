@@ -13,8 +13,8 @@ import { fast, lightBand } from './fast-clock.js';
 import * as FB from '../app/src/core/fretboard.js';
 
 const T = tally('tabs');
-const s = await open('/app/', { query: 'demo' });
-await fast(s);
+const s = await open('/tools/engine-test.html');
+await fast(s, { to: '/app/?demo' });
 const { page } = s, E = (fn, a) => page.evaluate(fn, a), wait = (ms) => page.waitForTimeout(ms);
 const until = (fn, a, ms = 15000) => page.waitForFunction(fn, a, { timeout: ms }).then(() => true, () => false);
 const run = (n, i, by = 'mcp:test') => E(([n, i, by]) => window.overdub.tools.run(n, i, { by }), [n, i, by]);
@@ -50,9 +50,9 @@ try {
   await E(() => window.overdub.transport.playStop()); await until(() => window.overdub.engine.playing);
   const heard = await E(async (gs) => {
     const o = window.overdub, mpb = 60000 / o.store.get().tempo, out = [], { windowsOf } = await import('/app/src/core/playalong.js');
-    // (a hit; then early and late by the middle of what still counts for that note)
-    const off = (k) => { const w = windowsOf(gs, k, mpb); return (w.hit + w.late) / 2; };
-    for (const [k, ms] of [[0, 0], [1, -off(1)], [2, off(2)]]) { const at = gs[k].t + ms / mpb; while (o.engine.beat < Math.max(gs[k].t, at) + 0.05) await new Promise((r) => setTimeout(r, 15)); out.push(o.tabs.hear({ p: gs[k].p, beat: at, src: 'guitar' })?.mark); }
+    // (a hit; then early and late by a little more than a hit allows, and said at once: past the window the note is missed)
+    const off = (k) => { const w = windowsOf(gs, k, mpb); return w.hit + (w.late - w.hit) / 4; };
+    for (const [k, ms] of [[0, 0], [1, -off(1)], [2, off(2)]]) { const at = gs[k].t + ms / mpb; while (o.engine.beat < Math.max(gs[k].t, at)) await new Promise((r) => setTimeout(r, 5)); out.push(o.tabs.hear({ p: gs[k].p, beat: at, src: 'guitar' })?.mark); }
     const g = gs.find((x) => x.t > o.engine.beat + 0.3); while (o.engine.beat < g.t) await new Promise((r) => setTimeout(r, 5));
     o.input.noteOn('test', g.p, 0.8, 'qwerty'); await new Promise((r) => setTimeout(r, 100)); o.input.noteOff('test', g.p, 'qwerty');
     return { out, key: o.tabs.follow.marks.get(g.i) };

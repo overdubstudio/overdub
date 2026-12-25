@@ -12,9 +12,9 @@ import { open, tally } from './pw.js';
 import { fast, lightBand } from './fast-clock.js';
 
 const T = tally('arranger-rec');
-const s = await open('/app/', { query: 'demo', width: 1440, height: 900 });
+const s = await open('/tools/engine-test.html', { width: 1440, height: 900 });
 await s.page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const app = window.overdub; await app.engine.start(); const ctx = app.engine.ctx, o = ctx.createOscillator(), g = ctx.createGain(), d = ctx.createMediaStreamDestination(); o.frequency.value = 330; g.gain.value = 0; window.__mic = g.gain; o.connect(g); g.connect(d); o.start(); return d.stream; }; });
-await fast(s);
+await fast(s, { to: '/app/?demo' });
 const { page } = s, E = (fn, a) => page.evaluate(fn, a), wait = (ms) => page.waitForTimeout(ms), key = (k) => page.keyboard.press(k);
 const until = (fn, a, ms = 12000) => page.waitForFunction(fn, a, { timeout: ms }).then(() => true, () => false);
 const beat = (b) => until((b) => window.overdub.engine.beat >= b - 0.015, b), state = (x) => until((x) => window.overdub.input.recorder.state === x, x), idle = async () => { await state('idle'); await wait(150); };

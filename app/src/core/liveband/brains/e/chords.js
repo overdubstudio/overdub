@@ -1,12 +1,13 @@
-// What chord is it, and what comes next. A Bayesian filter over 120 chords in half-beat cells:
+// What chord is it, and what comes next [core]. A Bayesian filter over 120 chords in half-beat cells:
 //   evidence   every note, held note or slice of audio spectrum in a cell says how well each chord explains it
 //   experts    several ideas of what the next cell will be (it stays; the round from 1, 2, 3, 4, 8, 12 bars ago; the
-//              last time this run of chords was heard; rounds people play in this style; a section heard before), each
-//              believed as far as its guesses have been right lately
+//              last time this run of chords was heard; rounds people play in this style; the rounds and sections of
+//              this song, from rounds.js), each believed as far as its guesses have been right lately
 // The forecast is mixed in before the player's hands land, so the band arrives with them; their notes then settle it.
 // Everything the players need ("which notes are safe now") is read off the same distribution.
 import { parseChord } from '../../../jam.js';
-import { CH, NC, NQ, QS, clamp, chordPrior, foldQuality, makeKey, mod, nameOf, normal, rounds, smear, chordId } from './chordmath.js';
+import { createRounds } from './rounds.js';
+import { CH, NC, NQ, clamp, chordPrior, foldQuality, makeKey, mod, nameOf, rounds, smear, chordId } from './chordmath.js';
 
 // a look ahead is thrown away as soon as it is read, so it borrows its arrays
 const STAY = new Float64Array(NC), SPARE = [new Float64Array(NC), new Float64Array(NC)]; let turn = 0;
@@ -17,19 +18,17 @@ const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 export class Harmony {
   constructor({ key, style, bpb }) {
     this.cpb = Math.round(bpb * 2); this.style = style; this.bpb = bpb; this.told = !!key; this.sure = !!key;
-    this.cells = []; this.held = new Map(); this.hist = new Float64Array(12); this.pinned = null; this.pads = false; this.scored = -1; this.chart = null; this.marks = [];
-    this.pcAll = 0; this.setKey(makeKey(key || { root: 'C', scale: 'major' }), true);
+    this.cells = []; this.held = new Map(); this.hist = new Float64Array(12); this.pinned = null; this.pads = false; this.scored = -1; this.marks = [];
+    this.pcAll = 0; this.song = createRounds((a, b) => a === b || (a >= 0 && b >= 0 && a % 24 === b % 24)); this.waiting = []; this.like = new Map(); this.setKey(makeKey(key || { root: 'C', scale: 'major' }), true);
   }
   setKey(key, fresh = false) {
     this.key = key; this.prior = chordPrior(key, this.style); this.rounds = rounds(key, this.style);
     const old = this.experts || [], keep = (id, w) => (fresh ? w : (old.find((e) => e.id === id) || { w }).w);
-    this.experts = [{ id: 'stay', w0: 0.35 }, ...LOOPS.map((L) => ({ id: 'loop' + L, L, w0: [0.03, 0.08, 0.02, 0.22, 0.1, this.style === 'blues' ? 0.12 : 0.012][LOOPS.indexOf(L)] })), { id: 'recall', w0: 0.3 }, ...this.rounds.map((r, i) => ({ id: 'round' + i, round: r, w0: r.w }))];
+    this.experts = [{ id: 'stay', w0: 0.35 }, ...LOOPS.map((L) => ({ id: 'loop' + L, L, w0: [0.03, 0.08, 0.02, 0.22, 0.1, this.style === 'blues' ? 0.12 : 0.012][LOOPS.indexOf(L)] })), { id: 'recall', w0: 0.3 }, { id: 'song', w0: 0.35 }, ...this.rounds.map((r, i) => ({ id: 'round' + i, round: r, w0: r.w }))];
     for (const e of this.experts) e.w = keep(e.id, e.w0);
     this.forecast = null;
   }
   setStyle(style) { this.style = style; this.setKey(this.key); }
-  // a round the band was asked to play: [[{root, quality}...] a bar]
-  setChart(bars, from) { this.chart = bars ? { from: Math.round(from * 2), cells: bars.flatMap((b) => Array.from({ length: this.cpb }, (_, i) => { const c = b[Math.min(b.length - 1, Math.floor(i * b.length / this.cpb))]; return { d: smear2(c), name: c.name }; })) } : null; this.forecast = null; }
 
   /* ---------------------------------------------------------------- hearing */
   cellOf(beat) { return Math.max(0, Math.floor((beat + 0.1) * 2)); }
@@ -69,7 +68,10 @@ export class Harmony {
     // a microphone hears the overtones too: two loud pitch classes and a haze is still a power chord
     if (c.a) { let loud = 0; for (let i = 0; i < 12; i++) if (w[i] > 0.45) loud++; if (loud === 2 && c.a.voices > 1.5) most = 2; }
     const lone = c.a && c.a.voices < 1.5; if (lone) low = low < 90 && c.a.w[low % 12] > 0.6 ? 60 : 99;   // one voice at a time is a line, whatever the microphone adds
+    const was = c.i % this.cpb && this.cells[c.i - 1]?.F ? CH[this.top(c.i - 1)] : null;
     const K = this.key, block = (!!c.a && !lone) || most >= 3 || (most === 2 && distinct === 2), strong = c.i % 2 === 0 ? 1 : 0.65;
+    // a tune on the notes of the chord they are on is a tune, not a change
+    if (!block && was && w.every((x, pc) => x < 0.3 || was.set.has(pc))) soft *= 0.3;
     for (const x of CH) {
       let s = 0;
       for (let pc = 0; pc < 12; pc++) {
@@ -90,9 +92,33 @@ export class Harmony {
     while (this.cells.length <= i) {
       const n = this.cells.length, c = { i: n, w: new Float64Array(12), low: 99, n: 0, on: [], has: 0, E: null, F: null, rung: false };
       this.cells.push(c);
-      this.score(n - 2); this.filter(n);
+      this.score(n - 2); if (n % 4 === 0) this.remember(n / 4); this.filter(n);
     }
     return this.cells[i];
+  }
+  // each half-bar as it goes by, for the memory of rounds and sections (rounds.js): one of the experts reads it
+  remember(n) {
+    if (!this.pcAll || this.pads || this.cpb !== 8) return; if (this.began == null) { this.began = Math.floor(this.firstCell / 8) * 2; this.song.begin(this.began); }
+    this.flush(); if (n % 2 === 0) this.tune(n * 4 - this.cpb);
+    for (let k = Math.max(this.began, n - 3); k < n; k++) { const l = this.label(k * 4 + 3), id = l < 0 ? l : l + 24 * (1 + this.under(k, l)); if (l >= 0) { this.song.set(k, id, true); this.like.set(id, this.cells[k * 4 + 3].F); } }
+    this.waiting = this.waiting.filter((e) => { if (e.n >= n - 1) return true; this.song.settle(e); return false; });
+    const e = this.song.enter(n); if (e) this.waiting.push(e);
+  }
+  // the note under a half-bar when it isn't the root: a slash chord's (-1: it is the root, or nobody played one)
+  under(k, l) {
+    const ps = []; for (let i = k * 4; i < k * 4 + 4; i++) if (this.cells[i]) for (const [p] of this.cells[i].on) if (!ps.includes(p)) ps.push(p); ps.sort((a, b) => a - b);
+    if (ps.length < 3 || ps[1] - ps[0] < 8 || ps[0] > 51) return -1;   // a left hand of its own, not the bottom of a guitar chord
+    const low = ps[0], iv = mod(low - (l >> 1), 12), third = l % 2 ? 3 : 4; return iv === third || iv === 7 || iv === 10 || iv === 11 || iv === 2 ? low % 12 : -1;
+  }
+  // the bass note expected or heard at a beat, or -1
+  bassAt(beat, root) { const k = Math.floor(beat / 2 + 1e-6), c = this.cells[k * 4]; if (c && c.n) for (const l of [root * 2, root * 2 + 1]) if (this.label(Math.min(this.cells.length - 1, k * 4 + 3)) === l) return this.under(k, l); if (!this.waiting.length) return -1; const id = this.song.look(beat).id; return id != null && ((id % 24) >> 1) === root ? Math.floor(id / 24) - 1 : -1; }
+  // a bar of tune with no chord struck: named once it is over, by all of its notes together
+  tune(from) {
+    const cs = this.cells.slice(from, from + this.cpb), w = new Float64Array(12); let n = 0, low = 99, lows = 0; if (from < 0 || cs.length < this.cpb || cs.some((c) => c.has >= 2 || c.pin || c.a)) return;
+    for (const c of cs) for (const [p, t] of c.on) { if (t < from / 2 - 0.15) return; w[p % 12] += 1; n++; if (p < low) { low = p; lows = 0; } if (p === low) lows++; } if (n < 3) return;   // the low note a riff keeps coming back to is its root
+    let best = null, second = -9; for (const x of CH) { if (x.q === '5' || x.q === 'sus4' || x.q === 'aug') continue; let s = Math.log(this.prior[x.i] + 1e-4) * 0.22 + (w[x.root] ? 0.35 : 0) + (low < 56 && low % 12 === x.root ? (lows > 1 ? 1.8 : 1) : 0); let seen = 0; for (let pc = 0; pc < 12; pc++) if (w[pc]) { if (x.set.has(pc)) seen++; else s -= w[pc] * (this.key.pcs.has(pc) ? 0.8 : 1.2); } s += seen * 0.5 - (x.pcs.length - seen) * 0.25; if (!best || s > best.s) { if (best && best.x.root !== x.root) second = best.s; best = { x, s }; } else if (x.root !== best.x.root && s > second) second = s; }
+    if (best.x.pcs.filter((pc) => w[pc]).length < 3 || best.s - second < 0.3) return;
+    for (const c of cs) { const F = new Float64Array(NC); for (let k = 0; k < NC; k++) F[k] = 0.25 * c.F[k]; F[best.x.i] += 0.75; c.F = F; c.lab = null; c.over = true; }
   }
   // what is still ringing under their fingers counts too, once the cell has really begun (before that it may be about
   // to change)
@@ -128,6 +154,7 @@ export class Harmony {
   guess(e, i, end, keep = null) {
     if (e.L) { let j = i - e.L * this.cpb; while (j > end) j -= e.L * this.cpb; return j >= 0 && this.cells[j].F ? this.cells[j].F : null; }
     if (e.round) return e.round.bars[mod(Math.floor((i - (this.origin || 0)) / this.cpb), e.round.bars.length)] || null;
+    if (e.id === 'song') { const g = this.pads || !this.waiting.length ? null : this.song.look(i / 2); e.m = g ? g.conf : 0; e.known = !!g && g.known; return (g && g.said && this.like.get(g.id)) || null; }
     if (e.id === 'recall') {
       const list = this.recall(end), d = keep ? new Float64Array(NC) : SPARE[turn ^= 1].fill(0); let t = 0; e.m = 0;
       for (const r of list) { const c = this.cells[r.at + i - end]; if (!c || r.at + i - end > end) continue; t += r.w; e.m = Math.max(e.m, r.m); for (let k = 0; k < NC; k++) d[k] += r.w * c.F[k]; }
@@ -141,13 +168,12 @@ export class Harmony {
     let same = 0; for (let r = 0; r < 12; r++) { let a = 0, b = 0; for (let q = 0; q < NQ; q++) { a += g[r * NQ + q]; b += c.F[r * NQ + q]; } same += Math.min(a, b); } return same > 0.3;
   }
   // what the experts would have said without the pads' caution: the root they pointed to
-  guessFree(i) { this.flush(); const p = this.pads, h = this.chart; this.pads = false; this.chart = null; const d = this.mix(i, i - 1); this.pads = p; this.chart = h; return this.view(d).root; }
+  guessFree(i) { this.flush(); const p = this.pads; this.pads = false; const d = this.mix(i, i - 1); this.pads = p; return this.view(d).root; }
   // the forecast for cell i from what is known up to `end` (< i)
   mix(i, end, keep = null) {
     const prev = this.cells[end], out = new Float64Array(NC), base = prev ? prev.F : this.prior;
     // nobody has played a note yet: home, if we were told where that is
-    if (!this.pcAll && !this.pads && !this.chart) return smear(this.key.root, this.key.blues ? '7' : this.key.minor ? 'm' : '', this.style);
-    if (this.chart && i >= this.chart.from) { const d = this.chart.cells[(i - this.chart.from) % this.chart.cells.length].d; for (let k = 0; k < NC; k++) out[k] = 0.985 * d[k] + 0.015 * base[k]; return out; }
+    if (!this.pcAll && !this.pads) return smear(this.key.root, this.key.blues ? '7' : this.key.minor ? 'm' : '', this.style);
     let h = 0; for (let j = end + 1; j <= i; j++) h = 1 - (1 - h) * (1 - this.hazard(j));
     if (!prev) h = 1;
     const stay = keep ? new Float64Array(NC) : STAY; for (let k = 0; k < NC; k++) stay[k] = (1 - h) * base[k] + h * this.prior[k];
@@ -159,8 +185,8 @@ export class Harmony {
       if (e.id === 'stay') { G.push([e, stay, e.w]); tot += e.w; continue; }
       if (e.w < 0.004 && (!keep || (e.round && i % this.cpb))) continue; let g = this.guess(e, i, end, keep); if (!g) { if (keep) keep.push([e, null]); continue; }
       // inside a bar an old round only says when the chord moves: where it doesn't, what is sounding now stands
-      if (line) { const w = this.guess(e, i - 1, end); let same = 0; if (w) for (let k = 0; k < NC; k++) same += Math.min(w[k], g[k]); if (same > 0.6) { if (!keep) { let w0 = e.w; if (e.id === 'recall') w0 *= 1 - Math.exp(-e.m / 6); G.push([e, g, w0 * 0.1]); hold += w0 * 0.9; tot += w0; continue; } const q = new Float64Array(NC); for (let k = 0; k < NC; k++) q[k] = 0.1 * g[k] + 0.9 * base[k]; g = q; } }
-      let w = e.w * (whole ? 0.04 : 1); if (e.id === 'recall') w *= 1 - Math.exp(-e.m / 6); else if (e.round?.bars.length > 7 && !this.fits(e, i, g, end)) w *= 0.05; G.push([e, g, w]); tot += w;
+      if (line) { const w = this.guess(e, i - 1, end); let same = 0; if (w) for (let k = 0; k < NC; k++) same += Math.min(w[k], g[k]); if (same > 0.6) { if (!keep) { let w0 = e.w; if (e.id === 'recall') w0 *= 1 - Math.exp(-e.m / 6); else if (e.id === 'song') w0 *= e.m; G.push([e, g, w0 * 0.1]); hold += w0 * 0.9; tot += w0; continue; } const q = new Float64Array(NC); for (let k = 0; k < NC; k++) q[k] = 0.1 * g[k] + 0.9 * base[k]; g = q; } }
+      let w = e.w * (whole ? 0.04 : 1); if (e.id === 'recall') w *= 1 - Math.exp(-e.m / 6); else if (e.id === 'song') w = e.known ? Math.max(1.5, w) * e.m : w * e.m; else if (e.round?.bars.length > 7 && !this.fits(e, i, g, end)) w *= 0.05; G.push([e, g, w]); tot += w;
     }
     // on the pads a change comes when the player presses it: a forecast has to be well proven to move first
     if (this.pads) { let rest = 0; for (const [e, , w] of G) if (e.id !== 'stay') rest += w; const cap = this.proven >= 4 ? 0.9 : 0.04; tot = 0; for (const x of G) { x[2] = x[0].id === 'stay' ? 1 - cap : x[2] / (rest || 1) * cap; tot += x[2]; } }
@@ -226,12 +252,6 @@ export class Harmony {
     const i = Math.floor(beat * 2 + 1e-6), end = this.cells.length - 1; if (i <= end) return this.now(beat);
     if (!this.forecast) this.forecast = new Map(); if (!this.forecast.has(i)) this.forecast.set(i, this.view(this.mix(i, end))); return this.forecast.get(i);
   }
-  // the next change the band expects within `span` beats: { beat, view } or null
-  next(beat, span = 8) {
-    const cur = this.now(beat), i0 = Math.floor(beat * 2 + 1e-6);
-    for (let i = i0 + 1; i <= i0 + span * 2; i++) { const v = this.ahead(i / 2); if (v.root !== cur.root || (v.minor !== cur.minor && v.third && cur.third)) return { beat: i / 2, view: v }; }
-    return null;
-  }
   readKey() {
     this.flush();
     let best = null; const h = this.hist, tot = h.reduce((a, b) => a + b, 0), first = this.cells.find((c) => c.has);
@@ -245,5 +265,3 @@ export class Harmony {
     if (best && tot > 2 && (best.r !== this.key.root || (best.scale === 'minor') !== this.key.minor)) { this.setKey(makeKey({ root: NAMES[best.r], scale: best.scale })); for (const c of this.cells) if (c.has) this.evidence(c); this.resolve(Math.max(0, this.cells.length - this.cpb * 2)); }
   }
 }
-const smear2 = (c) => { const d = smear(c.root, foldQuality(c.quality)); const id = chordId(c.root, foldQuality(c.quality)); for (let i = 0; i < NC; i++) d[i] *= 0.05; d[id] += 0.95; return d; };
-export { QS, normal };

@@ -3,7 +3,6 @@
 import { lineScale, avoid, snap, stepBy, near, mod, clamp, land } from './theory.js';
 import { quant } from './listen.js';
 
-export const TURNS = ['echo', 'answer', 'tail', 'climb', 'mirror', 'head'];
 export const TURN_WORDS = { echo: 'your phrase back at you', answer: 'your rhythm, ending somewhere else', tail: 'the end of your phrase', climb: 'your phrase, climbing', mirror: 'your phrase upside down', head: 'the start of your phrase, twice' };
 const SHAPES = [[1, 1, -1, 2, -1, -1], [2, -1, -1, 1, 2, -1], [1, -2, 1, 1, 1, -2], [-1, 2, 1, -1, -1, 1], [3, -1, -1, -1, 2, -1]];
 // something to say when the player hasn't given a motif yet: small, and in the style

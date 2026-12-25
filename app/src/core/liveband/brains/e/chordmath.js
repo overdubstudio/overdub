@@ -1,12 +1,10 @@
-// Chord and scale arithmetic for band B: the chords it can hear, what each style and key makes likely, the round of
-// chords people tend to play, and which notes are safe over what. Pure tables and small functions.
+// The arithmetic under chords.js [core]: the 120 chords it can hear, how likely each is in a key and a style, and the
+// rounds of chords people tend to play. Pure tables and small functions.
 import { SCALES, parsePc } from '../../../music.js';
 
 export const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 export const mod = (x, m) => ((x % m) + m) % m;
 export const near = (pc, around) => { const p = Math.round(around) + mod(pc - Math.round(around), 12); return p - around > 6 ? p - 12 : p; };
-// the lowest-cost octave of a pitch class inside a range, close to `around`
-export const inRange = (pc, around, lo, hi) => { let p = near(pc, around); while (p < lo) p += 12; while (p > hi) p -= 12; return p; };
 
 export const QS = ['', 'm', '7', 'maj7', 'm7', 'm7b5', 'dim7', 'sus4', '5', 'aug'];
 const IV = { '': [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], m7b5: [0, 3, 6, 10], dim7: [0, 3, 6, 9], sus4: [0, 5, 7], 5: [0, 7], aug: [0, 4, 8] };
@@ -29,13 +27,13 @@ export function foldQuality(q) {
   return /^(7|9|11|13)/.test(q) ? '7' : '';
 }
 
-export const isMinor = (scale) => /minor|dorian|phrygian|locrian|blues/i.test(scale || '') && !/major/i.test(scale || '');
+const isMinor = (scale) => /minor|dorian|phrygian|locrian|blues/i.test(scale || '') && !/major/i.test(scale || '');
 export function makeKey(k) {
   const root = parsePc(k.root), scale = SCALES[k.scale] ? k.scale : 'major';
   // the notes the band may colour with: a blues or pentatonic key is five or six notes of a bigger scale
   const iv = scale === 'blues' ? SCALES.mixolydian : scale === 'minorPentatonic' ? SCALES.minor : scale === 'majorPentatonic' || scale === 'chromatic' ? SCALES.major : SCALES[scale];
   const minor = isMinor(scale) && scale !== 'blues', rel = minor ? (root + 3) % 12 : root;
-  return { root, scale, minor, blues: scale === 'blues', pcs: new Set(iv.map((i) => (root + i) % 12)), given: k, sharp: SHARP_KEYS.has(rel) || (rel === 0 && false) };
+  return { root, scale, minor, blues: scale === 'blues', pcs: new Set(iv.map((i) => (root + i) % 12)), given: k, sharp: SHARP_KEYS.has(rel) };
 }
 export const nameOf = (c, key) => (key && key.sharp ? SHARP : FLAT)[c.root] + c.q;
 

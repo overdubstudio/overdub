@@ -223,6 +223,7 @@ export function chipFor(app, name, input = {}, result = {}) {
     case 'use_groove': return { icon: '🥁', text: result.dry_run ? 'planned a groove' : `put a groove in${Array.isArray(result.bars) ? ` (bars ${result.bars[0]}–${result.bars[1]})` : ''}`, target: result.targets };
     case 'drum_track': return { icon: '🥁', text: result.dry_run ? 'planned a drum track' : 'wrote a drum track', target: result.targets };
     case 'get_jam': return { icon: '👂', text: 'read the Jam room' };
+    case 'direct_band': return input.say || input.directions?.length ? { icon: '✎', text: input.say ? `told the band: ${String(input.say).slice(0, 60)}` : 'led the live band' } : { icon: '👂', text: 'listened to the live band' };
     case 'make_jam_track': return { icon: '✎', text: `made a jam track${input.style ? `: ${String(input.style).slice(0, 20)}` : ''}` };
     case 'set_tone': return Array.isArray(result.matches) ? { icon: '🎛', text: `looked for tones (${result.matches.length})` } : { icon: '🎛', text: `set the tone: ${result.tone?.name || input.rig || ''}`, target: result.track?.id ? { tracks: [result.track.id], clips: [] } : undefined };
     case 'show_on_fretboard': return { icon: '◎', text: input.clear ? 'cleared the neck' : 'showed it on the neck' };

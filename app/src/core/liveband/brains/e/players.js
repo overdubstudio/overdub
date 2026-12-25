@@ -1,7 +1,7 @@
 // The four players [core]: each writes its own bar from the same picture of the room (`X`), in nominal beats from the bar
-// line; index.js swings, lays back and plays them. X: { bar, t0, S (style), style, K, R, level, tier, feel, slow, chord
-// (beat) -> chord, next, sure, habit[16], mode, openAt(beat), prev, pos (bar of the eight), role, busy, wait (hold off the
-// one until the change is heard), fillAt }.
+// line; index.js swings, lays back and plays them. The picture is room() in index.js: the style, the key, how loud (level
+// 0..1, tier 0..2), the bar of the eight (pos), where the player's hands usually are (habit, sixteen steps), the next
+// change, each player's role and how busy they were asked to be, and `mem`, what each of them played lately.
 import { cells, PIECE } from './styles.js';
 import { voicePcs, voiced, near, fold, clamp, mod, stepBy, snap, lineScale } from './theory.js';
 
@@ -23,16 +23,16 @@ export function drumBar(X) {
   const backbeat = rows.snare ? 'snare' : 'rim';
   if (feel === 'half') { const tri = /^\S{3}(\s|$)/.test(X.kick.trim()); kick = tri ? 'X.. ..x ... ...' : X.style === 'reggae' ? 'X... .... .... ....' : bar % 2 ? 'X... .... .... ..x.' : 'X... ..x. .... ....'; rows[backbeat] = tri ? '... ... X.. ...' : '.... .... X... ....'; if (rows.hat) rows.hat = tri ? 'x.o x.o x.o x.o' : 'x.o. x.o. x.o. x.o.'; }
   if (feel === 'double' && !jazz) { kick = 'X... X... X... X...'; rows[backbeat] = '..X. ..X. ..X. ..X.'; if (rows.hat) rows.hat = 'x.x. x.x. x.x. x.x.'; }
-  if (X.thinDrums) { delete rows.open; if (rows.ride && !jazz) { rows.hat = rows.ride; delete rows.ride; } }
   for (const [piece, row] of Object.entries(rows)) for (const [t, v, tri] of cells(row, bar)) {
     const soft = v < 0.42, name = piece === 'snare' && soft ? 40 : piece;
     // ghosts come and go; the backbeat never does
-    if (piece === 'snare' && soft && !jazz && R() < 0.22 + (X.role === 'space' ? 0.4 : 0)) continue;
+    if (piece === 'snare' && soft && !jazz && X.busyDrums <= 0.3 && R() < 0.22 + (X.role === 'space' ? 0.4 : 0)) continue;
     if (jazz && piece === 'snare' && R() < 0.35) continue;
     if (piece === 'hat' && soft && X.level < 0.25 && !tri) continue;
     out.push(at(t, tri, { p: PIECE[name] ?? name, v: v * lean * (piece === 'hat' || piece === 'ride' || piece === 'open' ? 0.86 : 1), d: piece === 'open' ? 0.4 : 0.12, voice: piece === 'open' ? 'hat' : piece, ghost: piece === 'snare' && soft }));
   }
-  if (jazz) { // comp with what they do on the "and"s
+  if (jazz && X.bridge) for (let i = out.length - 1; i >= 0; i--) if (out[i].voice === 'snare') out.splice(i, 1);
+  if (jazz && X.bridge) put('rim', 3, 0.42 * lean); else if (jazz) { // comp with what they do on the "and"s
     if (X.mode !== 'quiet') for (const s of [6, 14, 10]) if (X.habit[s] > 0.6 && R() < 0.4 && !out.some((n) => n.t === s / 4 && n.voice === 'snare')) put('snare', s / 4, 0.4 * lean);
   } else if (rows.hat && tier < 2 && !X.slow && X.pos % 4 === 3 && !X.fill && R() < 0.55) { const h = out.find((n) => n.voice === 'hat' && Math.abs(n.t - 3.5) < 0.01); if (h) { h.p = PIECE.open; h.d = 0.4; } }
   const foot = cells(kick);
@@ -41,14 +41,14 @@ export function drumBar(X) {
   if (X.pos % 2 === 1 && feel === 'normal' && !X.fill && tier > 0 && !jazz && X.style !== 'reggae' && R() < 0.45) { const i = foot.findIndex(([t]) => t > 2.9); if (i >= 0) foot.splice(i, 1); else foot.push(foot[0][2] || X.slow || X.S.bass === 'boogie' ? [3 + 2 / 3, 0.6, true] : [3.5, 0.62, false]); }
   for (const [t, v, tri] of foot) put('kick', t, v * lean, tri);
   if (X.busyDrums < -0.3) { let k = 0; for (let i = out.length - 1; i >= 0; i--) { const n = out[i]; if (n.ghost || (n.voice === 'kick' && n.t % 1) || ((n.voice === 'hat' || n.voice === 'ride') && (n.t % 1 > 0.01 || k++ % 2))) out.splice(i, 1); } }
-  if (X.busyDrums > 0.3 && !X.fill) { const tri = S.swing[1] > 0.6; for (const t of tri ? [1 / 3, 2 / 3, 1 + 2 / 3, 2 + 1 / 3, 2 + 2 / 3, 3 + 2 / 3] : [0.25, 0.75, 1.75, 2.25, 2.75, 3.75]) if (!out.some((n) => Math.abs(n.t - t) < 0.05 && n.p !== 42)) out.push(at(t, tri, { p: 40, v: 0.26 * lean, d: 0.1, voice: 'snare', ghost: true })); for (const t of tri ? [1 / 3, 2 / 3, 4 / 3, 5 / 3] : [0.25, 0.75, 1.25, 1.75, 2.25, 2.75, 3.25, 3.75]) if (!out.some((n) => Math.abs(n.t - t) < 0.05 && (n.voice === 'hat' || n.voice === 'ride'))) out.push(at(t, tri, { p: rows.ride ? 51 : 42, v: 0.34 * lean, d: 0.1, voice: 'hat' })); }
+  if (X.busyDrums > 0.3 && !X.fill) { const tri = S.swing[1] > 0.6; for (const t of tri ? [1 + 2 / 3, 3 + 2 / 3] : [1.5, 2.5, 3.5]) if (!out.some((n) => n.voice === 'kick' && Math.abs(n.t - t) < 0.3)) put('kick', t, 0.55 * lean, tri); for (const t of tri ? [1 / 3, 2 / 3, 1 + 2 / 3, 2 + 1 / 3, 2 + 2 / 3, 3 + 2 / 3] : [0.25, 0.75, 1.75, 2.25, 2.75, 3.75]) if (!out.some((n) => Math.abs(n.t - t) < 0.05 && n.p !== 42)) out.push(at(t, tri, { p: 40, v: 0.26 * lean, d: 0.1, voice: 'snare', ghost: true })); for (const t of tri ? [1 / 3, 2 / 3, 4 / 3, 5 / 3] : [0.25, 0.75, 1.25, 1.75, 2.25, 2.75, 3.25, 3.75]) if (!out.some((n) => Math.abs(n.t - t) < 0.05 && (n.voice === 'hat' || n.voice === 'ride'))) out.push(at(t, tri, { p: rows.ride ? 51 : 42, v: 0.34 * lean, d: 0.1, voice: 'hat' })); }
   if (X.bridge && !jazz) for (const n of out) { if (n.p === 38) { n.p = PIECE.rim; n.v *= 0.8; } else if (n.p === 42 && X.style !== 'lofi') n.p = PIECE.ride; }
   if (X.fill) addFill(X, out);
   if (X.crash) { const i = out.findIndex((n) => (n.voice === 'hat' || n.voice === 'ride') && n.t < 0.01); if (i >= 0) out.splice(i, 1); put('crash', 0, 0.62 + 0.3 * X.level); if (!out.some((n) => n.voice === 'kick' && n.t < 0.01)) put('kick', 0, 0.85 * lean); }
   return tidy(out);
 }
 // fills: { beats: 1 | 2 | 4 }, written at the end of the bar over everything but the foot
-export function addFill(X, out, text = null) {
+function addFill(X, out, text = null) {
   const { S, R } = X, beats = X.fill, pool = S.fills[beats] || S.fills[1], row = text || pickOf(R, pool.length > 1 ? pool.filter((x) => x !== X.mem?.fill) : pool), from = 4 - beats, lean = 0.6 + 0.4 * X.level;
   if (X.mem) X.mem.fill = row; const small = X.style === 'lofi' ? 0.44 : 1; let left = small < 1 ? 3 : 99;
   if (!/^kick/.test(row)) for (let i = out.length - 1; i >= 0; i--) if (out[i].t >= from - 0.01 && out[i].voice !== 'kick' && out[i].voice !== 'pedal') out.splice(i, 1);
@@ -165,7 +165,7 @@ export function keysBar(X) {
   const put = (t, d, v, n, kind = 'chord') => out.push(at(t, false, { d, v: v * (0.66 + 0.42 * X.level), n, kind, voice: 'keys' }));
   const nn = S.rich ? 4 : 3, change = X.next && X.next.beat > X.t0 && X.next.beat < X.t0 + 4 ? X.next.beat - X.t0 : null;
   // the organ bubble: soft and short on every "and", under the skank
-  if (X.style === 'reggae' && role !== 'comp' && !X.pedal) { for (const t of tier === 0 ? [1.5, 3.5] : [0.5, 1.5, 2.5, 3.5]) put(t, 0.22, t % 2 === 1.5 ? 0.46 : 0.4, 2); return out; }
+  if (X.style === 'reggae' && role !== 'comp' && !X.pedal) { for (const t of tier === 0 ? [1.5, 3.5] : [0.5, 1.5, 2.5, 3.5]) put(t, 0.22, t % 2 === 1.5 ? 0.46 : 0.4, tier === 2 ? 3 : 2); return out; }
   // a strummer has the one: the keys come in just behind them, where the hands are open
   const behind = X.mode === 'chords' && !(S.gtr === 'power' && tier === 2) && !X.pedal && X.habit[0] > 0.6 ? [0.5, 1, 1.5, 0.75].filter((t) => S.swing[0] === 16 || t !== 0.75).find((t) => X.habit[Math.round(t * 4)] < 0.4) ?? 0 : 0;
   if (role === 'pad' && X.busyKeys <= 0.3) { put(behind, (change ?? 3.85) - behind, 0.5, Math.min(nn, 3)); if (change != null) put(change, 4 - change - 0.1, 0.48, Math.min(nn, 3)); return out; }

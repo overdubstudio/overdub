@@ -43,6 +43,7 @@ const MODULES = [
   './ui/liveband/index.js', // the Band room beside Jam (app.liveBand): four players that follow what you play; #band opens it
   './ui/liveroom/index.js', // the live room in front of the glass (app.liveRoom), over the studio when the door says so (decideDoor, below)
   './ui/community.js', // the community shelf (From the community, in the Browser) and find_community_device; off unless on a local host
+  './agent/liveband-director.js', // direct_band (the live band, told what to do); before the panel and the bridges
   './agent/sounds-tool.js', // suggest_sounds (sounds on the card, app.sounds.suggest); before the panel and the bridges
   './agent/panel.js', './agent/history.js', './agent/presence.js', './agent/bridge.js',
   './agent/remote.js',

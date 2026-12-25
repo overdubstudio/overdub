@@ -163,7 +163,9 @@ export function createHarmony({ key, style, tempo }) {
   function gather(bar, now) {
     const ns = lineNotes.filter((n) => n.t > bar - 0.15 && n.t < Math.min(now + 0.01, bar + 3.85)), w = new Float64Array(12); let tot = 0;
     ns.forEach((n, i) => { const x = (0.35 + Math.min(1.5, (n.e ?? now) - n.t)) * (Math.abs(n.t - Math.round(n.t)) < 0.12 ? 1.3 : 0.8) * (i ? 1 : 1.35); w[n.p % 12] += x; tot += x; });
-    return { w, tot, n: ns.length, last: ns.length ? ns[ns.length - 1].t : -9 };
+    // the low note a line keeps landing on is a root, whatever is played over it
+    let low = 99, lows = 0; for (const n of ns) { if (n.p < low) { low = n.p; lows = 0; } if (n.p === low) lows++; }
+    return { w, tot, low: low < 56 && (lows > 1 || (ns[0].p === low && ns[0].t < bar + 0.15)) ? mod(low, 12) : -1, n: ns.length, last: ns.length ? ns[ns.length - 1].t : -9 };
   }
   function lineBest(bar, now) {
     const W = new Float64Array(12); let tot = 0; const g = now > bar ? gather(bar, now) : { w: W, tot: 0, n: 0 };
@@ -176,7 +178,7 @@ export function createHarmony({ key, style, tempo }) {
       const r = (K.tonic + d) % 12, c = C(name(r, q)), odd = c.pcs.filter((x) => !K.set.has(x)); if (odd.length > 1) continue;
       let s = 0; for (let i = 0; i < 12; i++) s += c.pcs.includes(i) ? W[i] : -0.75 * W[i]; s /= tot; s += 0.16 * (W[r] / tot) - (rich ? 0.09 : 0.12) * c.pcs.filter((x) => W[x] < 0.05 * tot).length;
       for (const x of odd) s -= W[x] > 0.12 * tot ? 0.03 : 0.3;
-      if (r === K.tonic) s += 0.05; else if (d === 5 || d === 7 || (K.minor ? d === 8 || d === 3 || d === 10 : d === 9)) s += 0.03; else s -= 0.05;
+      if (g.low === r) s += 0.3; if (r === K.tonic) s += 0.05; else if (d === 5 || d === 7 || (K.minor ? d === 8 || d === 3 || d === 10 : d === 9)) s += 0.03; else s -= 0.05;
       if (prevCh && alike(prevCh, c)) s -= 0.04; const o = heard[bar - 16]; if (o && o.src === 'line' && alike(o.ch, c)) s += 0.1;
       all.push({ c, s }); if (!best || s > best.s) best = { c, s };
     }

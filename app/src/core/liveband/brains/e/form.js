@@ -1,10 +1,10 @@
-// Where the song is. A section is a round of chords at a loudness; when the chords stop being the ones we know, or the
+// Where the song is [core]. A section is a round of chords at a loudness; when the chords stop being the ones we know, or the
 // player lifts, that is a new one, and when an old round comes back it is recognised, with the arrangement it had.
 import { clamp } from './chordmath.js';
 
 const LETTER = ['verse', 'chorus', 'bridge', 'part D', 'part E', 'part F'];
 export class Form {
-  constructor(H) { this.H = H; this.list = []; this.cur = null; this.start = 0; this.bars = []; this.told = null; this.changed = false; }
+  constructor(H) { this.H = H; this.list = []; this.cur = null; this.start = 0; this.bars = []; this.changed = false; }
   // at each bar line, about the bar that just ended: its chords (labels per half bar), how loud it was, was the player in it
   bar(b, labs, e, played) {
     this.changed = false; this.bars[b] = { labs, e, played };
@@ -42,9 +42,8 @@ export class Form {
   mark(S, b) { this.H.marks.push({ id: S.id, cell: b * this.H.cpb }); this.H.section = S.id; }
   // the loudness a section settles at is learned over its first bars
   settle(b, e) { const S = this.cur; if (S && b - this.start < 6) S.home += (e - S.home) * 0.35; }
-  // bars since the last place a phrase could turn (sections are counted in fours and eights from where they began)
-  phase(b) { return b - this.start; }
-  turn(b) { const n = this.phase(b + 1); const L = this.cur?.len; return (L && n === L) || (n > 0 && n % 8 === 0) ? 2 : n > 0 && n % 4 === 0 ? 1 : 0; }
+  // may a phrase turn after bar b? 2: a section or an eight ends there, 1: a four does
+  turn(b) { const n = b + 1 - this.start; const L = this.cur?.len; return (L && n === L) || (n > 0 && n % 8 === 0) ? 2 : n > 0 && n % 4 === 0 ? 1 : 0; }
   get count() { return this.list.length; }
 }
 

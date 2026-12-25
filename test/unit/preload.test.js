@@ -17,5 +17,8 @@ test('the list covers what a load imports', () => {
   const want = wanted().map((x) => x.href);
   const missing = want.filter((href) => !list.has(href));
   assert.ok(want.length > 300, `the import walk found ${want.length} modules`);
-  assert.ok(missing.length <= want.length * 0.05, `${missing.length} missing (node tools/preload.js): ${missing.slice(0, 5).join(', ')}`);
+  assert.ok(
+    missing.length <= want.length * 0.05,
+    `${missing.length} missing (node tools/preload.js): ${missing.slice(0, 5).join(', ')}`,
+  );
 });

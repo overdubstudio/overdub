@@ -116,7 +116,7 @@ test('run-all --due: runs what a change reaches, nothing twice, and what failed 
   try {
     fs.mkdirSync(tools);
     fs.mkdirSync(path.join(dir, 'app'));
-    for (const f of ['run-all.js', 'suite-status.js', 'changed.js', 'suite-map.js', 'suite-trace.js'])
+    for (const f of ['run-all.js', 'suite-status.js', 'changed.js', 'suite-map.js', 'suite-trace.js', 'lab-map.js'])
       fs.copyFileSync(path.join(TOOLS, f), path.join(tools, f));
     const put = (f, text) => fs.writeFileSync(path.join(dir, f), text);
     put('package.json', '{"type":"module"}');

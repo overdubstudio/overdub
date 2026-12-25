@@ -12,7 +12,8 @@
 //   await identity(saved) -> { key, peer, jwk, seal(room key, room, msg) }     this browser's (jwk: to save and pass back)
 //   hostedBy(secret, peer), markOf(peer): is that the host the link names; six characters that go with its key
 //   await openWire({ base, secret, me, onMessage, onOpen, onDown, onGone, onRefused, beat }) -> wire
-//     wire.send(msg, done)   in order, one at a time, kept until it gets there or the stream drops (done: either way); a
+//     wire.send(msg, done, last)   in order, one at a time, kept until it gets there or the stream drops (done: either way;
+//                       last: () => more of it, asked for as it goes: the time it left. peer and c are the wire's own); a
 //                       recording's parts (t: 'part') have a line of their own, so an edit never waits behind one
 //     wire.close(ms)    once what's waiting has gone, or after ms
 //     beat()            called about eight times a second while the wire is up and not busy: the session's flush
@@ -131,10 +132,10 @@ export async function openWire({ base, secret, me, onMessage, onOpen, onDown, on
     if (l.sending) return;
     l.sending = true;
     while (l.queue.length && up) {
-      const mine = l.queue, { msg, done } = mine[0], gone = () => { if (mine === l.queue) mine.shift(); done(); };
+      const mine = l.queue, { msg, done, last } = mine[0], gone = () => { if (mine === l.queue) mine.shift(); done(); };
       let ok = false, wait = 0;
       try {
-        const body = await me.seal(key, room, msg);
+        const body = await me.seal(key, room, last ? { ...msg, ...last() } : msg);
         if (body.length > MAX_SEALED) { onRefused(413); gone(); continue; }
         const r = await fetch(at('send', msg), { method: 'POST', headers: { 'content-type': 'text/plain' }, body });
         ok = r.ok;
@@ -197,7 +198,7 @@ export async function openWire({ base, secret, me, onMessage, onOpen, onDown, on
   const beats = setInterval(() => { if (up && !edits.sending) beat(); }, BEAT_MS);
   return {
     get up() { return up; },
-    send(msg, done = () => {}) { if (!up) { done(); return; } const l = msg.t === 'part' ? parts : edits; l.queue.push({ msg, done }); pump(l); },
+    send(msg, done = () => {}, last = null) { if (!up) { done(); return; } const l = msg.t === 'part' ? parts : edits; l.queue.push({ msg, done, last }); pump(l); },
     async close(ms = 5000) {
       clearInterval(beats);
       for (const till = Date.now() + ms; Date.now() < till && up && (edits.queue.length || edits.sending);) await sleep(50);

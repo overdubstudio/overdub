@@ -6,6 +6,10 @@
 //   engine.play(fromBeat?, { countIn: { beats, preroll, voice, hits }, at }?) / stop({ live }?) / seek(beat) / toggle(); engine.playing; engine.beat
 //     at: the audio-clock time (ctx.currentTime's) the first beat is scheduled for, when that is later than now and
 //     the start delay (the live room's deck starts a count where a beat it decided at key time falls: ui/liveroom/deck.js)
+//     follow: (perfMs) => beat: start in step with something already playing: the first beat is the one follow gives for
+//     the performance.now() it will be heard at here (a live session's: core/live-play.js); its 'transport' event, and
+//     that of stop({ followed: true }), says followed: true
+//   engine.anchor ({ beat, at }: a song beat and the performance.now() it is, or will be, heard at; null when stopped)
 //   engine.lastCount ({ from, until, beats, voice, hits, startT, spb, sounded: [{ i, at }] } of the last count-in: the
 //     beats that sounded and the audio-clock time each was handed to the speakers at; null before one)
 //   engine.starting (a play() waiting for the engine or a renew: stop() cancels it) ; engine.gen (counts transport
@@ -304,6 +308,13 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     const t = ctxTimeAt(p) - outLatency() - pdc.total;
     if (t <= T.startT) return T.s0;
     return uToSong(timeToU(t));
+  }
+
+  // A beat and when it's heard, for someone else to line up with: exact also before the first beat has sounded.
+  function anchorNow() {
+    if (!T.playing || !ctx) return null;
+    const lat = outLatency() + pdc.total, t = Math.max(T.startT, ctx.currentTime - lat);
+    return { beat: uToSong(timeToU(t)), at: (t + lat - ctxTimeAt(0)) * 1000 };
   }
 
   // ---- the device clock (live): a continuous grid while playing, a free grid from time 0 when stopped
@@ -1031,10 +1042,15 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
   }
 
   // Start the transport at song beat `from`, or `count.beats` before it with a count-in (see the header).
-  function begin(from, count = null, at = 0) {
+  function begin(from, count = null, at = 0, follow = null) {
     T.gen = (T.gen || 0) + 1;
     const now = ctx.currentTime;
     T.startT = frame(ctx, Math.max(now + START_DELAY, Number.isFinite(at) ? at : 0));
+    if (follow) {
+      const b = follow((T.startT + outLatency() + pdc.total - ctxTimeAt(0)) * 1000);
+      from = T.cursor = Math.max(0, b);
+      if (b < 0) T.startT = frame(ctx, T.startT - b * spbNow());
+    }
     T.anchors = [{ t: T.startT, u: 0, spb: spbNow() }];
     const s0 = count ? from - count.beats : from;
     T.tmSrc = P().tempoMap || null;
@@ -1097,9 +1113,9 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     const from = Math.max(0, Number.isFinite(fromBeat) ? fromBeat : T.cursor);
     if (T.playing) halt(null, false, false);   // (the keys the musician holds play on)
     T.cursor = from;
-    begin(from, countOf(opts), opts?.at);
+    begin(from, countOf(opts), opts?.at, opts?.follow);
     if (AU.lanes.length) reconcile();
-    transportEvt('play');
+    transportEvt('play', opts?.follow ? { followed: true } : null);
     return api;
   }
 
@@ -1118,7 +1134,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     T.playing = false;
     halt(null, true, !(extra && (extra.live === false || extra.end)));
     if (AU.lanes.length) reconcile(); // (every automated param to its lane's value at the cursor)
-    transportEvt('stop', extra && extra.end ? { end: true } : null);
+    transportEvt('stop', extra && (extra.end || extra.followed) ? { end: !!extra.end, followed: !!extra.followed } : null);
     T.count = null;
     endTake();
     if (was) politeStop();
@@ -1416,6 +1432,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     get hushed() { return [...hushed]; },
     band: setBand,
     get bandLevel() { return bandNow(); },
+    get anchor() { return anchorNow(); },
     get recording() { return recording; },
     set recording(v) {
       if (recording === !!v) return;

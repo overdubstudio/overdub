@@ -9,6 +9,7 @@
 //   shared: someone else is, or has been, in the song on screen (an agent's deletions wait for Keep then: agent/keep.js).
 //           It stays so when the session ends, since what they wrote is still in it, until another song is open or this tab closes
 //   on, host, people, link, invited, session                 session: core/live.js's, while there is one
+//   play                                 shared play: core/live-play.js's (on: this browser is in step with the others)
 //   coming                               recordings on their way in: { ids, done: 0..1 }, or null
 //   start({ name }) -> { ok, link }      host the song on screen        join({ name })     into the link's session
 //   stop()                               end it (host) or leave it (a guest goes back to their own song)
@@ -29,9 +30,10 @@ import { RELAY, relayOverride } from '../agent/remote.js';
 import { guestId } from '../core/share.js';
 import { createLive } from '../core/live.js';
 import { createLiveAudio } from '../core/live-audio.js';
+import { createLivePlay } from '../core/live-play.js';
 import { openWire, newBox, boxFor, newSecret, liveSecret, identity, hostedBy, markOf } from '../core/live-wire.js';
 
-const KEPT = 'overdub:live', PLAYED = 'overdub:live-shared', KEY = 'overdub:live-key', MINE = 'overdub:live-mine', REFUSED = 'overdub:live-refused';
+const KEPT = 'overdub:live', PLAYED = 'overdub:live-shared', KEY = 'overdub:live-key', MINE = 'overdub:live-mine', REFUSED = 'overdub:live-refused', ALONE = 'overdub:live-alone';
 // The live site and its preview meet at the relay; a studio served from anywhere else (this machine) at its own server
 const base = () => relayOverride() || (/(^|\.)overdubstudio\.com$/.test(location.hostname) ? RELAY : location.origin);
 const kept = {
@@ -83,16 +85,20 @@ export default function (app) {
     s.under = `${host ? s.song : key.slice(44)}/`;
     s.audio = createLiveAudio({ mine: host ? [] : own.of(s.under), refused: host ? refusals.of(s.under) : [], peer: by.peer, song: () => store.get(), hostPeer: () => (host ? by.peer : s.live.hostPeer), goes: (who, p) => typeof who === 'string' && who.startsWith('guest:') && who.split('-').pop() === markOf(p), assets: app.engine.assets, session: !host, on: (type, d) => { if (S === s) sound(type, d); }, send: (m, done) => { if (s.wire) s.wire.send(m, done); else done?.(); } });
     if (host) s.audio.look(true);
+    const rec = app.input;
+    s.play = createLivePlay({ host, peer: by.peer, engine: app.engine, song: () => store.get(), hostPeer: () => s.live.hostPeer, person: (p) => s.live.whoIs(p), send: (m, last) => { if (s.live.joined) s.wire?.send(m, undefined, last); },
+      busy: () => !!(app.engine.recording || app.engine.counting || (rec?.recorder && rec.recorder.state !== 'idle') || rec?.hum?.active || app.start?.busy), on: () => { if (S === s) started(); } });
+    s.play.on = !alone();
     await connect(s);
-    s.checks = setInterval(() => { s.live.check(); if (s.live.joined) s.audio.check(); }, 1500);
+    s.checks = setInterval(() => { s.live.check(); if (s.live.joined) { s.audio.check(); s.play.check(); } }, 1500);
     return s;
   }
   async function connect(s) {
     const key = s.secret;
     const wire = await openWire({
       base: base(), secret: key, me: s.by,
-      onMessage: (m) => { if (s.secret === key && !s.audio.receive(m)) s.live.receive(m); },
-      onOpen: () => { if (s.secret !== key) return; s.live.connected(); s.audio.moved(); if (S === s && state === 'away') set('on'); },
+      onMessage: (m) => { if (s.secret === key && !s.audio.receive(m) && !s.play.receive(m)) s.live.receive(m); },
+      onOpen: () => { if (s.secret !== key) return; s.live.connected(); s.audio.moved(); s.play.connected(); if (S === s && state === 'away') set('on'); },
       onDown: () => { if (S === s && s.secret === key && state === 'on') set('away'); },
       onGone: (p) => { if (s.secret === key) { s.live.gone(p); s.audio.gone(p); } },
       onRefused: (code) => { if (S === s && s.secret === key) refused(code); },
@@ -135,7 +141,7 @@ export default function (app) {
     S = null;
     if (!s) return;
     clearInterval(s.checks);
-    s.audio.stop();
+    s.audio.stop(); s.play.stop();
     if (!quiet) s.live.stop();
     s.wire?.close();
     if (s.host) kept.set(null);
@@ -207,7 +213,7 @@ export default function (app) {
       for (const p of now) if (!was.some((x) => x.id === p.id) && (S.host || S.were)) ui.toast([byline(p.id, { app, name: p.name }), ' is in the song with you.'], { kind: 'ok' });
       for (const p of was) if (!now.some((x) => x.id === p.id)) ui.toast([byline(p.id, { app, name: p.name }), ' left. Their parts stay.'], {});
       S.were = now;
-      S.audio.met();
+      S.audio.met(); S.play.met();
       if (now.length && S.host) played.set(S.song);
       paint();
     } else if (type === 'edit') {
@@ -258,6 +264,19 @@ export default function (app) {
     S.leaving = { until, label, go };
     ui.toast(words, { ms: 9000, action: { label, run: go } });
     return true;
+  }
+  // Someone started or stopped the song for everyone. Said once: after that the playhead says it
+  const alone = () => { try { return localStorage.getItem(ALONE) === '1'; } catch { return false; } };
+  function shareplay(on) {
+    try { if (on) localStorage.removeItem(ALONE); else localStorage.setItem(ALONE, '1'); } catch { /* blocked: for this session */ }
+    if (S) S.play.on = on;
+    paint();
+  }
+  function started() {
+    const p = S.play.now;
+    if (!p?.on || S.toldPlay || !S.play.on || p.who === S.live.peer) return;
+    S.toldPlay = true;
+    ui.toast([byline(p.by, { app }) || 'Someone here', ' pressed Play, so it plays for everyone.'], { ms: 7000, action: { label: 'Play on my own', run: () => shareplay(false) } });
   }
   let complained = 0;
   function refused(code) {
@@ -329,6 +348,7 @@ export default function (app) {
           : h('div.sh-row', h('label.sh-sign.lv-sign', h('span', 'Your name'), nameIn), h('button.ew-btn.ew-btn-primary.ew-btn-small.lv-start', { type: 'button', onclick: go }, 'Start and copy link')),
         ...(on ? here.map((p) => h('div.sh-row.lv-who', byline(p.id, { app, name: p.name }), h('button.ew-btn.ew-btn-small.lv-out', { type: 'button', title: 'The link changes too. Everyone else stays in.', onclick: () => { pop.close(); remove(p.id); } }, 'Remove'))) : []),
         h('small.sh-note', 'It lasts while this tab is open, and the song stays yours. Anyone with the link can change it, so send it to people you’d let at the desk. Undo takes back your own changes, not theirs.'),
+        h('small.sh-note', 'Play, stop and moving the playhead are shared while Shared play is on. That’s for listening together: the connection takes too long to play in time with each other’s hands.'),
         on ? h('button.ew-btn.ew-btn-small.lv-end', { type: 'button', onclick: () => { pop.close(); stop(); } }, 'End the session') : '');
       setTimeout(() => { try { (on ? field : nameIn).focus(); } catch { /* ok */ } }, 0);
       return field;
@@ -360,17 +380,18 @@ export default function (app) {
     if (state === 'joining') return strip('Joining…', 'If this takes a while, the host’s studio may be closed. It’ll connect when they’re back.', [btn('.lv-leave', 'Cancel', () => { close(); decline(); })]);
     const here = others(), title = h('b.sh-title', store.get().title || 'Untitled');
     const did = comingWords() || (last ? didWords() : null);
+    const together = here.length ? [h('button.ew-btn.ew-btn-small.lv-step', { type: 'button', 'aria-pressed': String(S.play.on), title: S.play.on ? 'Play, stop and moving the playhead are shared with everyone here. It’s for listening together, not for playing in time with each other. Press to play on your own.' : 'You play and stop on your own. Press to share it with everyone here.', onclick: () => shareplay(!S.play.on) }, `Shared play: ${S.play.on ? 'on' : 'off'}`)] : [];
     if (S?.host) {
       const line = state === 'away' ? 'Live: reconnecting…' : here.length ? ['Live: ', ...names(here, app), here.length === 1 ? ' is' : ' are', ' in ', title, ' with you'] : ['Live: nobody else is in ', title, ' yet'];
-      return strip(line, did || (here.length ? 'You’re both editing the same song.' : 'Send the link. Whoever opens it is in the song with you.'), [btn('.lv-copy', 'Copy link', () => copyLink()), btn('.lv-end', 'End', stop, 'End the live session')]);
+      return strip(line, did || (here.length ? `You’re ${here.length === 1 ? 'both' : 'all'} editing the same song.` : 'Send the link. Whoever opens it is in the song with you.'), [...together, btn('.lv-copy', 'Copy link', () => copyLink()), btn('.lv-end', 'End', stop, 'End the live session')]);
     }
     const line = state === 'away' ? ['The host’s studio has dropped out of ', title] : ['Live in ', title, ...(here.length ? [' with ', ...names(here, app)] : [])];
-    return strip(line, state === 'away' ? 'Keep playing: what you change here goes in when they’re back.' : did || 'It’s the host’s song. Keep a copy to take it home; your own song is untouched.', [btn('.lv-keep', 'Keep a copy', keep, 'Leave the session with this song as yours'), btn('.lv-leave', 'Leave', stop, 'Back to your own song')]);
+    return strip(line, state === 'away' ? 'Keep playing: what you change here goes in when they’re back.' : did || 'It’s the host’s song. Keep a copy to take it home; your own song is untouched.', [...together, btn('.lv-keep', 'Keep a copy', keep, 'Leave the session with this song as yours'), btn('.lv-leave', 'Leave', stop, 'Back to your own song')]);
   }
 
   app.live = {
     get state() { return state; }, get on() { return !!S; }, get host() { return !!S?.host; }, get shared() { return played.get() === store.get().id; }, get people() { return S?.live.people || []; },
-    get link() { return S ? linkOf(S.secret) : null; }, get invited() { return state === 'invited' || state === 'joining'; }, get session() { return S?.live || null; }, get coming() { return S?.audio?.coming || null; },
+    get link() { return S ? linkOf(S.secret) : null; }, get invited() { return state === 'invited' || state === 'joining'; }, get session() { return S?.live || null; }, get coming() { return S?.audio?.coming || null; }, get play() { return S?.play || null; },
     start, join, stop, remove, keep, sheet, row,
     saved() { if (S?.host) { S.taken = S.live.taken; S.owners = S.live.owners; note(S); } },
   };

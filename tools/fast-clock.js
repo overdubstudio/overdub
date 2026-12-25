@@ -64,6 +64,17 @@ function install({ rate, fakeUrl }) {
   const loads = (o, k) => { const f = o[k]; o[k] = function (...a) { loading++; const p = f.apply(this, a); Promise.resolve(p).catch(() => {}).finally(() => { loading--; }); return p; }; };
   loads(window, 'fetch'); loads(Response.prototype, 'arrayBuffer'); loads(Response.prototype, 'json'); loads(Response.prototype, 'text');
   loads(BaseAudioContext.prototype, 'decodeAudioData'); loads(Worklet.prototype, 'addModule');
+  // (and so does a kernel compiling in the worklet, until its first word back: the app gives a device 8 s to build)
+  const RealNode = window.AudioWorkletNode;
+  if (RealNode) window.AudioWorkletNode = class AudioWorkletNode extends RealNode {
+    constructor(c, name, o) {
+      super(c, name, o);
+      if (name !== 'overdub-kernel') return;
+      loading++;
+      const up = () => { if (!up.done) { up.done = true; loading--; } };
+      this.port.addEventListener('message', up, { once: true }); rSet(up, 8000);
+    }
+  };
   /* ---- the audio */
   class OfflineAudioContext extends RealOAC {}
   window.OfflineAudioContext = OfflineAudioContext;
@@ -77,6 +88,7 @@ function install({ rate, fakeUrl }) {
     own('state', { get: () => S.state });
     own('baseLatency', { get: () => 2 * QUANTUM / sr });
     own('outputLatency', { get: () => 0 });
+    own('startRendering', { value: undefined });   // (how the app tells an export from the live engine: kernel/host.js)
     own('onstatechange', { value: null, writable: true });
     own('addEventListener', { value: (k, ...a) => (k === 'statechange' ? S.hear : EventTarget.prototype).addEventListener.call(k === 'statechange' ? S.hear : c, k, ...a) });
     own('removeEventListener', { value: (k, ...a) => EventTarget.prototype.removeEventListener.call(k === 'statechange' ? S.hear : c, k, ...a) });
@@ -107,7 +119,7 @@ function install({ rate, fakeUrl }) {
       if (f >= SECONDS * sr) throw new Error(`fast-clock: over ${SECONDS} s on one context`);
       S.frame = f;
       const p = c.suspend(f / sr);
-      if (S.begun) RealOAC.prototype.resume.call(c); else { S.begun = true; c.startRendering().catch(() => {}); }
+      if (S.begun) RealOAC.prototype.resume.call(c); else { S.begun = true; RealOAC.prototype.startRendering.call(c).catch(() => {}); }
       return p;
     };
     const suspend = RealOAC.prototype.suspend;
@@ -138,6 +150,7 @@ function install({ rate, fakeUrl }) {
       });
       return stream;
     };
+    loads(md, 'getUserMedia');
   }
   /* ---- the pump */
   let holds = 1, pumping = false, nextFrame = 0;   // (running from the start: the studio boots)

@@ -54,7 +54,7 @@ function fixtures() {
   const syn = rows.filter((x) => !/DI Box/.test(x.kind));
   const all = (k) => syn.reduce((s, x) => s + x[k], 0);
   console.log(`fake.js riffs together: the kick on ${pct(all('ok') / all('n'))} of chugs, ${all('wrong')} wrong, the root on ${pct(all('roots') / all('beats'))} of beats, the key's root right on ${syn.filter((x) => x.key === x.want).length} of ${syn.length}`);
-  console.log(`(the suite holds each fake.js riff to 95% of chugs, none wrong, 90% of roots and the key: tools/liveroom/checks-band.js. The DI Box fixtures' attacks are soft and their palm mutes masked by the chords before them; they're here to watch, not held)`);
+  console.log(`(test/unit/liveroom-read.test.js holds the reading; what to look for above: 95% of each fake.js riff's chugs, none wrong, 90% of roots and the key. The DI Box fixtures' attacks are soft and their palm mutes masked by the chords before them; they're here to watch, not held)`);
   console.log(`\nThe pair (core/liveroom/tight.js): matched within ${MATCH_MS} ms; a bar drifts over ${LIMIT_MS} ms (or a quarter of a sixteenth, whichever is less; ${BASEMENT_MS} at the basement) or with more than ${UNMATCHED * 100}% of its attacks unmatched; tight when every bar is within ${TIGHT_MS} ms`);
 }
 

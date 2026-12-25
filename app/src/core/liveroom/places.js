@@ -65,12 +65,12 @@ const preset = (id, name, over = {}) => ({ ...(presetParams(DEFS[id], name) || {
 // The amp on every stage is Half Stack (core.stack): a kernel, so a take sounds the same live, in the studio's renders
 // and in the canonical Node one, and it breaks up at the level a guitar comes in at. A rig is one of its settings: a
 // preset of its own with the knobs given over it (GAIN, as its description has it: 3 crunch, 5 hard rock, 6 to 7
-// modern metal rhythm), and LEVEL so it comes out as loud as Modern, measured (tools/liveroom/checks-band.js, on its
-// metal DI fixtures). The rig ids are model.js RIG_IDS.
+// modern metal rhythm), and LEVEL so it comes out as loud as Modern, measured once on the metal DI fixtures (no check
+// reads the rigs again: measure them when you change one). The rig ids are model.js RIG_IDS.
 //   cab   the left side's cab (the preset's); right: the right side's, one mic over on the same cab (§4.1: MODERN CLOSE
 //         -> MODERN SIDE, MODERN BRIGHT -> MODERN 2 MICS, MODERN SIDE -> MODERN CLOSE; amp-lib.js CAB_LABELS)
-//   rightLevel   the right side's LEVEL against the left's, dB, so the two sides measure the same (checks-band.js, on
-//         the reference DI; within 0.5 LU)
+//   rightLevel   the right side's LEVEL against the left's, dB, so the two sides measured the same on
+//         the reference DI, within 0.5 LU
 const AMP = 'core.stack', AMP_NAME = STACK.name;
 export const RIGS = {
   modern: { id: 'modern', name: 'Modern', preset: 'Modern', cab: 0, right: 2, rightLevel: -2.3 },
@@ -101,7 +101,7 @@ export const gtrEq = (tuning) => ({ b1_on: 1, b1_type: 4, b1_freq: lowCut(tuning
 /* ------------------------------------------------------------------------------------------------ the places */
 // Each place: its tempo (the range it plays in, and the one it starts at), its grid (4: sixteenths; 3: eighth-note
 // triplets, a shuffle), its rigs (the first one plugged in), its kit and bass, the scale the song is set to, the
-// band's levels (faders, measured: tools/liveroom/checks-band.js), and what's painted on the kick.
+// band's levels (faders, measured; the drums' held within 0.5 dB by test/unit/liveroom-band.test.js), and what's painted on the kick.
 //   drums: { style (the groove bank), verse, chorus, fill (the prototype's band: bandFor), follow, kit, bus }
 //   bass:  { mode ('roots' | 'eighths' | 'boogie'), device, params, rig }
 //   gain:  { drums, bass, guitar } the faders, dB (guitar: the guitar's at a -12 dBFS peak in; FADERS has the slope)
@@ -148,7 +148,7 @@ export { earOf };
 // The guitar fader for a guitar coming in at peakDb (dBFS, the soundcheck's reading), per rig: the fader at -12 dBFS
 // in (the place's gain.guitar) less how much louder the amp comes out per dB more in (the slope: an amp compresses, so
 // under 1), held within the green (-18 to -6). Measured on the reference DI at -18, -12 and -6 dBFS through each rig
-// (tools/liveroom/checks-band.js prints the slopes and holds this table within 0.5 dB of them).
+// (to 0.5 dB; no check reads the slopes again).
 export const FADERS = { modern: 0.08, djent: 0.09, thrash: 0.1, hardrock: 0.1, crunch: 0.13, edge: 0.15 };
 export function guitarGain(place, rig, peakDb = -12) {
   const P = placeOf(place), s = FADERS[rig] ?? 0.3;
@@ -237,7 +237,8 @@ export function fillsOf(place, tempo) {
 // PLR of 6 lets it go: -1 dBTP less 6 is -7 LUFS); Room opens the drums (Drum Riser on its Room preset, band.js
 // planFinish) and sits at the window's floor. The basement's Raw, the blues bar's Bar (a short Stairwell) and Close,
 // and each place's Loud and Room: each measured on the place's own reference, its window (WINDOWS) around what it
-// measured. The gains are what tools/liveroom/checks-band.js measured. drumBus: the Drum Riser preset a finish puts on
+// measured. The gains are as measured then; no check reads
+// the finishes again. drumBus: the Drum Riser preset a finish puts on
 // the drums (null: the place's own).
 const MASTER_EQ = { b1_on: 1, b1_type: 4, b1_freq: 35, b2_on: 1, b2_type: 0, b2_freq: 140, b2_gain: 1.5, b2_q: 0.8, b8_on: 1, b8_type: 2, b8_freq: 10000, b8_gain: -1.5 };
 const ins = (device, params) => ({ device, params, on: true });
@@ -267,8 +268,7 @@ export function finishChain(place, finish) {
 // The Drum Riser preset a finish puts on the drums (the Room finishes open them), else the place's own.
 export const finishBus = (place, finish) => FINISH[placeOf(place).id][finish]?.drumBus || placeOf(place).drums.bus;
 // The finishes' windows where audio/targets.js has none (no punk or blues targets): integrated LUFS over the song,
-// about a dB either side of what each measured on its place's reference (tools/liveroom/band-scene.js; checks-band.js
-// prints the readings), and -1 dBTP for all.
+// about a dB either side of what each measured on its place's reference (tools/liveroom/band-scene.js makes it), and -1 dBTP for all.
 export const WINDOWS = {
   basement: { raw: [-10, -7.75], loud: [-8.25, -6], room: [-10.5, -8.25] },
   bluesbar: { bar: [-14.25, -12], close: [-14, -11.75], loud: [-10, -7.75] },

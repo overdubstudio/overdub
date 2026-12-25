@@ -21,7 +21,7 @@
 //   STACK_CABS                     the Half Stack's measured cabs, as its CAB param lists them
 //   AMP_TRIM { [deviceId]: dB }    MEASURED: how much louder (+) or quieter (-) each amp, carried onto the club's stack at
 //       its own default knobs and the club's cab, needs to be to read as the club's stack does (the metal DI fixtures,
-//       rendered offline, BS.1770; tools/liveroom/checks-shop.js measures every one again)
+//       rendered offline, BS.1770; no check measures them again: do, for an amp you add or change)
 //   carryLevel(id) -> { key, value } | null     the level knob a carried amp comes in at (MASTER on a Claw'd-o-Matic amp:
 //       3 dB a step; LEVEL on the Half Stack: dB), so it lands as loud as the club's stack
 //   carriedAmp(id, prev) -> Link   the amp as it's carried onto your stack: its own default knobs at carryLevel, on your
@@ -149,9 +149,8 @@ export function cabOf(link) {
 // its own default cab: a measured 4x12 for a guitar amp, its own designed cab for the others; the Half Stack at its own
 // defaults), against the club's stack as it is (Kraken on its measured modern 4x12): the dB it's off by, on the mean of
 // the two metal DI fixtures (chug and chords: tools/fixtures/metal-di/), rendered offline in muted Chromium and read
-// with BS.1770 (app/src/audio/measure.js lufs). The club's stack reads -19.9 LUFS that way. tools/liveroom/checks-shop.js
-// renders every one again and holds a carried amp to the club's stack within 1 LU (SHOP_PRINT=1 prints the table it
-// measured).
+// with BS.1770 (app/src/audio/measure.js lufs). The club's stack read -19.9 LUFS that way, and
+// every carried amp within 1 LU of it.
 export const AMP_TRIM = Object.freeze({
   'amp.clean': -2.6, 'amp.jangle': -1.6, 'amp.crunch': -0.3, 'amp.plexi': 1.2, 'amp.punk': 1, 'amp.lead': 0.8, 'amp.recto': 1,
   'amp.tiny': 0.4, 'amp.jc': -3.4, 'amp.hiwatt': -2, 'amp.bassman': -1.2, 'amp.dumble': -0.6, 'amp.brown': 1.7, 'amp.slo': 1.2,

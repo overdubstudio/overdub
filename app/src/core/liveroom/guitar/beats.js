@@ -121,7 +121,7 @@ const isJam = (c) => c?.name === JAM && c.by === HOUSE;
 const isHouse = (c) => c.by === HOUSE && (c.kind !== 'notes' || (c.notes || []).every((n) => (n.by ?? c.by) === HOUSE));
 const overlaps = (c, a, b) => Math.min(c.start + c.length, b) - Math.max(c.start, a) > 0.05;
 // The house's touch: every hit over a ghost's scaled to it, as the band plays (core/liveroom/band.js TOUCH.base: the
-// drums' fader was measured there; tools/liveroom/checks-drummer.js measures the guide and the riser's beats again)
+// drums' fader was measured at it, and test/unit/liveroom-band.test.js holds that level)
 const TOUCH = 0.72;
 const touch = (v) => (v <= 0.4 + EPS ? v : r4(Math.max(0.41, Math.min(v >= 0.999 ? 1 : 0.95, v * TOUCH))));
 const drumsOf = (p) => { const id = roomOf(p)?.tracks?.drums; return typeof id === 'string' ? (p.tracks || []).find((t) => t.id === id) || null : null; };
@@ -138,7 +138,7 @@ function notesOf(p, g, { length, offset = 0, seed }) {
   try { out = realize(g, { tempo: +p.tempo || 120, seed, length, offset: g.length > EPS ? offset % g.length : 0, ...(lib ? { rules: 'band' } : {}) }); } catch { out = []; }
   if (!lib) out = out.map((n) => ({ ...n, v: n.v > 0.4 + EPS ? Math.min(0.95, n.v) : n.v }));
   // (the guide plays as written, at no touch: measured, it then sits with the club's verse beat, where at the touch it
-  // read 2 LU under it; a guide you can't hear over a guitar isn't one. tools/liveroom/checks-drummer.js holds it there)
+  // read 2 LU under it; a guide you can't hear over a guitar isn't one)
   const k = g.id === GUIDE_ID ? (v) => v : touch;
   return out.map((n) => ({ p: n.p, t: n.t, d: n.d, v: k(n.v), by: HOUSE }));
 }

@@ -21,6 +21,8 @@ import { oneStudio, ready, frames, pageErrors } from './one-studio.js';
 import { bundleFrom } from './agent-bundle.js';
 
 const t = tally('cloud');
+// a step that never comes is a failure with a name and a count, like any other
+process.on('uncaughtException', (e) => { t.ok(false, 'threw: ' + ((e && e.stack) || e)); t.done(); process.exit(1); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(25); } };
 
@@ -461,8 +463,8 @@ const jess = () => fake.user('jess@example.com').balance;
   t.ok(r.map((m) => m.role).join() === 'user,assistant,user' && r.flatMap((m) => (typeof m.content === 'string' ? [{ type: 'text' }] : m.content)).every((b) => b.type === 'text') && /walking bass under your keys/.test(JSON.stringify(r[1])), `a new ask carries a short recap of the last one, text only (${r.length} messages)`);
   // Stop
   fake.script.push({ hang: true });
-  const n = await ask('Make the hats busier');
-  await until(() => lastAction().delivered === 1, 5000);
+  const before = lastAction(), n = await ask('Make the hats busier');
+  await until(() => lastAction() !== before && lastAction().delivered === 1);
   await page.evaluate(() => window.overdub.agent.stop());
   await idle(n);
   t.ok(lastAction().finish?.outcome === 'stopped' && jess() === 26, `Stop mid-answer finishes the ask as stopped (balance ${jess()})`);

@@ -11,6 +11,7 @@
 // and at 44.1 kHz; every one of the 88 keys plays its zone's sample at the right pitch; the level climbs with
 // velocity on every octave, across the layer seam too; the studio fetches it packed and renders what Node does.
 // That an agent finds each of them (list_devices, get_device) is test/unit/sampler-agent.test.js.
+// Judges: app/src/devices/builtin/{sampler,upright,grand,vibes,flute,trumpet,cello,ensemble,barisax,ebass,eguitar}.js
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

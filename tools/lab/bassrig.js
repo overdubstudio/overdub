@@ -8,6 +8,7 @@
 //   the presets; extremes; determinism; the device check
 //   the golden scene fx:core.bassrig#7fd30c061e6b, in Node and in Chromium's worklet
 //   node tools/lab/bassrig.js            (NODE_ONLY=1 skips Chromium)
+// Judges: app/src/devices/builtin/{bassrig,amp-lib}.js
 import { tally } from '../pw.js';
 import '../../app/src/devices/builtin/index.js';
 import def from '../../app/src/devices/builtin/bassrig.js';

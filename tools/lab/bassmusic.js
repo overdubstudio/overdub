@@ -11,6 +11,7 @@
 // In Chromium (QUIET, tools/pw.js): the browser's genre filter lists the bass-music sounds as rows, and one tried from
 // there is on the selected track with its preset; Find knows a preset by its tags.
 //   node tools/lab/bassmusic.js
+// Judges: app/src/devices/builtin/{wavetable,wavetables,akwf,multiband-curve}.js app/src/audio/targets.js app/src/agent/genres.js
 import { tally, open } from '../pw.js';
 import { renderInst, mono, talk, corrAbove, beating, subClean, fundamental } from '../bass-metrics.js';
 import { measure, lowMono } from '../../app/src/audio/measure.js';

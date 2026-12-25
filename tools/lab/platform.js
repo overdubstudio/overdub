@@ -14,6 +14,7 @@
 //      the studio's engine and input take the wheels.
 //
 //   node tools/lab/platform.js
+// Judges: app/src/devices/builtin/guitar.js app/src/kernel/expr.js app/src/input/midi.js
 import { open, tally } from '../pw.js';
 import { kernelCore, kernelCompiler } from '../../app/src/kernel/worklet.js';
 import { makeDsp } from '../../app/src/kernel/dsp.js';

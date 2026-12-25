@@ -11,6 +11,7 @@
 // keyboard moves, steps and deletes points; an agent sets a pump in one call; the phone sheet (44 px targets, 12 px
 // text, nothing sideways); no page errors.
 //   node tools/lab/shaper.js      screenshots: tools/.out/shaper-*.png
+// Judges: app/src/devices/builtin/shaper.js app/src/ui/editors/shaper.js
 import path from 'node:path';
 import { open, tally, OUTDIR } from '../pw.js';
 import { renderSong } from '../../app/src/engine/node/render.js';

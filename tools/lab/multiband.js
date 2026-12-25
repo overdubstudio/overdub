@@ -15,6 +15,7 @@
 // meters while the song plays, each band's held or lifted readout, an agent's change flashes, the keys, the screen
 // reader's words, the phone sheet); adjust on it; no page errors.
 //   node tools/lab/multiband.js        screenshots: tools/.out/multiband-*.png
+// Judges: app/src/devices/builtin/{multiband,multiband-curve,eq8-curve}.js app/src/ui/editors/multiband.js app/src/agent/lexicon.js
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { open, tally } from '../pw.js';

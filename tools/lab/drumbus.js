@@ -10,6 +10,7 @@
 // crush is high-passed; two renders are bit-exact; the page's worklet renders the same samples; and the golden scene
 // integration adds (fx:core.drumbus) renders to the hash held here. The groove checks need Rusty Sticks' kit (node
 // tools/fetch-kits.js sticks); without it they are skipped.
+// Judges: app/src/devices/builtin/{drumbus,kitroom}.js
 import fs from 'node:fs';
 import { tally, open } from '../pw.js';
 import { renderSong } from '../../app/src/engine/node/render.js';

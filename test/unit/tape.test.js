@@ -104,7 +104,8 @@ describe('the ring', () => {
 
   test('a new length is a few copies into a ring the page made, inside a quantum: measured', (t) => {
     let best = Infinity;
-    for (let tries = 0; tries < 3; tries++) {
+    // (the best of up to three, as another process can take the core: one inside the quantum is enough)
+    for (let tries = 0; tries < 3 && best >= (128 / SR) * 1000; tries++) {
       const r = rolling(SR * 60);
       r.run(Math.ceil((SR * 70) / 128), (f) => Math.fround((f % 977) / 977 - 0.5));
       const head = r.p.w,

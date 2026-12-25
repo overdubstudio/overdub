@@ -43,13 +43,19 @@ export function string(midi, {
   let w = 0, prev = 0;
   // y[n - d] for a fractional d (line[w] holds y[n - 1]): cubic Lagrange on the four samples round it
   const at_ = (k) => line[(w - k + 1) & mask];
+  let di = 0, c0 = 0, c1 = 0, c2 = 0, c3 = 0, d0 = NaN;
   const lag = (d) => {
-    const di = Math.floor(d), f = d - di;
-    const c0 = (-f * (f - 1) * (f - 2)) / 6, c1 = ((f + 1) * (f - 1) * (f - 2)) / 2, c2 = (-(f + 1) * f * (f - 2)) / 2, c3 = ((f + 1) * f * (f - 1)) / 6;
+    if (d !== d0) weigh(d); // (a string that holds its pitch: the weights once)
     return c0 * at_(di - 1) + c1 * at_(di) + c2 * at_(di + 1) + c3 * at_(di + 2);
   };
-  for (let i = a; i < B; i++) {
-    const n = i - a, t = i / sr, D = sr / truth(t) - 0.5;
+  const weigh = (d) => {
+    d0 = d; di = Math.floor(d); const f = d - di;
+    c0 = (-f * (f - 1) * (f - 2)) / 6, c1 = ((f + 1) * (f - 1) * (f - 2)) / 2, c2 = (-(f + 1) * f * (f - 2)) / 2, c3 = ((f + 1) * f * (f - 1)) / 6;
+  };
+  const still = !glide && !bend;
+  for (let i = a, D = sr / truth(at) - 0.5; i < B; i++) {
+    const n = i - a;
+    if (!still) D = sr / truth(i / sr) - 0.5;
     const back = lag(D);
     const y = (n < exc.length ? exc[n] : 0) + g * 0.5 * (back + prev);
     prev = back;

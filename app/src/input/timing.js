@@ -136,29 +136,34 @@ export function findPulse(ts, { lo = 60, hi = 180, prefer = 105, halves = true, 
   // slop is more of a smaller step, so half the tatum scores lower), with a nudge towards steps of 1, 2 and 4 between
   // onsets over 3s and 5s (people play and hum in twos), and a near tie going to the longer period
   const SIG = 0.16;
+  const n0 = m.length, cnt = new Float64Array(n0), mAvg = m.reduce((x, y) => x + y, 0) / n0; // (cnt: one count for every period tried)
   const lattice = (T) => {
-    let ic = m[0], sl = T, k = m.map((t) => Math.round((t - ic) / sl));
+    let ic = m[0], sl = T;
+    for (let i = 0; i < n0; i++) cnt[i] = Math.round((m[i] - ic) / sl);
     for (let it = 0; it < 2; it++) {
-      const n = k.length, mk = k.reduce((x, y) => x + y, 0) / n, mt = m.reduce((x, y) => x + y, 0) / n;
+      const n = n0;
+      let mk = 0;
+      for (let i = 0; i < n; i++) mk += cnt[i];
+      mk /= n;
       let sxy = 0, sxx = 0;
-      for (let i = 0; i < n; i++) { sxy += (k[i] - mk) * (m[i] - mt); sxx += (k[i] - mk) ** 2; }
+      for (let i = 0; i < n; i++) { sxy += (cnt[i] - mk) * (m[i] - mAvg); sxx += (cnt[i] - mk) ** 2; }
       if (sxx > 0) sl = Math.max(T * 0.9, Math.min(T * 1.1, sxy / sxx));
-      ic = mt - sl * mk;
-      k = m.map((t) => Math.round((t - ic) / sl));
+      ic = mAvg - sl * mk;
+      for (let i = 0; i < n; i++) cnt[i] = Math.round((m[i] - ic) / sl);
     }
     let s = 0;
     for (let i = 0; i < m.length; i++) {
-      const r = (m[i] - ic - sl * k[i]) / sl;
+      const r = (m[i] - ic - sl * cnt[i]) / sl;
       let w = Math.exp(-(r * r) / (2 * SIG * SIG));
-      if (i) { const st = k[i] - k[i - 1]; if (st === 0 && m[i] - m[i - 1] > 0.09) w *= 0.05; else if (st === 3 || st === 6) w *= 0.75; else if (st === 5 || st === 7) w *= 0.6; else if (st > 8) w *= 0.7; }
+      if (i) { const st = cnt[i] - cnt[i - 1]; if (st === 0 && m[i] - m[i - 1] > 0.09) w *= 0.05; else if (st === 3 || st === 6) w *= 0.75; else if (st === 5 || st === 7) w *= 0.6; else if (st > 8) w *= 0.7; }
       s += w;
     }
-    return { s: s / m.length, k: k.map((x) => x - k[0]) };
+    return s / m.length;
   };
   let best = null;
   for (let T = minTatum; T <= 1.25; T += 0.002) {
-    const L = lattice(T), s = L.s * (1 + 0.03 * Math.log2(T / 0.09));
-    if (!best || s > best.s) best = { T, s, k: L.k };
+    const s = lattice(T) * (1 + 0.03 * Math.log2(T / 0.09));
+    if (!best || s > best.s) best = { T, s, k: Array.from(cnt, (x) => x - cnt[0]) };
   }
   // refined: each gap that counts cleanly gives its own step; their mean is the tatum
   let num = 0, den = 0;

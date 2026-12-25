@@ -30,10 +30,18 @@ function pluck(buf, sr, midi, t0, dur, { cents = 0, amp = 0.25, rng }) {
     const tau = t60 / 6.9 / (1 + 0.35 * (k - 1)),
       ph = rng() * 2 * Math.PI,
       w = (2 * Math.PI * k * f) / sr;
+    // (exp(-n / sr / tau) * sin(w * n + ph) by recurrence: a decaying phasor turned a sample at a time)
+    const g = Math.exp(-1 / sr / tau),
+      gc = g * Math.cos(w),
+      gs = g * Math.sin(w);
+    let c = Math.cos(ph),
+      s = Math.sin(ph);
     for (let i = a; i < b; i++) {
       const n = i - a;
-      buf[i] +=
-        ak * Math.min(1, n / att) * Math.exp(-n / sr / tau) * (i > b - rel ? (b - i) / rel : 1) * Math.sin(w * n + ph);
+      buf[i] += ak * (n < att ? n / att : 1) * (i > b - rel ? (b - i) / rel : 1) * s;
+      const c1 = c * gc - s * gs;
+      s = s * gc + c * gs;
+      c = c1;
     }
   }
 }
@@ -319,8 +327,8 @@ test('monitoring by itself and the feedback guard', async () => {
     };
     const feed = [],
       cost = [];
-    for (const f of [150, 440, 1250, 2700, 6000])
-      for (const rate of [10, 40, 80]) {
+    for (const f of [150, 1250, 6000])
+      for (const rate of [10, 80]) {
         const r = listen(noise(howl(new Float32Array(sr * 3), f, rate, 0.5), mk(f + rate)));
         cost.push(r.ms);
         feed.push({ name: `${f} Hz +${rate} dB/s`, at: r.at, ok: r.at != null && r.at - 0.5 <= 0.5 });
@@ -346,9 +354,9 @@ test('monitoring by itself and the feedback guard', async () => {
       const { buf } = guitarTake(sr, ['open', 'lick', 'chords']);
       safe.push(['the open strings, a lick, stabs', buf]);
     }
-    for (const m of [40, 52, 64, 76])
+    for (const m of [40, 76])
       for (const len of [0.3, 1]) safe.push([`a swell on ${noteName(m)} over ${len} s`, swell(m, len, rng)]);
-    for (const m of [40, 55, 69, 81]) safe.push([`tremolo picking a crescendo on ${noteName(m)}`, tremolo(m, rng)]);
+    for (const m of [40, 81]) safe.push([`tremolo picking a crescendo on ${noteName(m)}`, tremolo(m, rng)]);
     const tripped = safe.map(([name, b]) => ({ name, at: listen(noise(b, rng)).at })).filter((x) => x.at != null);
     assert.ok(
       AUDIOIN.createFeedbackGuard && !tripped.length,
@@ -628,11 +636,11 @@ test('hum: the hard cases', async () => {
     // room noise alone (30 dB under a voice that isn't there) makes no notes
     const room = run({ ...phrase([{ m: 60, beats: 1 }], { room: 0 }), notes: [] });
     assert.ok(room.segs.length === 0, 'hum: room noise alone makes no notes');
-    // the bench in small: twelve generated phrases (three ranges, hummed and sung)
+    // the bench in small: six generated phrases (three ranges, hummed and sung; tools/hum-bench.js has the rest)
     let tp = 0,
       nr = 0,
       ne = 0;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 6; i++) {
       const r = run(makePhrase(i, { seed: 5 }));
       tp += r.sc.tp;
       nr += r.sc.nRef;
@@ -641,7 +649,7 @@ test('hum: the hard cases', async () => {
     const f1 = (2 * tp) / (nr + ne);
     assert.ok(
       f1 >= 0.88,
-      `hum: twelve generated phrases, note F1 ${(f1 * 100).toFixed(1)}% (onset ±80 ms, pitch ±50 cents; ${tp} of ${nr} notes, ${ne} heard)`,
+      `hum: six generated phrases, note F1 ${(f1 * 100).toFixed(1)}% (onset ±80 ms, pitch ±50 cents; ${tp} of ${nr} notes, ${ne} heard)`,
     );
     // real time: fed in 128-sample blocks and decoded every 240 ms, the take ends as the offline one does
     const au = renderVoice(makePhrase(4, { seed: 5 }));

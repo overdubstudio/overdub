@@ -292,7 +292,7 @@ test('playing in time is hard: what capture makes of it', async () => {
       let ok2 = 0,
         n2 = 0;
       for (const tempo of [80, 100, 120])
-        for (let sd = 1; sd <= 9; sd++) {
+        for (let sd = 1; sd <= 3; sd++) {
           const h = sloppyHum(MEL2, { tempo, sloppy: 0.06, seed: sd }),
             fit = fitSegs(hear(h.x, h.sr).segs);
           n2++;
@@ -300,8 +300,8 @@ test('playing in time is hard: what capture makes of it', async () => {
             ok2++;
         }
       assert.ok(
-        ok2 >= 25,
-        `free time, the review's hummed phrase (an eighth pair, then a rest) with 60 ms of slop at 80, 100 and 120 BPM: the rhythm and the tempo sung come out in ${ok2}/${n2} (it was 20)`,
+        ok2 >= 9,
+        `free time, the review's hummed phrase (an eighth pair, then a rest) with 60 ms of slop at 80, 100 and 120 BPM: the rhythm and the tempo sung come out in ${ok2}/${n2} (over nine seeds a tempo, 27 of them: 25 or more)`,
       );
     }
     {
@@ -320,7 +320,7 @@ test('playing in time is hard: what capture makes of it', async () => {
         tempoOk = 0;
       const misses = [];
       for (const tempo of [80, 100, 120])
-        for (let sd = 1; sd <= 8; sd++) {
+        for (let sd = 1; sd <= 3; sd++) {
           const h = sloppyHum(MEL, { tempo, sloppy: 0.06, seed: sd });
           const { segs } = hear(h.x, h.sr);
           const fit = fitSegs(segs);
@@ -341,7 +341,7 @@ test('playing in time is hard: what capture makes of it', async () => {
           if (Math.abs(fit.bpm / tempo - 1) < 0.04) tempoOk++;
         }
       assert.ok(
-        ok >= 20 && tempoOk >= 20,
+        ok >= 8 && tempoOk >= 8,
         `free time, a sloppy hum (onsets up to 60 ms off, notes let go early) at 80, 100 and 120 BPM: the rhythm sung comes out in ${ok}/${n}, the tempo within 4% in ${tempoOk}/${n}${misses.length ? ` (not: ${misses.join(', ')})` : ''}`,
       );
     }

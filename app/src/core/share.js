@@ -139,7 +139,7 @@ export function readHash(hashOrUrl) {
 
 // Does a value nest past `max` arrays and objects? Counted with a list, not by recursing, so the count itself can't run
 // out of stack.
-function nestsPast(value, max) {
+export function nestsPast(value, max) {
   const todo = [[value, 1]];
   while (todo.length) {
     const [v, depth] = todo.pop();

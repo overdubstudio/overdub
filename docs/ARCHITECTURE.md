@@ -30,6 +30,7 @@ overdub/
   server/bridge.js       agent bridge routes (/bridge/*): MCP <-> the open studio tab, localhost only  [agent layer]
   server/mcp.js          MCP stdio server: Claude Code / Desktop / any MCP client drive the studio    [agent layer]
   server/local-claude.js Claude Code behind the Agent panel (/local/*): `claude -p` per turn, localhost [agent layer]
+  server/live.js         the rooms live sessions meet in (/live/*), for relay.js and serve.js        [share]
   server/relay.js        the hosted relay for claude.ai (REMOTE-MCP.md; live)                         [agent layer]
                          relay-catalog.json: the tools it lists, generated (tools/relay-catalog.js)
   site/                  landing page, press/, docs/ (built by tools/docs-build.js), llms.txt         [brand]
@@ -50,7 +51,8 @@ overdub/
                          clip.trim and snapStep), automation.js (lanes: values, travel, text form, shapes),
                          transforms.js (note transforms and infill), arrange.js (Build a band),
                          grooves.js + grooves/ (the groove library: a style file per family, feel and humanising,
-                         tap-to-find, the song creator), share.js (share links, forks), dawproject.js (DAWproject
+                         tap-to-find, the song creator), share.js (share links, forks), live.js +
+                         live-wire.js (two studios in one song, and the sealed wire between them), dawproject.js (DAWproject
                          export), demo.js + demos/ (the fifteen demo songs)                            [core]
                          jam.js (chords read from notes, jam tracks, tips, licks), fretboard.js (tunings, positions,
                          fingering in one hand position, tab text in and out), riff.js (the house riff writer),
@@ -123,6 +125,7 @@ overdub/
                          export.js (the Song menu, files out), songs.js (My songs and Save to cloud: songs in your
                          Overdub account, app.songs), account.js (the account key beside Song and its sheet: sign
                          in, the plan and Get Plus, the songs' rows, app.account), provenance.js, share.js,
+                         live.js (Play together live, app.live),
                          onboard.js, reference.js,
                          start.js (Start a song: the blank song's door and its stage, app.start), start-hum.js
                          (the stage's hum steps), beatwindow.js (the click view's two bars and the ball),
@@ -371,7 +374,8 @@ store.authors / store.author(id) / store.addAuthor(id, { kind, name }) / store.i
   step (knob drags dispatch with `coalesce: 'insert:<id>:<key>'`); **`audition`** marks a variation the human kept.
 - **Three grains of undo.** `store.undo()` (the latest transaction), `store.undo({ by })` (that author's latest, which
   fails, changing nothing, if later edits depend on it), `store.revertAuthor(by, { since })` (everything that author
-  did, keeping everyone else's edits; it reports what it skipped, and a `since` that isn't in the history reverts
+  did, keeping everyone else's edits; a field someone else has set since keeps their value, in all three, and in a live session
+  what another person has put something in (a track, a clip, a sheet) stays; it reports what it skipped, and a `since` that isn't in the history reverts
   nothing and says so). All three redo: redo is last in, first out and any new edit clears it, so an author's latest
   undone with later edits kept goes back as it was, and a revert is one redo step that puts back everything it took
   out, oldest first. Undo, redo and reverts put back what was there without re-checking devices (a song may hold
@@ -2167,6 +2171,34 @@ local relay instead).
   moved onto another song. `guardDevices` moves a song's devices off built-in and house-shelf ids to `guest.<slug>` (a
   link) or `you.<slug>` (an opened file), with the tracks that use them; kernels past 256 KB stay out. History and the
   provenance report name a fork's origin.
+- **Playing together live** (`core/live.js`, `core/live-wire.js`, `ui/live.js`, `app.live`, `server/live.js`). One studio
+  hosts and the order its copy takes changes in is the order for everyone. `store.live.tap` hears each change as exact
+  ops (the inverse of its inverse, so every id is named). A guest applies its own changes at once and keeps them pending
+  until they come back in the host's order; someone else's goes in underneath (`store.live.apply`: what's auditioned
+  and what's pending come out, it goes in, they go back). A gap in the order, or a hash of the song that differs, and
+  the guest takes the host's song again. Listeners hear these (and the host's song
+  taken again, with `again: true`) as change `kind: 'remote'`, never `'do'`, so nothing
+  mistakes them for this person's (a device in one is held: "Who runs a song's code"). Their history entries carry
+  `who`, the person whose studio it was, and `undo()`, `redo()` and `revertAuthor` pass over them unless named by `id`
+  or by that person. On the wire `'you'` is `guest:<name>-<browser>`; agents keep their ids. Note ids come from a lane
+  per studio (`idNotes`, `seq.lane`), so two people adding notes to one clip never make one id twice. What arrives is
+  held to the ops, the growth limits and a song `cleanProject` would leave as it is (`uncleanParts`). `track.arm`,
+  `track.input`, the reference and previews stay home; recordings don't cross yet. Taking
+  someone out (`app.live.remove`) moves the session to a new secret, sealed for each studio that stays under its own
+  ECDH key (`newBox`, sent with its join), since whoever left still holds the old one; one that's offline at that moment
+  needs the new link. The link is `/app/#live=<secret>.<the host's key>`:
+  the room's name and the AES-GCM key are both made from the secret one way, so the relay carries only sealed text. Each
+  message is signed too (`identity`): a studio's id is made from its public key, so only the studio the link names is
+  the host, an id belongs to the first key that joins with it, and a part signed as someone who never played such a part
+  is signed by its sender instead: what kind of part it is goes by where it sits in the op, and a device is known by its
+  whole code and a lyric by its words. Taking someone out takes out every studio with their key, and one key has three
+  at most. The relay lets a stream be opened, or sent for, only with the token it was first opened with (`own`). An
+  edit that's turned away puts the song back from a copy, never by undoing it. While others are in the song, and after
+  the session for as long as it stays open in that tab, the host's agents' deletions wait for Keep, as a guest's do.
+  Undo says once what it can't take back past someone else's change, then goes on to the step before. One tab hosts a session (a Web Lock), and what the host had taken from each guest, and whose id is whose, are saved with
+  the song, so a reload takes nothing twice. A
+  guest is `app.share.listening` (nothing autosaves; agents' deletions wait for Keep). `test/unit/live.test.js` runs
+  whole sessions over a connection that drops.
 - **Files out** (`ui/export.js`, the Song menu, `app.exporter`): the mix (24-bit, 48 kHz WAV), the release
   (`exportRelease`: the mix rendered with a 6 s tail and trimmed by `releaseTrim` from the first sample over −90 dBFS
   to the last, plus 50 ms; muted tracks are out because a render plays nothing muted; `measure.js` `lufs` and

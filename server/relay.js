@@ -21,6 +21,7 @@
 //              GET    /s/<token>/events    ?tab=…  SSE: { type: 'call', id, tool, input } | { type: 'agent', … }
 //              POST   /s/<token>/result    { id, result } | { id, error, hint }
 //              (each with the header x-overdub-tab-secret: <secret>; the secret is never in a URL)
+//   studios -> /live/<room>/events|send    playing together live: sealed messages passed on, nothing kept (server/live.js)
 //   anyone  -> GET    /health              { ok, version, uptime } (no counts per token, no tokens)
 //
 // Accounts (only when the relay starts with OAuth config, RELAY_OAUTH_ISSUER: server/relay-auth.js has the rules). One
@@ -43,6 +44,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRooms, LIVE_ROUTE } from './live.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VERSION = '0.2.0';
@@ -328,6 +330,7 @@ export async function startRelay(opts = {}) {
   const tokens = new Map();          // token -> T
   const addrs = new Map();           // address key -> { all, fresh, at }, least recently seen first
   const streams = new Set();         // tabs with an open event stream
+  const rooms = createRooms(C.live); // live sessions
   const stats = { calls: 0, timeouts: 0, rejected: 0, authFailures: 0, started: now() };
   let held = 0;                      // bytes of bodies and answers held now (maxHeldBytes)
 
@@ -976,6 +979,14 @@ export async function startRelay(opts = {}) {
       const aroute = m ? null : accountRoute(req, url);
       const route = m ? m[2] : aroute;
       const ip = clientIp(req), key = addressKey(ip), agent = fromAgent(ip);
+      // a live session's messages are held per studio, by a stream that this address's bucket let open (server/live.js)
+      const live = LIVE_ROUTE.exec(url.pathname);
+      if (live) {
+        if (!originOk(req.headers.origin, C.studioOrigins)) return json(res, 403, { error: 'origin not allowed' });
+        const wait = live[2] === 'events' && C.rate.perAddress ? addr(key).all.take() : 0;
+        if (wait) { stats.rejected++; return refuse(req, res, 'live', 429, 'too many requests from this address', wait); }
+        return await rooms.handle(req, res, url, { headers: { ...common, ...cors(req) }, read: (r) => readBody(r, acct), from: key });
+      }
       // every request from one address (an IPv6 /64) shares a bucket; claude.ai's addresses carry every claude.ai
       // user's calls, so those are held per link instead
       if (!agent && C.rate.perAddress) {
@@ -1029,7 +1040,7 @@ export async function startRelay(opts = {}) {
   const sweeper = setInterval(sweep, 30e3);
   sweeper.unref();
   const accountCount = () => { let n = 0; for (const T of tokens.values()) if (T.account) n++; return n; };
-  const statLine = () => log(`links ${tokens.size - accountCount()}, tabs ${streams.size}, sessions ${sessionCount()}, calls ${stats.calls}, timeouts ${stats.timeouts}, rejected ${stats.rejected}`
+  const statLine = () => log(`links ${tokens.size - accountCount()}, tabs ${streams.size}, sessions ${sessionCount()}, live rooms ${rooms.size}, calls ${stats.calls}, timeouts ${stats.timeouts}, rejected ${stats.rejected}`
     + (auth ? `, accounts ${accountCount()}, grant checks ${auth.stats.grantOk} ok / ${auth.stats.grantRevoked} revoked / ${auth.stats.grantUnreachable} unreachable / ${auth.stats.grantThrottled} throttled, reuse revoked ${auth.stats.reuseRevoked}, session checks ${auth.stats.sessionOk} ok / ${auth.stats.sessionEnded} ended / ${auth.stats.sessionUnreachable} unreachable, sign-in refused ${stats.authFailures}` : ''));
   const stater = setInterval(statLine, C.statMs);
   stater.unref();
@@ -1043,6 +1054,7 @@ export async function startRelay(opts = {}) {
     close: () => new Promise((resolve) => {
       clearInterval(sweeper); clearInterval(stater);
       for (const T of [...tokens.values()]) drop(T);
+      rooms.close();
       server.close(() => resolve());
       server.closeAllConnections?.();
     }),

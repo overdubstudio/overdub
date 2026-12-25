@@ -49,6 +49,7 @@ const MODULES = [
   './ui/account.js', // the account's key beside Song and its sheet (sign in, Plus, My songs), when the deploy names the service
   './ui/devices-io.js', // export / import device files; ?device=<id> opens the song with that device on a track
   './ui/share.js', // share links (#s=…): the listening banner, Make it yours, the share_link tool
+  './ui/live.js', // playing together live (app.live): the link, the strip, joining a session (#live=…); after share.js, whose banner it draws in
   './ui/onboard.js', // "Take one": the first-run coach (never under navigator.webdriver unless forced)
   './ui/start.js', // Start a song: the blank song's door and its stage (app.start); after onboard.js, whose first minute and Hum over it it hands on to
   './ui/coach-strip.js', // Start a song's coach strip (app.coach): the next parts, docked under the arranger once the first idea is in; after start.js
@@ -161,7 +162,8 @@ function loadSaved() {
   if (door.song === 'demo' && params.has('demo')) return putAside(demoById(params.get('demo')));
   if (savedSong && door.song !== 'demo') { opened = 'saved'; return savedSong; }
   if (savedRaw && !savedSong) console.warn('overdub: saved project unreadable, starting the demo');
-  if (workspace.view === 'simple') { opened = 'new'; return createProject(); }
+  // (someone on their way into a live session, #live=, has a song coming: no blank sheet's door over the invitation)
+  if (workspace.view === 'simple' && !/[#&]live=/.test(location.hash)) { opened = 'new'; return createProject(); }
   return demoProject();
 }
 
@@ -229,7 +231,7 @@ async function boot() {
         if (!devices.heldDevices().some((d) => d.hash === h) && !trust.forNow(h)) trust.allow(h);
       }
     }
-    if (e.kind === 'load' || e.reverted || e.ops.some((o) => o.type?.startsWith('device.'))) syncProjectDevices(store);
+    if (e.kind === 'load' || e.again || e.reverted || e.ops.some((o) => o.type?.startsWith('device.'))) syncProjectDevices(store);
   });
   // another tab let a device play (or this one's storage was cleared): read the set again
   window.addEventListener('storage', (e) => { if (e.key === TRUST_KEY || e.key == null) { trust.reload(); syncProjectDevices(store); } });
@@ -281,7 +283,7 @@ async function boot() {
   try { installWorkspace(app.ui, app, workspace); } catch (e) { console.error('overdub: the workspace failed to start', e); }
 
   // undo / redo (everyone's, newest first): before the panels, so ⌘Z works while they load
-  const undo = () => { const r = store.undo(); if (!r.ok) app.ui.toast(r.error); else app.ui.toast(`Undid "${r.txn.label}"${store.isAgent(r.txn.by) ? ` (by ${store.author(r.txn.by).name})` : ''}`); };
+  const undo = () => { const r = store.undo(); if (!r.ok) app.ui.toast(r.error); else app.ui.toast(`Undid "${r.txn.label}"${store.isAgent(r.txn.by) ? ` (by ${store.author(r.txn.by).name})` : ''}${r.passed ? `. “${r.passed.label}” stays: someone here has changed it since.` : ''}`); };
   const redo = () => { const r = store.redo(); if (!r.ok) app.ui.toast(r.error); };
   app.ui.keys.add({ key: 'KeyZ', mod: 'mod', run: undo, label: 'Undo', group: 'Edit' });
   app.ui.keys.add({ key: 'KeyZ', mod: 'mod+shift', run: redo, label: 'Redo', group: 'Edit', feature: 'redo' });
@@ -314,7 +316,7 @@ async function boot() {
   const save = () => {
     saveT = 0;
     const song = kept();
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(song)); } catch { app.ui.toast('Could not save the song in this browser (storage is full or blocked)', { kind: 'bad' }); }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(song)); app.live?.saved(); } catch { app.ui.toast('Could not save the song in this browser (storage is full or blocked)', { kind: 'bad' }); }
     try { shelf?.keep(song); } catch (e) { console.error('overdub: the shelf', e); }
   };
   store.on('change', () => { clearTimeout(saveT); saveT = 0; if (app.share?.listening) return; saveT = setTimeout(save, 500); });

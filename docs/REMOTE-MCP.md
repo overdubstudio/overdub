@@ -41,8 +41,8 @@ The studio makes two keys, one from the other:
 
 - **The tab secret**: 32 random bytes from `crypto.getRandomValues`, base64url (43 characters, 256 bits), kept in
   this browser. It leaves the browser only in the `x-overdub-tab-secret` header of the tab's requests to the relay:
-  never in a URL, never in a log. The tab reads its event stream with `fetch`, not `EventSource`, because
-  `EventSource` can't send a header.
+  never in a URL, never in a log. The tab reads its event stream with an `XMLHttpRequest`, because `EventSource`
+  can't send a header and WebKit holds back the end of what `fetch` streams (a call waited for the next keep-alive).
 - **The connector token**: the first 22 characters of base64url(SHA-256(`"overdub-relay-token/v1:"` + secret)), 132
   bits. The prefix means this hash is a connector token and nothing else. The connector URL carries only the token.
 
@@ -240,8 +240,13 @@ Its AWS is Terraform's, `infra/live/relay.tf` (in the Overdub account, beside th
   only and no compression (so SSE isn't buffered); and Route53 A/AAAA aliases. A newer AL2023 image or an edited
   first-boot script doesn't replace the instance (`ignore_changes`); `terraform apply -replace=aws_instance.relay`
   does, then `deploy.sh`.
-- **`deploy.sh`**: checks `server/relay-catalog.json` is current, builds a release (`relay.js` plus that catalog),
-  ships it inside an SSM `RunShellScript` command (tar, gzip and base64, about 42 KB, so no bucket and no SSH), and
+- **Live sessions** (`server/live.js`): the same process passes sealed messages between studios playing one song
+  (`/live/<room>/events` and `/send`; ARCHITECTURE.md, "Playing together live"). It holds nothing: at most 200 rooms of 8,
+  24 of them opened from one address, 1 MB a message, 6 MB a minute out of a room, and 28 GB a day out of all of them. That daily cap bounds the cost: a month
+  at it is about 0.96 TB, and CloudFront's first 1 TB a month out is free (the site shares it). The studio needs this deployed before **Play together live** works on
+  the live site.
+- **`deploy.sh`**: checks `server/relay-catalog.json` is current, builds a release (`relay.js`, `live.js` and that catalog),
+  ships it inside an SSM `RunShellScript` command (tar, gzip and base64, about 54 KB, so no bucket and no SSH), and
   installs the env file and the systemd unit. The instance reads the origin secret from Parameter Store while the
   command runs; the command itself carries none. The unit runs with `DynamicUser`, a read-only filesystem and a
   320 MB memory cap. The script restarts the service, checks `/health` locally and through CloudFront, and keeps

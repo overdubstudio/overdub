@@ -854,6 +854,32 @@ time, it asks whose name the link should carry (your parts are signed with it) b
 browser keeps the name, so after that it copies straight away. Change the name in the sheet and **Copy link** copies
 the link signed with the new one.
 
+### Play together live
+
+**Play together live** in the Song menu makes a link that puts someone in the song with you. Type your name, press
+**Start and copy link**, and send it. They open it, press **Join**, and from then on you're both editing the same
+song: your parts show up on their screen as you make them, theirs on yours, and so do your agents'. Every part stays
+signed by whoever played it. Up to eight people fit in one session.
+
+- **Undo takes back your own changes**, never theirs. In **History** you can undo anyone's, one at a time.
+- While someone's in the song with you, a deletion or a rewrite Claude wants to make waits on a card for your **Keep**.
+- If two of you change the same thing at the same moment, the last one to reach the host stands, on every screen.
+- Each of you plays and stops on your own. Which tracks you've armed is yours too; mutes, solos and the loop are shared.
+- **Recordings don't cross yet.** The clip shows up on the other side, silent.
+- A device someone writes during the session is off on your computer until you press **Play it**, as with any song from
+  outside.
+- The song is the host's, and saves on their computer as usual. The session lasts while their tab is open, and a reload
+  picks it up again. A guest's own song is put by: **Keep a copy** takes this one home, **Leave** goes back to yours.
+
+To take someone out, open **Play together live** again and press **Remove** beside their name. The link changes, so the
+one they have stops working; everyone else stays in. Copy the new link to invite anyone after that. The parts they
+played stay.
+
+Anyone with the link can join and change the song, so send it to people you'd let at the desk. The song is sealed in
+your browser before it's sent and the key is in the link, so the server passing it along can't read it.
+
+### Devices in a shared song
+
 A link can carry devices someone wrote, and a device is code that runs in your browser when the song plays. So the
 studio asks first. Under the banner it says what the song brings, who wrote it, what you're hearing without it and
 what playing it means: *"This song brings 2 devices Sam wrote: Tin Whistle and Half Measure. They're off now: Tin

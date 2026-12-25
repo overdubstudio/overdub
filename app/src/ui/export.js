@@ -814,6 +814,7 @@ export default function (app) {
       app.devicesIO ? item('knob', 'Import a device…', 'checked before it’s added', `${mod}⇧I`, () => app.devicesIO.pick(), '', 'files') : null,
       item('check', 'Save the project file', 'the song, every note and device', `${mod}S`, saveProject),
       app.share?.copy ? item('send', 'Share a link', 'copies it: the song, but not its audio clips', null, () => app.share.copy({ anchor: at.isConnected ? at : btn })) : null,
+      app.live ? item('person', 'Play together live', app.live.on ? 'on now' : 'a link that puts someone in this song with you', null, () => app.live.sheet(at.isConnected ? at : btn), '.sm-live') : null,
       app.find?.open ? item('search', 'Find anything', 'a panel, an action, a sound or help', `${mod}K`, () => app.find.open()) : null,
       app.onboard?.start ? item('play', 'Take one', 'the two-minute tour, on this song', null, () => app.onboard.start({ force: true, restart: true })) : null,
       ...recentRows,

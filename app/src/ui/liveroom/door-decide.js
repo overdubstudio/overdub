@@ -15,6 +15,7 @@
 //
 // The table (§2.1), in the order it's read:
 //   a share link (#s=)                          the control room, the link's song: someone else's, never the room's
+//   a live session's link (#live=)              the control room, on your own song until you join (ui/live.js)
 //   ?room                                       the room on a new song, even under navigator.webdriver (its checks)
 //   under navigator.webdriver, anything else    the control room, as before the room: ?new and ?studio a new song,
 //                                               ?demo the demo, a saved song, else the demo
@@ -41,6 +42,7 @@ export function decideDoor({ search = '', hash = '', saved = false, room = null,
   let q;
   try { q = new URLSearchParams(search || ''); } catch { q = new URLSearchParams(); }
   if (/[#&]s=/.test(hash || '')) return { side: 'control', song: 'shared' };
+  if (/[#&]live=/.test(hash || '')) return { side: 'control', song: saved ? 'saved' : 'demo' };
   if (q.has('room')) return { side: 'room', song: 'new' };
   const has = !!saved;
   const so = typeof saved === 'object' && saved ? saved : null;

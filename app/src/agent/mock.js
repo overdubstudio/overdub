@@ -558,7 +558,7 @@ const verbS = (t, v) => (plural(t.name) ? v : v.replace(/(s|sh|ch|x)$/, '$1e') +
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 // A move that came back offered (a song from a link that isn't the person's yet: agent/keep.js): it's on a card, and
 // nothing changed until they keep it. Said plainly, never as done.
-const offeredLine = (r) => `That would ${r.what || 'change the song'}. This song came from a link and isn't yours yet, so it's on a card: Keep it, or keep it as it was. Nothing changes until you choose.`;
+const offeredLine = (r) => `That would ${r.what || 'change the song'}. ${/^Someone else/.test(r.note || '') ? 'Someone\'s in the song with you' : 'This song came from a link and isn\'t yours yet'}, so it's on a card: Keep it, or keep it as it was. Nothing changes until you choose.`;
 // What a measured change sounds like, in words anyone reads ("fuller and a little louder"); null when it's too small to
 // hear. d is a deltas object (render_and_measure / adjust).
 export function plainChange(d) {

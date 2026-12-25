@@ -204,6 +204,19 @@ export default function (app) {
     return { ok: true };
   }
 
+  // A live session's song is about to open here (ui/live.js): listened to like a link's, with the host as its sender
+  function enterLive({ id, host }) {
+    if (!share.listening) ls.set(SAVE_KEY, JSON.stringify(store.get()));   // your song, as it is this second
+    share.incoming = { ok: true, song: { id }, from: {}, own: false, guest: host, dropped: null, live: true };
+    share.listening = true;
+    dropped = null; edited = false;
+    ui.select({ track: null, clip: null, notes: [], insert: null, range: null });
+  }
+  // the session ended and the song is still here: from now on it's a song from a link like any other
+  function clearLive() { edited = true; paintBanner(); }
+  // code came in while the song was open (someone in a live session wrote a device): ask about it, even after an answer
+  function askAgain() { if (heldNow().length) { ask = { from: share.listening ? 'link' : 'song', answered: null }; paintBanner(); } }
+
   function fork() {
     if (!share.listening) return { ok: false, error: 'not listening to a link' };
     const prev = ls.get(SAVE_KEY);
@@ -272,7 +285,7 @@ export default function (app) {
   // whom Play them asks you to trust: whoever sent the link; for a file, whoever gave it to you; for a song kept here,
   // its one writer when the song names one
   function trustWords(from, signs, one) {
-    const sender = share.incoming?.guest;
+    const sender = share.incoming?.live ? null : share.incoming?.guest;   // (in a live session anyone may have written it)
     if (from === 'link' && isGuestId(sender)) return [byline(sender, { app })];
     if (from === 'file') return ['whoever gave you the file'];
     const keys = new Set(signs.map((s) => (s ? s.key : '')));
@@ -374,8 +387,8 @@ export default function (app) {
   // question alone while it's open, then the listening part in one line (the play key, the title, Make it yours, Back),
   // so the lanes stay in view.
   function paintBanner() {
-    const held = heldRow();
-    if (!share.listening && !held) return hideBanner();
+    const held = heldRow(), live = app.live?.row?.() || null;   // (a live session's row stands in for the listening part)
+    if (!share.listening && !held && !live) return hideBanner();
     const fresh = !banner;
     if (fresh) {
       banner = h('div.sh-banner');
@@ -385,7 +398,8 @@ export default function (app) {
     const before = fresh ? -1 : banner.offsetHeight;
     const parts = [];
     const q = asking();
-    if (share.listening) {
+    if (live) parts.push(live);
+    else if (share.listening) {
       const p = store.get();
       // in proportion: who wrote how much of the notes, the house included (a demo the house mostly wrote says so)
       const shown = creditsOf(p, (id) => store.author(id));
@@ -408,11 +422,11 @@ export default function (app) {
           h('button.ew-btn.ew-btn-small.sh-leave', { onclick: () => leave(), title: 'Close this song and go back to yours', 'aria-label': 'Back to my song' }, h('span.sh-long', 'Back to my song'), h('span.sh-short', 'Back')))));
     }
     if (held) parts.push(held);
-    banner.className = 'sh-banner' + (share.listening ? '' : ' sh-ask') + (q ? ' sh-q' : '') + (share.listening && edited ? ' edited' : '');
+    banner.className = 'sh-banner' + (share.listening || live ? '' : ' sh-ask') + (q ? ' sh-q' : '') + (share.listening && edited && !live ? ' edited' : '');
     banner.setAttribute('role', 'region');
-    banner.setAttribute('aria-label', share.listening ? 'A shared song' : 'Devices in this song');
-    root?.classList.toggle('sh-listening', !!share.listening);
-    root?.classList.toggle('sh-asking', !share.listening);
+    banner.setAttribute('aria-label', live ? 'Playing together live' : share.listening ? 'A shared song' : 'Devices in this song');
+    root?.classList.toggle('sh-listening', !!share.listening || !!live);
+    root?.classList.toggle('sh-asking', !share.listening && !live);
     banner.replaceChildren(...parts);
     // (a screen reader hears the ask once, as it appears)
     if (held && ask && !ask.answered && !ask.said) { ask.said = true; ui.announce(held.querySelector('.sh-held-text')?.textContent || ''); }
@@ -424,7 +438,7 @@ export default function (app) {
   window.addEventListener('hashchange', () => { if (/[#&]s=/.test(location.hash)) open(location.hash); });
   window.addEventListener('beforeunload', (e) => { if (share.listening && edited) { e.preventDefault(); e.returnValue = ''; } });
 
-  Object.assign(share, { link, copy, open, fork, leave, sheet, play, keepOff, playStop });
+  Object.assign(share, { link, copy, open, fork, leave, sheet, play, keepOff, playStop, enterLive, clearLive, askAgain, paint: paintBanner });
   Object.defineProperty(share, 'edited', { get: () => edited, configurable: true });
   Object.defineProperty(share, 'asking', { get: () => (ask && heldNow().length ? { from: ask.from, answered: ask.answered === 'off' ? 'off' : null, held: heldNow() } : null), configurable: true });
 

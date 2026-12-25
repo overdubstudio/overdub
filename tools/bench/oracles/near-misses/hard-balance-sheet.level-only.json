@@ -1,0 +1,2 @@
+{ "task": "hard-balance-sheet", "why": "The loudness without the balance.",
+  "ops": [{"type": "insert.add", "track": "master", "insert": {"device": "core.limiter", "params": {"gain": 2, "ceiling": -1.5, "release": 90}}}] }

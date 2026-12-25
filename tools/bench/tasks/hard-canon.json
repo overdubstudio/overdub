@@ -1,0 +1,15 @@
+{
+  "id": "hard-canon",
+  "family": "hard",
+  "title": "A canon",
+  "instruction": "Turn the chorus hook into a canon: on a new track, the same line follows two beats behind it, a fifth lower, staying in the key (so some fifths are a semitone narrower). It stops where the chorus stops.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "canon", "label": "The hook, two beats later and four scale steps down", "kind": "canon", "sel": {"tracks": "new"}, "against": {"tracks": ["Hook"], "from": 16, "to": 32}, "delay": 2, "steps": -4, "end": 32, "soft": 0.5, "weight": 4, "target": [1, 1]},
+    {"id": "key", "label": "New notes in key", "kind": "inKey", "sel": {"tracks": "new"}, "soft": 0.3, "weight": 1, "target": [1, 1]},
+    {"id": "stops", "label": "New notes after the chorus", "kind": "count", "sel": {"tracks": "new", "from": 32}, "unit": "notes", "soft": 4, "gate": true, "target": [0, 0]},
+    {"id": "heard", "label": "The new track, chorus", "kind": "measure", "metric": "lufs", "unit": "LUFS", "scope": {"tracks": "new", "section": "Chorus"}, "target": [-34, null], "soft": 8, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

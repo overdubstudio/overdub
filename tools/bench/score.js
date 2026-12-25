@@ -499,6 +499,43 @@ const KINDS = {
     }
     return ok / (b1 - b0);
   },
+  // the share of a chord progression (chords: one per `per` beats from `from`) played as asked: the chord's tones and no
+  // others, its root lowest and its third in, `voices` notes at a time
+  progression(ctx, song, c) {
+    const notes = notesOf(ctx, song, c.sel); let ok = 0;
+    c.chords.forEach((name, i) => {
+      const want = chordPitches(name).map(pcOf), s = soundingAt(notes, c.from + i * c.per + 0.05).map((n) => n.p).sort((x, y) => x - y);
+      if (s.length === c.voices && s.every((p) => want.includes(pcOf(p))) && pcOf(s[0]) === want[0] && s.some((p) => pcOf(p) === want[1])) ok++;
+    });
+    return ok / c.chords.length;
+  },
+  // how many pairs of voices move in parallel fifths or octaves from one chord to the next (chords every `per` beats)
+  parallels(ctx, song, c) {
+    const notes = notesOf(ctx, song, c.sel), at = Array.from({ length: c.count }, (_, i) => soundingAt(notes, c.from + i * c.per + 0.05).map((n) => n.p).sort((x, y) => x - y));
+    let n = 0;
+    for (let k = 1; k < at.length; k++) {
+      const a = at[k - 1], b = at[k];
+      if (!a.length || a.length !== b.length) { n++; continue; }
+      for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) if (a[i] !== b[i] && [0, 7].includes((a[j] - a[i]) % 12) && (a[j] - a[i]) % 12 === (b[j] - b[i]) % 12 && Math.sign(b[i] - a[i]) === Math.sign(b[j] - a[j])) n++;
+    }
+    return n;
+  },
+  // the share of `against`'s notes answered in sel `delay` beats later and `steps` scale steps away, same length and
+  // no other notes (a canon)
+  canon(ctx, song, c) {
+    const src = notesOf(ctx, song, c.against), now = notesOf(ctx, song, c.sel), pcs = scalePcs(ctx.start.key), scale = [];
+    for (let p = 0; p < 128; p++) if (pcs.includes(p % 12)) scale.push(p);
+    const want = src.filter((n) => n.t + c.delay < c.end - 1e-6).map((n) => ({ t: n.t + c.delay, p: scale[scale.indexOf(n.p) + c.steps] }));
+    return now.length ? want.filter((w) => now.some((n) => n.p === w.p && Math.abs(n.t - w.t) < 0.02)).length / Math.max(want.length, now.length) : 0;
+  },
+  // the share of bars that are the starting song's bars as laid out in `form`: [first bar, source bar, bars, tracks]
+  // (bars from 0; a track not named is silent there). A bar counts track by track
+  form(ctx, song, c) {
+    const sig = (s, t, bar) => notesOf(ctx, s, { tracks: [t], from: bar * 4, to: bar * 4 + 4 }).map((n) => `${n.p}@${(n.t - bar * 4).toFixed(2)}`).sort().join(' ');
+    let ok = 0, all = 0;
+    for (const [at, from, bars, tracks] of c.form) for (let i = 0; i < bars; i++) for (const t of ctx.start.tracks) { all++; if (sig(song, t.name, at + i) === (tracks.includes(t.name) ? sig(ctx.start, t.name, from + i) : '')) ok++; }
+    return ok / all;
+  },
   // the biggest move the chords' top note makes from one bar's downbeat to the next (semitones)
   topMoves(ctx, song, c) {
     const notes = notesOf(ctx, song, c.sel), tops = [];

@@ -1,0 +1,17 @@
+{
+  "id": "hard-notch",
+  "family": "hard",
+  "title": "Take one note out",
+  "instruction": "There's a hum at exactly 440 Hz. Build a notch (write the kernel) for the Room track that takes 440 Hz down by at least 30 dB and is so narrow that the notes a fourth either side (330 and 587 Hz) lose less than 1 dB, with everything further out untouched.",
+  "song": "songs/lab.json",
+  "setup": [],
+  "checks": [
+    {"id": "built", "label": "An effect written in this song is on Room", "kind": "defined", "track": "Room", "deviceKind": "effect", "gate": true, "target": [1, 1]},
+    {"id": "t2", "label": "440 Hz through it", "kind": "toneGain", "track": "Room", "tones": [{"midi": 57}, {"midi": 64}, {"midi": 69}, {"midi": 74}, {"midi": 81}, {"midi": 93}], "tone": 2, "unit": "dB", "soft": 20, "weight": 3, "target": [null, -30]},
+    {"id": "t1", "label": "330 Hz through it", "kind": "toneGain", "track": "Room", "tones": [{"midi": 57}, {"midi": 64}, {"midi": 69}, {"midi": 74}, {"midi": 81}, {"midi": 93}], "tone": 1, "unit": "dB", "soft": 2, "weight": 1.5, "target": [-1, 0.5]},
+    {"id": "t3", "label": "587 Hz through it", "kind": "toneGain", "track": "Room", "tones": [{"midi": 57}, {"midi": 64}, {"midi": 69}, {"midi": 74}, {"midi": 81}, {"midi": 93}], "tone": 3, "unit": "dB", "soft": 2, "weight": 1.5, "target": [-1, 0.5]},
+    {"id": "t0", "label": "220 Hz through it", "kind": "toneGain", "track": "Room", "tones": [{"midi": 57}, {"midi": 64}, {"midi": 69}, {"midi": 74}, {"midi": 81}, {"midi": 93}], "tone": 0, "unit": "dB", "soft": 1.5, "weight": 1, "target": [-0.6, 0.6]},
+    {"id": "t4", "label": "880 Hz through it", "kind": "toneGain", "track": "Room", "tones": [{"midi": 57}, {"midi": 64}, {"midi": 69}, {"midi": 74}, {"midi": 81}, {"midi": 93}], "tone": 4, "unit": "dB", "soft": 1.5, "weight": 1, "target": [-0.6, 0.6]},
+    {"id": "t5", "label": "1760 Hz through it", "kind": "toneGain", "track": "Room", "tones": [{"midi": 57}, {"midi": 64}, {"midi": 69}, {"midi": 74}, {"midi": 81}, {"midi": 93}], "tone": 5, "unit": "dB", "soft": 1.5, "weight": 1, "target": [-0.6, 0.6]}
+  ]
+}

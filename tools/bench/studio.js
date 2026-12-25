@@ -16,6 +16,7 @@
 // shelf) are in the catalog, as in the studio, and answer with an error that says so.
 import * as devices from '../../app/src/devices/registry.js';
 import { createStore } from '../../app/src/core/store.js';
+import { summarize } from '../../app/src/core/project.js';
 import { renderSong, songEnd } from '../../app/src/engine/node/render.js';
 import { checkDeviceNode } from '../../app/src/engine/node/check.js';
 import { installTools, catalogSchemas } from '../../app/src/agent/tools.js';
@@ -51,7 +52,7 @@ export async function openStudio(song, { by = 'claude', person = { card: () => 0
     renderSong(p, { from, to: to == null ? songEnd(p) : to, tracks, sr, tail, assets, stems });
   let asked = 0;
   const app = {
-    store, devices,
+    store, devices, summarize: (o) => summarize(store.get(), { ...o, devices: devices.getDevice, held: devices.heldDevice }),   // (as app/src/main.js makes it: how get_project reads)
     ui: {
       state: { selection: {}, presence: [] }, keys: { add() {} }, toast() {},
       emit(type, e) {

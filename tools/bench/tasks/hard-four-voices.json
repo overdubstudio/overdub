@@ -1,0 +1,16 @@
+{
+  "id": "hard-four-voices",
+  "family": "hard",
+  "title": "Four voices",
+  "instruction": "Write a four-voice choir part on a new track for the verse: a new chord every two beats, Am, F, Dm, G, C, F, E, Am. Always four notes at a time, the root at the bottom, and no parallel fifths or octaves between any two voices.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "chords", "label": "Chords as asked: four notes, root at the bottom, third in", "kind": "progression", "sel": {"tracks": "new"}, "chords": ["Am", "F", "Dm", "G", "C", "F", "E", "Am"], "per": 2, "voices": 4, "soft": 0.5, "weight": 1.5, "from": 0, "target": [1, 1]},
+    {"id": "parallels", "label": "Parallel fifths and octaves", "kind": "parallels", "sel": {"tracks": "new"}, "per": 2, "count": 8, "soft": 3, "weight": 3, "from": 0, "target": [0, 0]},
+    {"id": "there", "label": "Notes in the verse", "kind": "count", "sel": {"tracks": "new", "from": 0, "to": 16}, "unit": "notes", "soft": 8, "gate": true, "target": [24, null]},
+    {"id": "sing", "label": "New notes in a choir's range (E2 to A5)", "kind": "within", "sel": {"tracks": "new"}, "lo": 38, "hi": 81, "soft": 0.3, "weight": 1, "target": [1, 1]},
+    {"id": "heard", "label": "The new track, verse", "kind": "measure", "metric": "lufs", "unit": "LUFS", "scope": {"tracks": "new", "section": "Verse"}, "target": [-34, null], "soft": 8, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

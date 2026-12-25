@@ -1,0 +1,3 @@
+{ "task": "hard-compressor", "why": "A brick wall at the threshold.",
+  "ops": [{"type": "device.define", "device": {"id": "bench.ceiling", "name": "Ceiling", "kind": "effect", "cat": "mod", "params": [{"key": "ceiling", "label": "CEILING", "min": -40, "max": 0, "unit": "dB", "def": -24}], "kernel": "({ create() { const c = (x, t) => { const a = Math.abs(x), k = t * 0.6; return a <= k ? x : Math.sign(x) * (k + (t - k) * Math.tanh((a - k) / (t - k))); }; return { process(L, R, n, p) { const t = Math.pow(10, p.ceiling / 20); for (let i = 0; i < n; i++) { L[i] = c(L[i], t); R[i] = c(R[i], t); } } }; } })"}},
+          {"type": "insert.add", "track": "Snaps", "insert": {"device": "bench.ceiling", "params": {}}}] }

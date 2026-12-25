@@ -546,11 +546,11 @@ On a song from someone's link, or one that has held devices (code that came with
     description: `Listen (you can't hear, so the studio renders offline through the exact graph the human hears, and measures). Renders a range (bars, beats or a section; default: the selection, else the loop) of some tracks (default: the whole mix) and returns LUFS, true peak, crest, energy per band (sub low lowmid mid highmid presence air) as bands (each band's share of the total: the balance) and bandsAbs (each band's own energy: what an EQ move changes), brightness centre (Hz), stereo correlation, onsets/s, key, plus musician-language glosses.
 It keeps a baseline per scope: measure BEFORE a change and again AFTER, and you get the deltas with glosses ("low-mid −3.1 dB vs before: less muddy"; bands far under the total aren't glossed). "previous" moves on with every measurement, so for a change in several steps save_as: "before" first and compare_to: "before" after. spectrogram: true adds an image (log-frequency, 20 Hz bottom → 20 kHz top, time left → right).
 bypass: [insert ids] and mute: [tracks] apply to this render only (a scratch copy: no History entries), e.g. your effect on vs bypassed in two calls.
-per_track: true measures balance in one call (is the hook buried?): each track on its own and the rest of the mix without it, with its level against the mix and the rest, and its main band against the rest of the mix in that band. The summed mix's loudness and tone can stay put while one track moves 2 LU, so use this for balance.
+per_track: true measures balance in one call (is the hook buried?): each track on its own and the rest of the mix without it, with its level against the mix and the rest, and its main band against the rest of the mix in that band.
 series: "bars" adds per-bar numbers over the range (lufsShortMax, rms, centroid for each bar), so a fade or a sweep can be checked as numbers ("bars 1–4: −41, −29, −22, −17 LUFS short-term, rising").
 targets: "bass-music", "metal" or "acoustic" checks the render against the genre's measured targets, the misses first (bass music, window "drop": short-term loudness, crest, a mono low end, the bands; "song": loudness, true peak; the others: the whole song).
 lowSideDb: side vs mid under 120 Hz, dB (-30 or less: mono).`,
-    input_schema: { type: 'object', properties: { ...RANGE_PROPS, series: { type: 'string', enum: ['bars'], description: 'bars: per-bar loudness and brightness over the range (to check a fade or a sweep)' }, tracks: { type: 'array', items: { type: 'string' }, description: 'track ids or names (default: the mix)' }, spectrogram: { type: 'boolean' }, compare_to: { type: 'string', description: '"previous" (default) | "none" | a save_as name' }, save_as: { type: 'string' }, bypass: { type: 'array', items: { type: 'string' }, description: 'insert ids to bypass in this render only' }, mute: { type: 'array', items: { type: 'string' }, description: 'tracks to mute in this render only' }, per_track: { type: 'boolean', description: 'balance: every audible track (or the tracks given) against the rest of the mix' }, targets: { type: 'string', enum: ['bass-music', 'metal', 'acoustic'], description: 'a genre: check against its targets' }, window: { type: 'string', enum: ['drop', 'song'], description: 'with targets: a drop\'s numbers (default) or the whole song\'s' } }, additionalProperties: false },
+    input_schema: { type: 'object', properties: { ...RANGE_PROPS, series: { type: 'string', enum: ['bars'], description: 'bars: per-bar loudness and brightness over the range (to check a fade or a sweep)' }, tracks: { type: 'array', items: { type: 'string' }, description: 'track ids or names (default: the mix)' }, spectrogram: { type: 'boolean' }, compare_to: { type: 'string', description: '"previous" (default) | "none" | a save_as name' }, save_as: { type: 'string' }, bypass: { type: 'array', items: { type: 'string' }, description: 'insert ids to bypass' }, mute: { type: 'array', items: { type: 'string' }, description: 'tracks to mute' }, notes: { type: 'string', description: 'with one track: notes text it plays instead of its clips, in this render only' }, per_track: { type: 'boolean', description: 'balance: every audible track (or the tracks given) against the rest of the mix' }, targets: { type: 'string', enum: ['bass-music', 'metal', 'acoustic'], description: 'a genre: check against its targets' }, window: { type: 'string', enum: ['drop', 'song'], description: 'with targets: a drop\'s numbers (default) or the whole song\'s' } }, additionalProperties: false },
     run(input, { app, signal }) { return renderAndMeasure(app, input, signal); },
   },
   {
@@ -1770,11 +1770,15 @@ async function renderRange(app, from, to, ids, signal, project = null) {
 }
 const asList = (v) => { v = parseMaybeJSON(v); return v == null ? [] : (Array.isArray(v) ? v : [v]).map(String).filter(Boolean); };
 // bypass: [insert ids] and mute: [tracks] for one measurement only: a scratch copy, nothing in History.
-// -> {} (render the song as it is) | { project, key, label } | { error }
+// notes: a phrase played through one track (its instrument, inserts and fader) instead of its clips, from beat 0, so a
+// sound can be tried soft and hard, low or held, without a test track in the person's song (OverdubBench: agents built
+// one, measured it and took it out again).
+// -> {} (render the song as it is) | { project, key, label, range? } | { error }
 function scratchOf(app, input) {
   const bypass = asList(input.bypass), mute = asList(input.mute);
-  if (!bypass.length && !mute.length) return {};
-  const p = clone(P(app)), what = [], key = [];
+  if (!bypass.length && !mute.length && !input.notes) return {};
+  let p = clone(P(app)), range;
+  const what = [], key = [];
   const dn = (id) => app.devices.getDevice(id)?.name || id;
   const owners = [...p.tracks, { name: 'Master', inserts: p.master.inserts }];
   for (const id of bypass) {
@@ -1788,7 +1792,19 @@ function scratchOf(app, input) {
     if (!t) return { error: err(`no track "${x}" to mute`, `tracks: ${trackList(app)}`) };
     t.mute = true; what.push(`${t.name} muted`); key.push('m:' + t.id);
   }
-  return { project: p, key: key.sort().join(','), label: what.join(', ') };
+  if (input.notes) {
+    const named = asList(input.tracks), one = named.length === 1 && !input.per_track ? findTrack(app, named[0]) : null;
+    if (!one || one.kind === 'audio') return { error: err('notes plays a phrase through one instrument track', `give tracks: ["<name>"], without per_track (tracks: ${trackList(app)})`) };
+    const bpb = bpbOf(app), scratch = createStore(p, { getDevice: app.devices.getDevice });
+    const r = scratch.dispatch([...one.clips.map((c) => ({ type: 'clip.remove', track: one.id, clip: c.id })), { type: 'clip.add', track: one.id, clip: { start: 0, length: 16 * bpb, name: 'try', notes: String(input.notes) } }], { by: 'claude' });
+    if (!r.ok) return { error: err(String(r.error).replace(/^op \d+ of \d+ \([^)]*\) failed: /, '').replace(/ — nothing was changed.*$/, ''), 'notes text: pitch@start:dur[*vel], e.g. "A2@0:2*0.3 A2@4:2*1" (soft, then hard)') };
+    p = scratch.get();
+    const notes = p.tracks.find((x) => x.id === one.id).clips[0].notes;
+    if (!notes.length) return { error: err('no notes to play', 'notes text: pitch@start:dur[*vel], e.g. "A2@0:2*0.3 A2@4:2*1" (soft, then hard)') };
+    range = { from: 0, to: Math.min(16 * bpb, Math.max(...notes.map((n) => n.t + n.d))) };
+    what.push(`${one.name} playing ${notes.length} test note${notes.length === 1 ? '' : 's'}`); key.push('n:' + input.notes);
+  }
+  return { project: p, key: key.sort().join(','), label: what.join(', '), range };
 }
 // The song's key, when the estimate is only its relative major or minor (A minor read as C major): say the song's.
 function keyNote(app, m) {
@@ -1801,15 +1817,15 @@ function keyNote(app, m) {
   return rel ? `${keyLabel(k)} (the song's key; the estimate, ${m.key.root} ${m.key.scale}, is its relative ${m.key.scale})` : null;
 }
 async function renderAndMeasure(app, input, signal) {
-  const rg = rangeOf(app, input);
+  const sc = scratchOf(app, input);
+  if (sc.error) return sc.error;
+  const rg = sc.range && ['bars', 'from', 'to', 'section'].every((k) => input[k] == null) ? sc.range : rangeOf(app, input);
   if (rg.error) return rg.error;
   // a range that starts where nothing plays any more would measure silence and call it the song: say where it ends
-  const end = songEnd(P(app)), last = Math.max(1, Math.ceil(end / bpbOf(app) - 1e-9));
+  const end = sc.range ? sc.range.to : songEnd(P(app)), last = Math.max(1, Math.ceil(end / bpbOf(app) - 1e-9));
   if (rg.from >= end - 1e-9) return err(`nothing plays in ${barsLabel(app, rg.from, rg.to)}: the song ends at bar ${last}`, `give bars within 1–${last}, or leave the range out (the selection, else the loop)`);
   const tr = trackIds(app, input.tracks);
   if (tr.error) return tr.error;
-  const sc = scratchOf(app, input);
-  if (sc.error) return sc.error;
   if (input.per_track) return perTrack(app, rg, tr.ids, sc, signal);
   const single = !!(tr.ids && tr.ids.length === 1);
   const scopeKey = `${tr.ids ? tr.ids.slice().sort().join(',') : 'mix'}@${rg.from}-${rg.to}${sc.key ? '|' + sc.key : ''}`;

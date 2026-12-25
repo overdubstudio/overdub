@@ -93,3 +93,18 @@ test('several words find the devices that have the most of them', async () => {
   assert.match(r.note, /as it stands/);
   assert.equal((await app.tools.run('list_devices', { query: 'zzz qqq' }, by)).count, 0);
 });
+
+test('a phrase can be tried on a track without touching the song', async () => {
+  const { openStudio } = await import('../../tools/bench/studio.js');
+  const app = mk();
+  const studio = await openStudio(app.store.get());
+  const was = JSON.stringify(studio.song());
+  const soft = await studio.run('render_and_measure', { tracks: ['Bass'], notes: 'A2@0:1*0.2', compare_to: 'none' });
+  const hard = await studio.run('render_and_measure', { tracks: ['Bass'], notes: 'A2@0:1*1', compare_to: 'none' });
+  assert.match(soft.scope, /Bass playing 1 test note/);
+  assert.ok(hard.lufs > soft.lufs + 1, `soft ${soft.lufs}, hard ${hard.lufs}`);
+  const bad = await studio.run('render_and_measure', { tracks: ['Bass'], notes: 'zz' });
+  assert.match(bad.error, /^could not read note/);
+  assert.match((await studio.run('render_and_measure', { notes: 'A2@0:1' })).error, /one instrument track/);
+  assert.equal(JSON.stringify(studio.song()), was);
+});

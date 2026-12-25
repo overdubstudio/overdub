@@ -164,9 +164,10 @@ export function startServer({
   });
 }
 
-// Optional extras register themselves here when present (the agent bridge, Claude Code behind the panel). Missing files are fine.
+// Optional extras register themselves here when present (the agent bridge, Claude Code behind the panel,
+// the rooms two studios meet in to play live). Missing files are fine.
 async function loadExtras() {
-  for (const f of ['bridge.js', 'local-claude.js']) {
+  for (const f of ['bridge.js', 'local-claude.js', 'live.js']) {
     const abs = path.join(path.dirname(fileURLToPath(import.meta.url)), f);
     if (fs.existsSync(abs)) {
       try { const m = await import(abs); if (m.register) m.register({ addRoute }); } catch (e) { console.error('overdub: could not load', f, e); }

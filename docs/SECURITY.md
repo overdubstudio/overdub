@@ -46,6 +46,11 @@ the agent asking before it takes anything out of a song from a link.
 - **Their machine**, when they run the local server, the MCP server or the Node renderer.
 - **Who made what**: bylines, History and the provenance report.
 
+- **A live session** (Play together live). The link holds a secret after its `#`; the messages are sealed with a key made
+  from it (AES-GCM), so the relay sees which rooms are busy and how much passes through, never the song or the names.
+  Whoever has the link can join, read and change the song, and could pose as another person in the session: the link is
+  the invitation, and there's no list of who may use it. Ending the session (or closing the host's tab) ends the link.
+
 The threats: someone who sends a share link, a song file or a device file; a web page open while the local server
 runs; and text in a song written to steer an agent.
 
@@ -55,6 +60,10 @@ runs; and text in a song written to steer an agent.
   never on the page. The page only parses kernel source. A song's device brings nothing else that
   runs: `build` and `worklets` (module source the graph path loads into the audio thread) are dropped by a song file,
   a link and the registry. The worklet scope is a rule for determinism, not a security boundary.
+- **A live session's edits** come through the same doors, one at a time (`core/live.js`): known ops only, within the
+  growth limits, leaving a song `cleanProject` wouldn't change (so no name that isn't text and no colour that's a URL),
+  signed as the person who sent them or an agent, and never a device under an id the studio ships. A device in one
+  is held until this person plays it.
 - **Asked first.** A song's device runs only once this browser trusts its code (`devices/trust.js`; ARCHITECTURE.md,
   "Who runs a song's code"). Trust is by SHA-256 of the kernel's source, kept in `overdub:trusted-kernels`. The studio's
   own kernels, the shipped demo songs' devices, what the person's own agents define here and device files the person

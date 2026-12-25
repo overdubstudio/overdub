@@ -13,6 +13,9 @@
 //      the once-only migration and heldIn, is test/unit/trust-set.test.js.)
 //   4. "Take one", the coach: off under webdriver unless forced; each step advances on the real action (the
 //      transport, the capture log, Keep, the demo agent's cards, a pick), skip and close remembered.
+//   5. Playing together live (ui/live.js): two browsers in one song from a link, edits both ways, the guest's code held
+//      on the host's side, the host's reload picked up, and the guest's own song untouched. (Who wins when edits cross,
+//      over a bad connection, is test/unit/live.test.js.)
 //   node tools/share-test.js      (screenshots: tools/.out/share-*.png)
 import crypto from 'node:crypto';
 import { open, tally } from './pw.js';
@@ -34,7 +37,7 @@ const { sentBack } = await spinCycle();   // Sam's song, made Jo's and sent back
 // the song it came from) that the listener's, the phone's and your song's blocks open: they wait for it.
 const said = [], blocks = [];
 const block = (fn) => { const h = { lines: [], ok(c, m) { this.lines.push([!!c, m]); return !!c; } }; said.push(h); blocks.push({ fn, h }); };
-const LANES = [[0, 1, 12, 13], [7], [3, 4, 5, 8, 9, 2], [10, 11, 6]], NEEDS_LINK = [2, 6];
+const LANES = [[0, 1, 12, 13], [7], [3, 4, 5, 8, 9, 2], [10, 11, 6, 14]], NEEDS_LINK = [2, 6];
 said.push('share links in the studio');
 let link = null, sent = null;
 block(async (T) => {
@@ -787,6 +790,53 @@ block(async (T) => {
   const has = await page.$$eval('.sm-i b', (els) => els.map((e) => e.textContent).includes('Take one'));
   T.ok(has, 'the Song menu has "Take one" to run it again');
   T.ok(realErrors(errors).length === 0, 'no page errors (coach, phone)' + (realErrors(errors).length ? ': ' + realErrors(errors).join(' | ') : ''));
+  await close();
+});
+
+/* ================================================================ 5. playing together live */
+block(async (T) => {
+  const { page: ann, browser, errors, close, shot } = await open('/app/', { query: 'demo' });
+  await ready(ann);
+  await ann.evaluate(() => { navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
+  await ann.click('.sm-btn');
+  await ann.click('.sm-live');
+  await ann.fill('.lv-sheet .sh-name', 'Ann');
+  await ann.click('.lv-start');
+  await ann.waitForFunction(() => window.__copied);
+  const live = await ann.evaluate(() => window.__copied);
+  const sam = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const samErrors = [];
+  sam.on('pageerror', (e) => samErrors.push('pageerror: ' + (e && e.stack || e)));
+  await sam.goto(live);
+  await ready(sam);
+  await sam.fill('.lv-name', 'Sam');
+  await sam.click('.lv-join');
+  await sam.waitForFunction(() => window.overdub.live.state === 'on', null, { timeout: 15000 });
+  await ann.waitForFunction(() => /Sam is in/.test(document.querySelector('.lv-row')?.textContent || ''));
+  T.ok(/#live=/.test(live) && await sam.evaluate(() => /with Ann/.test(document.querySelector('.lv-row').textContent)), 'the live link puts Sam in Ann\'s song, and each strip names the other');
+
+  const edit = (p, ops, o = {}) => p.evaluate(([a, b]) => window.overdub.store.dispatch(a, b).ok, [ops, o]);
+  await edit(ann, { type: 'project.set', patch: { tempo: 97 } });
+  await edit(sam, [{ type: 'track.add', ref: 't', track: { name: 'Sam bass', kind: 'instrument', instrument: { device: 'core.bass', params: {} } } }, { type: 'clip.add', track: '$t', clip: { kind: 'notes', start: 0, length: 4, notes: 'C2@0:1' } }], { label: 'walk the bass' });
+  await edit(sam, { type: 'device.define', device: { id: 'sam.hush', name: 'Hush', kind: 'effect', params: [], kernel: 'return { process(L, R, n) {} };' } });
+  await ann.waitForFunction(() => window.overdub.trust.held().length, null, { timeout: 10000 });
+  await sam.waitForFunction(() => window.overdub.store.get().tempo === 97, null, { timeout: 10000 });
+  const at = await ann.evaluate(() => ({ by: window.overdub.store.get().tracks.find((t) => t.name === 'Sam bass')?.clips[0].notes[0].by || '', ask: document.querySelector('.sh-held')?.textContent || '' }));
+  T.ok(/^guest:sam-/.test(at.by) && /an effect Sam wrote: Hush/.test(at.ask), `both hear each other's edits: Sam's part is signed ${at.by}, and Sam's device waits for Ann's say`);
+  await shot('share-live');
+
+  await ann.waitForTimeout(700);   // (the autosave: half a second)
+  await ann.reload();
+  await ready(ann);
+  await edit(sam, { type: 'project.set', patch: { tempo: 111 } });
+  await ann.waitForFunction(() => window.overdub.store.get().tempo === 111, null, { timeout: 15000 });
+  T.ok(await ann.evaluate(() => window.overdub.live.host), 'the host\'s reload picks the session up, and Sam\'s next edit lands');
+
+  await sam.click('.lv-leave');
+  await sam.waitForFunction(() => window.overdub.live.state === 'off');
+  const home = await sam.evaluate(() => ({ bass: JSON.stringify(window.overdub.store.get()).includes('Sam bass'), listening: window.overdub.share.listening, hash: location.hash }));
+  T.ok(!home.bass && !home.listening && !home.hash, 'Leave puts Sam back in their own song, as it was');
+  T.ok(!realErrors(errors).length && !samErrors.length, 'no page errors (live)' + [...realErrors(errors), ...samErrors].join(' | '));
   await close();
 });
 

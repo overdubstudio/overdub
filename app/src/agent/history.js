@@ -91,13 +91,13 @@ function mount(el, app) {
 
   function row(t) {
     const k = kindOf(t.by);
-    const latestOfAuthor = [...store.history].reverse().find((x) => x.by === t.by && !x.audition) === t;
+    const latestOfAuthor = [...store.history].reverse().find((x) => x.by === t.by && x.who === t.who && !x.audition) === t;
     const summary = opsSummary(t.ops, store.get(), { getDevice: app.devices?.getDevice });   // lane edits read in words: "wrote Keyhole cutoff, bars 9–12: 600 Hz → 4.5 kHz"
     const undoBtn = h('button.btn.btn-txt.hi-undo', { type: 'button', title: latestOfAuthor ? `Undo this (${store.author(t.by).name}'s latest change)` : 'Undo works newest-first per author', onclick: (e) => { e.stopPropagation(); undoOne(t, latestOfAuthor); } }, 'Undo');
     if (!latestOfAuthor) undoBtn.classList.add('dim');
     return h(`li.hi-row.ledger-row.k-${k}`, { tabIndex: 0, title: 'Show what this touched', onclick: () => point(t), onkeydown: (e) => { if (e.key === 'Enter') point(t); } },
       h('span.when.hi-time', { title: new Date(t.at).toLocaleString() }, clock(t.at)),
-      h('span.hi-who', sign(t.by)),
+      h('span.hi-who', sign(t.by), t.who && t.who !== t.by ? [' for ', sign(t.who)] : null),
       h('span.what.hi-label', t.label || '(change)', t.pickedBy ? h('span.hi-picked', ', picked by ', byline(t.pickedBy, { app }) || 'you') : t.keptBy ? h('span.hi-picked', ', kept by ', byline(t.keptBy, { app }) || 'you') : null,
         t.reason ? h('span.why.hi-reason', t.reason) : null,
         summary ? h('span.where.hi-sum', summary.replace(/ · /g, ', ')) : null),
@@ -123,6 +123,11 @@ function mount(el, app) {
     } };
   };
   function undoOne(t, latest) {
+    if (t.who && t.who !== t.by) {   // someone else's agent, in a live session: this change, not yours by the same name
+      const r = store.undo({ id: t.id });
+      ui.toast(r.ok ? `Undid "${r.txn.label}"` : `Couldn't undo it: ${r.error.replace(/^could not undo: /, '')}.`, { kind: r.ok ? 'info' : 'bad' });
+      return;
+    }
     if (!latest) { ui.toast(`Undo goes newest-first for each author: undo ${store.author(t.by).name}'s later changes first, or use Revert all.`); return; }
     const r = store.undo({ by: t.by });
     ui.toast(r.ok ? `Undid "${r.txn.label}"` : `Couldn't undo it: ${r.error.replace(/^could not undo: /, '')}. A later edit builds on it.`, { kind: r.ok ? 'info' : 'bad', ...(r.ok ? { action: redoAction() } : {}) });

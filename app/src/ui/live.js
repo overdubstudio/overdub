@@ -1,0 +1,264 @@
+// Playing together live [share]: the Song menu's "Play together live" makes a link, whoever opens it is in this song
+// too, and both studios stay the same (core/live.js keeps them so, core/live-wire.js carries it). This is the page's
+// side: the sheet the link comes from, the strip under the top bar (drawn in ui/share.js's banner: row()), joining,
+// and leaving. The host's song is theirs and saves as ever; a guest's own song is put by, as when listening to a link
+// (app.share.listening: nothing autosaves, an agent's deletions and new devices wait for Keep), until Keep a copy.
+//
+// app.live = {
+//   state: 'off' | 'invited' | 'joining' | 'on' | 'away'   away: this studio, or the host's, has dropped out for now
+//   on, host, people, link, invited, session                 session: core/live.js's, while there is one
+//   start({ name }) -> { ok, link }      host the song on screen        join({ name })     into the link's session
+//   stop()                               end it (host) or leave it (a guest goes back to their own song)
+//   keep()                               a guest's copy of the song, theirs, and out of the session
+//   sheet(anchor), row()
+// }
+// A host's reload picks the session up again (sessionStorage 'overdub:live'); a guest's reload finds the link in the
+// address. Off where the page can't seal messages (crypto.subtle: https or localhost).
+
+import { h, css, icon, byline } from './dom.js';
+import { popover } from './rack.js';
+import { RELAY, relayOverride } from '../agent/remote.js';
+import { browserId, guestId } from '../core/share.js';
+import { createLive } from '../core/live.js';
+import { openWire, newSecret, newPeer, liveSecret } from '../core/live-wire.js';
+
+const KEPT = 'overdub:live';
+// The live site and its preview meet at the relay; a studio served from anywhere else (this machine) at its own server
+const base = () => relayOverride() || (/(^|\.)overdubstudio\.com$/.test(location.hostname) ? RELAY : location.origin);
+const kept = {
+  get() { try { return JSON.parse(sessionStorage.getItem(KEPT) || 'null'); } catch { return null; } },
+  set(v) { try { if (v) sessionStorage.setItem(KEPT, JSON.stringify(v)); else sessionStorage.removeItem(KEPT); } catch { /* blocked: a reload ends it */ } },
+};
+// "Sam", "Sam and Jo", "Sam, Jo and Kit", as bylines
+const names = (list, app) => list.flatMap((p, i) => [i ? (i === list.length - 1 ? ' and ' : ', ') : '', byline(p.id, { app, name: p.name })]);
+
+export default function (app) {
+  const { store, ui, share } = app;
+  if (!globalThis.crypto?.subtle || !share) return;
+  css('live', CSS);
+  let S = null;          // the session: { live, wire, host, secret, song, checks }
+  let state = 'off', last = null, silent = false, secret = null;
+  const paint = () => share.paint();
+  const set = (s) => { if (s !== state) { state = s; ui.emit('live:state', { state }); } paint(); };
+  const others = () => (S?.live.people || []).filter((p) => p.id !== S.live.me.id);
+  const linkOf = (s) => `${location.origin}${location.pathname}#live=${s}`;
+
+  // Who the others see: the name links are signed with, and a mark of this browser that says nothing about it
+  async function whoAmI() {
+    const raw = new TextEncoder().encode(`overdub-live-mark/v1:${browserId() || newPeer()}`);
+    const mark = [...new Uint8Array(await crypto.subtle.digest('SHA-256', raw)).slice(0, 3)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const name = share.name || 'Guest';
+    return { id: guestId({ name, mark }), name };
+  }
+
+  async function open(host, key) {
+    const me = await whoAmI(), peer = newPeer();
+    const s = S = { host, secret: key, song: host ? store.get().id : null, live: null, wire: null, checks: 0 };
+    s.live = createLive({ store, host, me, peer, on: (type, d) => { if (S === s) heard(type, d); }, send: (m) => s.wire?.send(m) });
+    s.wire = await openWire({
+      base: base(), secret: key, peer,
+      onMessage: (m) => s.live.receive(m),
+      onOpen: () => { s.live.connected(); if (S === s && state === 'away') set('on'); },
+      onDown: () => { if (S === s && state === 'on') set('away'); },
+      onGone: (p) => s.live.gone(p),
+      onRefused: (code) => { if (S === s) refused(code); },
+      beat: () => s.live.flush(),
+    });
+    s.checks = setInterval(() => s.live.check(), 1500);
+    return s;
+  }
+  function close({ quiet = false } = {}) {
+    const s = S;
+    S = null;
+    if (!s) return;
+    clearInterval(s.checks);
+    if (!quiet) s.live.stop();
+    s.wire?.close();
+    if (s.host) kept.set(null);
+    last = null; silent = false;
+  }
+
+  /* ---------------------------------------------------------------- hosting */
+  async function start({ name = null, resume = null } = {}) {
+    if (S) return { ok: true, link: linkOf(S.secret) };
+    if (share.listening) return { ok: false, error: 'This song came from a link. Make it yours first, then play in it together.' };
+    if (name != null) share.name = name;
+    const key = resume || newSecret();
+    await open(true, key);
+    kept.set({ secret: key, song: store.get().id });
+    set('on');
+    return { ok: true, link: linkOf(key) };
+  }
+
+  /* ---------------------------------------------------------------- joining */
+  async function join({ name = null } = {}) {
+    if (!secret) return { ok: false, error: 'There’s no live link here.' };
+    if (S) close();
+    if (name != null) share.name = name;
+    app.engine?.start?.()?.catch?.(() => {});   // (the press that joins may be the page's first)
+    set('joining');
+    await open(false, secret);
+    return { ok: true };
+  }
+  function invite(key) {
+    secret = key;
+    if (S || !key) return;
+    set('invited');
+  }
+  function decline() { secret = null; clearHash(); set('off'); }
+  const clearHash = () => { if (liveSecret(location.hash)) { try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ok */ } } };
+
+  /* ---------------------------------------------------------------- what the session says */
+  function heard(type, d) {
+    if (type === 'song') {
+      if (d.first) { S.song = d.id; share.enterLive({ id: d.id, host: d.host?.id || null }); }
+      else ui.select({ track: null, clip: null, notes: [], insert: null, range: null });
+      set('on');
+    } else if (type === 'people') {
+      const now = d.filter((p) => p.id !== S.live.me.id), was = S.were || [];
+      for (const p of now) if (!was.some((x) => x.id === p.id) && (S.host || S.were)) ui.toast([byline(p.id, { app, name: p.name }), ' is in the song with you.'], { kind: 'ok' });
+      for (const p of was) if (!now.some((x) => x.id === p.id)) ui.toast([byline(p.id, { app, name: p.name }), ' left. Their parts stay.'], {});
+      S.were = now;
+      paint();
+    } else if (type === 'edit') {
+      last = d;
+      if (!silent && d.ops.some((o) => (o.type === 'clip.add' && o.clip?.kind === 'audio') || (o.type === 'track.add' && o.track?.clips?.some((c) => c.kind === 'audio')))) {
+        silent = true;
+        ui.toast([byline(d.who, { app }), ' has a recording in the song. Recordings don’t cross yet, so its clip is silent here.'], { ms: 7000 });
+      }
+      if (d.ops.some((o) => o.type === 'device.define')) share.askAgain();
+      // (the line alone: a whole strip redrawn under every edit would take its keys from under the finger pressing them)
+      const fine = document.querySelector('.lv-row .sh-b-fine');
+      if (fine && state === 'on') fine.replaceChildren(...didWords()); else paint();
+    } else if (type === 'lost') {
+      ui.toast(`Someone changed that first, so “${d.labels[d.labels.length - 1] || 'your last change'}” didn’t go in.`, { ms: 5000 });
+    } else if (type === 'refused') {
+      ui.toast(['A change from ', byline(d.who.id, { app, name: d.who.name }), ` was turned away: ${d.why}.`], { kind: 'bad' });
+    } else if (type === 'away') set('away');
+    else if (type === 'end') {
+      const wasIn = S.live.joined, host = others().find((p) => p.host)?.name || 'The host';
+      close({ quiet: true });
+      const why = { host: `${host} ended the session. The song’s still here: Make it yours keeps it.`, full: 'That session is full.', device: 'That song has a device under a name this studio ships, so it can’t be played live here.', song: 'The song didn’t come through whole. Open the link again.' }[d.why];
+      ui.toast(why, { ms: 8000, kind: d.why === 'host' ? 'ok' : 'bad' });
+      secret = null; clearHash();
+      if (wasIn) share.clearLive();
+      set('off');
+    }
+  }
+  let complained = 0;
+  function refused(code) {
+    if (code === 413) { ui.toast('This song is too big to play live.', { kind: 'bad' }); return; }
+    if (Date.now() - complained < 60000) return;
+    complained = Date.now();
+    ui.toast(code === 409 ? 'That session is full.' : 'The live service isn’t answering. Still trying.', { kind: 'bad' });
+  }
+  // another song opened over the session's: a host's ends it, a guest has left it
+  store.on('change', (e) => {
+    if (e.kind !== 'load' || !S || !S.song || store.get().id === S.song) return;
+    const host = S.host;
+    close(); secret = null; clearHash();
+    ui.toast(host ? 'Another song is open, so the live session ended.' : 'You left the live session.');
+    set('off');
+  });
+
+  /* ---------------------------------------------------------------- leaving */
+  function stop() {
+    if (!S) return { ok: false, error: 'no session' };
+    const { host } = S, joined = S.live.joined;
+    close(); secret = null;
+    clearHash();
+    set('off');
+    if (host) ui.toast('The live session ended. The song stays as it is, every part signed.', { kind: 'ok' });
+    else if (joined) return share.leave();
+    return { ok: true };
+  }
+  function keep() {
+    if (!S || S.host) return { ok: false, error: 'the song is already yours' };
+    close(); secret = null;
+    state = 'off';
+    return share.fork();
+  }
+
+  /* ---------------------------------------------------------------- the sheet */
+  async function copyLink(field) {
+    const link = linkOf(S.secret);
+    try { await navigator.clipboard.writeText(link); ui.toast('Link copied. Whoever opens it is in this song with you.', { kind: 'ok' }); return true; } catch { field?.focus(); field?.select(); return false; }
+  }
+  function sheet(anchor) {
+    const body = h('div.sh-sheet.lv-sheet');
+    const draw = () => {
+      const on = !!S?.host;
+      const nameIn = h('input.sh-name', { type: 'text', placeholder: 'Guest', value: share.name, maxLength: 40, 'aria-label': 'Your name', autocomplete: 'nickname', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } } });
+      const field = h('input.sh-url', { type: 'text', readOnly: true, value: on ? linkOf(S.secret) : '', 'aria-label': 'The live link', onfocus: (e) => e.target.select() });
+      const go = async () => {
+        const r = await start({ name: nameIn.value });
+        if (!r.ok) { ui.toast(r.error, { kind: 'bad' }); return; }
+        const f = draw();
+        copyLink(f);
+      };
+      const here = others();
+      body.replaceChildren(
+        h('div.sh-h', h('b', 'Play together live'), h('small', on ? (here.length ? [...names(here, app), here.length === 1 ? ' is here.' : ' are here.'] : 'Nobody’s here yet. Send the link.') : 'Whoever opens the link is in this song with you, agents and all.')),
+        on ? h('div.sh-row', field, h('button.ew-btn.ew-btn-primary.ew-btn-small.lv-copy', { type: 'button', onclick: () => copyLink(field) }, icon('copy', { size: 13 }), 'Copy link'))
+          : h('div.sh-row', h('label.sh-sign.lv-sign', h('span', 'Your name'), nameIn), h('button.ew-btn.ew-btn-primary.ew-btn-small.lv-start', { type: 'button', onclick: go }, 'Start and copy link')),
+        h('small.sh-note', 'It lasts while this tab is open, and the song stays yours. Anyone with the link can change it, so send it to people you’d let at the desk. Undo takes back your own changes, not theirs.'),
+        h('small.sh-note', 'Recordings don’t cross yet: the clip shows up on the other side, silent.'),
+        on ? h('button.ew-btn.ew-btn-small.lv-end', { type: 'button', onclick: () => { pop.close(); stop(); } }, 'End the session') : '');
+      setTimeout(() => { try { (on ? field : nameIn).focus(); } catch { /* ok */ } }, 0);
+      return field;
+    };
+    if (share.listening) { ui.toast(S ? 'You’re a guest in this session: it’s the host’s link to share.' : 'This song came from a link. Make it yours first, then play in it together.'); return null; }
+    draw();
+    const pop = popover(anchor, body, { align: 'end', className: 'sh-pop' });
+    return pop;
+  }
+
+  /* ---------------------------------------------------------------- the strip's row (ui/share.js draws the banner) */
+  // "Sam: add track Bass", "Claude for Sam: walking bassline"
+  const didWords = () => [byline(last.by, { app }) || 'Overdub', ...(last.by !== last.who && last.by !== 'you' ? [' for ', byline(last.who, { app })] : []), `: ${last.label}`];
+  function row() {
+    if (state === 'off') return null;
+    const strip = (line, fine, acts) => h('div.sh-b-main.lv-row', h(`span.lv-dot.${state}`, { 'aria-hidden': 'true' }), h('div.sh-b-text', h('span.sh-b-line', line), fine ? h('small.sh-b-fine', fine) : null), h('div.sh-b-acts', acts));
+    const btn = (cls, words, run, title) => h(`button.ew-btn.ew-btn-small${cls}`, { type: 'button', onclick: run, title: title || null }, words);
+    if (state === 'invited') {
+      const nameIn = h('input.sh-name.lv-name', { type: 'text', placeholder: 'Your name', value: share.name, maxLength: 40, 'aria-label': 'Your name', autocomplete: 'nickname', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); join({ name: nameIn.value }); } } });
+      return strip('You’re invited to play in someone’s song, live.', 'You’ll both be editing it, and your parts are signed with your name. Your own song is kept.', [nameIn, btn('.ew-btn-primary.lv-join', 'Join', () => join({ name: nameIn.value })), btn('.lv-no', 'Not now', decline)]);
+    }
+    if (state === 'joining') return strip('Joining…', 'If this takes a while, the host’s studio may be closed. It’ll connect when they’re back.', [btn('.lv-leave', 'Cancel', () => { close(); decline(); })]);
+    const here = others(), title = h('b.sh-title', store.get().title || 'Untitled');
+    const did = last ? didWords() : null;
+    if (S?.host) {
+      const line = state === 'away' ? 'Live: reconnecting…' : here.length ? ['Live: ', ...names(here, app), here.length === 1 ? ' is' : ' are', ' in ', title, ' with you'] : ['Live: nobody else is in ', title, ' yet'];
+      return strip(line, did || (here.length ? 'You’re both editing the same song.' : 'Send the link. Whoever opens it is in the song with you.'), [btn('.lv-copy', 'Copy link', () => copyLink()), btn('.lv-end', 'End', stop, 'End the live session')]);
+    }
+    const line = state === 'away' ? ['The host’s studio has dropped out of ', title] : ['Live in ', title, ...(here.length ? [' with ', ...names(here, app)] : [])];
+    return strip(line, state === 'away' ? 'Keep playing: what you change here goes in when they’re back.' : did || 'It’s the host’s song. Keep a copy to take it home; your own song is untouched.', [btn('.lv-keep', 'Keep a copy', keep, 'Leave the session with this song as yours'), btn('.lv-leave', 'Leave', stop, 'Back to your own song')]);
+  }
+
+  app.live = {
+    get state() { return state; }, get on() { return !!S; }, get host() { return !!S?.host; }, get people() { return S?.live.people || []; },
+    get link() { return S ? linkOf(S.secret) : null; }, get invited() { return state === 'invited' || state === 'joining'; }, get session() { return S?.live || null; },
+    start, join, stop, keep, sheet, row,
+  };
+  window.addEventListener('hashchange', () => { const k = liveSecret(location.hash); if (k && k !== S?.secret) invite(k); });
+  window.addEventListener('pagehide', () => { if (S && !S.host) S.live.stop(); });
+  const k = liveSecret(location.hash), was = kept.get();
+  if (k) invite(k);
+  else if (was?.secret && was.song === store.get().id && !share.listening) start({ resume: was.secret }).catch(() => kept.set(null));
+  else if (was) kept.set(null);
+}
+
+const CSS = `
+.lv-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--human); margin-left: 8px; }
+.lv-dot.away, .lv-dot.joining { background: var(--text-3); }
+.lv-dot.invited { background: none; box-shadow: inset 0 0 0 1.5px var(--human); }
+.lv-row .by { font-weight: 700; font-size: inherit; }
+.lv-name { width: 130px; flex: none; }
+.lv-sign { flex: 1; min-width: 0; }
+.lv-end { justify-self: start; }
+@media (max-width: 700px) {
+  .ew-shell .lv-row { flex-wrap: wrap; }
+  .ew-shell .lv-row .sh-b-line { white-space: normal; }
+  .ew-shell .lv-row .lv-name { height: 40px; flex: 1; font-size: 16px; }
+}
+`;

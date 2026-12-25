@@ -49,6 +49,7 @@ const MODULES = [
   './ui/account.js', // the account's key beside Song and its sheet (sign in, Plus, My songs), when the deploy names the service
   './ui/devices-io.js', // export / import device files; ?device=<id> opens the song with that device on a track
   './ui/share.js', // share links (#s=…): the listening banner, Make it yours, the share_link tool
+  './ui/live.js', // playing together live (app.live): the link, the strip, joining a session (#live=…); after share.js, whose banner it draws in
   './ui/onboard.js', // "Take one": the first-run coach (never under navigator.webdriver unless forced)
   './ui/start.js', // Start a song: the blank song's door and its stage (app.start); after onboard.js, whose first minute and Hum over it it hands on to
   './ui/coach-strip.js', // Start a song's coach strip (app.coach): the next parts, docked under the arranger once the first idea is in; after start.js
@@ -161,7 +162,8 @@ function loadSaved() {
   if (door.song === 'demo' && params.has('demo')) return putAside(demoById(params.get('demo')));
   if (savedSong && door.song !== 'demo') { opened = 'saved'; return savedSong; }
   if (savedRaw && !savedSong) console.warn('overdub: saved project unreadable, starting the demo');
-  if (workspace.view === 'simple') { opened = 'new'; return createProject(); }
+  // (someone on their way into a live session, #live=, has a song coming: no blank sheet's door over the invitation)
+  if (workspace.view === 'simple' && !/[#&]live=/.test(location.hash)) { opened = 'new'; return createProject(); }
   return demoProject();
 }
 

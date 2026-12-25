@@ -277,8 +277,12 @@ policy, the AllViewerExceptHostHeader origin request policy, all HTTP methods, a
 only and no compression (so SSE isn't buffered); and Route53 A/AAAA aliases. A newer AL2023 image or an edited
 first-boot script doesn't replace the instance (<code>ignore_changes</code>); <code>terraform apply -replace=aws_instance.relay</code>
 does, then <code>deploy.sh</code>.</li>
-<li><strong><code>deploy.sh</code></strong>: checks <code>server/relay-catalog.json</code> is current, builds a release (<code>relay.js</code> plus that catalog),
-ships it inside an SSM <code>RunShellScript</code> command (tar, gzip and base64, about 42 KB, so no bucket and no SSH), and
+<li><strong>Live sessions</strong> (<code>server/live.js</code>): the same process passes sealed messages between studios playing one song
+(<code>/live/&lt;room&gt;/events</code> and <code>/send</code>; ARCHITECTURE.md, &quot;Playing together live&quot;). It holds nothing: at most 200 rooms of 8,
+1 MB a message, and 6 MB a minute out of a room. The studio needs this deployed before <strong>Play together live</strong> works on
+the live site.</li>
+<li><strong><code>deploy.sh</code></strong>: checks <code>server/relay-catalog.json</code> is current, builds a release (<code>relay.js</code>, <code>live.js</code> and that catalog),
+ships it inside an SSM <code>RunShellScript</code> command (tar, gzip and base64, about 54 KB, so no bucket and no SSH), and
 installs the env file and the systemd unit. The instance reads the origin secret from Parameter Store while the
 command runs; the command itself carries none. The unit runs with <code>DynamicUser</code>, a read-only filesystem and a
 320 MB memory cap. The script restarts the service, checks <code>/health</code> locally and through CloudFront, and keeps

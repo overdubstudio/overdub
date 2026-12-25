@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 166 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 167 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -91,6 +91,7 @@ are covered by <code>tools/compat-test.js</code>.</li>
   server/bridge.js       agent bridge routes (/bridge/*): MCP &lt;-&gt; the open studio tab, localhost only  [agent layer]
   server/mcp.js          MCP stdio server: Claude Code / Desktop / any MCP client drive the studio    [agent layer]
   server/local-claude.js Claude Code behind the Agent panel (/local/*): `claude -p` per turn, localhost [agent layer]
+  server/live.js         the rooms live sessions meet in (/live/*), for relay.js and serve.js        [share]
   server/relay.js        the hosted relay for claude.ai (REMOTE-MCP.md; live)                         [agent layer]
                          relay-catalog.json: the tools it lists, generated (tools/relay-catalog.js)
   site/                  landing page, press/, docs/ (built by tools/docs-build.js), llms.txt         [brand]
@@ -111,7 +112,8 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          clip.trim and snapStep), automation.js (lanes: values, travel, text form, shapes),
                          transforms.js (note transforms and infill), arrange.js (Build a band),
                          grooves.js + grooves/ (the groove library: a style file per family, feel and humanising,
-                         tap-to-find, the song creator), share.js (share links, forks), dawproject.js (DAWproject
+                         tap-to-find, the song creator), share.js (share links, forks), live.js +
+                         live-wire.js (two studios in one song, and the sealed wire between them), dawproject.js (DAWproject
                          export), demo.js + demos/ (the fifteen demo songs)                            [core]
                          jam.js (chords read from notes, jam tracks, tips, licks), fretboard.js (tunings, positions,
                          fingering in one hand position, tab text in and out), riff.js (the house riff writer),
@@ -184,6 +186,7 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          export.js (the Song menu, files out), songs.js (My songs and Save to cloud: songs in your
                          Overdub account, app.songs), account.js (the account key beside Song and its sheet: sign
                          in, the plan and Get Plus, the songs' rows, app.account), provenance.js, share.js,
+                         live.js (Play together live, app.live),
                          onboard.js, reference.js,
                          start.js (Start a song: the blank song's door and its stage, app.start), start-hum.js
                          (the stage's hum steps), beatwindow.js (the click view's two bars and the ball),
@@ -2028,6 +2031,21 @@ refused with a plain reason. A link you made yourself opens as yours:
 moved onto another song. <code>guardDevices</code> moves a song's devices off built-in and house-shelf ids to <code>guest.&lt;slug&gt;</code> (a
 link) or <code>you.&lt;slug&gt;</code> (an opened file), with the tracks that use them; kernels past 256 KB stay out. History and the
 provenance report name a fork's origin.</li>
+<li><strong>Playing together live</strong> (<code>core/live.js</code>, <code>core/live-wire.js</code>, <code>ui/live.js</code>, <code>app.live</code>, <code>server/live.js</code>). One studio
+hosts and the order its copy takes changes in is the order for everyone. <code>store.live.tap</code> hears each change as exact
+ops (the inverse of its inverse, so every id is named). A guest applies its own changes at once and keeps them pending
+until they come back in the host's order; someone else's goes in underneath (<code>store.live.apply</code>: what's auditioned
+and what's pending come out, it goes in, they go back). A gap in the order, or a hash of the song that differs, and
+the guest takes the host's song again. Listeners hear these as change <code>kind: 'remote'</code>, never <code>'do'</code>, so nothing
+mistakes them for this person's (a device in one is held: &quot;Who runs a song's code&quot;). Their history entries carry
+<code>who</code>, the person whose studio it was, and <code>undo()</code>, <code>redo()</code> and <code>revertAuthor</code> pass over them unless named by <code>id</code>
+or by that person. On the wire <code>'you'</code> is <code>guest:&lt;name&gt;-&lt;browser&gt;</code>; agents keep their ids. Note ids come from a lane
+per studio (<code>idNotes</code>, <code>seq.lane</code>), so two people adding notes to one clip never make one id twice. What arrives is
+held to the ops, the growth limits and a song <code>cleanProject</code> would leave as it is (<code>uncleanParts</code>). <code>track.arm</code>,
+<code>track.input</code>, the reference and previews stay home; recordings don't cross yet. The link is <code>/app/#live=&lt;secret&gt;</code>:
+the room's name and the AES-GCM key are both made from the secret one way, so the relay carries only sealed text. A
+guest is <code>app.share.listening</code> (nothing autosaves; agents' deletions wait for Keep). <code>test/unit/live.test.js</code> runs
+whole sessions over a connection that drops.</li>
 <li><strong>Files out</strong> (<code>ui/export.js</code>, the Song menu, <code>app.exporter</code>): the mix (24-bit, 48 kHz WAV), the release
 (<code>exportRelease</code>: the mix rendered with a 6 s tail and trimmed by <code>releaseTrim</code> from the first sample over −90 dBFS
 to the last, plus 50 ms; muted tracks are out because a render plays nothing muted; <code>measure.js</code> <code>lufs</code> and

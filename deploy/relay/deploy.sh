@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ship server/relay.js (plus its tool catalog, server/relay-catalog.json) to the relay instance and restart it, over SSM
+# Ship server/relay.js (plus server/live.js and its tool catalog, server/relay-catalog.json) to the relay instance and restart it, over SSM
 # (no SSH, no bucket: the release travels inside the command, gzip + base64). Its AWS is infra/live/relay.tf.
 #
 #   AWS_PROFILE=overdub deploy/relay/deploy.sh [--skip-tests]   (DRY_RUN=1: builds the release, prints the remote script)
@@ -7,7 +7,7 @@
 # The relay's name is RELAY_DOMAIN (default mcp.overdubstudio.com, infra/live's var.relay_domain; deploy/.env may set
 # it). It refuses to run in AJ's personal account (165604225334), where the first relay lived.
 #
-# On the instance: /opt/overdub-relay/releases/<stamp>/{relay.js,relay-catalog.json}, a current -> releases/<stamp>
+# On the instance: /opt/overdub-relay/releases/<stamp>/{relay.js,live.js,package.json,relay-catalog.json}, a current -> releases/<stamp>
 # symlink, /etc/overdub-relay.env (root only: PORT, HOST, RELAY_TRUST_PROXY, RELAY_ORIGIN_SECRET) and the systemd unit
 # overdub-relay.service (DynamicUser, read-only system, 320 MB cap, restarts on failure). Keeps the last 3 releases.
 #
@@ -29,6 +29,7 @@ say() { printf '\033[1m%s\033[0m %s\n' "$1" "${*:2}"; }
 cd "$ROOT"
 
 node --check server/relay.js
+node --check server/live.js
 node tools/relay-catalog.js --check || { echo "server/relay-catalog.json is not the studio's catalog: run node tools/relay-catalog.js and commit it"; exit 1; }
 if [ "${1:-}" != "--skip-tests" ]; then
   say test "node tools/relay-test.js"
@@ -51,13 +52,16 @@ DIST=$(aws cloudfront list-distributions --query "DistributionList.Items[?Aliase
 fi
 say target "$INSTANCE behind $DIST"
 
-# the release: relay.js + relay-catalog.json (the only tools it lists and passes on; checked current above), compacted
+# the release: relay.js + live.js + relay-catalog.json (the only tools it lists and passes on; checked current above),
+# compacted: the code without its whole-line comments, which are a third of it and would take the release over what a
+# command carries (the repository has them)
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
-cp server/relay.js "$STAGE/relay.js"
+for f in relay.js live.js; do sed -E '/^[[:space:]]*\/\//d' "server/$f" > "$STAGE/$f"; node --check "$STAGE/$f"; done
+echo '{"type":"module"}' > "$STAGE/package.json"
 node -e "process.stdout.write(JSON.stringify(JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))))" server/relay-catalog.json > "$STAGE/relay-catalog.json"
 REL=$(date -u +%Y%m%d-%H%M%S)
-PAYLOAD=$(tar -C "$STAGE" -cf - relay.js relay-catalog.json | gzip -9 | base64 | tr -d '\n')   # (gzip apart: bsdtar -z pads its output to 10 KB)
+PAYLOAD=$(tar -C "$STAGE" -cf - relay.js live.js package.json relay-catalog.json | gzip -9 | base64 | tr -d '\n')   # (gzip apart: bsdtar -z pads its output to 10 KB)
 say release "$REL: $(wc -c < "$STAGE/relay.js" | tr -d ' ') B relay.js, $(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1])).length)" "$STAGE/relay-catalog.json") tools in the catalog, ${#PAYLOAD} B payload"
 [ "${#PAYLOAD}" -lt 60000 ] || { echo "the release is too big to send inline over SSM (${#PAYLOAD} B): ship it through S3 instead"; exit 1; }
 

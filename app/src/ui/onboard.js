@@ -67,8 +67,8 @@ export default function (app) {
   let lent = null;                                                     // what the first minute set, to put back: { loop, was, song, touched, typing, click, tap }
   let settingLoop = false;                                             // the tour's own loop change is going in (not the person's)
   let paused = false;                                                  // stepped aside for someone else's song (a link), to pick up on yours
-  // someone else's song is on screen (a link that isn't one of yours): the tour never runs on it by itself
-  const elsewhere = () => !!app.share?.listening && !app.share?.incoming?.own;
+  // someone else's song is on screen (a link that isn't one of yours, or a live session's on its way): the tour never runs on it by itself
+  const elsewhere = () => (!!app.share?.listening && !app.share?.incoming?.own) || !!app.live?.invited;
   let unfolded = false;                                                // a phone's strip opened out to the whole card (until the next step)
   let said = null;                                                     // a toast said in the phone's strip instead: { parts, action, el, timer }
 

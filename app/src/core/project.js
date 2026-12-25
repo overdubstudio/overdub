@@ -283,11 +283,14 @@ export const isTuningId = (v) => typeof v === 'string' && /^[a-z][a-z0-9-]{0,31}
 // seq (the store's, clip id -> next number): an id is never handed out twice in a clip while there is history to
 // undo. Undo finds notes by id, so if deleting the newest note freed its id for the next one, an old undo would land
 // on somebody else's note. The counter lives in the store, not the song, so an undo still puts the song back exactly.
+// seq.lane [n, of] (a live session, core/live.js): this copy hands out only numbers that are n mod of, so two people
+// adding notes to one clip at the same moment never give two notes one id.
 export function idNotes(clip, seq = null) {
   let max = 0;
   for (const n of clip.notes) if (n.id) max = Math.max(max, parseInt(String(n.id).slice(1), 36) || 0);
   let next = Math.max(max + 1, (seq && seq.get(clip.id)) || 1);
-  for (const n of clip.notes) if (!n.id) n.id = 'n' + (next++).toString(36);
+  const lane = seq && seq.lane;
+  for (const n of clip.notes) if (!n.id) { while (lane && next % lane[1] !== lane[0]) next++; n.id = 'n' + (next++).toString(36); }
   if (seq) seq.set(clip.id, next);
   return sortNotes(clip);
 }

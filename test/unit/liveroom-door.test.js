@@ -38,6 +38,11 @@ describe('decideDoor: every row of §2.1', () => {
       song: 'saved',
     });
   });
+  test('a live session’s link (#live=): the control room, on your own song until you join', () => {
+    const hash = `#live=${'x'.repeat(43)}`;
+    assert.deepEqual(D({ hash }), { side: 'control', song: 'demo' });
+    assert.deepEqual(D({ hash, saved: { room: true }, room: room('room') }), { side: 'control', song: 'saved' });
+  });
   test('?new: a new song in the room', () => {
     assert.deepEqual(D({ search: '?new' }), { side: 'room', song: 'new' });
     assert.deepEqual(D({ search: '?new', saved: { room: false } }), { side: 'room', song: 'new' });

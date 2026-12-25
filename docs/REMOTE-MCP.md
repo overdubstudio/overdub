@@ -240,8 +240,12 @@ Its AWS is Terraform's, `infra/live/relay.tf` (in the Overdub account, beside th
   only and no compression (so SSE isn't buffered); and Route53 A/AAAA aliases. A newer AL2023 image or an edited
   first-boot script doesn't replace the instance (`ignore_changes`); `terraform apply -replace=aws_instance.relay`
   does, then `deploy.sh`.
-- **`deploy.sh`**: checks `server/relay-catalog.json` is current, builds a release (`relay.js` plus that catalog),
-  ships it inside an SSM `RunShellScript` command (tar, gzip and base64, about 42 KB, so no bucket and no SSH), and
+- **Live sessions** (`server/live.js`): the same process passes sealed messages between studios playing one song
+  (`/live/<room>/events` and `/send`; ARCHITECTURE.md, "Playing together live"). It holds nothing: at most 200 rooms of 8,
+  1 MB a message, and 6 MB a minute out of a room. The studio needs this deployed before **Play together live** works on
+  the live site.
+- **`deploy.sh`**: checks `server/relay-catalog.json` is current, builds a release (`relay.js`, `live.js` and that catalog),
+  ships it inside an SSM `RunShellScript` command (tar, gzip and base64, about 54 KB, so no bucket and no SSH), and
   installs the env file and the systemd unit. The instance reads the origin secret from Parameter Store while the
   command runs; the command itself carries none. The unit runs with `DynamicUser`, a read-only filesystem and a
   320 MB memory cap. The script restarts the service, checks `/health` locally and through CloudFront, and keeps

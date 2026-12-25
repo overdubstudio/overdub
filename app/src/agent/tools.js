@@ -1484,8 +1484,9 @@ function applyOps(app, by, ops, label, reason) {
   // (a section is a label over the bars: moved with section.set, the music stays where it was)
   const labels = ops.some((o) => o.type === 'section.set' && o.patch?.start != null) ? { sections_note: 'section.set moved the label only; the music under it stays where it was. section.move { section, before } (before: null for the end) moves a section with everything in it' } : {};
   const lanes = [...laneNotes(app, ops), ...droppedLanes(app, before, ops), ...rangeEdges(app, before, ops)];
+  const edited = editedBars(app, before, ops);
   const presets = pre.named.length ? presetsSet(app, pre.named, res.created) : [];
-  return { ok: true, txn: res.txn?.id, label: res.txn?.label, created: res.created, diff, ...(presets.length ? { presets } : {}), summary: opsSummary(ops, before, { getDevice: app.devices.getDevice }), targets, ...(lanes.length ? { lanes } : {}), ...labels, undo: 'undo (your latest) or revert_my_changes' };
+  return { ok: true, txn: res.txn?.id, label: res.txn?.label, created: res.created, diff, ...(presets.length ? { presets } : {}), summary: opsSummary(ops, before, { getDevice: app.devices.getDevice }), targets, ...(lanes.length ? { lanes } : {}), ...(edited.length ? { edited } : {}), ...labels, undo: 'undo (your latest) or revert_my_changes' };
 }
 // A static set (track.set, instrument.set, insert.set) of a param that has a lane changes only the value it holds at:
 // the lane still plays. Say so (docs/research/AUTOMATION.md 3.3).
@@ -1556,6 +1557,21 @@ function rangeEdges(app, before, ops) {
     if (moved.length) out.push(`${lp.name}: the lane outside ${beatsSpan(from, to)} moved too (${moved.map((x) => `beat ${r2(x.b)}: ${r2(x.a)} → ${r2(x.z)}${lp.unit ? ' ' + lp.unit : ''}`).join(', ')}), because it runs straight to the nearest points; to keep it, write points at ${r2(from)} and ${r2(to)} holding the values there`);
   }
   return out;
+}
+// Where in the song the notes an edit named are: a note's start counts from its clip's, so in a clip that starts early
+// "C4@8" is easily another bar's (and in a part that repeats, there is a note there to find). -> ['Keys: bars 7–8']
+function editedBars(app, before, ops) {
+  const span = new Map();
+  for (const o of ops) {
+    if (o.type !== 'notes.set' && o.type !== 'notes.remove') continue;
+    const t = before.tracks.find((x) => x.id === o.track) || before.tracks.find((x) => x.name.toLowerCase() === String(o.track).toLowerCase());
+    const c = t?.clips.find((x) => x.id === o.clip), ids = new Set(o.type === 'notes.remove' ? o.ids : (o.notes || []).map((n) => n?.id));
+    const at = (c?.notes || []).filter((n) => ids.has(n.id)).map((n) => c.start + n.t);
+    if (!at.length) continue;
+    const was = span.get(t.name) || [Infinity, -Infinity];
+    span.set(t.name, [Math.min(was[0], ...at), Math.max(was[1], ...at)]);
+  }
+  return [...span].map(([name, [a, b]]) => `${name}: notes in ${barsLabel(app, a, b + 1e-6)} of the song`);
 }
 // A new lane plays from the first beat to the last: before its first point it holds that point's value, and after its
 // last that one's, so a move written over one section changes the rest of the song too. Say so, with the points that

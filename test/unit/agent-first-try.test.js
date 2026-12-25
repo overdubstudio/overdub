@@ -66,6 +66,7 @@ test('one note is changed or taken out by where it is', async () => {
   const r = await app.tools.run('apply_ops', { label: 'fix', ops }, by);
   assert.ok(r.ok, r.error);
   assert.deepEqual(notes(), ['33@0', '31@4', '31@12']);
+  assert.deepEqual(r.edited, ['Bass: notes in bars 2–3 of the song']);
   const no = await app.tools.run('apply_ops', { label: 'x', ops: [{ ...ops[1], ids: ['C2@9'] }] }, by);
   assert.match(no.error, /no note C2@9 in clip/);
   assert.match(no.hint, /A1@0:4/);

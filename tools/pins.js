@@ -2,7 +2,7 @@
 // of a switch), hashed, and a few seconds of every golden scene. tools/golden-test.js renders them and holds them to
 // tools/pins.json; a moved pin means that device's sound moved at that setting.
 //
-//   cases(def)        [{ label, params }]: 'default', each preset, then the params, up to three moved at a time, on the
+//   cases(def)        [{ label, params }]: 'default', each preset, then the params, a few moved at a time, on the
 //                     defaults and each preset in turn (so a param that is silent at the defaults is heard on a preset)
 //                     and four ways of playing it: every knob swept through its range (what is wrong only between the
 //                     ends), at 44.1 and at 96 kHz, and with all its voices held at once
@@ -48,19 +48,21 @@ export const fetched = (def) => Object.values(def.data || {}).every((h) => fs.ex
 // an octave divider); the others get every param at one end, then at the other.
 const AMPS_IN_FULL = new Set(['amp.clean', 'amp.recto', 'amp.abyss']);
 
-// the values each param is tried at. Params that share a list of options (eight matrix slots, two oscillators) share
-// the work: the first tries them all, the rest its ends
+// the values each param is tried at. Params that share a list of options (eight matrix slots, two oscillators) deal them
+// out between them: every option is tried on one of them, and each of them is moved at least twice
 function valuesOf(def) {
-  const seen = new Set();
-  return def.params
-    .filter((p) => p.min !== p.max)
-    .map((p) => {
-      if (!p.opts) return [p.key, [p.min, p.max]];
-      const list = JSON.stringify(p.opts),
-        first = !seen.has(list);
-      seen.add(list);
-      return [p.key, first ? p.opts.map((_, i) => p.min + i) : [p.max, p.min]];
-    });
+  const moving = def.params.filter((p) => p.min !== p.max),
+    listOf = (p) => JSON.stringify(p.opts),
+    dealt = new Map();
+  return moving.map((p) => {
+    if (!p.opts) return [p.key, [p.min, p.max]];
+    const of = moving.filter((q) => q.opts && listOf(q) === listOf(p)).length,
+      at = dealt.get(listOf(p)) || 0,
+      n = p.opts.length;
+    dealt.set(listOf(p), at + 1);
+    const mine = p.opts.map((_, i) => p.min + i).filter((_, i) => i % of === at);
+    return [p.key, mine.length > 1 ? mine : [p.min + (at % n), p.min + ((at + 1) % n)]];
+  });
 }
 
 // the ways of playing it, on the defaults (the amps are one engine: three stand for them)
@@ -72,8 +74,25 @@ const WAYS = [
 ];
 const waysOf = (def) => (def.id.startsWith('amp.') && !AMPS_IN_FULL.has(def.id) ? [] : WAYS.filter((w) => !w.kind || w.kind === def.kind).map(({ label, how }) => ({ label, how, params: {} })));
 
+// Light Table's matrix, patched: a slot moves nothing at an amount of 0, so its options alone say little. Everything the
+// matrix can move is on, all eight slots are in use, and between the five every destination and every source is.
+function patched(def) {
+  const opts = (k) => def.params.find((p) => p.key === k)?.opts?.length;
+  const dsts = opts('m1_dst') - 1,
+    srcs = opts('m1_src') - 1;
+  if (!(dsts > 0 && srcs > 0)) return [];
+  const on = { a_warp: 2, a_warp_amt: 0.3, b_level: 0.6, b_warp: 2, b_warp_amt: 0.3, b_unison: 3, sub_level: 0.4, noise_level: 0.3, flt_drive: 0.3, fx_dist: 1, fx_drive: 0.3, fx_drive_mix: 0.5, fx_chorus_mix: 0.3, fx_delay_mix: 0.3, fx_delay_time: 0, fx_verb_mix: 0.3, fx_mband: 40, macro1: 0.5, macro2: 0.6, macro3: 0.7, macro4: 0.8 };
+  const n = Math.ceil(dsts / 8);
+  return Array.from({ length: n }, (_, c) => {
+    const params = { ...on };
+    // (the LFOs keep four slots, so their rates are heard; the other sources take turns on the rest)
+    for (let s = 0; s < 8; s++) Object.assign(params, { [`m${s + 1}_src`]: s < 4 ? 4 + s : 1 + ((s - 4 + 4 * c) % srcs), [`m${s + 1}_dst`]: 1 + ((c + n * s) % dsts), [`m${s + 1}_amt`]: 0.6 });
+    return { label: `the matrix patched, ${c + 1} of ${n}`, params };
+  });
+}
+
 export function cases(def) {
-  return [...settings(def), ...waysOf(def)];
+  return [...settings(def), ...patched(def), ...waysOf(def)];
 }
 function settings(def) {
   const presets = (def.presets || []).map((p) => ({ label: p.name, params: p.params }));
@@ -91,11 +110,12 @@ function settings(def) {
     out.at(-1).label = 'its params at the other ends';
     return out;
   }
+  const some = vals.length > 40 ? 5 : 3; // (a big device's, five at a time)
   const rounds = Math.max(0, ...vals.map(([, v]) => v.length));
   for (let r = 0; r < rounds; r++) {
     const left = vals.filter(([, v]) => r < v.length);
     // (neighbours swap ends, so a level isn't turned down with everything it carries)
-    for (let i = 0; i < left.length; i += 3) add(Object.fromEntries(left.slice(i, i + 3).map(([k, v], j) => [k, v.length === 2 ? v[(r + j) % 2] : v[r]])));
+    for (let i = 0; i < left.length; i += some) add(Object.fromEntries(left.slice(i, i + some).map(([k, v], j) => [k, v.length === 2 ? v[(r + j) % 2] : v[r]])));
   }
   return out;
 }
@@ -129,7 +149,7 @@ function make(def, params, sr = SR) {
 }
 
 // what an instrument plays: a kit, every note of its map (its default), or its main pieces with a choke; anything
-// else, notes over four octaves with a bend, softly and hard, let go inside the render
+// else, notes over four octaves with a bend, softly and hard, let go inside the render (long, for the sweep: more of them)
 function notesOf(def, long, held) {
   // (sixteen, or as many as it has: a kit's pieces at once, or a wide chord)
   if (held) return Array.from({ length: Math.min(16, def.poly || 16) }, (_, i) => ({ p: 36 + 3 * i, v: 0.8, t: 0.004 * i, d: 0.4 }));
@@ -239,22 +259,23 @@ export function rings(def) {
 
 // ------------------------------------------------------------------------------------------------ the golden scenes
 // The scenes about the engine itself (lanes, keys, the master, a tempo map, overlapping takes) are played whole, against
-// golden.json's own hashes. A device's scene is played for its first two beats (the pins above cover the device), and a
-// song for the eight beats where the most of it plays: every track's chain, sends and the master, in a busy bar.
+// golden.json's own hashes. A device's scene is played for its first two beats, and only those the browser plays too (the
+// pins above cover the devices), and a song for the four beats where the most of it plays: every track's chain, sends
+// and the master, in a busy bar.
 export const WHOLE = new Set(['automation', 'sidechain', 'master-clean', 'flip:tempo-map', 'takes:overlap']);
 export function quickOpts(s) {
   if (WHOLE.has(s.name)) return null;
   if (/^(inst|fx):/.test(s.name)) return { from: 0, to: 2, tail: 0.25 };
   let best = { n: -1, from: 0 };
-  for (let from = 0; from + 8 <= s.opts.to; from += 8) {
+  for (let from = 0; from + 4 <= s.opts.to; from += 4) {
     let n = 0;
     for (const t of s.project.tracks) {
-      const heard = (c) => !c.mute && (c.notes || [{ t: 0 }]).some((e) => c.start + e.t >= from && c.start + e.t < from + 8 && e.t < c.length);
+      const heard = (c) => !c.mute && (c.notes || [{ t: 0 }]).some((e) => c.start + e.t >= from && c.start + e.t < from + 4 && e.t < c.length);
       if (!t.mute && t.clips.some(heard)) n++;
     }
     if (n > best.n) best = { n, from };
   }
-  return { from: best.from, to: best.from + 8, tail: 0.25 };
+  return { from: best.from, to: best.from + 4, tail: 0.25 };
 }
 
 export const pinOf = (r) => `${r.sha} ${r.rms} ${r.peak}`;

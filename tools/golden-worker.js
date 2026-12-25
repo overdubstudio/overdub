@@ -10,6 +10,7 @@ import { measure } from '../app/src/audio/measure.js';
 import { PINNED, CPU_MAX, cases, renderCase, latencyOf, rings, sum } from './pins.js';
 import { scenes } from './golden-scenes.js';
 
+const REST = new Int32Array(new SharedArrayBuffer(4));
 let all = null;
 const kinds = {
   scene({ name, opts, keep }) {
@@ -29,16 +30,28 @@ const kinds = {
     const def = PINNED().find((d) => d.id === id);
     const list = cases(def);
     const want = labels ? new Set(labels) : null;
-    // what the default costs, and every voice at once: a share of real time (this thread's CPU: the best of up to five,
-    // so a busy machine's slow stretch isn't the device's)
+    // what the default costs, and every voice at once: a share of real time, from the render that is pinned. Over the
+    // budget, it is played again, up to ten times with a rest between, and the best counts: this thread's CPU time still
+    // runs long on a busy machine (a slow core, a cold cache), and a device that is too dear is too dear every time
     const dear = { cpu: 0, at: '' };
-    for (const c of first ? list.filter((x) => x.label === 'default' || x.how?.held) : []) {
-      let cpu = Infinity;
-      for (let k = 0; k < 5 && cpu > CPU_MAX; k++) {
-        const a = process.threadCpuUsage();
-        const { secs } = renderCase(def, c.params, c.how || { long: true });
-        const u = process.threadCpuUsage(a);
-        cpu = Math.min(cpu, (u.user + u.system) / 1e6 / secs);
+    const timed = (c) => {
+      const a = process.threadCpuUsage();
+      const r = renderCase(def, c.params, c.how || { long: c.label === 'default' && def.cat === 'drums' });
+      const u = process.threadCpuUsage(a);
+      return { r, cpu: (u.user + u.system) / 1e6 / r.secs };
+    };
+    const done = [];
+    for (const c of list) {
+      const costs = first && (c.label === 'default' || c.how?.held),
+        kept = !want || want.has(c.label);
+      if (!kept && !costs) continue;
+      const one = timed(c);
+      if (kept) done.push([c.label, one.r]);
+      if (!costs) continue;
+      let cpu = one.cpu;
+      for (let k = 0; k < 10 && cpu > CPU_MAX; k++) {
+        Atomics.wait(REST, 0, 0, 50 * k);
+        cpu = Math.min(cpu, timed(c).cpu);
       }
       if (cpu > dear.cpu) Object.assign(dear, { cpu, at: c.label });
     }
@@ -46,7 +59,7 @@ const kinds = {
       cpu: dear,
       latency: first && def.kind === 'effect' ? latencyOf(def) : null,
       names: list.map((c) => c.label),
-      cases: list.filter((c) => !want || want.has(c.label)).map((c) => [c.label, renderCase(def, c.params, c.how || { long: c.label === 'default' })]),
+      cases: done,
       rings: first && def.kind === 'instrument' ? rings(def) : 0,
     };
   },

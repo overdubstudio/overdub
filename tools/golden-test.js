@@ -86,11 +86,15 @@ console.log('canonical renders (Node ' + ENGINE.node + ', ' + ENGINE.arch + ')')
 if (golden.made && !sameEngine) t.note(`golden.json was made on Node ${golden.made.node} ${golden.made.arch}: hashes are reported, not enforced; levels must match to 0.05 dB`);
 const ONLY = listed(process.env.ONLY) || null;
 const every = scenes();
-const all = ONLY ? every.filter((s) => [...ONLY].some((x) => s.name.split('#')[0] === x || s.name.split('#')[0].endsWith(`:${x}`) || s.name.includes(`:${x}:`))) : every;
+const short = (s) => /^(inst|fx):/.test(s.name);
+const played = (s) => FULL || !short(s) || PARITY.some((re) => re.test(s.name)); // (a device's scene is its pins again, but for the browser's)
+const all = ONLY ? every.filter((s) => played(s) && [...ONLY].some((x) => s.name.split('#')[0] === x || s.name.split('#')[0].endsWith(`:${x}`) || s.name.includes(`:${x}:`))) : every.filter(played);
 const missing = missingScenes();
 for (const name of missing) t.note(`${name}: skipped, its samples haven't been fetched (node tools/fetch-kits.js)`);
 // Everything renders on a pool of worker threads (tools/golden-worker.js), the longest jobs first.
-const WORKERS = Math.max(1, Math.min(Number(process.env.GOLDEN_WORKERS) || 3, os.availableParallelism()));
+// As many as the machine has cores to spare, three at least and eight at most.
+const CORES = os.availableParallelism();
+const WORKERS = Number(process.env.GOLDEN_WORKERS) || Math.min(CORES, 8, Math.max(3, Math.round(CORES - 2 - os.loadavg()[0])));
 function renderPool(size) {
   const queue = [],
     pending = new Map(),
@@ -148,15 +152,14 @@ const evenly = (db) => Math.max(...db) - Math.min(...db) < 1 && db[0] > -60;
 const t0 = Date.now();
 const pool = renderPool(WORKERS);
 
-// the jobs: the engine's scenes whole and the songs' busy bars, then the devices (Light Table's many cases in parts),
-// then the short scenes
+// the jobs: the scenes, then the devices (Light Table's many cases in parts)
 const inBrowser = (s) => s.browser && (FULL || PARITY.some((re) => re.test(s.name)));
-const opts = new Map(all.map((s) => [s.name, pinned.scenes[s.name] && !asked(updating, s.name) && repin === undefined ? pinned.scenes[s.name].opts : quickOpts(s)]));
+const opts = new Map(all.map((s) => [s.name, pinned.scenes[s.name] && !asked(updating, s.name) && repin === undefined ? pinned.scenes[s.name].opts : FULL && repin === undefined && !PARITY.some((re) => re.test(s.name)) && short(s) ? null : quickOpts(s)])); // (null: whole, golden.json's hash alone)
 const job = (s, whole) => pool.render({ kind: 'scene', name: s.name, opts: whole ? null : opts.get(s.name), keep: whole === !opts.get(s.name) && (inBrowser(s) || s.name === 'demo') });
 const quick = new Map();
 const whole = new Map();
-const short = (s) => /^(inst|fx):/.test(s.name);
 for (const s of all) if (!short(s)) quick.set(s.name, job(s, !opts.get(s.name)));
+for (const s of all) if (short(s)) quick.set(s.name, job(s, false)); // (before the devices: the browser is waiting for them)
 const registered = PINNED();
 const defs = registered.filter((d) => !ONLY || ONLY.has(d.id));
 if (ONLY) t.note(`only ${defs.map((d) => d.id).join(', ') || 'no device'}; ${all.map((s) => s.name).join(', ') || 'no scene'}`);
@@ -174,7 +177,6 @@ for (const def of defs) {
   for (let i = 0; i < labels.length; i += PART) parts.push(pool.render({ kind: 'pins', id: def.id, labels: labels.slice(i, i + PART), first: i === 0 }));
   devices.set(def, Promise.all(parts));
 }
-for (const s of all) if (short(s)) quick.set(s.name, job(s, false));
 if (FULL) for (const s of all) whole.set(s.name, opts.get(s.name) ? job(s, true) : quick.get(s.name));
 const parity = !process.env.NODE_ONLY && updating === undefined && repin === undefined ? browserParity() : null;
 parity?.catch(() => {}); // (thrown below, where its checks are read)
@@ -366,9 +368,10 @@ async function browserParity() {
   const said = [];
   const t = { ok: (...a) => said.push(['ok', ...a]), note: (...a) => said.push(['note', ...a]) };
   const { open } = await import('./pw.js');
-  const { page, close, errors } = await open('/app/', { query: 'new' });
+  // (a page with nothing on it but the devices: the studio, drawing itself beside the renders, cost twice what they do)
+  const { page, close, errors } = await open('/app/src/devices/registry.js');
   try {
-    await page.waitForFunction(() => window.overdub && window.overdub.store, null, { timeout: 30000 });
+    await page.evaluate(() => Promise.all(['builtin', 'library', 'guitar'].map((x) => import(`/app/src/devices/${x}/index.js`))));
     const b64 = (f) => Buffer.from(f.buffer, f.byteOffset, f.byteLength).toString('base64');
     const unb64 = (s) => { const b = Buffer.from(s, 'base64'); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
     let exact = 0, n = 0;

@@ -277,7 +277,9 @@ export class Strip {
       const have = this.fx.find((f) => f.id === ins.id && f.device === ins.device) || (this.pool.get(ins.id));
       if (have && have.device === ins.device) applyParams(have.inst, ins.device, ins.params, bpm, ins.on, this.o.report);
     }
-    if (!this.needsBuild(spec)) return this.job || Promise.resolve();
+    // (a build under way is for an older spec: even one that asks for what is wired now goes round again, or an insert
+    // added and undone at once would be wired when its build ends)
+    if (!this.job && !this.needsBuild(spec)) return Promise.resolve();
     if (this.job) { this.dirty = true; return this.job; }
     this.job = (async () => {
       try {

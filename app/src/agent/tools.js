@@ -33,7 +33,7 @@ import { resolveWord, planMoves, scaleMoves, eqPlan, amountOf, glossDeltas, glos
 import * as personal from './lexicon-personal.js';
 import { OPS_CHEATSHEET, OPS_BRIEF, NOTES_FORMAT, ETIQUETTE, kernelGuide } from './prompt.js';
 import { lexiconSummary } from './lexicon.js';
-import { catalog as transformCatalog } from '../core/transforms.js';
+import { catalog as transformCatalog, isDrumDevice } from '../core/transforms.js';
 import { installKeep, keepFirst, itemsText, whoseIds, takenBy, heldCodeFirst, HELD_CODE_FINE, kernelPrint } from './keep.js';
 import { keyChosen } from '../input/hum.js';
 
@@ -1057,7 +1057,7 @@ function selectionInfo(app) {
     const c = f.clip;
     out.clip = { id: c.id, track: f.track.id, name: c.name || '', kind: c.kind, start: c.start, length: c.length, bars: barsLabel(app, c.start, c.start + c.length), by: c.by };
     if (c.kind === 'notes') {
-      const isDrums = /drum/.test(f.track.instrument?.device || '');
+      const isDrums = isDrumDevice(f.track.instrument?.device);
       out.clip.notes = c.notes.length > 400 ? formatNotes(c.notes.slice(0, 400)) + ' …' : formatNotes(c.notes);
       if (isDrums && c.length <= 16) out.clip.grid = formatGrid(c.notes, { steps: Math.round(c.length / 0.25), step: 0.25 });
       if (sel.notes?.size) out.selected_notes = { ids: [...sel.notes], text: formatNotes(c.notes.filter((n) => sel.notes.has(n.id))) };
@@ -2536,7 +2536,7 @@ function planNotes(app, t, ax, dir, amount, input) {
   if (!clips.length) return { error: err(`${t.name} has no clips`), ops: [] };
   const tempo = P(app).tempo;
   const msToBeats = (ms) => (ms / 1000) * tempo / 60;
-  const isDrums = /drum/.test(t.instrument?.device || '');
+  const isDrums = isDrumDevice(t.instrument?.device);
   const ops = [];
   let moved = 0;
   let seed = 7;

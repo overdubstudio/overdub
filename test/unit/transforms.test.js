@@ -15,6 +15,10 @@ import {
   catalog,
   isDrumDevice,
 } from '../../app/src/core/transforms.js';
+import '../../app/src/devices/builtin/index.js';
+import { listDevices } from '../../app/src/devices/registry.js';
+import { planArrangement } from '../../app/src/core/arrange.js';
+import { createProject } from '../../app/src/core/project.js';
 import { parseNotes, inScale } from '../../app/src/core/music.js';
 
 const C_MAJOR = { root: 'C', scale: 'major' };
@@ -69,6 +73,20 @@ describe('the catalog', () => {
     assert.ok(isDrumDevice('core.drumroom'));
     assert.ok(!isDrumDevice('core.poly'));
     assert.ok(!isDrumDevice(undefined));
+    for (const d of listDevices().filter((x) => x.kind === 'instrument' && x.id.startsWith('core.')))
+      assert.equal(isDrumDevice(d.id), d.cat === 'drums', d.id);
+  });
+  test('arranging around a beat on any of our kits never adds a second drum part', () => {
+    const kits = listDevices().filter((x) => x.cat === 'drums' && x.id.startsWith('core.'));
+    assert.ok(kits.length >= 7);
+    for (const { id: device } of kits) {
+      const notes = [0, 1, 2, 3].map((t) => ({ id: `n${t}`, p: t % 2 ? 38 : 36, t, d: 0.25, v: 0.8 }));
+      const clips = [{ id: 'c1', kind: 'notes', start: 0, length: 8, notes }];
+      const beat = { id: 't1', name: 'Beat', kind: 'instrument', instrument: { device, params: {} }, clips };
+      const r = planArrangement({ ...createProject(), tracks: [beat] }, { track: 't1', clip: 'c1' });
+      assert.equal(r.kind, 'drums', device);
+      assert.ok(!r.tracks.some((t) => t.part === 'drums'), device);
+    }
   });
 });
 

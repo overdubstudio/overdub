@@ -119,13 +119,14 @@ export function stableIds(song, start) {
 }
 
 /* ============================================================================================== rendering */
+const stems = new Map();   // engine/node/render.js: a track that hasn't changed isn't rendered twice
 const renders = new Map(); // key -> { r } | { m }: the process's memo (the same song and options render the same samples)
 function keyOf(song, opts) { return JSON.stringify([song.tempo, song.meter, song.tracks, song.master, song.devices, opts]); }
 
 function render(ctx, song, opts) {
   const key = keyOf(song, opts);
   if (ctx.memo.has(key)) { const hit = ctx.memo.get(key); ctx.note(hit.r); return hit.r; }
-  const r = renderSong(song, { sr: 48000, ...opts });
+  const r = renderSong(song, { sr: 48000, stems: ctx.stems, ...opts });
   let bad = 0;
   for (const ch of r.channels) for (let i = 0; i < ch.length; i += 7) if (!Number.isFinite(ch[i])) { bad++; break; }
   r.nan = bad > 0;
@@ -134,7 +135,7 @@ function render(ctx, song, opts) {
   ctx.memo.set(key, { r });
   return r;
 }
-export function clearCache() { renders.clear(); }
+export function clearCache() { renders.clear(); stems.clear(); }
 
 // Track names (or ids, or 'new') -> ids in this song. Names are looked up in the song first, then in the start song
 // (by id), so a renamed track is still found.
@@ -503,7 +504,7 @@ export function scoreTask(task, finalSong, { cache = true, start = null } = {}) 
   let unclean = 0;
   const seen = new Set();
   const ctx = {
-    start: start0, memo: cache ? renders : new Map(),
+    start: start0, memo: cache ? renders : new Map(), stems: cache ? stems : new Map(),
     note(r) {
       if (r.nan) unclean++;
       for (const w of r.warnings) {

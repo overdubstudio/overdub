@@ -1,7 +1,7 @@
 // The instrument platform's Node half: expression into kernels (kernel/expr.js, KernelCore), note data, the MIDI
 // wheels and pedal (input/midi.js) and registry presets. Moved intact from tools/platform-test.js; core.guitar's
 // renders (CPU budget included), the 100-instrument bit-identity sweep, the render of every preset (each about 10 s),
-// the agent tools and the browser stay there.
+// the agent tools and the browser stay there or in tools/lab/platform.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kernelCore, kernelCompiler } from '../../app/src/kernel/worklet.js';

@@ -5,10 +5,10 @@
 //   result, a mix:  { secs, ms, mix: measure(mix), }
 //   result, a stem: { whole: { lufs, tp }, at: { [sec]: { lufs, rms, bands } } }
 import { parentPort } from 'node:worker_threads';
-import { demoById } from '../app/src/core/demo.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { renderGaps } from './render-gaps.js';
-import { measure } from '../app/src/audio/measure.js';
+import { demoById } from '../../app/src/core/demo.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { renderGaps } from '../render-gaps.js';
+import { measure } from '../../app/src/audio/measure.js';
 
 parentPort.on('message', ({ n, id, track, sections }) => {
   try {

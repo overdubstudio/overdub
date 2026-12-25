@@ -26,25 +26,25 @@
 //
 // Then the device check (kernel/check.js, run by checkDeviceNode in a child process), full at the defaults and quick on
 // every preset. The face is in tools/wavetable-ui-test.js.
-//   node tools/wavetable-test.js        CPU=0 skips the timing; GC=0 the allocation count
+//   node tools/lab/wavetable.js        CPU=0 skips the timing; GC=0 the allocation count
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tally } from './pw.js';
-import { getDevice } from '../app/src/devices/registry.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { measure } from '../app/src/audio/measure.js';
-import { phrase, bassPhrase, PHRASE_BEATS } from '../app/src/audio/testsignals.js';
-import { DESTS, BASS_PRESETS } from '../app/src/devices/builtin/wavetable.js';
-import { kernelCore, kernelCompiler } from '../app/src/kernel/worklet.js';
-import { makeDsp } from '../app/src/kernel/dsp.js';
-import { kernelSpecs } from '../app/src/kernel/host.js';
+import { tally } from '../pw.js';
+import { getDevice } from '../../app/src/devices/registry.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { phrase, bassPhrase, PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
+import { DESTS, BASS_PRESETS } from '../../app/src/devices/builtin/wavetable.js';
+import { kernelCore, kernelCompiler } from '../../app/src/kernel/worklet.js';
+import { makeDsp } from '../../app/src/kernel/dsp.js';
+import { kernelSpecs } from '../../app/src/kernel/host.js';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HERE = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // tools/
 const t = tally('wavetable');
-import { TABLE_NAMES } from '../app/src/devices/builtin/wavetables.js';
-import { ID, SR, BEAT, LT, def, mtof, dB, fmt, T, CLEAN, project, play, held } from '../test/unit/_wavetable-kit.js';
+import { TABLE_NAMES } from '../../app/src/devices/builtin/wavetables.js';
+import { ID, SR, BEAT, LT, def, mtof, dB, fmt, T, CLEAN, project, play, held } from '../../test/unit/_wavetable-kit.js';
 
 // (run as a child of the allocation check, with --trace-gc: the kernel through the worklet's own KernelCore, notes
 // held, 20,000 blocks after a warm-up; 'null' is a kernel that does nothing, given the same params)
@@ -79,8 +79,8 @@ if (process.env.LT_MEM_CHILD) {
 const checkJobs = () => [{ def, quick: false }, ...def.presets.map((pr) => ({ def: { ...def, params: def.params.map((p) => ({ ...p, def: pr.params[p.key] })) }, quick: true }))];
 if (process.env.LT_CHECK_CHILD) {
   const [i, n] = process.env.LT_CHECK_CHILD.split('/').map(Number);
-  const { checkDeviceNode } = await import('../app/src/engine/node/check.js');
-  const { summarize } = await import('../app/src/kernel/check.js');
+  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
+  const { summarize } = await import('../../app/src/kernel/check.js');
   const jobs = checkJobs();
   for (let j = i; j < jobs.length; j += n) {
     const r = await checkDeviceNode(jobs[j].def, { quick: jobs[j].quick });
@@ -93,7 +93,7 @@ if (process.env.LT_CHECK_CHILD) {
 // the machine to themselves as before. (A check whose child ended before it reported fails, with that said.)
 const CHECK_PROCS = 2;
 const deviceChecks = Promise.all(Array.from({ length: CHECK_PROCS }, (_, i) => new Promise((resolve) => {
-  const c = spawn(process.execPath, [path.join(HERE, 'wavetable-test.js')], { env: { ...process.env, LT_CHECK_CHILD: `${i}/${CHECK_PROCS}` }, stdio: ['ignore', 'pipe', 'inherit'] });
+  const c = spawn(process.execPath, [path.join(HERE, 'lab/wavetable.js')], { env: { ...process.env, LT_CHECK_CHILD: `${i}/${CHECK_PROCS}` }, stdio: ['ignore', 'pipe', 'inherit'] });
   let out = '';
   c.stdout.on('data', (d) => { out += d; });
   c.on('close', (code, sig) => resolve({ out, end: sig || 'exit ' + code }));
@@ -173,7 +173,7 @@ console.log('band limits: nothing between the harmonics up high');
   t.ok(warps.every(([, v, lim]) => v <= lim), `the warps on a saw at C6: ${warps.map(([n, v, lim]) => `${n} ${fmt(v)} (<= ${lim})`).join(', ')} dB`);
   // and the check bites: the same kernel made to read the full-band table at every pitch aliases at C7
   const naive = { ...def, id: 'test.lt-naive', kernel: def.kernel.replace('mip() { const dt = sh.mt;', 'mip() { return 0; const dt = sh.mt;') };
-  const { defineDevice } = await import('../app/src/devices/registry.js');
+  const { defineDevice } = await import('../../app/src/devices/registry.js');
   defineDevice(naive, { replace: true });
   const nv = aliasOf(play(held(96), { ...CLEAN, a_table: 'BASIC', a_pos: 2 / 3 }, 1.5, { device: 'test.lt-naive' }).m, mtof(96));
   t.ok(nv > -45, `the check would catch it: reading the full-band table at C7 aliases at ${fmt(nv)} dB`);
@@ -375,7 +375,7 @@ if (process.env.GC !== '0') {
   // the kernel run directly (the worklet's own KernelCore), notes held, 20,000 blocks after a warm-up, with --trace-gc:
   // Light Table against a kernel that does nothing, given the same params (the host's own work is in both)
   const child = (which) => {
-    const r = spawnSync(process.execPath, ['--trace-gc', path.join(HERE, 'wavetable-test.js')], { env: { ...process.env, LT_GC_CHILD: which }, encoding: 'utf8', maxBuffer: 1 << 26 });
+    const r = spawnSync(process.execPath, ['--trace-gc', path.join(HERE, 'lab/wavetable.js')], { env: { ...process.env, LT_GC_CHILD: which }, encoding: 'utf8', maxBuffer: 1 << 26 });
     const lines = r.stdout.split('\n'), a = lines.indexOf('STEADY-START'), b = lines.indexOf('STEADY-END');
     return a < 0 || b < 0 ? NaN : lines.slice(a + 1, b).filter((l) => /Scavenge|Mark-Compact|Mark-sweep/.test(l)).length;
   };
@@ -416,7 +416,7 @@ if (process.env.CPU !== '0') {
   t.note(`8 notes with both oscillators at unison 8: ${fmt(best.uni * scale, 2)}% of a core; Lens Flare (7 + 3 voices, chorus, delay, room), 16 held: ${fmt(best.flare * scale, 2)}%`);
   // one instance's buffers: four table stores, the delay lines, the voices (measured in a fresh process: here, a
   // collection of the renders' buffers above could land between the two readings and make it negative)
-  const r = spawnSync(process.execPath, ['--expose-gc', path.join(HERE, 'wavetable-test.js')], { env: { ...process.env, LT_MEM_CHILD: '1' }, encoding: 'utf8', maxBuffer: 1 << 24 });
+  const r = spawnSync(process.execPath, ['--expose-gc', path.join(HERE, 'lab/wavetable.js')], { env: { ...process.env, LT_MEM_CHILD: '1' }, encoding: 'utf8', maxBuffer: 1 << 24 });
   const mb = +(/LT-MEM (\S+)/.exec(r.stdout || '') || [])[1];
   t.ok(mb > 1 && mb < 32, `one instance holds ${fmt(mb, 1)} MB of buffers (want under 32)`);
 }

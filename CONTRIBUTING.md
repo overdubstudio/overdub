@@ -99,6 +99,9 @@ Nobody can judge a mix from a diff. After a change to anything that makes sound,
 (`app/src/audio/measure.js`), and say what moved and by how much. `tools/golden.json` holds the hashes of the
 canonical renders: if yours moves one on purpose, regenerate only that scene (`UPDATE_GOLDEN=<scene>
 node tools/golden-test.js`) and say why in the pull request.
+Its pins (`tools/pins.json`, each device's presets and params) move with it: `UPDATE_PINS=<device>`, the same rule.
+Then run the device's lab (`tools/lab/`), which measures it against what it is meant to sound like, and
+`FULL=1 node tools/golden-test.js`, which renders every golden scene whole. No suite runs either for you.
 
 ## Sounds
 

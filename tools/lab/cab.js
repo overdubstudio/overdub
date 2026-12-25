@@ -7,27 +7,27 @@
 //   Iso Cab: its params and presets, no latency, within 1 LU of bypass at its defaults, MIX 0 the dry signal exactly,
 //   with no bank the filter cab; the device check; the words the rack shows while the bank loads or is missing
 //   the golden scene fx:core.cab#7fd30c061e6b, in Node and in Chromium's worklet
-//   node tools/cab-test.js            (NODE_ONLY=1 skips Chromium)
+//   node tools/lab/cab.js            (NODE_ONLY=1 skips Chromium)
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { tally } from './pw.js';
-import '../app/src/devices/builtin/index.js';
-import def, { CAB_TRIM } from '../app/src/devices/builtin/cab.js';
-import { CABS_HASH, CAB_LABELS, CAB_NAMES, CAB_IDS, CAB_FILTER, CAB_SAYS } from '../app/src/devices/builtin/amp-lib.js';
-import { dataFor } from '../app/src/engine/node/data.js';
-import { RECIPE, buildCabs, wav24, cutIr, thirdOctaves, THIRDS } from './kits/jester-cabs.js';
-import { openZip } from './kits/zip.js';
-import { presetParams } from '../app/src/devices/registry.js';
-import { lufs, truePeak } from '../app/src/audio/measure.js';
-import * as TS from '../app/src/audio/testsignals.js';
-import { checkDeviceNode } from '../app/src/engine/node/check.js';
-import { summarize } from '../app/src/kernel/check.js';
-import { SR, run, goldenChecks } from './amp-scenes.js';
+import { tally } from '../pw.js';
+import '../../app/src/devices/builtin/index.js';
+import def, { CAB_TRIM } from '../../app/src/devices/builtin/cab.js';
+import { CABS_HASH, CAB_LABELS, CAB_NAMES, CAB_IDS, CAB_FILTER, CAB_SAYS } from '../../app/src/devices/builtin/amp-lib.js';
+import { dataFor } from '../../app/src/engine/node/data.js';
+import { RECIPE, buildCabs, wav24, cutIr, thirdOctaves, THIRDS } from '../kits/jester-cabs.js';
+import { openZip } from '../kits/zip.js';
+import { presetParams } from '../../app/src/devices/registry.js';
+import { lufs, truePeak } from '../../app/src/audio/measure.js';
+import * as TS from '../../app/src/audio/testsignals.js';
+import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { summarize } from '../../app/src/kernel/check.js';
+import { SR, run, goldenChecks } from '../amp-scenes.js';
 
 const T = tally('cab');
 const ok = T.ok;
-const CACHE = path.join(path.dirname(new URL(import.meta.url).pathname), '.out', 'kits-cache');
+const CACHE = path.join(path.dirname(new URL(import.meta.url).pathname), '..', '.out', 'kits-cache');
 const L = (x) => lufs({ sr: SR, channels: [x, x] });
 const f1 = (x) => x.toFixed(1), f2 = (x) => x.toFixed(2);
 function block(title, fn) { console.log(title); return Promise.resolve().then(fn).catch((e) => ok(false, `${title}: threw ${e && e.stack}`)); }

@@ -1,21 +1,21 @@
 // The ears and the built-in sounds: checks for app/src/audio/measure.js, app/src/audio/testsignals.js and every device
 // in app/src/devices/builtin/.
 //
-//   node tools/sounds-test.js            measure.js numbers in Node, then every built-in through checkDevice in Chromium
-//   QUICK=1 node tools/sounds-test.js    the device checks' quick mode (fewer extreme-param renders)
-//   NODE_ONLY=1 node tools/sounds-test.js    just the Node part (no browser)
-//   ONLY=core.verb,core.poly node tools/sounds-test.js   just those devices
+//   node tools/lab/sounds.js            measure.js numbers in Node, then every built-in through checkDevice in Chromium
+//   QUICK=1 node tools/lab/sounds.js    the device checks' quick mode (fewer extreme-param renders)
+//   NODE_ONLY=1 node tools/lab/sounds.js    just the Node part (no browser)
+//   ONLY=core.verb,core.poly node tools/lab/sounds.js   just those devices
 //
 // Writes tools/.out/sounds/<id>.wav: each instrument playing its test phrase, each effect on the test program
 // (drums + guitar + bass), rendered in the browser through the same worklet the studio runs, so AJ can listen to what
 // was measured. Prints a table: id | LUFS (instruments) or ΔLU vs bypass (effects) | true peak | cpu% | tail | deterministic.
 import fs from 'node:fs';
 import path from 'node:path';
-import { tally, OUTDIR } from './pw.js';
-import { measure, lufs, truePeak, spectrogram } from '../app/src/audio/measure.js';
-import * as T from '../app/src/audio/testsignals.js';
-import { SAMPLED } from '../app/src/devices/builtin/index.js';
-import { dataPath } from '../app/src/engine/node/data.js';
+import { tally, OUTDIR } from '../pw.js';
+import { measure, lufs, truePeak, spectrogram } from '../../app/src/audio/measure.js';
+import * as T from '../../app/src/audio/testsignals.js';
+import { SAMPLED } from '../../app/src/devices/builtin/index.js';
+import { dataPath } from '../../app/src/engine/node/data.js';
 
 const SOUNDS = path.join(OUTDIR, 'sounds');
 fs.mkdirSync(SOUNDS, { recursive: true });
@@ -98,7 +98,7 @@ console.log('testsignals.js');
 if (process.env.NODE_ONLY) { t.done(); process.exit(); }
 
 // ------------------------------------------------------------------------------------------------ the devices, in Chromium
-const { open } = await import('./pw.js');
+const { open } = await import('../pw.js');
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 console.log('built-in devices (checkDevice in Chromium' + (process.env.QUICK ? ', quick' : '') + ')');
 const { page, errors, close } = await open('/app/');

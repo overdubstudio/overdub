@@ -7,17 +7,17 @@
 //   the level on the house's bass DI and on the bass fixture (Roundwound playing the chug's roots) against bypass;
 //   the presets; extremes; determinism; the device check
 //   the golden scene fx:core.bassrig#7fd30c061e6b, in Node and in Chromium's worklet
-//   node tools/bassrig-test.js            (NODE_ONLY=1 skips Chromium)
-import { tally } from './pw.js';
-import '../app/src/devices/builtin/index.js';
-import def from '../app/src/devices/builtin/bassrig.js';
-import { CABS_HASH, CAB_OFF } from '../app/src/devices/builtin/amp-lib.js';
-import { presetParams } from '../app/src/devices/registry.js';
-import { lufs, truePeak } from '../app/src/audio/measure.js';
-import * as TS from '../app/src/audio/testsignals.js';
-import { checkDeviceNode } from '../app/src/engine/node/check.js';
-import { summarize } from '../app/src/kernel/check.js';
-import { SR, run, metalDI, psd, band, fft, goldenChecks } from './amp-scenes.js';
+//   node tools/lab/bassrig.js            (NODE_ONLY=1 skips Chromium)
+import { tally } from '../pw.js';
+import '../../app/src/devices/builtin/index.js';
+import def from '../../app/src/devices/builtin/bassrig.js';
+import { CABS_HASH, CAB_OFF } from '../../app/src/devices/builtin/amp-lib.js';
+import { presetParams } from '../../app/src/devices/registry.js';
+import { lufs, truePeak } from '../../app/src/audio/measure.js';
+import * as TS from '../../app/src/audio/testsignals.js';
+import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { summarize } from '../../app/src/kernel/check.js';
+import { SR, run, metalDI, psd, band, fft, goldenChecks } from '../amp-scenes.js';
 
 const T = tally('bassrig');
 const ok = T.ok;

@@ -25,6 +25,13 @@ npm run check                        # the static checks, what CI runs too: Biom
 npm run format                       # Biome, on the paths biome.jsonc lists (formatting is a ratchet:
                                      # CONTRIBUTING.md, "Static checks"; never the kernel-source files)
 node tools/<area>-test.js            # one area's checks; screenshots land in tools/.out/
+node tools/lab/<device>.js           # a device's sound measured against what it's meant to be (tuning, decay, attack,
+                                     # balance; genre-demos for the demos' loudness). No suite runs these: run the
+                                     # device's own before and after you change its sound. A `tools/x-test.js` a comment
+                                     # names that isn't there is tools/lab/x.js
+FULL=1 node tools/golden-test.js     # every golden scene whole, in Node and the browser (minutes): run it after a
+                                     # change to app/src/engine, app/src/kernel or a device's DSP. Without FULL it
+                                     # holds each device's settings and a few seconds of each scene (tools/pins.json)
 node tools/docs-build.js             # rebuild site/docs/ after editing GUIDE, AGENTS, DEVICES, BENCH, REMOTE-MCP,
                                      # ARCHITECTURE or integrations/README.md (pages-test fails on a stale page)
 node tools/render.js song.json --hash   # the canonical render

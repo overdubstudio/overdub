@@ -29,18 +29,18 @@
 //               defaults (full mode) and on every kit and preset (quick), with its declared latency where the onset lands
 //   Chromium    the studio boots with the kit and raises no errors of its own
 //
-//   node tools/studioa-test.js            NODE_ONLY=1 skips Chromium
+//   node tools/lab/studioa.js            NODE_ONLY=1 skips Chromium
 import crypto from 'node:crypto';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { tally } from './pw.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { createProject } from '../app/src/core/project.js';
-import { measure, lufs } from '../app/src/audio/measure.js';
-import { drumPhrase, DRUM_PHRASE_BEATS } from '../app/src/audio/testsignals.js';
-import { DRUM_MAP } from '../app/src/core/music.js';
-import '../app/src/devices/builtin/index.js';
-import { demoById } from '../app/src/core/demo.js';
-import kit, { NOTE_MAP, KITS } from '../app/src/devices/builtin/drumroom.js';
+import { tally } from '../pw.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { createProject } from '../../app/src/core/project.js';
+import { measure, lufs } from '../../app/src/audio/measure.js';
+import { drumPhrase, DRUM_PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
+import { DRUM_MAP } from '../../app/src/core/music.js';
+import '../../app/src/devices/builtin/index.js';
+import { demoById } from '../../app/src/core/demo.js';
+import kit, { NOTE_MAP, KITS } from '../../app/src/devices/builtin/drumroom.js';
 
 const t = tally('studioa');
 const SR = 48000, BPM = 120, BEAT = 60 / BPM, ID = 'core.drumroom';
@@ -356,9 +356,9 @@ if (process.env.CPU !== '0') {
 // (checkDeviceNode: the same check in a child process; tools/sounds-test.js runs core.drumroom at its defaults through checkDevice in Chromium's worklet and only notes its warnings; its presets and kits are not run there)
 // (each check is a child process of its own: three run at once, their lines said in the order they always were)
 section('the device check (Node)', async (t) => {
-  const { checkDeviceNode } = await import('../app/src/engine/node/check.js');
-  const { summarize } = await import('../app/src/kernel/check.js');
-  const { getDevice } = await import('../app/src/devices/registry.js');
+  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
+  const { summarize } = await import('../../app/src/kernel/check.js');
+  const { getDevice } = await import('../../app/src/devices/registry.js');
   const run = async (over, quick) => {
     const d = getDevice('core.drumroom');
     const def = { ...d, params: d.params.map((p) => (p.key in over ? { ...p, def: over[p.key] } : p)) };
@@ -385,7 +385,7 @@ section('the device check (Node)', async (t) => {
 // (the studio boots with the kit and raises no errors of its own)
 if (!process.env.NODE_ONLY) {
   section('the studio boots with the kit in Chromium', async (t) => {
-    const { open } = await import('./pw.js');
+    const { open } = await import('../pw.js');
     const { page, errors, close } = await open('/app/');
     try {
       await page.waitForFunction(() => window.overdub && window.overdub.store, null, { timeout: 30000 });

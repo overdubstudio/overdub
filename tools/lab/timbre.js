@@ -25,13 +25,13 @@
 // it, and ids are forever): a gap the roadmap already names is printed as a known gap (`..`) instead of failing, and a
 // better sound ships as a new id. Batch 1 (Baby Grand, Rotor Cabinet, Music Stands, Flatwound) has no known gaps. An
 // instrument added to builtin/index.js later is held to its family by id (the roadmap's names) or by its shelf `cat`.
-//   node tools/timbre-test.js [id ...]       only those instruments; CPU=0 skips the timing
-import { tally } from './pw.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { createProject } from '../app/src/core/project.js';
-import { lufs } from '../app/src/audio/measure.js';
-import { INSTRUMENTS } from '../app/src/devices/builtin/index.js';
-import { drumPhrase, DRUM_PHRASE_BEATS } from '../app/src/audio/testsignals.js';
+//   node tools/lab/timbre.js [id ...]       only those instruments; CPU=0 skips the timing
+import { tally } from '../pw.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { createProject } from '../../app/src/core/project.js';
+import { lufs } from '../../app/src/audio/measure.js';
+import { INSTRUMENTS } from '../../app/src/devices/builtin/index.js';
+import { drumPhrase, DRUM_PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
 
 const t = tally('timbre');
 const SR = 48000, BPM = 120, BEAT = 60 / BPM;

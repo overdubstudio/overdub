@@ -16,14 +16,14 @@
 //             than the vowel; a D onset has its burst (energy over 2.5 kHz in the first 40 ms)
 //
 // Then each passes checkDevice (kernel/check.js, full mode, run by checkDeviceNode in a child process) with no warnings.
-//   node tools/instruments3-test.js            NODE_ONLY=1 skips the browser, CPU=0 the timing
+//   node tools/lab/instruments3.js            NODE_ONLY=1 skips the browser, CPU=0 the timing
 import crypto from 'node:crypto';
-import { tally } from './pw.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { createProject } from '../app/src/core/project.js';
-import { measure } from '../app/src/audio/measure.js';
-import { phrase, PHRASE_BEATS } from '../app/src/audio/testsignals.js';
-import { INSTRUMENTS } from '../app/src/devices/builtin/index.js';
+import { tally } from '../pw.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { createProject } from '../../app/src/core/project.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { phrase, PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
+import { INSTRUMENTS } from '../../app/src/devices/builtin/index.js';
 
 const t = tally('instruments3');
 const SR = 48000, BPM = 120, BEAT = 60 / BPM;
@@ -257,9 +257,9 @@ if (process.env.CPU !== '0') {
 // (checkDeviceNode: the same check in a child process; tools/sounds-test.js runs each registered device at its defaults through checkDevice in Chromium's worklet, and only notes its warnings; presets and kits are not run there)
 {
   console.log('checkDevice in a child process (full mode)');
-  const { checkDeviceNode } = await import('../app/src/engine/node/check.js');
-  const { summarize } = await import('../app/src/kernel/check.js');
-  const { getDevice } = await import('../app/src/devices/registry.js');
+  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
+  const { summarize } = await import('../../app/src/kernel/check.js');
+  const { getDevice } = await import('../../app/src/devices/registry.js');
   for (const id of IDS) {
     const def = getDevice(id);
     const rep = await checkDeviceNode(def);
@@ -275,7 +275,7 @@ if (process.env.CPU !== '0') {
 // ------------------------------------------------------------------------------------------------ the faces, in Chromium
 if (!process.env.NODE_ONLY) {
   console.log('the faces and the page, in Chromium');
-  const { open } = await import('./pw.js');
+  const { open } = await import('../pw.js');
   const { page, errors, close } = await open('/app/');
   try {
     await page.waitForFunction(() => window.overdub && window.overdub.store, null, { timeout: 30000 });

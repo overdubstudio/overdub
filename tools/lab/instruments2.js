@@ -18,16 +18,16 @@
 //             the open hat choked; each new kit at most 1.5x FIELD's cost on the drum phrase, in CPU time
 //
 // Then each passes checkDevice (kernel/check.js, full mode, run by checkDeviceNode in a child process) with no warnings, the drums once per new kit.
-//   node tools/instruments2-test.js            NODE_ONLY=1 skips the browser
+//   node tools/lab/instruments2.js            NODE_ONLY=1 skips the browser
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tally } from './pw.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { createProject } from '../app/src/core/project.js';
-import { measure } from '../app/src/audio/measure.js';
-import { phrase, drumPhrase, PHRASE_BEATS, DRUM_PHRASE_BEATS } from '../app/src/audio/testsignals.js';
-import { INSTRUMENTS } from '../app/src/devices/builtin/index.js';
+import { tally } from '../pw.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { createProject } from '../../app/src/core/project.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { phrase, drumPhrase, PHRASE_BEATS, DRUM_PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
+import { INSTRUMENTS } from '../../app/src/devices/builtin/index.js';
 
 const t = tally('instruments2');
 // (the device checks, run as a child of this file: see "the device check" below)
@@ -365,7 +365,7 @@ const checks = new Promise((resolve) => {
 // ------------------------------------------------------------------------------------------------ presets
 console.log('presets: a sound by name');
 {
-  const { getDevice } = await import('../app/src/devices/registry.js');
+  const { getDevice } = await import('../../app/src/devices/registry.js');
   const rows = [];
   for (const id of ['core.ep', 'core.mallets', 'core.drums']) {
     const d = getDevice(id), drums = id === 'core.drums';
@@ -398,9 +398,9 @@ console.log('\n  ' + ['id', 'setting', 'LUFS', 'dBTP', 'colour', 'register / hat
 // (the checks themselves, two at a time: each renders in a process of its own, and they're reported in this order)
 async function deviceChecks() {
   console.log('checkDevice in a child process (full mode)');
-  const { checkDeviceNode } = await import('../app/src/engine/node/check.js');
-  const { summarize } = await import('../app/src/kernel/check.js');
-  const { getDevice } = await import('../app/src/devices/registry.js');
+  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
+  const { summarize } = await import('../../app/src/kernel/check.js');
+  const { getDevice } = await import('../../app/src/devices/registry.js');
   // the two new instruments, and the kit with each new option as its default (a def under a test id)
   const list = [['core.ep'], ['core.mallets'], ['core.drums', 3], ['core.drums', 4], ['core.drums', 5]];
   const defOf = ([id, kit]) => { const def = getDevice(id); return kit != null ? { ...def, id: 'test.drums-' + kit, params: def.params.map((p) => (p.key === 'kit' ? { ...p, def: kit } : p)) } : def; };
@@ -420,7 +420,7 @@ async function deviceChecks() {
 // ------------------------------------------------------------------------------------------------ the faces, in Chromium
 if (!process.env.NODE_ONLY) {
   console.log('the faces and the page, in Chromium');
-  const { open } = await import('./pw.js');
+  const { open } = await import('../pw.js');
   const { page, errors, close } = await open('/app/');
   try {
     await page.waitForFunction(() => window.overdub && window.overdub.store, null, { timeout: 30000 });

@@ -12,22 +12,22 @@
 //   Chromium's worklet (tools/amp-scenes.js holds their hashes until integration)
 // Writes tools/.out/stack/*.wav to listen to: each metal DI fixture dry and through Modern with the close dynamic and the
 // British cabs, all at -16 LUFS (loudness-matched, so the comparison is the tone, not the level).
-//   node tools/stack-test.js            (NODE_ONLY=1 skips Chromium)
-import { tally, OUTDIR } from './pw.js';
-import '../app/src/devices/builtin/index.js';
-import def, { STACK_TRIM } from '../app/src/devices/builtin/stack.js';
-import { tmbAnalog, tmbCoefs, CABS_HASH, CAB_FILTER, CAB_OFF } from '../app/src/devices/builtin/amp-lib.js';
-import { presetParams, getDevice, paramValues } from '../app/src/devices/registry.js';
-import { kernelCore, kernelCompiler } from '../app/src/kernel/worklet.js';
-import { kernelSpecs } from '../app/src/kernel/host.js';
-import { makeDsp } from '../app/src/kernel/dsp.js';
-import { dataFor } from '../app/src/engine/node/data.js';
-import { lufs, truePeak } from '../app/src/audio/measure.js';
-import * as TS from '../app/src/audio/testsignals.js';
-import { checkDeviceNode } from '../app/src/engine/node/check.js';
-import { summarize } from '../app/src/kernel/check.js';
-import { SR, run, metalDI, psd, band, guitarBands, aliasing, goldenChecks } from './amp-scenes.js';
-import { writeWav } from '../app/src/engine/node/io.js';
+//   node tools/lab/stack.js            (NODE_ONLY=1 skips Chromium)
+import { tally, OUTDIR } from '../pw.js';
+import '../../app/src/devices/builtin/index.js';
+import def, { STACK_TRIM } from '../../app/src/devices/builtin/stack.js';
+import { tmbAnalog, tmbCoefs, CABS_HASH, CAB_FILTER, CAB_OFF } from '../../app/src/devices/builtin/amp-lib.js';
+import { presetParams, getDevice, paramValues } from '../../app/src/devices/registry.js';
+import { kernelCore, kernelCompiler } from '../../app/src/kernel/worklet.js';
+import { kernelSpecs } from '../../app/src/kernel/host.js';
+import { makeDsp } from '../../app/src/kernel/dsp.js';
+import { dataFor } from '../../app/src/engine/node/data.js';
+import { lufs, truePeak } from '../../app/src/audio/measure.js';
+import * as TS from '../../app/src/audio/testsignals.js';
+import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { summarize } from '../../app/src/kernel/check.js';
+import { SR, run, metalDI, psd, band, guitarBands, aliasing, goldenChecks } from '../amp-scenes.js';
+import { writeWav } from '../../app/src/engine/node/io.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';

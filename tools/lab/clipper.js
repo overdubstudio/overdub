@@ -9,16 +9,16 @@
 // -1 dBTP is the master's last word; absent, every old song keeps its soft clip. The device check (checkDeviceNode, in a child process)
 // passes at the defaults and on every preset; Chromium (QUIET) boots the studio with no page errors. The browser agreeing with Node on the clean master is golden-test's
 // (scene master-clean).
-//   node tools/clipper-test.js
-import { open, tally } from './pw.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { sha256 } from '../app/src/engine/node/io.js';
-import { createProject } from '../app/src/core/project.js';
-import { measure } from '../app/src/audio/measure.js';
-import * as TS from '../app/src/audio/testsignals.js';
-import { getDevice, presetParams } from '../app/src/devices/registry.js';
-import { softClipCurve, SC_K } from '../app/src/engine/strip.js';
-import '../app/src/devices/builtin/index.js';
+//   node tools/lab/clipper.js
+import { open, tally } from '../pw.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { sha256 } from '../../app/src/engine/node/io.js';
+import { createProject } from '../../app/src/core/project.js';
+import { measure } from '../../app/src/audio/measure.js';
+import * as TS from '../../app/src/audio/testsignals.js';
+import { getDevice, presetParams } from '../../app/src/devices/registry.js';
+import { softClipCurve, SC_K } from '../../app/src/engine/strip.js';
+import '../../app/src/devices/builtin/index.js';
 
 const T = tally('clipper');
 const ok = T.ok;
@@ -111,7 +111,7 @@ console.log('the master');
 
 console.log('the device check (a child process)');
 const chk = await (async () => {
-  const { checkDeviceNode } = await import('../app/src/engine/node/check.js');
+  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
   const d = getDevice('core.clipper');
   const r0 = await checkDeviceNode(d, {});
   const pre = [];

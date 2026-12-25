@@ -7,13 +7,13 @@
 // SHA-256 of the twiddles (an impulse's spectrum) and of one fixed convolution; nothing allocates in process() (no
 // garbage collection while it runs); the cost of a 4096-tap cab and of planning a 200 ms room. The same fixed
 // convolution's hash in Chromium's and WebKit's worklets is held by tools/compat-test.js.
-//   node tools/convolver-test.js
+//   node tools/lab/convolver.js
 import crypto from 'node:crypto';
 import { PerformanceObserver } from 'node:perf_hooks';
-import { tally } from './pw.js';
-import { fft, convolver } from '../app/src/kernel/convolve.js';
-import { makeDsp, DSP_API } from '../app/src/kernel/dsp.js';
-import { FIXED_CONVOLUTION_SHA, FIXED_TWIDDLES_SHA, fixedConvolution, fixedTwiddles } from './fixtures/convolve-fixed.js';
+import { tally } from '../pw.js';
+import { fft, convolver } from '../../app/src/kernel/convolve.js';
+import { makeDsp, DSP_API } from '../../app/src/kernel/dsp.js';
+import { FIXED_CONVOLUTION_SHA, FIXED_TWIDDLES_SHA, fixedConvolution, fixedTwiddles } from '../fixtures/convolve-fixed.js';
 
 const T = tally('convolver');
 const ok = T.ok;
@@ -132,7 +132,7 @@ console.log('pinned');
   ok(DSP_API.includes('fft') && DSP_API.includes('convolver') && typeof dsp.fft === 'function' && typeof dsp.convolver === 'function', 'dsp.fft and dsp.convolver are in the stdlib and in DSP_API');
   ok(sha(fixedConvolution(dsp.convolver)) === FIXED_CONVOLUTION_SHA, 'through dsp.convolver, the same hash');
   // the convolver never reads Math.sin / cos / exp / pow (an engine's own last bit)
-  const src = (await import('node:fs')).readFileSync(new URL('../app/src/kernel/convolve.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  const src = (await import('node:fs')).readFileSync(new URL('../../app/src/kernel/convolve.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   const used = [...src.matchAll(/Math\.(\w+)/g)].map((m) => m[1]);
   const allowed = new Set(['PI', 'round', 'floor', 'max', 'min', 'ceil']);
   ok(used.every((k) => allowed.has(k)), `it uses only Math.${[...new Set(used)].join(', Math.')} (no engine trig or exp)`);

@@ -6,6 +6,7 @@
 //   node tools/lexicon-test.js
 import { tally } from './pw.js';
 import { oneStudio, pageErrors } from './one-studio.js';
+import { demoProject } from '../app/src/core/demo.js';
 
 const t = tally('lexicon');
 const KEY = 'overdub:lexicon-personal';
@@ -72,11 +73,14 @@ const KEY = 'overdub:lexicon-personal';
 }
 
 /* ------------------------------------------------------------------ 2. the studio: cards, hold to hear, settings */
-const S = await oneStudio();
+const S = await oneStudio(), short = demoProject();
+short.tracks = short.tracks.filter((x) => x.name === 'Keys').map((x) => ({ ...x, clips: x.clips.slice(0, 1).map((c) => ({ ...c, start: 0, length: 4 })) }));
 try {
   const { page, errors } = await S.fresh('demo');
   const E = (fn, arg) => page.evaluate(fn, arg);
   const run = (name, input, by = 'claude') => E(([n, i, b]) => window.overdub.tools.run(n, i, { by: b }), [name, input, by]);
+  // (its Keys alone, for a bar: each reading is rendered and measured)
+  await S.reset(page, short);
   await E(() => {
     window.bright = () => window.overdub.store.get().tracks.find((x) => x.name === 'Keys').instrument.params.bright;
     window.overdub.ui.show('agent');

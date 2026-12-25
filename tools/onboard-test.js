@@ -1,6 +1,6 @@
 // The beginner's first run (docs/FRESH-EYES-3.md, the beginner's problems 1, 3, 4 and 7), with real clicks and keys:
-//   - the welcome's main action is Make your own: a new song of yours (Night Shift goes to Recent songs) and the first
-//     minute on it, a Drums track, a 2-bar loop playing with the click; hearing Night Shift stays one click away, and
+//   - the welcome's main action is Make your own: a new song of yours (Night Shift goes to Recent songs) at Start a
+//     song's door; the first minute on it is a Drums track, a 2-bar loop playing with the click; hearing Night Shift stays one click away, and
 //     the welcome stays up while it plays (Make your own is still there after a listen)
 //   - R, F J K L, Space: the beat is in; "Play keys over it": a Keys track, R, A S D F G, Space: the tune is in; the
 //     last card counts what you played, the hits and the notes, from what is in the song
@@ -103,12 +103,19 @@ try {
   T.ok(heard.playing && heard.title === 'Night Shift' && heard.card, `one click on "Space plays it" plays Night Shift, and the welcome stays up with Make your own (${JSON.stringify(heard)})`);
 
   await page.click('.ar-welcome-own');
+  // (the door every new song has, its first way in ready for Enter, nothing playing: Start a song from there is
+  // tools/start-test.js)
+  await waitFor(() => window.overdub.store.get().tracks.length === 0 && document.activeElement?.classList.contains('st-way-b') && !document.querySelector('.ar-welcome:not(.out)'), null, 8000);
+  const door = await E(() => { const o = window.overdub; return { title: o.store.get().title, tracks: o.store.get().tracks.length, recent: o.exporter.recent().map((e) => e.title), on: document.activeElement?.textContent, playing: o.engine.playing, click: o.engine.metronome, tour: o.onboard.step }; });
+  T.ok(door.title !== 'Night Shift' && door.recent.includes('Night Shift') && !door.tracks && door.on === 'Tap a beat' && !door.playing && !door.click && !door.tour, `Make your own: a blank song at its door, nothing playing, Night Shift in Recent songs (${JSON.stringify(door)})`);
+  // the first minute on it, as Take one's Tap a beat starts it
+  await E(() => window.overdub.onboard.firstMinute('tap'));
   await waitFor(() => window.overdub.onboard?.step === 'take' && window.overdub.engine.playing && window.overdub.store.get().tracks.length === 1 && window.overdub.engine.metronome && document.querySelector('.ob .ob-t')?.textContent === 'Tap a beat.' && !document.querySelector('.ar-welcome:not(.out)'), null, 8000);
   const own = await E(() => {
     const o = window.overdub, p = o.store.get(), lp = p.loop;
     return { title: p.title, tracks: p.tracks.map((t) => `${t.name}:${t.by}`), recent: o.exporter.recent().map((e) => e.title), loop: lp, beat: o.engine.beat, playing: o.engine.playing, click: o.engine.metronome, step: o.onboard.step, card: document.querySelector('.ob .ob-t')?.textContent, welcome: !!document.querySelector('.ar-welcome:not(.out)') };
   });
-  T.ok(own.title !== 'Night Shift' && own.recent.includes('Night Shift') && own.tracks.length === 1 && /^Drums:you$/.test(own.tracks[0]), `Make your own: a new song with one Drums track of yours, Night Shift in Recent songs (${JSON.stringify({ title: own.title, tracks: own.tracks, recent: own.recent })})`);
+  T.ok(own.title !== 'Night Shift' && own.recent.includes('Night Shift') && own.tracks.length === 1 && /^Drums:you$/.test(own.tracks[0]), `the first minute: one Drums track of yours, Night Shift in Recent songs (${JSON.stringify({ title: own.title, tracks: own.tracks, recent: own.recent })})`);
   T.ok(own.loop.on && own.loop.end - own.loop.start === 8 && own.playing && own.beat >= own.loop.start && own.beat < own.loop.end && own.click && own.step === 'take' && own.card === 'Tap a beat.' && !own.welcome, `and the first minute on it: a 2-bar loop playing (beat ${own.beat.toFixed(2)}) with the click, "Tap a beat." (${JSON.stringify({ loop: own.loop, step: own.step, card: own.card })})`);
   await shot('onboard-own-tap');
 
@@ -204,7 +211,7 @@ try {
   await E(() => window.overdub.onboard.stop());
 
   /* ================================================================ songs loaded mid-tour, Close, drawn squares */
-  const ownNow = async () => { await E(() => window.overdub.onboard.ownSong()); await waitFor(() => window.overdub.onboard?.step === 'take' && window.overdub.onboard.minute === 'tap', null, 8000); await sleep(300); };
+  const ownNow = async () => { await E(() => window.overdub.onboard.ownSong().then(() => window.overdub.onboard.firstMinute('tap'))); await waitFor(() => window.overdub.onboard?.step === 'take' && window.overdub.onboard.minute === 'tap', null, 8000); await sleep(300); };
   const undoToast = () => E(() => [...document.querySelectorAll('.ew-toast button')].reverse().find((b) => b.textContent === 'Undo')?.click());
   await E(async () => { const o = window.overdub; o.engine.stop(); await o.exporter.openDemo('night-shift'); o.transport.click.set({ on: false }); });
   await waitFor(() => window.overdub.store.get().title === 'Night Shift' && !window.overdub.engine.metronome);

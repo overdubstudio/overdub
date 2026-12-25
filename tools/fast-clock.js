@@ -13,8 +13,9 @@
 //   the fake mic      getUserMedia still opens Chromium's fake device (its labels, settings and constraints), and the
 //                     sound comes from `fakeAudio`'s file, on the audio's time from when it opened; a stream made with
 //                     createMediaStreamDestination carries its node's sound, as it does live. A second input a check
-//                     makes (__vt.stream(buffer)) plays its buffer the same way. __vt.pace(true) keeps the page to the
-//                     real clock until pace(false): a camera's film is in real time (its sound here is silence).
+//                     makes (__vt.stream(buffer)) plays its buffer the same way.
+//   a film            a MediaRecorder is the real one (its sound here is silence), and slow to start on a busy machine:
+//                     time stands still from start() until it says it has, so a take's film begins where the take does.
 //
 // Time stands still unless something waits for it: a page.evaluate whose promise is pending, waitForTimeout,
 // waitForFunction, waitForSelector, or until(). So a key goes down at exactly the beat the test stopped at, however busy
@@ -203,11 +204,11 @@ function install({ rate, fakeUrl }) {
     if (loading || booting) { const left = STEP / 48 - (realNow() - r0); if (left > 1) await new Promise((r) => rSet(r, left)); }
   }
   const T = { echoMax: 0, audio: 0, timers: 0, frames: 0, steps: 0 };
-  let stepping = null, paced = false;
+  let stepping = null, still = 0;           // (still: over 0, time stands however many wait for it)
   async function pump() {
     if (pumping) return;
     pumping = true;
-    try { while (holds > 0) { stepping = step(); await stepping; await turn(); } } finally { pumping = false; }
+    try { while (holds > 0) { while (still) await new Promise((r) => rSet(r, 2)); stepping = step(); await stepping; await turn(); } } finally { pumping = false; }
   }
   const boot = () => { if (booting) { booting = false; holds--; } };
   const vt = {
@@ -235,11 +236,20 @@ function install({ rate, fakeUrl }) {
       plays(stream.getAudioTracks()[0], buffer);
       return stream;
     },
-    // on: the clock keeps to the real one until pace(false), for what comes in real time (a camera's frames, filmed)
-    pace(on) { if (on !== paced) { paced = on; loading += on ? 1 : -1; } },
     now: () => v, realNow, stats: () => ({ virtual: v - t0, real: realNow() - t0, holds, ...T }),
   };
   window.__vt = vt;
+  if (window.MediaRecorder) {
+    const start = MediaRecorder.prototype.start;
+    MediaRecorder.prototype.start = function (...a) {
+      let held = true;
+      const on = () => { if (held) { held = false; still--; } };
+      for (const k of ['start', 'stop', 'error']) this.addEventListener(k, on, { once: true });
+      still++;
+      rSet(on, 10000);
+      try { return start.apply(this, a); } catch (e) { on(); throw e; }
+    };
+  }
   pump();
 }
 /* c8 ignore stop */

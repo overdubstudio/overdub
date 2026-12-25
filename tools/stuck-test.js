@@ -95,6 +95,7 @@ async function clockIsLive() {
   const r = await page.evaluate(async () => {
     const { engine } = window.overdub, w = window.__w;
     await window.__load(window.__song('p_live', [window.__tr('t_live', 'core.keys', window.__clip(16, [[60, 0, 1]]))]));
+    for (let i = 0; i < 500 && !engine.instance('t_live')?.node?.port; i++) await w(20);   // (still compiling on a busy machine)
     const n = engine.instance('t_live'), post = n.node.port.postMessage.bind(n.node.port), ticks = [];
     n.node.port.postMessage = (m, ...a) => { if (m?.type === 'transport' && m.playing) ticks.push(m.beat); return post(m, ...a); };
     await engine.play(0); await w(1100); engine.stop(); await w(600);

@@ -50,10 +50,14 @@ async function phone(name, query) {
   };
 }
 
+// the welcome is where it stays: the arranger's first frame puts it under the top row, and it has slid in
+const settled = () => { const c = document.querySelector('.ar-welcome'); return !!c?.style.top && !c.getAnimations().length; };
+
 /* ------------------------------------------------------------------ arrange: the song, its notes, the beat, the mixer */
 async function arrange(P) {
   const { page, F, E, tap, until, clean, ok, size, toasts, hush } = P;
   const first = await E(() => document.activeElement?.className || '');
+  await until(settled);
   const card = await E(() => {
     const r = (s) => document.querySelector(s)?.getBoundingClientRect(), c = r('.ar-welcome'), t = r('#ew-tab-jam');
     if (!c) return ['no welcome card'];
@@ -282,6 +286,7 @@ async function arrange(P) {
 /* ------------------------------------------------------------------ sheets: devices, browser, agent, record, a link */
 async function sheets(P) {
   const { page, F, E, tap, until, clean, ok, hush } = P;
+  await until(settled);
   await tap('.ar-welcome-x');
   /* ---- Devices: a device a page, turned by a finger that holds first */
   await E(() => { const o = window.overdub, t = o.store.get().tracks[0]; o.store.dispatch(['core.crush', 'core.drive', 'core.rooms'].map((device) => ({ type: 'insert.add', track: t.id, insert: { device } })), { by: 'you' }); o.ui.select({ track: t.id }); });

@@ -181,7 +181,7 @@ const until = (page, fn, arg, timeout = 15000) => page.waitForFunction(fn, arg, 
 const booted = (page) => page.waitForSelector('html[data-ready="1"]', { state: 'attached', timeout: 45000 }).then(() => true, () => false);
 const awake = (page) => until(page, () => window.overdub.engine.ctx?.state === 'running');
 async function studio(b, base, tag) {
-  const { page, errors, warns, offsite } = await openPage(b, base, '/app/?demo&agent=mock&fast');
+  const { page, errors, warns, offsite } = await openPage(b, base, '/app/?demo&autostart&agent=mock&fast');
   const E = (fn, arg) => page.evaluate(fn, arg);
   if (!await booted(page)) { T.ok(false, `${tag}: the studio boots${list([...warns, ...real(errors)])}`); await page.close(); return; }
   const look = await E(async () => {
@@ -192,7 +192,7 @@ async function studio(b, base, tag) {
   });
   T.ok(!warns.length && !look.css.length && look.tokens, `${tag}: the studio boots, every module started, its CSS supported and its colours read from the tokens${list([...warns, ...look.css, ...(look.tokens ? [] : ['the fallback colours'])])}`);
 
-  // the first gesture (WebKit leaves a context made without one "interrupted")
+  // the first gesture (autostart has made the audio context without one: WebKit leaves it "interrupted" till then)
   if (await page.isVisible('.ar-welcome-x')) await page.click('.ar-welcome-x', { timeout: 5000 }).catch(() => {});
   else await page.mouse.click(700, 880);
   const runs = await awake(page);
@@ -242,12 +242,14 @@ async function studio(b, base, tag) {
         const d = queue.shift();
         try {
           const go = () => Promise.race([one(d), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out')), 20000))]);
-          // (silent: once more. A render waits 2 s at most for a kernel to have its notes, kernel/host.js offlineBarrier)
-          const pk = await go().then((v) => (v < 1e-5 ? go() : v));
+          const pk = await go();
           if (Number.isNaN(pk)) bad.push(d.id + ' NaN'); else if (pk < 1e-5) quiet.push(d.id);
         } catch (e) { bad.push(d.id + ' ' + (e && e.message || e)); }
       }
     }));
+    // (a silent one is rendered again by itself, twice at most: a render waits 2 s and no more for a kernel to have its
+    // notes, kernel/host.js offlineBarrier, and six at once on a busy machine can take longer)
+    for (const id of quiet.splice(0)) { let pk = 0; for (let k = 0; k < 2 && pk < 1e-5; k++) pk = await one(R.getDevice(id)); if (!(pk >= 1e-5)) quiet.push(id); }
     return { n: all.length, bad, quiet, ms: Math.round(performance.now() - t0) };
   });
   T.ok(devs.n > 70 && !devs.bad.length && !devs.quiet.length, `${tag}: ${devs.n} devices render finite sound${list([...devs.bad, ...devs.quiet.map((d) => d + ' is silent')], 6)} (${devs.ms} ms)`);
@@ -282,7 +284,7 @@ async function studio(b, base, tag) {
       o.engine.stop();
       out.asset = res?.asset;
     } catch (e) { out.err = String(e?.message || e); }
-    out.said = o.input.audio.state.error || '';
+    out.said = [o.input.audio.state.error, ...(out.asset ? [] : [...document.querySelectorAll('.ew-toast')].map((t) => t.innerText))].filter(Boolean).join(' | ');
     return out;
   });
   const heard = (asset) => E(async (a) => { const buf = a && await window.overdub.engine.assets.get(a); if (!buf) return { secs: 0, db: -200 }; let pk = 0; for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) pk = Math.max(pk, Math.abs(v)); return { secs: buf.duration, db: pk > 0 ? 20 * Math.log10(pk) : -200 }; }, asset);
@@ -323,7 +325,7 @@ async function studio(b, base, tag) {
   await page.mouse.click(700, 880);
   await awake(page);
   const back = await heard(live.asset), kept = await E(() => window.overdub.devices.getDevice('claude.compat-tilt')?.source || 'none'), now = await song();
-  T.ok(up && now === was && kept === 'project' && Math.abs(back.secs - take.secs) < 0.001 && Math.abs(back.db - take.db) < 0.1, `${tag}: a reload brings back the song exactly ("${JSON.parse(now).title}", ${now.length} characters${now === was ? '' : `, was ${was.length}`}), its kernel (${kept}) and the recording (${back.secs.toFixed(1)} s, ${back.db.toFixed(1)} dBFS)`);
+  T.ok(up && now === was && kept === 'project' && back.secs > 0 && Math.abs(back.secs - take.secs) < 0.001 && Math.abs(back.db - take.db) < 0.1, `${tag}: a reload brings back the song exactly ("${JSON.parse(now).title}", ${now.length} characters${now === was ? '' : `, was ${was.length}`}), its kernel (${kept}) and the recording (${back.secs.toFixed(1)} s, ${back.db.toFixed(1)} dBFS)`);
   await page.screenshot({ path: path.join(OUTDIR, `compat-${tag}-studio.png`) });
 
   const errs = real(errors);
@@ -452,7 +454,8 @@ async function iphone(b, base, tag) {
   const tap = async (sel) => { const r = await page.locator(sel).first().boundingBox({ timeout: 8000 }); await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); await drawn(); };
   const clean = (bad, msg) => T.ok(!bad.length, `${tag}: ${msg}${list(bad, 5)}`);
   if (!await booted(page)) { T.ok(false, `${tag}: the studio boots${list([...warns, ...real(errors)])}`); await page.close(); return; }
-  await drawn();
+  // (where it stays: the arranger's first frame puts it under the top row, and it has slid in)
+  await until(page, () => { const c = document.querySelector('.ar-welcome'); return !!c?.style.top && !c.getAnimations().length; });
   const card = await short(page, [['.ar-welcome-x', 40]]);
   await tap('.ar-welcome-x');
   const shut = await until(page, () => !document.querySelector('.ar-welcome'));
@@ -582,11 +585,8 @@ async function one(kind) {
   const t0 = Date.now();
   try {
     if (b.phone) await iphone(b, srv.url, kind);
-    else {
-      // (the other pages after the studio: they would share its audio device and its storage)
-      await studio(b, srv.url, kind);
-      await Promise.all([landing, shelf, ...(kind === 'chromium' ? [pages] : [])].map((f) => f(b, srv.url, kind)));
-    }
+    // (the studio last: Playwright's WebKit often never sends the first request of a page opened after the studio's reload)
+    else for (const f of [landing, shelf, ...(kind === 'chromium' ? [pages] : []), studio]) await f(b, srv.url, kind);
   } catch (e) { T.ok(false, `${kind}: the run finished (${String(e && e.stack || e).split('\n').slice(0, 3).join(' ')})`); }
   T.note(`${kind}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   await b.browser.close().catch(() => {});

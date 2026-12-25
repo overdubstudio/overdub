@@ -47,7 +47,7 @@ export function rms(x, a = 0, b = x.length) { let s = 0; for (let i = a; i < b; 
 // YIN's difference function: out[t] = Σ (x[i] − x[i + t])² over the first W samples, for t = 1..maxT. Four lags at a
 // time (each its own sum, in the same order as alone: the same numbers, in about a third of the time)
 const DIFF = new Float64Array(8192);
-function differences(x, W, maxT) {
+export function differences(x, W, maxT) {
   const out = maxT < DIFF.length ? DIFF : new Float64Array(maxT + 1);
   let t = 1;
   for (; t + 3 <= maxT; t += 4) {

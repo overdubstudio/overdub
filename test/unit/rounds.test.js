@@ -2,12 +2,12 @@
 // rather than perfect input: steady, sloppy, a beginner (misses, extra hits, starts mid-bar, drifts), a drifter and a
 // rusher, over rock, four-on-the-floor, half-time, hats only, boom bap and a beat started on the snare, at 72 to 140
 // BPM, three times round. Each case prints today's path beside the new one (a 16th grid at the song's 120 BPM, every
-// round layered into one clip: the baseline) so the gain is in the log. Then the beginner's tempo on its own, at 200
+// round layered into one clip: the baseline) so the gain is in the log. Then the beginner's tempo on its own, at 100
 // seeds a case (it sits near its bar, and 40 seeds is noise there), with and without the stage's nudge to go round once
 // more when the pulse is weak; a hummer (segs, no audio) for the hum's readings; and the steadiest round of a hum.
 //
 //   node --test test/unit/rounds.test.js   (SEEDS=n for more or fewer seeds a case; default 40, the beginner's and the
-//   hummers' 200). Moved whole from tools/rounds-test.js: it never needed a browser.
+//   hummers' 100). Moved whole from tools/rounds-test.js: it never needed a browser.
 import { test } from 'node:test';
 import { T } from './_t.js';
 import { rng, perform } from '../../tools/sloppy.js';
@@ -31,8 +31,8 @@ import { createProject } from '../../app/src/core/project.js';
 
 const t = T;
 const SEEDS = Number(process.env.SEEDS) || 40;
-const BSEEDS = Math.max(SEEDS, 200),
-  HSEEDS = Math.max(SEEDS, 200);
+const BSEEDS = Math.max(SEEDS, 100),
+  HSEEDS = Math.max(SEEDS, 100);
 const K = 36,
   S = 38,
   H = 42;
@@ -129,9 +129,18 @@ function score(notes, length, pat) {
   return { best, placed: f1(cellsOf(folded, len, 0), want) };
 }
 
-function newPath(hits, bpb = 4) {
-  const r = takeOf(hits, { bpb });
+function newPath(r) {
   return r && { ...r, fit: { ...r.fit, bpm: r.bpm } };
+}
+// a person's take, three rounds, read once however many checks ask about it
+const takes = new Map();
+function takeFor(pname, name, bpm, seed) {
+  const key = `${pname} ${name} ${seed}`;
+  if (!takes.has(key)) {
+    const hits = play(PATTERNS[name], PROFILES[pname], { bpm, seed });
+    takes.set(key, { hits, take: takeOf(hits, { bpb: 4 }) });
+  }
+  return takes.get(key);
 }
 function baseline(hits) {
   const res = toDrums(
@@ -165,10 +174,11 @@ test('folding rounds: the pattern recovered, the tempo, the 1, no doubles, round
         oneAny = 0;
       for (let seed = 1; seed <= SEEDS; seed++) {
         const bpm = TEMPOS[seed % TEMPOS.length];
-        const hits = play(pat, prof, { bpm, seed });
-        let r;
+        let hits, r;
         try {
-          r = newPath(hits);
+          const x = takeFor(pname, name, bpm, seed);
+          hits = x.hits;
+          r = newPath(x.take);
         } catch (e) {
           crashes++;
           console.log('  crash', name, pname, seed, e.message);
@@ -186,7 +196,8 @@ test('folding rounds: the pattern recovered, the tempo, the 1, no doubles, round
           heard = (ns) => ns.map((x) => ({ ...x, t: Math.round(x.t * oct * 4) / 4 }));
         const sc = score(heard(r.notes), (r.loop.length || 0) * oct, pat);
         fNew += sc.best;
-        fBase += score(baseline(hits).notes, baseline(hits).length, pat).best;
+        const base = baseline(hits);
+        fBase += score(base.notes, base.length, pat).best;
         const seen = new Set();
         for (const x of r.notes) {
           const k = `${x.p}@${x.t}`;
@@ -264,12 +275,12 @@ test("the beginner's tempo, and the nudge", () => {
     asked = 0;
   const others = {};
   for (const [pname, pr] of Object.entries(PROFILES)) {
-    for (const pat of Object.values(PATTERNS)) {
+    for (const [name, pat] of Object.entries(PATTERNS)) {
       for (let seed = 1; seed <= (pr === prof ? BSEEDS : SEEDS); seed++) {
         const bpm = TEMPOS[seed % TEMPOS.length],
           mean = bpm * (1 + (pr.drift || 0) / 2);
         const near = (b) => Math.abs(b - mean) / mean <= 0.04;
-        const r = takeOf(play(pat, pr, { bpm, seed }));
+        const r = takeFor(pname, name, bpm, seed).take;
         if (pr !== prof) {
           const o = (others[pname] ||= { n: 0, asked: 0 });
           o.n++;

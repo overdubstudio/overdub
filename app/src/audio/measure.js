@@ -78,8 +78,15 @@ function biquad(x, c, out) {
   return out;
 }
 export function kWeight(x, sr) {
+  // (the shelf and the high-pass in one pass: the same samples as one biquad() after the other)
   const [s, h] = kCoeffs(sr), out = new Float64Array(x.length);
-  biquad(x, s, out); biquad(out, h, out);
+  const { b0, b1, b2, a1, a2 } = s, { b0: c0, b1: c1, b2: c2, a1: d1, a2: d2 } = h;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const xi = x[i], y = b0 * xi + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    const z = c0 * y + c1 * y1 + c2 * y2 - d1 * z1 - d2 * z2;
+    x2 = x1; x1 = xi; y2 = y1; y1 = y; z2 = z1; z1 = z; out[i] = z;
+  }
   return out;
 }
 
@@ -160,7 +167,7 @@ const TP = (() => {
   return { rows, T };
 })();
 function truePeakOf(x) {
-  const n = x.length, { rows, T } = TP;
+  const n = x.length, { rows, T } = TP, [r0, r1, r2] = rows, W = 2 * T;
   let sp = 0; for (let i = 0; i < n; i++) { const a = Math.abs(x[i]); if (a > sp) sp = a; }
   let tp = sp;
   const B = 512;
@@ -170,10 +177,15 @@ function truePeakOf(x) {
     if (m * 2 < tp || m === 0) continue;
     for (let i = b0, e = Math.min(n, b0 + B); i < e; i++) {
       const base = i - T + 1;
+      if (base >= 0 && base + W <= n) { // clear of both ends: the three phases side by side
+        let s0 = 0, s1 = 0, s2 = 0;
+        for (let j = 0; j < W; j++) { const v = x[base + j]; s0 += v * r0[j]; s1 += v * r1[j]; s2 += v * r2[j]; }
+        const a = Math.max(Math.abs(s0), Math.abs(s1), Math.abs(s2)); if (a > tp) tp = a;
+        continue;
+      }
       for (let r = 0; r < rows.length; r++) {
         const row = rows[r]; let s = 0;
-        if (base >= 0 && base + 2 * T <= n) { for (let j = 0; j < 2 * T; j++) s += x[base + j] * row[j]; }
-        else { for (let j = 0; j < 2 * T; j++) { const k = base + j; if (k >= 0 && k < n) s += x[k] * row[j]; } }
+        for (let j = 0; j < W; j++) { const k = base + j; if (k >= 0 && k < n) s += x[k] * row[j]; }
         const a = Math.abs(s); if (a > tp) tp = a;
       }
     }
@@ -194,22 +206,26 @@ function fftPlan(N) {
   const bits = Math.log2(N) | 0, rev = new Uint32Array(N), cos = new Float64Array(N / 2), sin = new Float64Array(N / 2), win = new Float64Array(N);
   for (let i = 0; i < N; i++) { let r = 0; for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b); rev[i] = r; }
   for (let i = 0; i < N / 2; i++) { cos[i] = Math.cos(-2 * Math.PI * i / N); sin[i] = Math.sin(-2 * Math.PI * i / N); }
+  // the twiddles of each stage from size 4 up, one after another (stage of half-size h: from h - 2 on)
+  const tc = new Float64Array(N), ts = new Float64Array(N);
+  for (let h = 2, o = 0; h < N; h <<= 1) for (let j = 0; j < h; j++, o++) { tc[o] = cos[j * (N / 2 / h)]; ts[o] = sin[j * (N / 2 / h)]; }
   let wsum = 0; for (let i = 0; i < N; i++) { win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N); wsum += win[i]; }
-  p = { N, rev, cos, sin, win, wsum, re: new Float64Array(N), im: new Float64Array(N) };
+  p = { N, rev, tc, ts, win, wsum, re: new Float64Array(N), im: new Float64Array(N) };
   FFTS.set(N, p);
   return p;
 }
 // Power spectrum (N/2+1 bins) of x[at .. at+N) (zero padded), Hann windowed, scaled so a full-scale sine's bin ~ 0.25*... (relative use only)
 function powerSpectrum(x, at, N, out) {
-  const p = fftPlan(N), { rev, cos, sin, win, re, im } = p;
-  for (let i = 0; i < N; i++) { const k = at + i, v = k >= 0 && k < x.length ? x[k] * win[i] : 0; re[rev[i]] = v; im[rev[i]] = 0; }
-  for (let size = 2; size <= N; size <<= 1) {
-    const half = size >> 1, step = N / size;
-    for (let s = 0; s < N; s += size) {
-      for (let j = 0, t = 0; j < half; j++, t += step) {
-        const a = s + j, b = a + half, wr = cos[t], wi = sin[t];
-        const xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr;
-        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+  const p = fftPlan(N), { rev, tc, ts, win, re, im } = p;
+  for (let i = 0; i < N; i++) { const k = at + i, v = k >= 0 && k < x.length ? x[k] * win[i] : 0; re[rev[i]] = v; }
+  im.fill(0);
+  for (let a = 0; a < N; a += 2) { const u = re[a], v = re[a + 1]; re[a] = u + v; re[a + 1] = u - v; } // (size 2: all real)
+  for (let half = 2; half < N; half <<= 1) {
+    for (let s = 0; s < N; s += 2 * half) {
+      for (let a = s, t = half - 2; a < s + half; a++, t++) {
+        const b = a + half, wr = tc[t], wi = ts[t], rb = re[b], ib = im[b], ra = re[a], ia = im[a];
+        const xr = rb * wr - ib * wi, xi = rb * wi + ib * wr;
+        re[b] = ra - xr; im[b] = ia - xi; re[a] = ra + xr; im[a] = ia + xi;
       }
     }
   }

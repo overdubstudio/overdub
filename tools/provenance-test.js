@@ -21,10 +21,12 @@ const INST = '/*MARK-PROVI*/({ poly: 4, create({ sr }) { return { voice() { let 
 const FX = '/*MARK-PROVF*/({ create() { return { process(L, R, n) { for (let i = 0; i < n; i++) { L[i] *= 0.5; R[i] *= 0.5; } } }; } })';
 const song = demoProject();
 song.title = 'Held Over';
-// (the first two bars of three tracks: the exports render every one of them)
+// (the first bar of three tracks: the exports render every one of them)
 const fireflies = song.tracks.find((t) => t.inserts.concat({ device: t.instrument?.device }).some((x) => /^claude\./.test(x.device || '')) && !/^(Keys|Hook)$/.test(t.name));
 song.tracks = song.tracks.filter((t) => /^(Keys|Hook)$/.test(t.name) || t === fireflies);
-for (const t of song.tracks) t.clips = t.clips.slice(0, 1).map((c) => ({ ...c, start: 0, length: Math.min(8, c.length) }));
+for (const t of song.tracks) t.clips = t.clips.slice(0, 1).map((c) => ({ ...c, start: 0, length: Math.min(4, c.length) }));
+for (const id of Object.keys(song.devices)) if (id !== fireflies.instrument.device) delete song.devices[id];
+for (const t of song.tracks) t.inserts = [];
 song.tracks.find((t) => t.name === 'Keys').instrument = { device: 'sam.tin-whistle', params: {} };
 song.tracks.find((t) => t.name === 'Hook').inserts = [{ id: 'fx_half01', device: 'sam.half-measure', on: true, params: {}, by: 'you' }];
 song.devices['sam.tin-whistle'] = { id: 'sam.tin-whistle', name: 'Tin Whistle', kind: 'instrument', cat: 'synth', params: [], kernel: INST, by: 'you', version: 1 };

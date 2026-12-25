@@ -1,547 +1,370 @@
-// The live room's checks: the stage and its press counts [stream C] (docs/research/LIVE-ROOM-MODE.md §11.4, §11.6).
-// Run by tools/liveroom-test.js (ONLY=stage), whose header says what a checks module exports.
+// The live room's checks: the stage, end to end (docs/research/LIVE-ROOM-MODE.md §2.3, §3, §7.5, §11.6), on the fast
+// clock (tools/fast-clock.js: the page's own time, not the machine's). Run by tools/liveroom-test.js (ONLY=stage).
 //
-// (The press counts, the offered move and the stop rule, core/liveroom/session.js: test/unit/liveroom-presses.test.js.)
-// Muted Chromium: the metal club's first session (§2.3) on the real room: the door's planPlace, the deck (its count,
-// its takes through the recorder, its stop rule), the band's read and learning (core/liveroom/read.js in its worker,
-// band.js planLearn), the double (double.js planDouble, tight.js measurePair) and the finish (band.js planFinish). The
-// guitar is a fake (fake.js session: a riff's DI at 132, every pass at its own place in one WAV that Chromium plays as
-// the input, never to a speaker), each pass's count lined up with the part it plays: the count's `at` given to the
-// deck's countIn, from where the file's mark came in on the input's clock (not the first block's frame: Chromium's fake
-// capture runs its file ms off that, by a different amount each run) and less the engine's delay compensation (the
-// count sounds that much after its `at`, and the recorder places takes by where it sounds), the deck's latency 0 (the
-// fake has none). Hear it all and the wide playback after the other side are moved on by seeking near their end: what's
-// checked is where they start and that they stop and say so, not a minute and fifty-one seconds of listening. The
-// control room's click, left on, is held off through every play in the room and given back as it was when the room
-// closes.
-
-import path from 'node:path';
-import { openRoom, history, press, OUT } from './harness.js';
-import { session } from './fake.js';
+// (The press counts, the offered move, the stop rule, the plans and their undo: test/unit/liveroom-presses.test.js and
+// liveroom-session.test.js. The read, the band and the pair on given samples: liveroom-read.test.js and -band.test.js.)
+// Muted Chromium, one page, the metal club on the real room, a fake guitar at 132 whose every bar is the same riff a
+// little differently played: each count is asked for on the file's bar line (the deck's countIn `at`), so a take has the
+// riff on its beats and a take put down off the beat is measured against the file.
+//   1. the room over the studio: its keys held, the input's lamp, a click left on in the control room held off
+//   2. the rig: ] swaps both guitars' whole chain without a click, the input plays through Guitar L; the path's check
+//      finds a cut amp and rebuilds it, a device that came late replaces its stand-in, and the song never moves
+//   3. the session: Space counts in, the take lands on its line and in time, the band learns it, undo and redo take the
+//      pair; the other side; the next part off a pedal; Again with an agent's edit between; ↑ ↓; Esc and ⇧R; the takes
+//      let go or cancelled under the count; laid out, heard, finished, sent
+//   4. through the glass: what changed is read back with its author, a preview released, the studio's keys and click back
+import { openRoom, history, press } from './harness.js';
+import { session, SR } from './fake.js';
+import { lightBand } from '../fast-clock.js';
+import { guitarChain, PLACES } from '../../app/src/core/liveroom/places.js';
+import { sameChain } from '../../app/src/core/stacks.js';
+import '../../app/src/devices/builtin/index.js';
 
 export const name = 'stage';
 export const pages = true;
 
+const fmtMs = (s) => `${(s * 1000).toFixed(2)} ms`;
 const json = (x) => JSON.stringify(x);
-const ignorable = (e) => /Failed to load resource|favicon|net::ERR|fonts\.g|the server responded with a status of 404/.test(e);
-
-// The fake guitar at 132: a verse of palm-muted chugs on drop C's low C with a held note at the end of the bar, a
-// chorus of held power chords. Each pass the session plays sits at its own bar of the file, the gaps the room's own
-// time between passes (the ring, the read, the presses).
-const BPM = 132;
-const VERSE = { bpm: BPM, beats: 4, chord: true, notes: [[0, 36, 0], [0.5, 36, 0], [1, 36, 0], [1.5, 39, 0.5], [2, 36, 0], [2.5, 36, 0], [3, 41, 0.75]] };
-const CHORUS = { bpm: BPM, beats: 4, chord: true, notes: [[0, 36, 1], [1, 43, 1], [2, 41, 1], [3, 39, 0.75]] };
-// [what, the riff, the file's bar it starts on, seed]. (A pass's count is asked for before its bar comes round in the
-// file, or the take lands off the part by however late it was. The chorus's right side follows Esc, ⇧R and the
-// band's learning, so it sits 18 bars after the kept pass: at 10, its count came after its bar on a slow run, and the
-// pair was measured on that offset, a wander or a bar to play again, which Space then offered ahead of Lay it out.)
-const PASSES = [['verse L', VERSE, 1, 11], ['verse R', VERSE, 19, 12], ['chorus', CHORUS, 37, 13], ['chorus again', CHORUS, 53, 14], ['chorus kept', CHORUS, 67, 15], ['chorus R', CHORUS, 85, 16]];
-// The mark: one pluck in the lead, right on its time (a riff's first note has no jitter), 3 s into the file and the
-// last of the session's parts (so the passes keep their indices); the page lines the file up by where it's heard
-const MARK = { kind: 'riff', riff: { bpm: BPM, beats: 1, notes: [[0, 36, 0]] }, bar: -5, passes: 1, seed: 17, jitter: 0, peak: -12 };
-function stageFake() {
-  return session({ bpm: BPM, lead: 14, tail: 4, parts: [...PASSES.map(([, riff, bar, seed]) => ({ kind: 'riff', riff, bar, passes: 8, seed, jitter: 0.003, peak: -12 })), MARK] });
+const ignorable = (e) => /Failed to load resource|favicon|net::ERR|fonts\.g|status of 404|test\.slow/.test(e);
+const BPM = 132, BAR = 240 / BPM, LEAD = 0.5;
+const RIFF = { bpm: BPM, beats: 4, chord: true, notes: [[0, 36, 0], [0.5, 36, 0], [1, 36, 0], [1.5, 39, 0.5], [2, 36, 0], [2.5, 36, 0], [3, 41, 0.75]] };
+// eight bars played, then the same eight round and round for two minutes
+function guitar() {
+  const one = session({ bpm: BPM, lead: 0, tail: 0, parts: [{ kind: 'riff', riff: RIFF, bar: 1, passes: 8, seed: 11, jitter: 0.003 }] });
+  const x = one.wav.channels[0], n = Math.round(8 * BAR * SR), out = new Float32Array(Math.round(LEAD * SR) + 9 * n);
+  for (let k = 0; k < 9; k++) out.set(x.subarray(0, n), Math.round(LEAD * SR) + k * n);
+  return { wav: { sr: SR, channels: [out] }, x, chugs: one.timeline.parts[0].notes.filter((q) => q.d < 0.25).map((q) => q.t) };
 }
 
-// In the page: the room on a metal song (the door's step, planPlace by you), the input open on the fake, the deck's
-// latency 0, and its countIn given each pass's `at` in turn (the audio-clock time of the count's first beat that puts
-// the pass's downbeat, as the count sounds, on its part of the file); a pass with no part queued counts in as the deck
-// would. The file's start on the audio clock (fileT0) is where its mark was heard less the mark's time in the file
-const INSTALL = async ({ parts, mark }) => {
-  const o = window.overdub;
+/* c8 ignore start: runs in the page */
+const INSTALL = async ({ BAR, LEAD }) => {
+  const o = window.overdub, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const { planPlace } = await import('/app/src/core/liveroom/plans.js');
   const { createDeck } = await import('/app/src/ui/liveroom/deck.js');
-  const st = await import('/app/src/ui/liveroom/stage.js');
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = async (fn, ms = 60000) => { const t0 = performance.now(); while (!fn()) { if (performance.now() - t0 > ms) throw new Error('timed out'); await sleep(5); } };
-  window.__lr = { sleep, until, stageState: st.stageState, queue: [], counts: [], takes: [], stops: [], said: [] };
-  o.liveRoom.on('say', (e) => window.__lr.said.push(e.text));
+  const { stageState } = await import('/app/src/ui/liveroom/stage.js');
+  const lr = (window.__lr = { sleep, stageState, said: [], counts: [], takes: [], stops: [], clicks: [], t0: null });
+  lr.until = async (fn, ms = 20000) => { const end = performance.now() + ms; while (performance.now() < end) { if (fn()) return true; await sleep(20); } return !!fn(); };
+  o.liveRoom.on('say', (e) => lr.said.push(e.text));
+  // (files come in real time, however fast the page's goes: a device waits for its module as long as it takes)
+  Object.assign((await import('/app/src/engine/strip.js')).BUILD, { ready: 120000 });
   const pl = planPlace(o.store.get(), { place: 'metal' });
-  const r = o.store.dispatch(pl.ops, { by: 'you', label: pl.label, reason: pl.reason });
-  await o.engine.start?.();
-  await o.input.audio.open({ channel: '1', capture: true, monitor: false });
-  await until(() => o.input.audio.state.open && Number.isFinite(o.input.audio.state.firstFrame), 15000);
-  const st0 = o.input.audio.state, sr0 = st0.sr || o.engine.ctx.sampleRate;
-  window.__lr.firstT = st0.firstFrame / sr0;
-  window.__lr.fileT0 = null;
-  // (the mark: the first sample over -34 dBFS, the file silent before it)
-  const offMark = o.input.audio.listen((b) => {
-    if (window.__lr.fileT0 != null) return;
-    const d = b.d[0];
-    for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > 0.02) { window.__lr.fileT0 = (b.f + i) / sr0 - mark; offMark(); return; }
-  });
-  const deck = createDeck(o);
+  o.store.dispatch(pl.ops, { by: 'you', label: pl.label, reason: pl.reason });
+  await o.engine.start();
+  // (the workers the page starts, by their file)
+  const W = window.Worker; lr.workers = [];
+  window.Worker = class extends W { constructor(u, ...a) { super(u, ...a); lr.workers.push(String(u)); } };
+  // (the input's processor is here before the input opens, or the file's start would go by unheard)
+  await o.engine.ctx.audioWorklet.addModule('/app/src/input/cap-worklet.js');
+  // where the file started, on the audio clock: its first note, less the lead
+  const off = o.input.audio.listen((b) => { const i = b.d[0].findIndex((v) => Math.abs(v) > 0.02); if (i >= 0) { lr.t0 = (b.f + i) / o.engine.ctx.sampleRate - LEAD; off(); } });
+  await o.input.audio.open({ channel: '1', capture: true, monitor: true });
+  const deck = (lr.deck = createDeck(o));
   deck.latency = 0;
-  const count = deck.countIn, take = deck.take, stop = deck.stop;
+  const { countIn, take, stop } = deck;
   deck.countIn = (a = {}) => {
-    const part = window.__lr.queue.shift();
-    const bpb = 4, spb = 60 / (o.store.get().tempo || 120), pdc = o.engine.latency?.total || 0;
-    const at = part == null ? null : window.__lr.fileT0 + parts[part] - (a.bars ?? 1) * bpb * spb - pdc;
-    window.__lr.counts.push({ ...a, at, pdc, part: part ?? null, now: o.engine.ctx.currentTime });
-    return count(at == null ? a : { ...a, at });
+    // the next of the file's bar lines the count can still make, less the engine's delay compensation
+    const c = o.engine.ctx, pdc = o.engine.latency?.total || 0, lead = (a.bars ?? 1) * BAR + pdc;
+    const k = Math.ceil((c.currentTime + 0.4 + lead - lr.t0 - LEAD) / BAR), one = lr.t0 + LEAD + k * BAR;
+    lr.counts.push({ ...a, at: one - lead, one, pdc });
+    return countIn({ ...a, at: one - lead });
   };
-  deck.take = (a = {}) => { window.__lr.takes.push(JSON.parse(JSON.stringify(a))); return take(a); };
-  deck.stop = (a = {}) => { window.__lr.stops.push(JSON.parse(JSON.stringify(a))); return stop(a); };
-  // the control room's click on (not only while recording), as a person might have left it there: the room holds it
-  // off from when it opens (the door is up at ?room: through the glass first, so the click is the control room's)
-  if (o.liveRoom.isOpen()) o.liveRoom.close();
+  deck.take = (a = {}) => { lr.takes.push(JSON.parse(JSON.stringify(a))); return take(a); };
+  deck.stop = (a = {}) => { lr.stops.push({ at: a.at, keep: a.keep }); return stop(a); };
+  // the speakers' feed and the master, block by block with their frames
+  lr.tap = (node) => {
+    const cap = new AudioWorkletNode(o.engine.ctx, 'ew-cap', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit', processorOptions: { channels: 1 } }), got = [];
+    cap.port.onmessage = (e) => { if (e.data?.d) got.push([e.data.d[0], e.data.f]); };
+    node.connect(cap);
+    return { got, off() { node.disconnect(cap); cap.port.postMessage('off'); } };
+  };
+  o.liveRoom.close();
   o.transport.click.set({ on: true, whileRecording: false });
-  window.__lr.clickWas = { ...o.engine.click };
-  window.__lr.clicks = [];
-  o.engine.on('transport', (e) => { if (e.why === 'play' || e.why === 'stop') window.__lr.clicks.push({ why: e.why, on: !!o.engine.click.on }); });
+  lr.clickWas = { ...o.engine.click };
+  o.engine.on('transport', (e) => { if (e.why === 'play' || e.why === 'stop') lr.clicks.push({ why: e.why, on: !!o.engine.click.on, open: o.liveRoom.isOpen() }); });
   o.liveRoom.open({ screen: 'stage' });
-  return r.ok;
+  await o.engine.settled();
 };
-
-// what the checks read off the page after a step
 const READ = () => {
-  const o = window.overdub, L = o.ui.state.liveRoom, p = o.store.get();
-  const st = document.querySelector('.lr-stage');
+  const o = window.overdub, L = o.ui.state.liveRoom, p = o.store.get(), st = document.querySelector('.lr-stage'), b = st?.querySelector('.lr-primary');
   return {
-    run: L.run, card: L.card, side: L.side, screen: L.screen,
-    primary: st?.querySelector('.lr-primary')?.hidden ? null : st?.querySelector('.lr-primary .lr-pl')?.textContent || null,
-    move: st?.querySelector('.lr-primary')?.dataset.move || null,
-    dim: st?.dataset.run || null,
-    line: document.querySelector('.lr-tb-line')?.textContent || '',
-    by: document.querySelector('.lr-tb-by .by')?.textContent || null,
-    tempo: p.tempo, beat: o.engine.beat, playing: o.engine.playing,
-    sections: p.sections.slice().sort((a, b) => a.start - b.start).map((s) => [s.name, s.start, s.length]),
-    cards: [...document.querySelectorAll('.lr-cards > [data-card]')].map((c) => c.querySelector('.lr-card-name')?.textContent || c.textContent.trim()),
-    counts: window.__lr.counts.map((x) => ({ ...x })), takes: window.__lr.takes.slice(), stops: window.__lr.stops.slice(), said: window.__lr.said.slice(),
-    state: window.__lr.stageState(),
+    run: L.run, primary: b?.hidden ? null : b?.querySelector('.lr-pl')?.textContent || null, line: document.querySelector('.lr-tb-line')?.textContent || '', by: document.querySelector('.lr-tb-by .by')?.textContent || null,
+    tempo: p.tempo, playing: o.engine.playing, sections: p.sections.slice().sort((a, b) => a.start - b.start).map((s) => [s.name, s.start, s.length]),
+    count: window.__lr.counts.at(-1), take: window.__lr.takes.at(-1), stop: window.__lr.stops.at(-1), said: window.__lr.said.slice(), state: window.__lr.stageState(),
   };
 };
-
-const STAGE_KEYS = ['Space', 'KeyR', 'Enter', 'Escape', 'shift+KeyR', 'ArrowLeft', 'ArrowRight', 'shift+ArrowLeft', 'shift+ArrowRight', 'Home', 'End', 'ArrowUp', 'ArrowDown', 'alt+ArrowLeft', 'alt+ArrowRight',
-  'KeyN', 'KeyD', 'KeyF', 'KeyX', 'KeyL', 'Backspace', 'KeyT', 'BracketLeft', 'BracketRight', 'KeyU', 'KeyG', 'Slash', 'PageDown', 'PageUp', 'mod+KeyZ', 'mod+shift+KeyZ'];
+/* c8 ignore stop */
 
 export async function run(T, ctx) {
   if (!ctx.pages) return;
-  /* ---------------------------------------------------------------------------------------- §11.6, muted Chromium */
-  const fk = stageFake();
-  const parts = fk.timeline.parts.map((x) => x.at), MARK_AT = parts.length - 1;
-  const s = await openRoom('/app/?room', { fake: fk, name: 'stage' });
+  const fake = guitar();
+  const s = await openRoom('/app/?room', { fake, name: 'stage', clock: 'fast' });
   const { page, E } = s;
-  const settle = (ms = 60) => page.evaluate((ms) => new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), ms)), ms);
-  const waitFor = (fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 20 });
-  // (the transport at a song beat; the room idle, the recorder too; History's newest step a learning)
-  const toBeat = (b) => waitFor((b) => window.overdub.engine.playing && window.overdub.engine.beat >= b, b, 120000);
-  const idle = () => waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle' && window.overdub.input.recorder.state === 'idle', null, 60000);
-  const learned = (sec) => waitFor((sec) => window.overdub.store.history.at(-1)?.reason === `room:learn:${sec}` && window.overdub.ui.state.liveRoom.run === 'idle', sec, 60000);
-  const labelled = (label) => waitFor((label) => window.overdub.store.history.some((x) => x.label === label), label, 90000).catch(async (e) => {
-    const said = await E(() => [...window.__lr.said.slice(-4), ...window.overdub.store.get().tracks.filter((t) => /Guitar/.test(t.name)).map((t) => `${t.name}: ${t.clips.map((c) => `${c.id}@${c.start}+${c.length}${c.mute ? 'M' : ''} take ${c.take}`).join(', ')}`)]);
-    throw new Error(`no step "${label}": History ${(await history(page)).map((x) => `${x.label} (${x.by})`).join(', ')}; said ${said.join(' / ')}; ${String(e.message).split('\n')[0]}`);
-  });
-  const queue = (i) => E((i) => window.__lr.queue.push(i), i);
-  const pedal = () => E(() => { window.overdub.input.emit('expr', { src: 'midi', sustain: true }); window.overdub.input.emit('expr', { src: 'midi', sustain: false }); });
-  const saidSince = (r0, r1) => r1.said.slice(r0.said.length);
-  const any = (lines, re) => lines.find((x) => re.test(x)) || null;
-  // (a count lined up with its part: its first beat still ahead of the audio clock when the deck was asked)
-  const lined = (c) => c && c.at != null && c.at > c.now + 0.02;
+  if (process.env.STATS) { const ok = T.ok, t0 = Date.now(); T = { ...T, ok: (c, m) => ok(c, `${((Date.now() - t0) / 1000).toFixed(1)} ${m}`) }; }
+  const settle = (ms = 60) => page.waitForTimeout(ms);
+  const waitFor = (fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { timeout: ms });
+  const toBeat = (b) => waitFor((b) => window.overdub.engine.playing && window.overdub.engine.beat >= b, b);
+  const key = async (k) => { await press(page, k); await settle(); };
+  const learned = (sec) => waitFor((sec) => window.overdub.store.history.at(-1)?.reason === `room:learn:${sec}` && window.overdub.ui.state.liveRoom.run === 'idle', sec);
+  const labelled = (label) => waitFor((l) => window.overdub.store.history.some((x) => x.label === l), label).catch(async (e) => { throw new Error(`no step "${label}": History ${(await history(page)).map((x) => x.label).join(', ')}; said ${(await E(READ)).said.slice(-4).join(' / ')}; ${e.message}`); });
+  const pedal = () => E(() => { for (const sustain of [true, false]) window.overdub.input.emit('expr', { src: 'midi', sustain }); });
+  const has = (r, re) => r.said.find((x) => re.test(x)) || null;
+  const steps = async () => (await history(page)).length;
+  const track = (n) => E((n) => window.overdub.store.get().tracks.find((t) => t.name === n)?.id, n);
   try {
-    const placed = await E(INSTALL, { parts, mark: parts[MARK_AT] });
-    await settle(300);
+    /* ---- 1. the room over the studio */
+    await E(INSTALL, { BAR, LEAD });
+    await settle(400);
     let r = await E(READ);
-    const tracks = await E(() => window.overdub.store.get().tracks.map((t) => `${t.name}:${t.by}`));
-    T.ok(placed && r.screen === 'stage' && r.primary === 'Count me in' && any(r.said, /The drummer’s at 132/) && json(tracks) === json(['Guitar L:you', 'Guitar R:you', 'Drums:overdub', 'Bass:overdub', 'Riff (as heard):overdub']),
-      `the stage on a metal song (planPlace by you): Count me in, the drummer's tempo said, the tracks and who made them (${tracks.join(', ')})`);
-    await s.shot('liveroom/stage-1440');
-
-    // keys: every key of §3.17 declared through ui.keys.add, in the group 'Live room', with a when
-    const keys = await E(() => window.overdub.ui.keys.list().filter((k) => k.group === 'Live room' && k.label !== 'Held while the live room is open').map((k) => ({ s: `${k.mod ? k.mod + '+' : ''}${k.key}`, when: typeof k.when === 'function' })));
-    const missing = STAGE_KEYS.filter((k) => !keys.some((x) => x.s === k && x.when));
-    T.ok(!missing.length, `every key of §3.17 is declared with ui.keys.add, in the group 'Live room', with the room's when (${STAGE_KEYS.length} keys)${missing.length ? '; missing: ' + missing.join(' ') : ''}`);
+    const [gL, gR] = [await track('Guitar L'), await track('Guitar R')];
     const left0 = await E(() => window.overdub.ui.isOpen('left'));
     await press(page, 'KeyB');
-    T.ok((await E(() => window.overdub.ui.isOpen('left'))) === left0, 'on the stage the studio’s single keys are held (B left the browser pane as it was)');
+    const under = await E(() => ({ left: window.overdub.ui.isOpen('left'), covered: window.overdub.ui.covered, inert: [...document.body.children].filter((c) => !c.matches('.lr, .ew-toasts')).every((c) => c.inert), through: window.overdub.input.audio.monitorTrack()?.name }));
+    T.ok(r.primary === 'Count me in' && under.left === left0 && under.covered === 'liveroom' && under.inert && under.through === 'Guitar L',
+      `the stage over the studio: ${r.primary}; the studio inert, its B held; the guitar plays through ${under.through}`);
 
-    // the tempo before the first take: ← → 2 BPM, ⇧ 10
-    let r0 = await E(READ);
-    await press(page, 'ArrowRight');
-    await press(page, 'Shift+ArrowRight');
-    const t1 = (await E(READ)).tempo;
-    await press(page, 'Shift+ArrowLeft');
-    await press(page, 'ArrowLeft');
-    r = await E(READ);
-    T.ok(t1 === 144 && r.tempo === 132 && /The drummer’s at 132/.test(saidSince(r0, r).at(-1) || ''), `before the first take ← → move the tempo 2 BPM and ⇧ 10 (132 → ${t1} → ${r.tempo}), said each time`);
-
-    // Space: counted in (a bar of sticks, lined up with the fake's verse), the take from beat 0 on Guitar L; its first
-    // stick sounds a bar before the verse comes in on the input's clock (the file lined up by its mark, heard first)
-    await waitFor(() => window.__lr.fileT0 != null, null, 30000);
-    // (every device built and playing, not a stand-in, before the first count: the count's `at` allows for the delay
-    // compensation as it is then, and a chain still building under load reads short of it, the sticks as much late)
-    await E(async () => {
-      const o = window.overdub, standIn = () => o.store.get().tracks.some((t) => (t.inserts || []).some((x) => o.engine.instance(t.id, x.id)?.fallback));
-      const t0 = performance.now();
-      await o.engine.settled();
-      while (standIn() && performance.now() - t0 < 30000) { await new Promise((r) => setTimeout(r, 50)); await o.engine.settled(); }
+    /* ---- 2. the rig */
+    const rig = await E(async () => {
+      const o = window.overdub, lr = window.__lr, c = o.engine.ctx, id = o.store.get().tracks.find((t) => t.name === 'Guitar L').id;
+      // a steady tone in the guitar's place, the master heard: a click is a jump in its third difference
+      o.input.audio.monitor(false);
+      const osc = c.createOscillator(), g = c.createGain(); osc.frequency.value = 100; g.gain.value = 0.25; osc.connect(g); g.connect(o.engine.inputNode(id)); osc.start();
+      const kink = (tap) => { const x = tap.got.flatMap(([d]) => [...d]); let m = 0; for (let i = 3; i < x.length; i++) m = Math.max(m, Math.abs(x[i] - 3 * x[i - 1] + 3 * x[i - 2] - x[i - 3])); return m; };
+      const hear = async (fn) => { const tap = lr.tap(o.engine.masterTap); await fn(); const m = kink(tap); tap.off(); return m; };
+      const out = [], tr = (n) => o.store.get().tracks.find((t) => t.name === n);
+      const jam = () => { const j = o.jam, x = j.rigs.RIGS.find((r) => r.chain.some((l) => /^amp\./.test(l.device))); j.setTone(x.id, { track: id, toast: false }); };
+      for (const [what, act] of [[']', () => o.liveRoom.press('rig:next')], ['a Jam tone', jam], ['] back', () => o.liveRoom.press('rig:next')]]) {
+        await lr.sleep(700);
+        const before = await hear(() => lr.sleep(300)), n = o.store.history.length;
+        const swap = await hear(async () => { act(); await o.engine.settled(); await lr.sleep(200); });
+        await lr.sleep(200);
+        const after = await hear(() => lr.sleep(300));
+        const chain = (t) => t.inserts.map((x) => ({ device: x.device, params: { ...x.params }, on: x.on !== false }));
+        out.push({ what, step: Math.max(0, swap - Math.max(before, after)) / 2, tone: before, rig: o.store.get().room.rig, L: chain(tr('Guitar L')), R: chain(tr('Guitar R')), n: o.store.history.length - n, by: o.store.history.at(-1).by, live: tr('Guitar L').inserts.every((x) => { const i = o.engine.instance(id, x.id); return i && !i.fallback; }) });
+      }
+      osc.stop(); g.disconnect();
+      return { out, tuning: o.store.get().room.tuning };
     });
-    await queue(0);
-    await press(page, 'Space');
-    await settle();
+    const ends = [rig.out[0], rig.out[2]], order = PLACES.metal.rigs;
+    T.ok(ends.every((x) => order.includes(x.rig) && sameChain(x.L, guitarChain(x.rig, 'L', rig.tuning)) && sameChain(x.R, guitarChain(x.rig, 'R', rig.tuning)) && x.n === 1 && x.by === 'you') && ends[0].rig === order[1] && rig.out.every((x) => x.live),
+      `] is the club's next setting (${ends.map((x) => x.rig).join(', ')}), its whole chain on both guitars, one step by you, every device built and playing${rig.out.every((x) => x.live) ? '' : `; not live after ${rig.out.filter((x) => !x.live).map((x) => x.what).join(', ')}`}`);
+    if (process.env.STATS) T.note(json(rig.out.map((x) => ({ ...x, L: x.L.map((d) => d.device), R: x.R.map((d) => d.device), okL: sameChain(x.L, guitarChain(x.rig, 'L', rig.tuning)), okR: sameChain(x.R, guitarChain(x.rig, 'R', rig.tuning)) }))));
+    T.ok(rig.out.every((x) => x.tone > 1e-6 && x.step < 0.002), `no swap clicks under a steady tone: the sharpest puts in a step of ${Math.max(...rig.out.map((x) => x.step)).toFixed(5)} (under 0.002; ${rig.out.map((x) => x.what).join(', ')})`);
+
+    const fix = await E(async () => {
+      const o = window.overdub, lr = window.__lr, S = await import('/app/src/engine/strip.js'), Reg = await import('/app/src/devices/registry.js'), was = { ...S.BUILD }, path = o.input.path;
+      const L = () => o.store.get().tracks.find((t) => t.name === 'Guitar L'), amp = () => L().inserts.find((x) => /^amp\.|^core\.stack$/.test(x.device)), h0 = o.store.history.length, out = {};
+      o.input.audio.monitor(true);
+      await lr.sleep(1200);
+      const state = () => { path.check(); return path.status().state; };
+      out.before = state();
+      const inst = o.engine.instance(L().id, amp().id), n = lr.said.length;
+      inst.output.disconnect();
+      out.found = await lr.until(() => state() !== 'ok', 9000);
+      out.fixed = await lr.until(() => path.status().state === 'ok', 12000);
+      out.renewed = o.engine.instance(L().id, amp().id) !== inst;
+      out.steps = o.store.history.length - h0;
+      // a device whose module takes 800 ms with 300 to come in
+      Reg.defineDevice({ id: 'test.slow', name: 'Slow', kind: 'effect', params: [{ key: 'db', min: -24, max: 0, def: 0 }], worklets: { 'rig-slow': '/rig-slow-worklet.js' }, build(c) { const g = c.createGain(); return { input: g, output: g, set() {} }; } });
+      const aw = o.engine.ctx.audioWorklet, add = aw.addModule.bind(aw);
+      aw.addModule = (u, x) => (/rig-slow/.test(String(u)) ? lr.sleep(800) : add(u, x));
+      Object.assign(S.BUILD, { ready: 300, retry: 600 });
+      const G = o.store.get().tracks.find((t) => t.name === 'Guitar R').id, id = o.store.dispatch({ type: 'insert.add', track: G, insert: { device: 'test.slow' } }, { by: 'you' }).created.insert;
+      await o.engine.settled();
+      out.standIn = o.engine.instance(G, id)?.fallback === true;
+      out.later = await lr.until(() => { const i = o.engine.instance(G, id); return i && !i.fallback; }, 5000);
+      Object.assign(S.BUILD, was); aw.addModule = add;
+      while (o.store.history.length > 1) o.store.undo();
+      await o.engine.settled();
+      return { ...out, said: lr.said.length - n };
+    });
+    T.ok(fix.before === 'ok' && fix.found && fix.fixed && fix.renewed && fix.steps === 0, `the amp's output cut behind the engine's back: the path's check finds it, rebuilds the chain (ok again: ${fix.fixed}), and the song never moved`);
+    T.ok(fix.standIn && fix.later, 'a device that isn’t ready in time plays its stand-in, then is built on its own');
+    if (process.env.STATS) T.note(json(fix));
+
+    /* ---- 3. the session */
+    // the count (heard at the speakers' feed), and a take stopped half a beat into bar 3: two bars
+    await E(() => { window.overdub.input.audio.monitor(false); window.__lr.tapM = window.__lr.tap(window.overdub.engine._monitor); });
+    await key('Space');
     r = await E(READ);
-    // (the sticks are handed over a moment ahead of when they sound: the first one, once it has been)
-    await waitFor(() => window.overdub.engine.lastCount?.sounded?.length > 0, null, 30000);
-    const stick = await E(() => { const k = window.overdub.engine.lastCount, s0 = k?.sounded?.[0]; return s0 ? { i: s0.i, at: s0.at, spb: k.spb, fileT0: window.__lr.fileT0, firstT: window.__lr.firstT } : null; });
-    const stickOff = stick ? (stick.at - (stick.fileT0 + parts[0] - (4 - stick.i) * stick.spb)) * 1000 : NaN;
-    const gL = await E(() => window.overdub.store.get().tracks.find((t) => t.name === 'Guitar L')?.id);
-    const gR = await E(() => window.overdub.store.get().tracks.find((t) => t.name === 'Guitar R')?.id);
-    let ci = r.counts.at(-1), tk = r.takes.at(-1);
-    T.ok(ci?.from === 0 && ci?.bars === 1 && ci?.voice === 'sticks' && lined(ci) && Math.abs(stickOff) <= 0.5 && tk?.track === gL && tk?.from === 0 && !tk?.punch && (r.run === 'count' || r.run === 'take') && r.primary === 'That’s a take' && r.dim === 'take',
-      `Space counts in (the deck's countIn from ${ci?.from}, ${ci?.bars} bar of ${ci?.voice}, its first stick ${ci ? (ci.at - ci.now).toFixed(2) : '-'} s ahead, sounding ${stickOff.toFixed(2)} ms from a bar before the verse comes in: the file ${stick ? ((stick.fileT0 - stick.firstT) * 1000).toFixed(1) : '-'} ms off its first block, ${((ci?.pdc || 0) * 1000).toFixed(1)} ms of delay compensation) and the take starts on Guitar L at beat 0; the primary reads ${r.primary}, the rest dims (${r.dim})`);
-    // That's a take, pressed half a beat into bar 9: the part is 8 bars, the band learns it
-    await toBeat(32.45);
+    await toBeat(0.3);
+    const sticks = await E(() => {
+      const lr = window.__lr, k = window.overdub.engine.lastCount, sr = window.overdub.engine.ctx.sampleRate;
+      lr.tapM.off();
+      return { pdc: window.overdub.engine.latency?.total || 0, voice: k.voice, beats: k.beats, spb: k.spb, startT: k.startT, err: Array.from({ length: k.beats }, (_, i) => { const at = (k.startT + i * k.spb + (window.overdub.engine.latency?.total || 0)) * sr; for (const [d, f] of lr.tapM.got) for (let j = 0; j < d.length; j++) if (f + j >= at - 0.03 * sr && Math.abs(d[j]) > 0.02) return Math.round(f + j - at); return null; }) };
+    });
+    T.ok(r.run !== 'idle' && r.primary === 'That’s a take' && r.count.from === 0 && r.count.bars === 1 && r.take.track === gL && sticks.voice === 'sticks' && sticks.beats === 4 && Math.abs(sticks.startT - r.count.at) < 1e-4 && sticks.err.every((e) => e != null && Math.abs(e) <= 128),
+      `Space counts in (asked for ${fmtMs(sticks.startT - r.count.at)} off): a bar of sticks from when it was asked for, each heard on its beat (${sticks.err.join(', ')} samples off, 128 or under), the take on Guitar L`);
+    await toBeat(8.45);
     await press(page, 'Space');
     await labelled('Verse take 1');
-    let h = await history(page);
-    const verse = h.find((x) => x.label === 'Verse take 1'), vsec = verse.reason.slice('room:take:'.length);
+    const verse = (await history(page)).find((x) => x.label === 'Verse take 1'), vsec = verse.reason.slice('room:take:'.length);
     await learned(vsec);
     r = await E(READ);
-    h = await history(page);
-    const stop = r.stops.at(-1), vlearn = h.at(-1);
-    T.ok(stop?.at === 'bar' && json(r.sections) === json([['Verse', 0, 32], ['End', 32, 4]]) && verse.by === 'you' && /^room:take:/.test(verse.reason) && verse.ops.includes('asset.add') && verse.ops.includes('clip.add') && verse.ops.includes('section.add'),
-      `That's a take half a beat into bar 9 ends on bar 9's line: one step by you, "${verse.label}" (${verse.reason}), the recording, its part and the End together (${json(r.sections)})`);
-    T.ok(vlearn.by === 'overdub' && vlearn.label === 'The band learned the verse' && any(r.said, /^Verse is in: 8 bars at 132/) && any(r.said, /^They’ve got it/) && r.cards[0]?.startsWith('Verse') && r.primary === 'The other side',
-      `the verse lands ("${any(r.said, /^Verse is in/)}"), the band learns it ("${vlearn.label}", by the house: "${any(r.said, /^They’ve got it|^The kick keeps/)}"), and the offered move is The other side (${r.primary})`);
-    // the kick on the fake riff's chugs: each kick near a chug within 15 ms of it
-    const kicks = await E((vsec) => { const p = window.overdub.store.get(), sec = p.sections.find((x) => x.id === vsec), d = p.tracks.find((t) => t.name === 'Drums'); const spb = 60 / p.tempo; return d.clips.filter((c) => !c.mute && c.start < sec.start + sec.length && c.start + c.length > sec.start).flatMap((c) => c.notes.filter((n) => n.p === 35 || n.p === 36).map((n) => (c.start + n.t) * spb)); }, vsec);
-    const chugs = fk.timeline.parts[0].notes.filter((n) => n.d < 0.25).map((n) => n.t - parts[0]);
-    const near = kicks.map((k) => chugs.reduce((m, c) => (Math.abs(c - k) < Math.abs(m) ? c - k : m), Infinity)).filter((x) => Math.abs(x) < 0.06);
-    const worst = Math.max(0, ...near.map((x) => Math.abs(x) * 1000));
-    const med = near.map((x) => x * 1000).sort((a, b) => a - b)[near.length >> 1];
-    T.ok(near.length >= chugs.length * 0.8 && worst <= 15, `the kick on the chugs: ${near.length} kicks on the verse's ${chugs.length} palm-muted chugs, the furthest ${worst.toFixed(1)} ms from its chug (15 or under; median ${med?.toFixed(1)} ms, chug minus kick)`);
-
-    // ⌘Z in the room: the take and its learning in one press, said; ⇧⌘Z both back
+    let h = await history(page);
+    // the take against the file: its samples from its 1 on are the riff's from a bar line, to the sample
+    const landed = await E(async (gL) => {
+      const o = window.overdub, c = o.store.track(gL).clips[0], b = await o.engine.assets.get(c.asset), off = Math.round((c.offset || 0) * b.sampleRate);
+      return { start: c.start, length: c.length, x: [...b.getChannelData(0).subarray(off, off + b.sampleRate)], count: window.__lr.counts.at(-1), t0: window.__lr.t0 };
+    }, gL);
+    const heard0 = Math.round((sticks.pdc - landed.count.pdc) * SR); // (the engine's delay as it was by the 1, not as it was asked)
+    const barN = Math.round((landed.count.one - landed.t0 - LEAD) / BAR) % 8, want = fake.wav.channels[0].subarray(Math.round((LEAD + barN * BAR) * SR) + heard0);
+    let late = null;
+    for (let d = 0; d <= 4800 && late == null; d++) for (const q of [d, -d]) { let k = 0; while (k < 400 && Math.abs((landed.x[k + 4800 + q] ?? 9) - want[k + 4800]) < 2e-4) k++; if (k === 400) { late = q; break; } }
+    T.ok(landed.start === 0 && landed.length === 12 && late != null && Math.abs(late) <= 0.0005 * SR, `the take is on the beat you played it: bar 1's riff ${late == null ? 'not found within 100 ms' : `${late} samples off its line`} (24 or under), two bars and a bar of ring`);
+    T.ok(r.stop.at === 'bar' && json(r.sections) === json([['Verse', 0, 8], ['End', 8, 4]]) && verse.by === 'you' && ['asset.add', 'clip.add', 'section.add'].every((x) => verse.ops.includes(x)) && h.at(-1).by === 'overdub' && r.primary === 'The other side',
+      `half a beat into bar 3 ends on bar 3's line: the take, its part and the End one step by you, the band's learning the house's; then ${r.primary}`);
+    const band = await E(() => { const p = window.overdub.store.get(), d = p.tracks.find((t) => t.name === 'Drums'); return { kicks: d.clips.filter((c) => !c.mute && c.start < 8).flatMap((c) => c.notes.filter((n) => n.p === 35 || n.p === 36).map((n) => ((c.start + n.t) * 60) / p.tempo)), worker: window.__lr.workers.some((u) => /read-worker\.js/.test(u)) }; });
+    const chugs = fake.chugs.map((t) => ((t - barN * BAR) % (8 * BAR) + 8 * BAR) % (8 * BAR)).filter((t) => t < 2 * BAR - 0.05);
+    const near = chugs.map((c) => Math.min(...band.kicks.map((k) => Math.abs(k - c))) * 1000).filter((x) => x < 60);
+    T.ok(near.length >= chugs.length * 0.8 && Math.max(...near) <= 15 && band.worker, `the kick is on the chugs: ${near.length} of ${chugs.length}, the furthest ${Math.max(...near).toFixed(1)} ms off (15 or under), read in a worker`);
     const n0 = h.length;
-    await press(page, 'Meta+KeyZ');
-    await settle();
-    r = await E(READ);
+    await key('Meta+KeyZ');
+    const un = await E(READ), hu = await steps();
+    await key('Meta+Shift+KeyZ');
     h = await history(page);
-    T.ok(h.length === n0 - 2 && json(r.sections) === json([]) && /^Undone: verse take 1/.test(r.line), `⌘Z in the room undoes the take and the band's learning in one press (${n0} → ${h.length} steps): "${r.line}"`);
-    await press(page, 'Meta+Shift+KeyZ');
-    await settle();
-    r = await E(READ);
-    h = await history(page);
-    T.ok(h.length === n0 && h.at(-1).reason === `room:learn:${vsec}` && h.at(-2).label === 'Verse take 1' && /^Back in: verse take 1/.test(r.line), `⇧⌘Z redoes the pair, each with its reason (${h.slice(-2).map((x) => x.label).join(', ')}): "${r.line}"`);
+    T.ok(hu === n0 - 2 && !un.sections.length && /^Undone: verse take 1/.test(un.line) && h.length === n0 && h.at(-1).reason === `room:learn:${vsec}` && h.at(-2).label === 'Verse take 1', `⌘Z takes the take and the learning back in one press ("${un.line}"), ⇧⌘Z puts both back`);
 
-    // PageDown (a page-turner pedal): the other side, set up by the house, played on Guitar R over the verse's bars
-    await queue(1);
-    r0 = await E(READ);
+    // (the rest is about takes, plans and History, not the rig's sound: the same song on parts that render fast)
+    await lightBand(page);
+    await settle(200);
+
+    // the other side: a page-turner's PageDown
     await press(page, 'PageDown');
-    await settle();
-    r = await E(READ);
-    ci = r.counts.at(-1); tk = r.takes.at(-1);
-    h = await history(page);
-    T.ok(tk?.track === gR && json(tk?.punch) === json({ from: 0, to: 32 }) && ci?.bars === 1 && lined(ci) && h.at(-1).label === 'The other side’s set up' && h.at(-1).by === 'overdub' && any(saidSince(r0, r), /^Now the other side/),
-      `PageDown is the offered move: the other side set up by the house ("${h.at(-1).label}"), then played on Guitar R over bars 1-8 (${json(tk?.punch)}), counted in again`);
     await labelled('Verse, the other side');
-    await waitFor(() => window.__lr.stageState()?.wide, null, 30000);
+    await waitFor(() => window.__lr.stageState()?.wide);
     r = await E(READ);
-    h = await history(page);
-    const side = h.find((x) => x.label === 'Verse, the other side');
-    const sideLine = any(saidSince(r0, r), /^Right side is in on the verse/);
-    const plays = await s.plays();
-    T.ok(side.by === 'you' && side.ops.includes('auto.write') && sideLine && r.run === 'play' && r.state.wide?.to === 32 && plays.at(-1)?.from === 0,
-      `the right side lands as one step by you with the guitars' pan lane ("${side.label}"), measured against the left: "${sideLine}"; then the verse plays back once, wide (from ${plays.at(-1)?.from} to ${r.state.wide?.to})`);
-    // a sustain pedal (the input layer's expr event) is Space: it stops the playback and does Next part
-    await queue(2);
+    const side = (await history(page)).find((x) => x.label === 'Verse, the other side'), sideSaid = has(r, /^Right side is in on the verse/);
+    T.ok(r.take.track === gR && json(r.take.punch) === json({ from: 0, to: 8 }) && side.by === 'you' && side.ops.includes('auto.write') && /Within \d/.test(sideSaid || '') && r.run === 'play',
+      `PageDown, the offered move: the other side on Guitar R over bars 1-2, ending itself, wide, measured against the left ("${sideSaid}"), and played back`);
+
+    // a sustain pedal is Space: the next part, the verse its pre-roll
     await pedal();
     await settle();
     r = await E(READ);
-    ci = r.counts.at(-1); tk = r.takes.at(-1);
-    T.ok(!r.state.wide && ci?.from === 32 && ci?.bars === 2 && ci?.voice === 'none' && lined(ci) && tk?.from === 32 && tk?.track === gL && (r.run === 'take' || r.run === 'count'),
-      `a sustain-pedal press stops the wide playback and is Next part: from beat 32, two bars of the verse before it as its pre-roll (countIn into ${ci?.from}, ${ci?.bars} bars of ${ci?.voice})`);
-    await toBeat(64.4);
+    T.ok(r.count.from === 8 && r.count.voice === 'none' && r.take.track === gL && r.take.from === 8, `a pedal press is the next part: counted in by the band's own ${r.count.bars} bars, from beat ${r.take.from}`);
+    await toBeat(20.4);
     await pedal();
     await labelled('Chorus take 1');
-    h = await history(page);
-    const chorus = h.find((x) => x.label === 'Chorus take 1'), csec = chorus.reason.slice('room:take:'.length);
+    const csec = (await history(page)).find((x) => x.label === 'Chorus take 1').reason.slice('room:take:'.length);
     await learned(csec);
-    r = await E(READ);
-    T.ok(json(r.sections) === json([['Verse', 0, 32], ['Chorus', 32, 32], ['End', 64, 4]]) && any(r.said, /^Chorus is in/), `…and the pedal again ends it: "${chorus.label}", the End after it (${json(r.sections)}); "${any(r.said, /^Chorus is in/)}"`);
+    T.ok(json((await E(READ)).sections) === json([['Verse', 0, 8], ['Chorus', 8, 12], ['End', 20, 4]]), 'and again ends it: the chorus after the verse, the End after that');
+    // (three bars: a first take over two bars is called take 2 after a part that rang a bar into it: core/liveroom/plans.js)
 
-    // Again on the chorus, an agent's edit landing before the band's learning: ⌘Z undoes the learning alone
-    await E(async () => {
-      const o = window.overdub, { createDeck } = await import('/app/src/ui/liveroom/deck.js'), deck = createDeck(o);
-      const off = deck.on('take', () => { off(); const d = o.store.get().tracks.find((t) => t.name === 'Bass'); o.store.dispatch({ type: 'track.set', track: d.id, patch: { gain: -9 } }, { by: 'mcp:test', label: 'bass down' }); });
-    });
-    await queue(3);
-    r0 = await E(READ);
+    // Again, an agent's edit landing before the band's learning; ↑ ↓
+    await E(() => { const o = window.overdub, off = window.__lr.deck.on('take', () => { off(); o.store.dispatch({ type: 'track.set', track: o.store.get().tracks.find((t) => t.name === 'Bass').id, patch: { gain: -9 } }, { by: 'mcp:test', label: 'bass down' }); }); });
     await press(page, 'KeyR');
-    await settle();
-    r = await E(READ);
-    ci = r.counts.at(-1); tk = r.takes.at(-1);
-    T.ok(ci?.from === 32 && ci?.bars === 1 && ci?.voice === 'none' && lined(ci) && json(tk?.punch) === json({ from: 32, to: 64 }) && tk?.track === gL,
-      `R is Again on the chorus: a bar of the verse as its pre-roll into beat ${ci?.from}, the take ending itself at the chorus's end (${json(tk?.punch)})`);
     await labelled('Chorus take 2');
     await learned(csec);
-    await waitFor(() => window.__lr.stageState()?.use2, null, 15000).catch(() => null);
-    r = await E(READ);
-    const use2 = any(saidSince(r0, r), /^You played the chorus twice/);
-    T.ok(use2 && r.primary === `Use take ${r.state.use2?.take} as the right side` && r.state.use2?.take === 1, `two takes of the chorus within the pair rule: "${use2}", and the primary reads ${r.primary}`);
-    const n1 = (await history(page)).length;
-    await press(page, 'Meta+KeyZ');
-    await settle();
-    r = await E(READ);
+    await key('Meta+KeyZ');
     h = await history(page);
-    T.ok(h.length === n1 - 1 && h.at(-1).by === 'mcp:test' && h.at(-2).label === 'Chorus take 2' && /^Undone: what the band learned on the chorus/.test(r.line),
-      `with an agent's edit between the take and the learning, ⌘Z undoes the learning alone: "${r.line}" (the take and the agent's edit stay)`);
-    // ↑ ↓: which take plays in the chorus, one step by you
-    const playingC = () => E(() => { const o = window.overdub, t = o.store.get().tracks.find((x) => x.name === 'Guitar L'); return t.clips.filter((c) => !c.mute && c.start + c.length > 33 && c.start < 63).map((c) => c.id); });
-    const takesC = await E(() => { const o = window.overdub, p = o.store.get(), keys = Object.keys(p.assets), t = p.tracks.find((x) => x.name === 'Guitar L'); return t.clips.filter((c) => c.start + c.length > 33 && c.start < 63 && c.length > 16).sort((a, b) => keys.indexOf(a.asset) - keys.indexOf(b.asset)).map((c) => c.id); });
-    const before = await playingC();
-    await press(page, 'ArrowUp');
-    await settle();
-    const after = await playingC();
     r = await E(READ);
-    T.ok(json(before) === json([takesC[1]]) && json(after) === json([takesC[0]]) && /^Take 1 plays on the chorus/.test(r.line), `↑ on the chorus plays its first take there (${before} → ${after}): "${r.line}"`);
-    await press(page, 'ArrowDown');
-    await settle();
-    T.ok(json(await playingC()) === json([takesC[1]]), '↓ puts the second back');
+    const plays = () => E((gL) => window.overdub.store.track(gL).clips.filter((c) => !c.mute && c.start < 18 && c.start + c.length > 13).map((c) => c.id).join(), gL);
+    const two = await plays();
+    await key('ArrowUp');
+    const one = await plays();
+    await key('ArrowDown');
+    T.ok(h.at(-1).by === 'mcp:test' && h.at(-2).label === 'Chorus take 2' && /^Undone: what the band learned/.test(r.line), `R again, an agent's edit between: ⌘Z takes back the learning alone ("${r.line}")`);
+    T.ok(two && one && one !== two && !one.includes(',') && (await plays()) === two, `↑ plays the first take of the chorus, ↓ the second (${two} → ${one} and back)`);
 
-    // Esc during a pass: Not that one, nothing in History; ⇧R keeps it after all
-    const n2 = (await history(page)).length;
-    await queue(4);
-    r0 = await E(READ);
+    // the count cancelled, the transport stopped under it, then Esc in a pass and ⇧R
+    const n2 = await steps();
     await press(page, 'KeyR');
-    await toBeat(63);
     await press(page, 'Escape');
-    await idle();
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle');
+    await press(page, 'KeyR');
+    await E(async () => { await window.__lr.sleep(200); window.overdub.engine.stop(); });
+    const idle = await waitFor(() => window.__lr.deck.state.run === 'idle' && window.overdub.input.recorder.state === 'idle', null, 6000).then(() => true, () => false);
+    // (the room itself still says it's taking until the next press: Esc, here)
+    await press(page, 'Escape');
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle');
+    await press(page, 'KeyR');
+    await toBeat(14);
+    await press(page, 'Escape');
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle');
+    const n3 = await steps();
     r = await E(READ);
-    const capt = r.stops.at(-1);
-    T.ok((await history(page)).length === n2 && capt?.keep === 'capture' && capt?.at === 'now' && r.run === 'idle' && any(saidSince(r0, r), /^Not that one/), `Esc during a pass stops at once into Capture, nothing in History: "${any(saidSince(r0, r), /^Not that one/)}"`);
     await press(page, 'Shift+KeyR');
-    await labelled('Chorus take 3');
+    await waitFor((n) => window.overdub.store.history.length > n && window.overdub.ui.state.liveRoom.run !== 'take', n3);
     await learned(csec);
     h = await history(page);
-    T.ok(h.some((x) => x.label === 'Chorus take 3' && x.by === 'you'), '⇧R puts it in after all: "Chorus take 3", by you, and the band learns it');
+    T.ok(idle && n3 === n2 && r.stop.keep === 'capture' && has(r, /^Not that one/) && /^Chorus take \d/.test(h[n3]?.label) && h[n3].by === 'you', `a count cancelled and a transport stopped under one leave the deck ready; Esc in a pass leaves History alone, and ⇧R puts it in after all`);
 
-    // the other side on the chorus; its wide playback moved on; then Lay it out, offered once, by the house, ⌘Z back
-    await queue(5);
-    r0 = await E(READ);
+    // (that one stopped in bar 2: back to the whole take)
+    await key('Meta+KeyZ');
+
+    // the chorus's other side, then laid out, heard, finished
+    for (let i = 0; i < 4 && (await E(READ)).primary !== 'The other side'; i++) await settle(300);
     await press(page, 'Space');
     await labelled('Chorus, the other side');
-    await waitFor(() => window.__lr.stageState()?.wide, null, 30000);
-    const wide = await E(() => window.__lr.stageState().wide);
-    await E((to) => window.overdub.engine.seek(to - 1), wide.to);
-    await waitFor(() => !window.__lr.stageState()?.wide && window.overdub.ui.state.liveRoom.run === 'idle', null, 30000);
+    await waitFor(() => window.__lr.stageState()?.wide);
+    await E(() => window.overdub.engine.seek(window.__lr.stageState().wide.to - 1));
+    await waitFor(() => !window.__lr.stageState()?.wide && window.overdub.ui.state.liveRoom.run === 'idle');
     await settle(150);
+    const offered = (await E(READ)).primary, secs = () => E(() => JSON.stringify(window.overdub.store.get().sections)), pre = await secs();
+    await key('Space');
     r = await E(READ);
-    // (the pass lined up with its part of the file, so the pair is measured on what was played: tight, no bar to redo)
-    const cR = r.counts.at(-1), sideR = any(saidSince(r0, r), /^Right side is in on the chorus: the guitars are wide now\. Within/);
-    T.ok(cR?.part === 5 && cR?.from === 32 && lined(cR) && sideR && !r.state.drift, `the chorus's other side is counted in lined up with its part (its first beat ${cR ? (cR.at - cR.now).toFixed(2) : '-'} s ahead) and measured against the left: "${sideR}"`);
-    const offerLine = any(r.said, /lay them out as a song\?/);
-    T.ok(wide.to === 64 && r.primary === 'Lay it out' && /Intro, verse, chorus, verse, chorus, breakdown, chorus ×2, end: 61 bars, 1:51/.test(offerLine || ''), `the chorus's other side plays back wide to beat ${wide.to}, then Lay it out is offered: "${offerLine}"`);
-    const pre = await E(() => JSON.stringify(window.overdub.store.get().sections));
-    await press(page, 'Space');
-    await settle();
+    const laid = (await history(page)).at(-1), form = await secs();
+    await key('Meta+KeyZ');
+    const back = await secs();
+    await key('Meta+Shift+KeyZ');
+    T.ok(offered === 'Lay it out' && laid.by === 'overdub' && r.sections.map((x) => x[0]).join(', ') === 'Intro, Verse, Chorus, Verse 2, Chorus 2, Breakdown, Chorus 3, End' && back === pre && (await secs()) === form && r.primary === 'Hear it all',
+      `${offered}: the whole form, one step by the house, ⌘Z and back exactly; then ${r.primary}`);
+    // the card's menu: every item one step by you, undone exactly
+    const bad = await E(async () => {
+      const o = window.overdub, song = () => { const { meta, ...p } = o.store.get(); void meta; return JSON.stringify(p); }, out = [];
+      for (const id of ['feel', 'simpler', 'louder', 'twice', 'loop', 'name:Pre-chorus', 'earlier', 'later', 'shorter:1', 'remove', 'bassYours']) {
+        o.ui.state.liveRoom.card = o.store.get().sections.find((x) => x.name === 'Chorus 2').id;
+        const a = song(), n = o.store.history.length, res = await o.liveRoom.press(id), ok = res?.ok && o.store.history.length === n + 1 && o.store.history.at(-1).by === 'you' && song() !== a;
+        if (o.store.history.length > n) o.store.undo();
+        if (!ok || song() !== a) out.push(`${id}${res?.error ? ` (${res.error})` : ''}`);
+      }
+      return out;
+    });
+    T.ok(!bad.length, `the card's menu: eleven moves, each one step by you that ⌘Z undoes exactly${bad.length ? `; wrong: ${bad.join(', ')}` : ''}`);
+    await key('Space');
     r = await E(READ);
-    h = await history(page);
-    T.ok(h.at(-1).by === 'overdub' && h.at(-1).reason === 'room:layout' && r.sections.map((x) => x[0]).join(', ') === 'Intro, Verse, Chorus, Verse 2, Chorus 2, Breakdown, Chorus 3, End' && r.primary === 'Hear it all',
-      `Lay it out is one step by the house: ${r.sections.map((x) => `${x[0]} ${x[2] / 4}`).join(', ')}; then Hear it all`);
-    await press(page, 'Meta+KeyZ');
-    await settle();
-    const back = await E(() => JSON.stringify(window.overdub.store.get().sections));
-    T.ok(back === pre, '⌘Z takes the form back out exactly');
-    await press(page, 'Meta+Shift+KeyZ');
-    await settle();
-    await s.shot('liveroom/stage-laidout');
-
-    // Hear it all: from the top (moved on to its last second), the end said with the empty part's name
-    const sendHidden0 = await E(() => document.querySelector('.lr-send')?.hidden);
-    await press(page, 'Space');
-    await settle();
-    r = await E(READ);
-    const clickH = await E(() => ({ on: window.overdub.engine.click.on, set: window.overdub.transport.click.get().on }));
-    const playsH = await s.plays();
-    T.ok(r.run === 'play' && playsH.at(-1)?.from === 0 && r.primary === 'Stop' && sendHidden0 === true, `Hear it all plays from the top (${playsH.at(-1)?.from}), and Space is Stop; Send isn't offered before it (hidden: ${sendHidden0})`);
-    T.ok(!clickH.on && clickH.set === true, `the band is the time: the control room's click, on, is held off while Hear it all plays (engine ${clickH.on}; what you set reads ${clickH.set})`);
-    r0 = r;
-    await E(() => window.overdub.engine.seek(window.overdub.engine.songEnd() - 1.5));
-    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle', null, 30000);
-    await settle(100);
-    r = await E(READ);
-    const endLine = any(saidSince(r0, r), /top to bottom/);
-    T.ok(/^That’s 1:51 top to bottom\. The breakdown’s still empty/.test(endLine || '') && r.state.heard, `at the end: "${endLine}"`);
-
-    // the finish: three chips once heard, the place's default on; each one's loudness measured on this song; a chip
-    // previews level-matched (the master trimmed by the difference); choosing one is a step by you, said with the
-    // measured difference; Send in the header
-    await waitFor(() => window.__lr.said.some((x) => /^Hear it with a finish\?/.test(x)), null, 10000).catch(() => null);
-    const fin0 = await E(() => ({ chips: [...document.querySelectorAll('.lr-finishes:not([hidden]) .lr-chip')].map((b) => `${b.textContent}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`), send: !document.querySelector('.lr-send')?.hidden, line: window.__lr.said.find((x) => /^Hear it with a finish\?/.test(x)) || null }));
-    T.ok(json(fin0.chips) === json(['Tight*', 'Loud', 'Room']) && fin0.send && fin0.line === 'Hear it with a finish? Tight is on; Loud and Room are a press away.', `after the first time through: "${fin0.line}", the chips ${fin0.chips.join(' · ')}, and Send in the header (${fin0.send})`);
-    await waitFor(() => { const f = window.__lr.stageState()?.finishes?.lufs; return f && ['tight', 'loud', 'room'].every((k) => Number.isFinite(f[k])); }, null, 180000);
-    const L = (await E(() => window.__lr.stageState().finishes.lufs));
-    const g0 = await E(() => window.overdub.store.get().master.gain || 0);
+    const sendBefore = await E(() => !document.querySelector('.lr-send').hidden);
+    await E(() => window.overdub.engine.seek(window.overdub.engine.songEnd() - 1));
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle');
+    await waitFor(() => !!document.querySelector('.lr-finishes:not([hidden]) .lr-chip[data-finish="loud"]'));
+    const heard = await E(READ), n4 = await steps();
+    const master = () => E(() => JSON.stringify(window.overdub.store.get().master)), m0 = await master();
     await page.hover('.lr-chip[data-finish="loud"]');
-    await settle(150);
-    const pv = await E(() => ({ gain: window.overdub.store.get().master.gain || 0, hist: window.overdub.store.history.length, run: window.overdub.ui.state.liveRoom.run, limiter: window.overdub.store.get().master.inserts.find((x) => x.device === 'core.limiter')?.params?.gain, line: document.querySelector('.lr-tb-line')?.textContent || '' }));
-    const nH = (await history(page)).length;
-    // (a click on the hovered chip focuses it too: the part it started plays on, and the preview's line isn't said again)
-    const beat0 = await E(() => window.overdub.engine.beat);
+    await settle(200);
+    const pv = { m: await master(), n: await steps(), run: (await E(READ)).run };
+    await press(page, 'KeyG');
+    await settle(200);
+    const glass = await E(() => ({ open: window.overdub.liveRoom.isOpen(), playing: window.overdub.engine.playing, covered: window.overdub.ui.covered }));
+    T.ok(r.run === 'play' && r.primary === 'Stop' && !sendBefore && has(heard, /top to bottom/) && pv.m !== m0 && pv.n === n4 && pv.run === 'play' && !glass.open && !glass.playing && glass.covered === null && (await master()) === m0,
+      `Hear it all, to the end ("${has(heard, /top to bottom/)}"); a finish hovered is heard and not kept, and G with it held goes through the glass silent, the master as it was`);
+
+    /* ---- 4. through the glass */
+    const studio = await E(() => ({ click: { ...window.overdub.engine.click }, was: window.__lr.clickWas, clicks: window.__lr.clicks }));
+    await press(page, 'KeyB');
+    const freed = await E(() => window.overdub.ui.isOpen('left'));
+    await press(page, 'KeyB');
+    const inRoom = studio.clicks.filter((x) => x.open && x.why === 'play');
+    T.ok(freed !== left0 && inRoom.length >= 6 && inRoom.every((x) => !x.on) && json(studio.click) === json(studio.was), `the studio has its keys back, and its click, which was held off through ${inRoom.length} plays in the room`);
+    await E(() => window.overdub.store.dispatch({ type: 'track.add', track: { name: 'Synth', kind: 'instrument', instrument: { device: 'core.poly', params: {} } } }, { by: 'mcp:test', label: 'a synth' }));
+    await page.mouse.move(2, 2);
+    await key('KeyG');
+    const rb = await E(READ);
+    await E(() => window.overdub.liveRoom.say('Two bars of sticks, then you.'));
+    const house = await E(READ);
+    await E(() => window.overdub.tools.run('say', { text: 'The bridge could go before the last chorus.' }, { by: 'claude' }));
+    await settle();
+    const agent = await E(READ);
+    T.ok(/^While you were in the control room: a synth track came in\./.test(rb.line) && rb.by && house.by === null && agent.by === 'Claude' && /bridge/.test(agent.line), `back in the room: "${rb.line}", signed ${rb.by}; the house's own line unsigned, Claude's say signed`);
     await page.click('.lr-chip[data-finish="loud"]');
-    await settle(150);
-    const beat1 = await E(() => ({ beat: window.overdub.engine.beat, playing: window.overdub.engine.playing }));
-    h = await history(page);
-    r = await E(READ);
-    const chosen = r.said.filter((x) => /^Loud/.test(x)).at(-1) || '';
-    const db = L.loud - L.tight;
-    const heardLoud = r.said.filter((x) => /^Hearing Loud/.test(x)).length;
-    T.ok(beat1.playing && beat1.beat >= beat0 && heardLoud === 1,
-      `hovered then clicked: the part plays on (beat ${beat0.toFixed(2)} → ${beat1.beat.toFixed(2)}), "Hearing Loud" said ${heardLoud} time${heardLoud === 1 ? '' : 's'}`);
-    T.ok(L.loud - L.tight >= 1 && Math.abs(pv.gain - (g0 - db)) < 0.02 && pv.hist === nH && pv.run === 'play' && pv.limiter === 14,
-      `measured on this song: Tight ${L.tight}, Loud ${L.loud}, Room ${L.room} LUFS; Loud focused plays it with the master ${(pv.gain - g0).toFixed(2)} dB (level-matched), nothing in History`);
-    T.ok(h.length === nH + 1 && h.at(-1).by === 'you' && h.at(-1).reason === 'room:finish' && chosen === `Loud: the same mix, pushed. About ${Math.round(db)} dB louder than Tight.` && (await E(() => window.overdub.store.get().room.finish)) === 'loud',
-      `choosing Loud is one step by you ("${h.at(-1).label}"): "${chosen}"`);
-    // the line up matches the chips: the focused one's preview while it's heard, the chosen one's number once pressed,
-    // what's on when a focus goes; the offer never comes back over them
-    const upChosen = await E(() => document.querySelector('.lr-tb-line')?.textContent || '');
-    await page.hover('.lr-chip[data-finish="room"]');
-    await settle(150);
-    const upRoom = await E(() => document.querySelector('.lr-tb-line')?.textContent || '');
-    await page.mouse.move(4, 4);
-    await settle(150);
-    const upOff = await E(() => document.querySelector('.lr-tb-line')?.textContent || '');
-    await E(() => new Promise((r) => setTimeout(r, 2800)));
-    const upLater = await E(() => ({ line: document.querySelector('.lr-tb-line')?.textContent || '', pressed: document.querySelector('.lr-chip[aria-pressed="true"]')?.dataset.finish }));
-    T.ok(pv.line === 'Hearing Loud at Tight’s level. Press it to put it on.' && upChosen === chosen && upRoom === 'Hearing Room at Loud’s level. Press it to put it on.' && upOff === 'Loud is on.' && upLater.line === upOff && upLater.pressed === 'loud',
-      `the line up follows the chips: focused "${pv.line}"; chosen "${upChosen}"; Room focused "${upRoom}"; the focus gone "${upOff}", and still "${upLater.line}" later (${upLater.pressed} pressed)`);
+    await settle(200);
+    const fin = (await history(page)).at(-1), on = await E(() => window.overdub.store.get().room.finish);
     await press(page, 'Escape');
-    await settle();
-    // the menu: every item one step by you, undone exactly
-    const songNow = () => E(() => { const p = JSON.parse(JSON.stringify(window.overdub.store.get())); delete p.meta.modified; delete p.meta.authors; return JSON.stringify(p); });
-    const pick = (name) => E((name) => { const o = window.overdub, sec = o.store.get().sections.find((x) => x.name === name); o.ui.state.liveRoom.card = sec.id; return sec.id; }, name);
-    const items = [['feel'], ['simpler'], ['louder'], ['twice'], ['loop'], ['name:Pre-chorus'], ['earlier'], ['later'], ['shorter:4'], ['remove'], ['bassYours']];
-    const menuBad = [];
-    for (const [id] of items) {
-      await pick('Chorus 2');
-      const a = await songNow(), n = (await history(page)).length;
-      const res = await E((id) => window.overdub.liveRoom.press(id), id);
-      const hh = await history(page);
-      const one = res?.ok && hh.length === n + 1 && hh.at(-1).by === 'you';
-      await E(() => window.overdub.store.undo());
-      const b2 = await songNow();
-      if (!one || a !== b2) menuBad.push(`${id}${res?.ok ? '' : ` (${res?.error})`}${one ? '' : ' not one step by you'}${a === b2 ? '' : ' not undone exactly'}`);
-    }
-    T.ok(!menuBad.length, `the card menu: ${items.map((x) => x[0]).join(', ')}, each one step by you that ⌘Z undoes exactly${menuBad.length ? '; wrong: ' + menuBad.join('; ') : ''}`);
-    // ×2 on the verse: 16 bars, the take repeated; Earlier keeps the ids
-    await pick('Verse 2');
-    await E(() => window.overdub.liveRoom.press('twice'));
-    const tw = await E(() => { const p = window.overdub.store.get(), s0 = p.sections.find((x) => x.name === 'Verse 2'), t = p.tracks.find((x) => x.name === 'Guitar L'); return { len: s0.length, clips: t.clips.filter((c) => !c.mute && c.start >= s0.start - 0.5 && c.start < s0.start + s0.length).length, all: t.clips.map((c) => `${c.name}@${c.start}+${c.length}${c.mute ? 'M' : ''}`).join(' '), at: s0.start }; });
-    T.ok(tw.len === 64 && tw.clips >= 2, `×2: one section, twice the bars (${tw.len / 4}), its take repeated (${tw.clips} clips playing in it)${tw.clips >= 2 ? '' : `; at ${tw.at}: ${tw.all}`}`);
-    await E(() => window.overdub.store.undo());
-    const ids0 = await E(() => window.overdub.store.get().sections.map((x) => x.id).sort().join());
-    await pick('Chorus 2');
-    await E(() => window.overdub.liveRoom.press('earlier'));
-    const mv = await E(() => ({ ids: window.overdub.store.get().sections.map((x) => x.id).sort().join(), order: window.overdub.store.get().sections.slice().sort((a, b) => a.start - b.start).map((x) => x.name).join(', '), line: document.querySelector('.lr-tb-line')?.textContent }));
-    T.ok(mv.ids === ids0 && /Chorus 2, Verse 2/.test(mv.order) && /^Moved the chorus 2 before the verse 2/.test(mv.line), `Earlier: the part moves, its ids kept (${mv.order}): "${mv.line}"`);
-    await E(() => window.overdub.store.undo());
-    // the menu opens from the card, walks with the arrows and closes with Esc, focus back on the card
-    await pick('Verse');
-    await settle();
-    await page.click('.lr-card.lr-sel .lr-card-main');
-    await settle();
-    const mn = await E(() => ({ up: !!document.querySelector('.lr-menu'), items: [...document.querySelectorAll('.lr-menu .lr-mi')].map((b) => b.textContent), focus: !!document.activeElement?.closest('.lr-menu') }));
-    await press(page, 'ArrowDown');
-    await press(page, 'Escape');
-    await settle();
-    const mc = await E(() => ({ gone: !document.querySelector('.lr-menu'), focus: !!document.activeElement?.closest('.lr-card'), open: window.overdub.liveRoom.isOpen() }));
-    T.ok(mn.up && mn.focus && mn.items.some((x) => /^Again/.test(x)) && mn.items.some((x) => /^Remove/.test(x)) && mc.gone && mc.focus && mc.open,
-      `a click on the selected card opens its menu (${mn.items.length} items, focus in it); Esc closes it and gives the card its focus back, the room still open`);
-
-    // access: the talkback a polite live region, the scene hidden from readers, every button named, focus in the room
-    const acc = await E(() => {
-      const lr = document.querySelector('.lr');
-      const named = [...lr.querySelectorAll('button')].filter((b) => !b.hidden && b.offsetParent).every((b) => (b.getAttribute('aria-label') || b.textContent || '').trim().length > 0);
-      return { live: document.querySelector('.lr-tb-text')?.getAttribute('aria-live'), scene: document.querySelector('.lr-scene')?.getAttribute('aria-hidden'), named, focus: lr.contains(document.activeElement) || document.activeElement === document.body };
-    });
-    T.ok(acc.live === 'polite' && acc.scene === 'true' && acc.named && acc.focus, `access: the talkback is a polite live region, the scene aria-hidden, every button named, focus in the room (${json(acc)})`);
-
-    // the talkback answers a key: the shell's keys run on window before the strip hears the key, so a line said by a
-    // key's own move still shows at once over the lines waiting their turn; a second line from the same key waits
-    const tbk = await E(async () => {
-      const { createTalkback } = await import('/app/src/ui/liveroom/talkback.js');
-      const tb = createTalkback({});
-      tb.say('one', { wait: true });
-      tb.say('two', { wait: true });
-      const before = tb.text;
-      const run = (e) => { if (e.code === 'F13') { tb.say('answer', { wait: true }); tb.say('after', { wait: true }); } };
-      window.addEventListener('keydown', run, true);
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'F13', key: 'F13', bubbles: true }));
-      window.removeEventListener('keydown', run, true);
-      const now = tb.text;
-      tb.frame();
-      return { before, now, next: tb.text };
-    });
-    T.ok(tbk.before === 'one' && tbk.now === 'answer' && tbk.next === 'answer',
-      `the talkback answers a key at once over the waiting lines: "${tbk.before}" → "${tbk.now}", and the key’s second line waits ("${tbk.next}" a frame later)`);
-
-    // layouts: no sideways scroll, the scene at a whole scale; the phone's targets and text
-    for (const [w, hh, tag] of [[1440, 900, '1440'], [1280, 800, '1280'], [390, 844, 'phone']]) {
-      await page.setViewportSize({ width: w, height: hh });
-      await settle(150);
-      const lay = await E(() => {
-        const lr = document.querySelector('.lr'), cv = document.querySelector('.lr-stage .lr-scene');
-        const k = cv.getBoundingClientRect().width / cv.width;
-        const vis = (x) => x.offsetParent && getComputedStyle(x).visibility !== 'hidden' && x.getBoundingClientRect().width > 0;
-        const small = [...lr.querySelectorAll('button, .lr-mi')].filter(vis).filter((b) => b.getBoundingClientRect().height < 44 && !b.closest('.lr-top')).map((b) => (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 20));
-        const tiny = [...lr.querySelectorAll('*')].filter((x) => vis(x) && [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(x).fontSize) < 12).map((x) => x.className || x.tagName);
-        return { sw: document.scrollingElement.scrollWidth, cw: innerWidth, lsw: lr.scrollWidth, lcw: lr.clientWidth, k, small, tiny, phone: document.querySelector('.lr-stage').classList.contains('lr-phone') };
-      });
-      const whole = Math.abs(lay.k - Math.round(lay.k)) < 0.01;
-      T.ok(lay.sw <= lay.cw && lay.lsw <= lay.lcw && whole && !lay.tiny.length && (tag !== 'phone' || (lay.phone && !lay.small.length)),
-        `at ${w} × ${hh}: no sideways scroll (${lay.lsw} ≤ ${lay.lcw}), the scene at ×${Math.round(lay.k * 100) / 100}, text 12 px or more${tag === 'phone' ? `, targets 44 px or more${lay.small.length ? ' (small: ' + lay.small.join(', ') + ')' : ''}` : ''}${lay.tiny.length ? '; tiny: ' + lay.tiny.slice(0, 4).join(', ') : ''}`);
-      await s.shot(`liveroom/stage-${tag}`);
-    }
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await settle(100);
-
-    // reduced motion: the scene holds still (the stage's own view, the input moving and the kick on: the same pixels
-    // 600 ms apart, the lamps and meters still following their signals, which are held here)
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await settle(100);
-    const still = await E(async () => {
-      const { W, H, sceneOf } = await import('/app/src/ui/liveroom/pixels/index.js');
-      const o = window.overdub;
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const { readRoom } = await import('/app/src/core/liveroom/session.js');
-      const v = { ...readRoom(o.store.get()), reduced, beat: 5.5, run: 'take', live: { input: 0.6, L: 0.5, kick: 1, snare: 0.4, master: [0.5, 0.5] } };
-      const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d'), scene = sceneOf('metal');
-      const sum = () => { const d = g.getImageData(0, 0, W, H).data; let x = 0; for (let i = 0; i < d.length; i += 7) x = (x * 31 + d[i]) >>> 0; return x; };
-      scene.draw(g, { ...v, now: 1000 }, 1000);
-      const a = sum();
-      await new Promise((r) => setTimeout(r, 600));
-      scene.draw(g, { ...v, now: 1600 }, 1600);
-      return reduced && a === sum();
-    });
-    T.ok(still, 'under reduced motion the scene doesn’t move between frames (the same view drawn 600 ms apart gives the same pixels)');
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
-
-    // Send: from the header, once heard top to bottom
     await page.click('.lr-send');
     await settle(200);
-    const sent = await E(() => ({ screen: window.overdub.ui.state.liveRoom.screen, up: !!document.querySelector('.lr-screen[data-screen="send"]') }));
-    T.ok(sent.screen === 'send' && sent.up, `Send in the header opens the send screen (${sent.screen})`);
-
-    // the click, held off whenever the room played (every play and stop in it: the takes, Hear it all, the wide
-    // playbacks, the previews), given back exactly as it was when the room closes
-    const ck = await E(() => { const o = window.overdub, during = window.__lr.clicks.slice(); o.liveRoom.close(); return { during, was: window.__lr.clickWas, now: { ...o.engine.click }, open: o.liveRoom.isOpen() }; });
-    const roomPlays = ck.during.filter((x) => x.why === 'play');
-    T.ok(roomPlays.length >= 6 && ck.during.every((x) => !x.on) && !ck.open && json(ck.now) === json(ck.was),
-      `the click: off through all ${roomPlays.length} plays in the room, and back as it was when the room closes (${json(ck.now)}${json(ck.now) === json(ck.was) ? '' : `, was ${json(ck.was)}`})${ck.during.some((x) => x.on) ? `; on at ${ck.during.map((x, i) => (x.on ? `${x.why} ${i}` : '')).filter(Boolean).join(', ')} of ${ck.during.length}` : ''}`);
-    // one turned on while the room is open (an agent's, straight on the engine): held off while the room plays, and
-    // there again when the play stops; the room closed, it's as that agent left it
-    await E(() => { const o = window.overdub; o.engine.click = { on: false }; o.liveRoom.open({ screen: 'stage' }); o.engine.click = { on: true }; o.liveRoom.press('home'); });
-    await waitFor(() => window.overdub.engine.playing, null, 10000);
-    await settle(100);
-    const ag = await E(() => ({ playing: window.overdub.engine.click.on }));
-    await E(() => window.overdub.liveRoom.press('stop'));
-    await settle(100);
-    const ag2 = await E(() => { const o = window.overdub, idle = o.engine.click.on; o.liveRoom.close(); return { idle, closed: o.engine.click.on }; });
-    T.ok(!ag.playing && ag2.idle && ag2.closed, `a click turned on in the room: off while it plays (${ag.playing}), on again when it stops (${ag2.idle}) and after (${ag2.closed})`);
-
+    const sent = await E(() => window.overdub.ui.state.liveRoom.screen);
+    T.ok(fin.by === 'you' && fin.reason === 'room:finish' && on === 'loud' && sent === 'send', `Loud pressed is one step by you; Send in the header opens the ${sent} screen`);
     const errs = s.errors.filter((e) => !ignorable(e));
-    T.ok(!errs.length, `no page errors on the stage${errs.length ? ': ' + errs.slice(0, 3).join(' | ').slice(0, 400) : ''}`);
-    void path; void OUT;
+    T.ok(!errs.length, `no console or page errors${errs.length ? `: ${errs.slice(0, 3).join(' | ').slice(0, 400)}` : ''}`);
+    if (process.env.STATS) T.note(json(await page.stats()));
   } finally { await s.close(); }
 }

@@ -22,6 +22,8 @@
 // The Node sections (the commit plans, the pass map, the seam, where a take goes) are test/unit/record.test.js.
 //   node tools/record-test.js
 import { open, tally } from './pw.js';
+import { fast, lightBand } from './fast-clock.js';
+import { atOnce } from './liveroom/harness.js';
 import { snapGentle } from '../app/src/input/timing.js';
 import { phrase, render as renderVoice } from './hum-bench.js';
 
@@ -48,14 +50,30 @@ const MIC_SHIM = `(() => {
   };
 })();`;
 
-const { page, errors, close, shot } = await open('/app/', { query: 'demo', width: 1440, height: 900 });
-try {
+// The sections run side by side, each on a page of its own. The first is on the real clock: the count-in, three keys and
+// where they land against their own timeStamps, and a hum through the live input, so a latency of the machine's or the
+// path's shows. The rest are on the fast clock (tools/fast-clock.js): the same keys at the same beats, not waited for.
+const pageErrors = [];
+// the voices, made before any page is up: synthesis in Node would hold up the live section's keys
+const tempo = 92;   // Night Shift's
+const ph = phrase([{ m: 57, beats: 1 }, { m: 60, beats: 1 }, { m: 64, beats: 2 }], { tempo, style: 'hum', range: 'tenor', seed: 5 });
+const voice = renderVoice(ph, 48000);
+const lead = ph.notes[0].t0;    // seconds before the first note
+const sharp = phrase([{ m: 57, beats: 1 }, { m: 61, beats: 1 }, { m: 64, beats: 2 }], { tempo, style: 'hum', range: 'tenor', seed: 5 });
+const sv = renderVoice(sharp, 48000);
+
+async function desk(t, { real = false }, run) {
+  const s = await open('/app/', { query: 'demo', width: 1440, height: 900 });
+  const { page, errors, close, shot } = s;
+  try {
+  if (!real) await fast(s);
   await page.addInitScript(MIC_SHIM);
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+  if (!real) await lightBand(page);
   await page.evaluate(async () => { const app = window.overdub; await app.engine.start(); app.ui.setOpen?.('bottom', true); });
   const ids = await page.evaluate(() => Object.fromEntries(window.overdub.store.get().tracks.map((x) => [x.name, x.id])));
-  const tempo = await page.evaluate(() => window.overdub.store.get().tempo);
+  if ((await page.evaluate(() => window.overdub.store.get().tempo)) !== tempo) throw new Error('Night Shift is not at 92 bpm: the voices here are sung to it');
   const spbMs = 60000 / tempo;
   // keydown beats as the page saw them (the audible beat at the event's timeStamp)
   await page.evaluate(() => { window.__kd = []; window.addEventListener('keydown', (e) => { const en = window.overdub.engine; window.__kd.push({ code: e.code, beat: en.playing ? en.beatAt(e.timeStamp) : null }); }, true); });
@@ -76,9 +94,19 @@ try {
   const lastToast = () => page.evaluate(() => [...document.querySelectorAll('.ew-toast')].map((x) => x.textContent).pop() || '');
   const reset = () => page.evaluate(() => { const app = window.overdub; app.engine.stop(); while (app.store.canUndo()) app.store.undo(); });
 
-  /* ---- R at bar 5, with the count-in, musical typing on Keys */
   // (every note, where its key went down: Scale lock and the grid, on by default for the keys, are sketch-rec-test's)
   await page.evaluate(() => { const q = window.overdub.input.qwerty; q.setScaleLock(false); q.setQuantize(false); });
+  await run({ page, shot, ids, spbMs, beatNow, until, state, idle, tapKey, lastToast, reset });
+  } catch (e) {
+    t.ok(false, 'the studio run threw: ' + (e && e.stack || e));
+  }
+  pageErrors.push(...errors);
+  await close();
+}
+
+async function playedLive(t) {
+  await desk(t, { real: true }, async ({ page, shot, ids, until, state, idle, tapKey, lastToast, reset }) => {
+  /* ---- R at bar 5, with the count-in, musical typing on Keys */
   await page.evaluate((k) => { const app = window.overdub; app.ui.select({ track: k }); app.engine.seek(16); }, ids.Keys);
   await page.keyboard.press('Backquote');
   await page.keyboard.press('KeyR');
@@ -131,6 +159,37 @@ try {
   await page.keyboard.press('Backquote');
   await reset();
 
+  /* ---- a hum from a synthesized voice, with the song playing, into a take: lands on its bar */
+  const hum = await page.evaluate(async ({ k, x, lead }) => {
+    const app = window.overdub, en = app.engine, ctx = en.ctx;
+    app.ui.select({ track: k });
+    app.engine.seek(4);
+    await app.input.audio.open();                          // the shim's stream
+    await app.input.recorder.record({ countIn: 0 });
+    await new Promise((r) => setTimeout(r, 200));
+    await app.input.toggleHum();                           // H, in the take
+    const buf = ctx.createBuffer(1, x.length, 48000); buf.copyToChannel(Float32Array.from(x), 0);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const mic = window.__mic; src.connect(mic.merge, 0, 0);
+    // sung so its first note is heard on bar 3 (beat 8)
+    const spb = 60 / app.store.get().tempo, at = ctx.currentTime + (8 - en.beat) * spb - lead;
+    src.start(at);
+    await new Promise((r) => setTimeout(r, (at - ctx.currentTime + x.length / 48000 + 0.3) * 1000));
+    const rec = app.input.hum.recording;
+    const res = await app.input.recorder.stop();
+    const tr = app.store.track(k), c = tr.clips.find((y) => y.take && !y.mute);
+    return { rec, ok: res && res.ok, clip: c && { start: c.start, notes: c.notes.map((n) => ({ p: n.p, t: n.t, d: n.d })) } };
+  }, { k: ids.Keys, x: Array.from(voice.x), lead });
+  const hn = hum.clip ? hum.clip.notes : [];
+  const first = hn.length ? hum.clip.start + hn[0].t : NaN;
+  t.ok(hum.rec && hum.ok && hn.map((n) => n.p).join(',') === '57,60,64', `a hum (A3 C4 E4) sung with the song playing goes into the take (${hn.map((n) => n.p).join(',')})`);
+  t.ok(Math.floor(first / 4) + 1 === 3 && near(first, 8, 0.125), `and lands on its bar: bar 3, its first note at beat ${first} (sung at 8)`);
+  await reset();
+  });
+}
+
+async function modes(t) {
+  await desk(t, {}, async ({ page, ids, until, state, idle, tapKey, lastToast, reset }) => {
   /* ---- Layer over the demo's Beat: pads into that clip */
   const beatBefore = await page.evaluate((d) => { const tr = window.overdub.store.track(d); return { clips: tr.clips.length, notes: tr.clips[0].notes.length, id: tr.clips[0].id }; }, ids.Drums);
   await page.evaluate((d) => { const app = window.overdub; app.ui.select({ track: d }); app.engine.seek(4); app.ui.show('sketch'); }, ids.Drums);
@@ -248,42 +307,17 @@ try {
   t.ok(put.start === 8 && put.notes.map((n) => n.p).join() === '60,64' && put.notes.every((n, i) => near(put.start + n.t, putKd[i]?.beat, 0.04)), `Shift+R puts what you just played in the song at the beats you played it (${put.notes.map((n, i) => `${n.p}@${(put.start + n.t).toFixed(3)} (played ${putKd[i]?.beat?.toFixed(3)})`).join(', ')}; "${put.label}")`);
   t.ok(/Put in the song: 2 notes on Bass at bar 3, where you played them\./.test(await lastToast()), `"${await lastToast()}"`);
   await reset();
+  });
+}
 
-  /* ---- a hum from a synthesized voice, with the song playing, into a take: lands on its bar */
-  const ph = phrase([{ m: 57, beats: 1 }, { m: 60, beats: 1 }, { m: 64, beats: 2 }], { tempo, style: 'hum', range: 'tenor', seed: 5 });
-  const voice = renderVoice(ph, 48000);
-  const lead = ph.notes[0].t0;    // seconds before the first note
-  const hum = await page.evaluate(async ({ k, x, lead }) => {
-    const app = window.overdub, en = app.engine, ctx = en.ctx;
-    app.ui.select({ track: k });
-    app.engine.seek(4);
-    await app.input.audio.open();                          // the shim's stream
-    await app.input.recorder.record({ countIn: 0 });
-    await new Promise((r) => setTimeout(r, 200));
-    await app.input.toggleHum();                           // H, in the take
-    const buf = ctx.createBuffer(1, x.length, 48000); buf.copyToChannel(Float32Array.from(x), 0);
-    const src = ctx.createBufferSource(); src.buffer = buf;
-    const mic = window.__mic; src.connect(mic.merge, 0, 0);
-    // sung so its first note is heard on bar 3 (beat 8)
-    const spb = 60 / app.store.get().tempo, at = ctx.currentTime + (8 - en.beat) * spb - lead;
-    src.start(at);
-    await new Promise((r) => setTimeout(r, (at - ctx.currentTime + x.length / 48000 + 0.3) * 1000));
-    const rec = app.input.hum.recording;
-    const res = await app.input.recorder.stop();
-    const tr = app.store.track(k), c = tr.clips.find((y) => y.take && !y.mute);
-    return { rec, ok: res && res.ok, clip: c && { start: c.start, notes: c.notes.map((n) => ({ p: n.p, t: n.t, d: n.d })) } };
-  }, { k: ids.Keys, x: Array.from(voice.x), lead });
-  const hn = hum.clip ? hum.clip.notes : [];
-  const first = hn.length ? hum.clip.start + hn[0].t : NaN;
-  t.ok(hum.rec && hum.ok && hn.map((n) => n.p).join(',') === '57,60,64', `a hum (A3 C4 E4) sung with the song playing goes into the take (${hn.map((n) => n.p).join(',')})`);
-  t.ok(Math.floor(first / 4) + 1 === 3 && near(first, 8, 0.125), `and lands on its bar: bar 3, its first note at beat ${first} (sung at 8)`);
-  await reset();
-
+async function hums(t) {
+  await desk(t, {}, async ({ page, ids, until, state, idle, reset }) => {
   /* ---- fresh eyes 2: hum into the song on the natural path */
   // sing the voice so its first note is heard at song beat `b` (once the transport moves)
   const singAt = (b) => page.evaluate(async ({ x, lead, b }) => {
     const app = window.overdub, en = app.engine, ctx = en.ctx;
-    for (let i = 0; i < 200 && !(en.playing && en.beat > -3.9); i++) await new Promise((r) => setTimeout(r, 25));
+    // (the beat stands at where it plays from until the first one is heard: wait for it to move)
+    for (let i = 0, b0 = null; i < 400; i++) { if (en.playing) { b0 ??= en.beat; if (en.beat > b0) break; } await new Promise((r) => setTimeout(r, 12)); }
     const buf = ctx.createBuffer(1, x.length, 48000); buf.copyToChannel(Float32Array.from(x), 0);
     const src = ctx.createBufferSource(); src.buffer = buf; src.connect(window.__mic.merge, 0, 0);
     const spb = 60 / app.store.get().tempo, at = ctx.currentTime + (b - en.beat) * spb - lead;
@@ -345,8 +379,6 @@ try {
   // way: "Moved 1 note into A minor, the song's key." with Undo, which puts the note back as sung in the take (one undo
   // step of its own, the take still in) and turns Snap off for the hums after. (A3 C#4 E4: C# is outside A minor)
   {
-    const sharp = phrase([{ m: 57, beats: 1 }, { m: 61, beats: 1 }, { m: 64, beats: 2 }], { tempo, style: 'hum', range: 'tenor', seed: 5 });
-    const sv = renderVoice(sharp, 48000);
     await page.evaluate(() => { for (const x of document.querySelectorAll('.ew-toast')) x.remove(); });
     await page.evaluate((k) => { const app = window.overdub; app.ui.show('sketch'); app.input.emit('sketch:mode', 'hum'); app.ui.select({ track: k }); app.engine.seek(4); app.input.recorder.setCountIn(1); app.input.options.snapKey = true; }, ids.Keys);
     await page.keyboard.press('KeyR');
@@ -448,22 +480,19 @@ try {
     return got && got.length;
   });
   t.ok(dc > 0, `devicechange: the input list is read again and announced (${dc} inputs)`);
-
-  const own = errors.filter((e) => !/arranger|SRC_ICON|roundRect|trackIcon/.test(e));
-  t.ok(!own.length, `no page errors${errors.length ? ` from recording (others' in-flight panels: ${errors.length - own.length})` : ''}${own.length ? ': ' + own.slice(0, 3).join(' | ') : ''}`);
-} catch (e) {
-  t.ok(false, 'the studio run threw: ' + (e && e.stack || e));
+  });
 }
-await close();
 
 /* ------------------------------------------------------------------ 3. the studio: fresh eyes 3 (a take's edges) */
-{
+async function edges(t) {
   const s3 = await open('/app/', { query: 'demo', width: 1440, height: 900 });
+  await fast(s3);
   const { page } = s3;
   try {
     await page.addInitScript(MIC_SHIM);
     await page.reload({ waitUntil: 'load' });
     await page.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+    await lightBand(page);
     const ev = (fn, a) => page.evaluate(fn, a);
     await ev(async () => { await window.overdub.engine.start(); });
     const wait = (ms) => page.waitForTimeout(ms);
@@ -644,11 +673,13 @@ await close();
 /* ------------------------------------------------------------------ 4. the studio: fresh eyes 4 (a tune over the loop's seam) */
 // The beginner and the phone: with the loop already playing, record waits for the next bar, so a tune starts near the
 // loop's end and runs on round it. Real keys (musical typing), R and Space, and the Sketch panel's Record button.
-{
+async function seam(t) {
   const s4 = await open('/app/', { query: 'demo', width: 1440, height: 900 });
+  await fast(s4);
   const { page } = s4;
   try {
     await page.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+    await lightBand(page);
     const ev = (fn, a) => page.evaluate(fn, a);
     const wait = (ms) => page.waitForTimeout(ms);
     const grid = () => ev(() => window.overdub.engine.gridBeat ?? -1);
@@ -718,5 +749,14 @@ await close();
   }
   async function shot4(name) { try { await s4.shot(name); } catch { /* ok */ } }
   await s4.close();
+}
+
+// (the live one has the machine to itself: its keys are pressed from Node, on time)
+await playedLive(t);
+await atOnce(t, [modes, hums, edges, seam], { max: 4 });
+{
+  const errors = pageErrors;
+  const own = errors.filter((e) => !/arranger|SRC_ICON|roundRect|trackIcon/.test(e));
+  t.ok(!own.length, `no page errors${errors.length ? ` from recording (others' in-flight panels: ${errors.length - own.length})` : ''}${own.length ? ': ' + own.slice(0, 3).join(' | ') : ''}`);
 }
 t.done();

@@ -6,7 +6,7 @@
 // goes through, the toast says it stays where you left it, and Write it into the lane writes it after the fact, in one
 // undo step; a key or wheel gesture ends 400 ms after its last step; round a loop each pass is its own write and Cmd-Z
 // mid-take drops one. The studio half (real pointer drags on a knob, heard through a probe kernel) is
-// tools/autorec-test.js.
+// tools/sketch-rec-test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../../app/src/core/store.js';

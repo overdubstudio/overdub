@@ -791,7 +791,7 @@ Each package fixes the existing checks its own change breaks, in the test files 
 - **WP1:** `tools/record-test.js`, `tools/input-test.js`, `tools/transport-rec-test.js` (the aim, the full studio's
   dropped first-pitched fallback, "Press R again" gone, the keys' track).
 - **WP2:** `tools/sketch-rec-test.js` ("New track, Keys" → "A new track"; full-studio targeting checks stay),
-  `tools/onboard-test.js` (Hum over it first), `tools/find-test.js` (Onto visible in Sketch in the simple view; the
+  `tools/start-test.js` (Hum over it first), `tools/find-test.js` (Onto visible in Sketch in the simple view; the
   registry's Recording options purpose word for word, section 7).
 - **WP3:** `tools/share-test.js` (held instruments: `.ar-hinst` opens the Devices tab in the simple view; `.ar-hdev`
   is unchanged in the full studio), `tools/panes-test.js` if its header counts move.

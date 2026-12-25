@@ -63,6 +63,7 @@
 <li><a href="#rusty-brushes-corebrushkit-brushes-and-mallets">Rusty Brushes (core.brushkit): brushes and mallets</a></li>
 <li><a href="#hand-crate-corehandkit-hand-percussion">Hand Crate (core.handkit): hand percussion</a></li>
 <li><a href="#rusty-sticks-coremetalkit-a-metal-kit">Rusty Sticks (core.metalkit): a metal kit</a></li>
+<li><a href="#shop-kit-coreshopkit-a-kit-with-its-microphones-apart">Shop Kit (core.shopkit): a kit with its microphones apart</a></li>
 <li><a href="#drum-riser-coredrumbus-a-drum-bus">Drum Riser (core.drumbus): a drum bus</a></li>
 <li><a href="#half-stack-iso-cab-and-y-cable-corestack-corecab-corebassrig-a-guitar-amp-that-renders">Half Stack, Iso Cab and Y Cable (core.stack, core.cab, core.bassrig): a guitar amp that renders</a></li>
 <li><a href="#echo-chamber-corerooms-measured-rooms">Echo Chamber (core.rooms): measured rooms</a></li>
@@ -82,7 +83,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Devices: writing instruments and effects</a></h1>
-    <p class="doc-meta">From <code>docs/DEVICES.md</code> (<a href="/docs/DEVICES.md">the Markdown</a>), about 74 min to read</p>
+    <p class="doc-meta">From <code>docs/DEVICES.md</code> (<a href="/docs/DEVICES.md">the Markdown</a>), about 76 min to read</p>
     <article class="prose">
 <p>Overdub's instruments and effects are <strong>devices</strong>: a small definition (id, name, params, look) plus either a Web Audio
 graph (<code>build(c, kit)</code>, trusted built-ins like the ported pedals and amps) or a <strong>kernel</strong>: a few dozen lines of pure DSP
@@ -503,14 +504,15 @@ circuits on the machines (with FDN cymbals on the 909). A new Gobo Kit starts on
 articulations, velocity that changes the sound, strokes that never repeat, and a mic mix you balance.
 Its design note is <code>docs/research/STUDIO-A.md</code>.</li>
 <li><strong>Virtuosity Kit</strong> (<code>core.drumkit</code>): a real jazz-club kit, recorded through a pair of overheads and played from
-samples (below: <a href="#virtuosity-kit-coredrumkit-a-sampled-kit">Virtuosity Kit</a>). One of the studio's fourteen sampled
+samples (below: <a href="#virtuosity-kit-coredrumkit-a-sampled-kit">Virtuosity Kit</a>). One of the studio's fifteen sampled
 instruments; the others are Parlour Upright (<code>core.upright</code>, a real upright piano), Full Stick (<code>core.grand</code>, a real
 concert grand), Rosin (<code>core.ensemble</code>, a real string section), Damper Bar (<code>core.vibes</code>, a real vibraphone),
 Roundwound (<code>core.ebass</code>, a real five-string bass), Hollow Body (<code>core.eguitar</code>, a real hollow-body electric guitar),
 Bell Up (<code>core.barisax</code>, a real baritone sax), Endpin (<code>core.cello</code>, a real solo cello), Head Joint (<code>core.flute</code>, a
 real flute) and Spit Valve (<code>core.trumpet</code>, a real trumpet) (<a href="#melodic-kits-a-sampled-instrument-across-the-keyboard">Melodic
-kits</a>), Rusty Brushes, Hand Crate and Rusty Sticks (<code>core.metalkit</code>, a
-metal kit: <a href="#rusty-sticks-coremetalkit-a-metal-kit">Rusty Sticks</a>).</li>
+kits</a>), Rusty Brushes, Hand Crate, Rusty Sticks (<code>core.metalkit</code>, a
+metal kit: <a href="#rusty-sticks-coremetalkit-a-metal-kit">Rusty Sticks</a>) and Shop Kit (<code>core.shopkit</code>, this kit with its
+microphones on faders: <a href="#shop-kit-coreshopkit-a-kit-with-its-microphones-apart">Shop Kit</a>).</li>
 <li><strong>Rusty Brushes</strong> (<code>core.brushkit</code>): a real kit played with brushes and mallets, where Virtuosity Kit has sticks
 (below: <a href="#rusty-brushes-corebrushkit-brushes-and-mallets">Rusty Brushes</a>).</li>
 <li><strong>Hand Crate</strong> (<code>core.handkit</code>): real hand percussion, which plays a kit's beat as a hand player would
@@ -731,6 +733,37 @@ the hats 0.15, the kick 0.1.</li>
 Modern (the defaults), Natural (no trigger, more room), Tight (TIGHT 10, the room low).</li>
 </ul>
 <p><code>tools/metalkit-test.js</code> holds it to this; the golden scenes <code>inst:core.metalkit#9e0becc0ce4f</code> and its <code>:trigger</code> twin pin its render.</p>
+<h2 id="shop-kit-coreshopkit-a-kit-with-its-microphones-apart"><a class="h-link" href="#shop-kit-coreshopkit-a-kit-with-its-microphones-apart">Shop Kit (<code>core.shopkit</code>): a kit with its microphones apart</a></h2>
+<p>Virtuosity Drums (Versilian Studios and Karoryfer Samples, CC0 1.0), the kit Virtuosity Kit plays through its
+overheads alone, here through its close, overhead and room microphones, each on a fader.
+<code>app/src/devices/builtin/shopkit.js</code>; its kernel is <code>stemkit.js</code>, which takes any kit built the same way; the samples
+come by kernel data, built from <code>tools/kits/virtuosity-mics.js</code> by <code>tools/kits/stems.js</code>.</p>
+<ul>
+<li><strong>What it plays.</strong> On Studio A's note map: 35 and 36 the kick; 38 snare, 40 rimshot, 37 side stick; 42 and 22 closed
+hat, 44 pedal, 23 and 24 half-open, 46 and 26 open; 50, 48 and 47 the high tom, 45, 43 and 41 the low one; 49 and 57
+the crash, 51 and 59 the ride, 53 its bell. Any other note plays nothing. 121 strokes, 311 samples, 18.6 MB over the
+wire.</li>
+<li><strong>The microphones.</strong> CLOSE is the kick's own microphone on the kick and the snare's on the snare; the toms had none,
+so theirs is the pair in front of the kit, in mono; hats and cymbals have none. OVERHEADS is the pair above, ROOM the
+pair out in the room. All of a stroke's microphones are cut from one moment, so they add up in the time and the phase
+they were recorded in: the room arrives about 8 ms after the close ones. -40 is off.</li>
+<li><strong>CRUSH</strong> (0-100%) is a compressor on the room alone, with no attack time. Its makeup holds the room's loudness on the
+drum phrase within 1 LU while its crest falls from 25 dB to 15.</li>
+<li><strong>Strokes.</strong> The snare has 20, from ghost to full, the kick 16, the rest 4 to 15. A velocity asks for a level on a
+curve through the recorded ones, and the strokes recorded nearest that level can answer: never either of the piece's
+last two. The one that plays is drawn from the seed and brought to the level, within 0.4 dB and 4 cents of its own.</li>
+<li><strong>DYNAMICS</strong> (80%): how far soft notes fall under hard ones. 100% is the drummer's own range, about 27 dB on the
+snare. Lower evens the levels; a soft note still plays a softly hit drum.</li>
+<li><strong>DAMP</strong> (0): a blanket in the kick, from its recorded ring to a T60 of 0.12 s.</li>
+<li><strong>VIEW</strong>: DRUMMER has the hi-hat on the left, AUDIENCE on the right. TUNE, DECAY, TONE, LEVEL and the piece levels are
+Virtuosity Kit's.</li>
+<li><strong>Levels and presets.</strong> The drum phrase measures -17.0 LUFS, -1.5 dBTP, through the sampled kits' limiter. Each stroke
+starts 1 ms before its attack, declared as latency with the limiter's look-ahead. Presets: Balanced (the defaults),
+Overheads, Close and dry, Big room, Crushed room, Dead seventies.</li>
+<li><strong>What it isn't.</strong> The kick is a jazz kick, with a soft beater and little click: for metal, use Rusty Sticks.</li>
+</ul>
+<p><code>test/unit/stemkit.test.js</code> holds the kernel to this on a small made-up kit; the golden scene
+<code>inst:core.shopkit#0fd0bfe23cf2</code> pins the real one's render.</p>
 <h2 id="drum-riser-coredrumbus-a-drum-bus"><a class="h-link" href="#drum-riser-coredrumbus-a-drum-bus">Drum Riser (<code>core.drumbus</code>): a drum bus</a></h2>
 <p>What a record's drum bus does, as one insert on the drum track (the studio has no sends, so the parallel paths are inside it):
 <code>app/src/devices/builtin/drumbus.js</code>.</p>

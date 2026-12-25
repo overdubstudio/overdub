@@ -31,7 +31,7 @@ import { runTool, coherentSelection, cancelRequest } from './tools.js';
 import { songEnd } from '../core/project.js';
 import { statusFor } from './claude.js';
 import { noteName, parsePc, spellNote, formatNotes } from '../core/music.js';
-import { transform } from '../core/transforms.js';
+import { isDrumDevice, transform } from '../core/transforms.js';
 import { styleIn, findGrooves, planPut, defaultBars } from '../core/grooves.js';
 import { playheadBar, studioA, deviceOf } from './grooves-tool.js';
 import { findRiffStyle, RIFF_STYLES } from '../core/riff.js';
@@ -522,7 +522,7 @@ function closestTo(app, text) {
 function movesFor(app, first = []) {
   if (inJam(app)) return [...new Set([...first, ...JAM_MOVES])].slice(0, 4);
   const t = pickTrack(app);
-  const drums = t && /drum/.test(t.instrument?.device || '');
+  const drums = t && isDrumDevice(t.instrument?.device);
   const moves = drums ? ['Play over this beat', 'Make it lazier', 'Build me a fuzz pedal', 'Fade it in over 4 bars'] : ['Play over this part', 'Make it darker', 'Fade it in over 4 bars', 'Build me a fuzz pedal'];
   try { if (app.input?.capture?.latest?.()) moves.unshift('Place my take'); } catch { /* no captures */ }
   return [...new Set([...first, ...moves])].slice(0, 4);
@@ -770,7 +770,7 @@ async function sceneTour(app, { say, fine, tool, think, st, emit, turn, offer, t
   if (!t) { await say("Nothing's been recorded yet. Take 1 is yours: hum it (H) or tap it (T), and I'll play over it."); return; }
   const rg = namedRange(app, text);
   const c = (rg && t.clips.find((x) => playing(x) && x.start <= rg.a + 1e-9 && rg.a < x.start + x.length - 1e-9)) || pickClip(app, t);
-  const isDrums = /drum/.test(t.instrument?.device || '');
+  const isDrums = isDrumDevice(t.instrument?.device);
   const [b0, b1] = bars(app, c);
   const why = quietWhy(app, t, c);
   if (why) { await tool('highlight', { target: { track: t.id, clip: c.id }, note: 'nothing plays here', seconds: 6 }); await say(why); return; }

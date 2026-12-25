@@ -64,6 +64,9 @@ import { TRUMPET_HASH } from '../app/src/devices/builtin/trumpet.js';
 import { RECIPE as STICKS_RECIPE } from './kits/big-rusty-sticks.js';
 import { METALKIT_HASH } from '../app/src/devices/builtin/metalkit.js';
 import { buildBlended } from './kits/blend.js';
+import { RECIPE as SHOP_RECIPE } from './kits/virtuosity-mics.js';
+import { SHOPKIT_HASH } from '../app/src/devices/builtin/shopkit.js';
+import { buildStems } from './kits/stems.js';
 import { RECIPE as CABS_RECIPE, cabBuilder } from './kits/jester-cabs.js';
 import { CABS_HASH } from '../app/src/devices/builtin/amp-lib.js';
 import { RECIPE as AIR_RECIPE, roomBuilder } from './kits/air-rooms.js';
@@ -368,6 +371,7 @@ async function buildLaidOut(recipe) {
 
 // a recipe that mixes each stroke from its microphones (tools/kits/blend.js)
 const buildMixed = (recipe) => buildBlended(recipe, fetchFile);
+const buildShop = (recipe) => buildStems(recipe, fetchFile);
 
 // the cab bank (tools/kits/jester-cabs.js): two pinned zips from the author's site, each IR cut and levelled
 async function buildCabBank(recipe) {
@@ -394,6 +398,7 @@ const KITS = [[KIT_RECIPE, KIT_HASH, build], [UPRIGHT_RECIPE, UPRIGHT_HASH, buil
   [FLUTE_RECIPE, FLUTE_HASH, buildLaidOut],
   [TRUMPET_RECIPE, TRUMPET_HASH, buildLaidOut],
   [STICKS_RECIPE, METALKIT_HASH, buildMixed],
+  [SHOP_RECIPE, SHOPKIT_HASH, buildShop],
   [CABS_RECIPE, CABS_HASH, buildCabBank],
   [AIR_RECIPE, ROOMS_HASH, buildRoomBank]];
 

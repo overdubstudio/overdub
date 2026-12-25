@@ -334,7 +334,8 @@ export function kernelCore(SR, dsp, kernelCompiler) {
           if (ax > pk) pk = ax; if (ay > pk) pk = ay;
         }
         if (more === false || (more !== true && more !== undefined && !more)) { s.alive = false; s.held = false; s.sus = false; continue; }
-        if (!s.held) {
+        // (a voice that plays into a bus its kernel mixes in process looks silent here: it says it is `busy` until it ends)
+        if (!s.held && !s.v.busy) {
           if (pk < 1e-5) { s.quiet += m; if (s.quiet >= QUIET) { s.alive = false; } } else s.quiet = 0;
         }
       }

@@ -785,7 +785,8 @@ export function labelFor(name, params, where) {
   return `${t.label.toLowerCase()} ${t.describe(p)}${where ? ' · ' + where : ''}`.slice(0, 80);
 }
 
-const isDrumDevice = (dev) => /drum/i.test(String(dev || ''));
+// (test/unit/stemkit.test.js holds this to the devices: every drum kit of ours, by its id)
+const isDrumDevice = (dev) => /drum|^core\.(brush|club|hand|metal|shop)kit$/i.test(String(dev || ''));
 // Plan and dispatch as one undo step. -> { ok, txn, created, summary, plan } | { ok: false, error, hint }
 export function runTransform(store, { track, clip, ids, name, params, by = 'you', label, reason, drums } = {}) {
   const f = store.findClip(clip);

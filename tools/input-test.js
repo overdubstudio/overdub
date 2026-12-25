@@ -293,9 +293,9 @@ const gauges = async (T) => {
       const level = mountLevel(slots[1], { source: a, device: a.state.label });
       // the clicks are sound: a fake measure that steps as the real one does
       const lat = a.latency, real = lat.measure;
-      let fakeHits = [12, 9, 14.1, 15.9, 13.2, 15.0, 16.8, 14.4];
+      let fakeHits = [30, 12, 10, 25, 12, 13.9, 14.6, 14.1, 15.9, 13.2, 15.0, 16.8, 14.4];
       lat.measure = async ({ onStep, sig }) => {
-        for (let i = 0; i < 8; i++) { if (sig.stop) return null; onStep({ i, click: true }); await w(60); onStep({ i, ms: fakeHits[i] }); }
+        for (let i = 0; i < fakeHits.length; i++) { if (sig.stop) return null; onStep({ i, click: true }); await w(60); onStep({ i, ms: fakeHits[i] }); }
         return { how: 'tap', hits: fakeHits.slice(), ...window.__judge(fakeHits) };
       };
       window.__judge = (await import('/app/src/input/latency.js')).judgeTaps;
@@ -323,7 +323,7 @@ const gauges = async (T) => {
       const good = { say: document.querySelector('.gg-tm-say')?.textContent, got: document.querySelectorAll('.gg-tm-lamp.got').length, dots: document.querySelectorAll('.gg-tm-line circle').length, med: !!document.querySelector('.gg-tm-line line.med'),
         conf: document.querySelector('.gg-tm-conf span:last-child')?.textContent, keepHidden: document.querySelector('.gg-tm-acts button:nth-child(2)')?.hidden, saved: JSON.parse(localStorage.getItem('overdub:latency') || '{}') };
       // a loose one: Keep it, then pressed
-      fakeHits = [10, 30, 12, 24, 14, 22, 18, 26];
+      fakeHits = [10, 30, 12, 24, 11, 12, 24, 14, 22, 18, 26, 20, 20];
       await timing.start();
       await w(100);
       const keepBtn = document.querySelector('.gg-tm-acts button:nth-child(2)');
@@ -344,8 +344,8 @@ const gauges = async (T) => {
     T.ok(vs.every((v) => v === 'ok') && r.dom.verdict === 'ok' && /^Right in the window: −9 dBFS/.test(r.dom.say || '') && /^−9\.\d dBFS$/.test(r.dom.db || ''),
       `gauges: the meter puts the -9 dBFS plucks in the window and holds it (${r.dom.db}): "${r.dom.say}"`);
     T.ok(r.strobeMoves, 'gauges: the strobe drifts while the string is 13 cents flat');
-    T.ok(/^Round trip 14\.\d ms\. Your strums were within 3\.\d ms of each other: a good one\. Kept/.test(r.good.say || '') && r.good.got === 8 && r.good.dots === 8 && r.good.med && r.good.keepHidden && Object.values(r.good.saved)[0]?.confidence >= 0.9 && Object.values(r.good.saved)[0]?.how === 'tap',
-      `gauges: timing (the clicks faked): a good strum along lights eight lamps and eight dots, is kept by itself with ${r.good.conf} confidence: "${r.good.say}"`);
+    T.ok(/^Round trip 14\.\d ms\. Your strums were within 3\.\d ms of each other: a good one\. Kept/.test(r.good.say || '') && r.good.got === 13 && r.good.dots === 13 && r.good.med && r.good.keepHidden && Object.values(r.good.saved)[0]?.confidence >= 0.9 && Object.values(r.good.saved)[0]?.how === 'tap',
+      `gauges: timing (the clicks faked): a good strum along lights every lamp and dot, is kept by itself with ${r.good.conf} confidence: "${r.good.say}"`);
     T.ok(r.loose.keepShown && /a little loose\. Keep it, or go again\.$/.test(r.loose.say || '') && /Kept/.test(r.loose.after || '') && Math.abs(Object.values(r.loose.saved)[0]?.ms - 20) < 0.01,
       `gauges: a loose one waits for Keep it ("${r.loose.say}"), and Keep it keeps it (${Object.values(r.loose.saved)[0]?.ms} ms)`);
     await shot('input-gauges-1440');
@@ -363,7 +363,7 @@ const gauges = async (T) => {
     await page.waitForTimeout(3000);
     const bench = await page.evaluate(() => ({ note: document.querySelector('.gg-tu-note')?.textContent, verdict: document.querySelector('.gg-level')?.dataset.verdict, status: document.querySelector('#status')?.textContent, lamps: document.querySelectorAll('.gg-tm-lamp').length }));
     await shot('input-gauges-bench');
-    T.ok(bench.note === 'C2' && bench.verdict === 'ok' && /^Open: /.test(bench.status || '') && bench.lamps === 8, `gauges: the bench page opens the input on its own and reads it (${bench.note}, the level ${bench.verdict}: "${bench.status}")`);
+    T.ok(bench.note === 'C2' && bench.verdict === 'ok' && /^Open: /.test(bench.status || '') && bench.lamps === 13, `gauges: the bench page opens the input on its own and reads it (${bench.note}, the level ${bench.verdict}, ${bench.lamps} lamps: "${bench.status}")`);
     const errs = errors.filter((e) => !/Failed to load resource/.test(e));
     T.ok(errs.length === 0, `gauges: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
   } finally { await close(); }

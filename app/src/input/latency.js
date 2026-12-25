@@ -2,20 +2,27 @@
 // A note you play in time with what you hear arrives late by the output's delay (the page's buffer, the interface's,
 // the speakers) plus the input's. Browsers report both (track settings' latency, the context's baseLatency and
 // outputLatency), but on real interfaces the numbers are often wrong, so measure it once per input device:
-//   tap along: 8 clicks at 100 bpm (2 warm-up); you clap, tap or mute-strum on each; the median of the onsets' offsets
-//     is the round trip as you play it (your own feel included, which is what the takes should follow);
+//   tap along: 13 clicks at 100 bpm (5 to practice, 8 that count); you clap, tap or mute-strum on each; the median of the
+//     onsets' offsets is the round trip as you play it (your own feel included, which is what the takes should follow);
+//     monitoring is held off meanwhile, so you play to the click and not to your own sound coming back;
 //   loopback: a cable from an output to the input (or the mic at a speaker): three chirps go out and are found in the
 //     input by cross-correlation, to the sample.
 // Ported from clawd-o-matic (plug/00-latency.js). The core is pure (tools/input-test.js runs it in Node).
 //
 //   median, onset(x, sr, a, b), hits(x, sr, clicks), xcorr(ref, x, from, maxLag), chirp(sr), click(sr, hi)
+//   lateOf({ roundTrip, monitored, chain }) -> s   how long after the band's sound left the engine (its delay compensation
+//       in) a note played on the beat reaches the input. Heard some other way (a mic, an amp in the room): the round
+//       trip. Monitored through the studio, the player lines up the sound of the studio's own guitar with the band's,
+//       and both go out the same way: the trip is already in how early they pick, and only what the monitored chain
+//       adds (its devices' latency, the master's) is between the two, so it's -chain. Taking the round trip off as
+//       well would count it twice, and the take would land early
 //   judgeTaps(hits, { warm }) -> { ms, spread, used, of, dropped, grade, confidence, ahead, ok }   a strum along's
 //       hits (ms after each click, null where none was heard; the first `warm` are the count): the median of the rest,
 //       one wild strum left out when there are five or more; grade 'good' (within 8 ms of each other), 'fair' (20),
 //       'poor' (40) or 'none' (under four heard, or looser than 40); confidence 0..1 from how many were heard and how
 //       tight they were; ahead: the median was before the click (kept as 0)
 //   createLatency(audio) -> { get(), estimate(), measured, set(ms, info), clear(), measure({ how, onStep, sig }), onChange }
-//       measured: { ms, at, how, spread, label, confidence, device } | null (confidence: judgeTaps', when it was a strum
+//       measured: { ms, at, how, spread, label, confidence, out, device } | null (out: the output's latency then, ms;confidence: judgeTaps', when it was a strum
 //       along; null for older ones and the loopback). input/calibrate.js runs the strum along for Getting started.
 
 export const median = (a) => { const s = a.slice().sort((p, q) => p - q), n = s.length; return n ? (n % 2 ? s[n >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; };
@@ -86,8 +93,20 @@ export function click(sr, hi) {
   return y;
 }
 
+// How late a note played on the beat reaches the input (see the header), in seconds
+export function lateOf({ roundTrip = 0, monitored = false, chain = 0 } = {}) {
+  return monitored ? -Math.max(0, +chain || 0) : +roundTrip || 0;
+}
+
+// An output this late by itself (s) is worth a word: under it a player adjusts without noticing
+export const LATE_OUT = 0.08;
+export const lateOutputLine = (/** @type {number} */ s) => `Your output adds about ${Math.round(s * 100) * 10} ms: wireless headphones, most likely. Takes still land where you heard the beat, but you’ll hear yourself late. Wired headphones fix it.`;
+
+// The strum along's clicks: the first WARM are practice, the next COUNT are measured
+export const WARM = 5, COUNT = 8;
+
 // A strum along's verdict (input/calibrate.js says it in words)
-export function judgeTaps(hs, { warm = 2 } = {}) {
+export function judgeTaps(hs, { warm = WARM } = {}) {
   const all = Array.isArray(hs) ? hs : [], of = Math.max(0, all.length - warm);
   let vals = all.slice(warm).filter((v) => v != null && Number.isFinite(v));
   let dropped = null;
@@ -104,6 +123,7 @@ export function judgeTaps(hs, { warm = 2 } = {}) {
 
 /* ---------------------------------------------------------------- the page: measure, keep per device */
 const KEY = 'overdub:latency';
+const OUT_MOVED = 0.02;   // seconds the output's latency has to move by to be another output
 export function createLatency(audio) {
   let all = {};
   try { all = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; if (typeof all !== 'object' || Array.isArray(all)) all = {}; } catch { all = {}; }
@@ -111,9 +131,17 @@ export function createLatency(audio) {
   const fire = () => { for (const fn of fns) { try { fn(api.measured); } catch (e) { console.error('latency onChange', e); } } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* private mode */ } };
   const dev = () => String(audio.state.deviceId || 'default');
+  const outNow = () => (audio.ctx ? audio.ctx.outputLatency || 0 : 0);
   const api = {
     // seconds: measured for this input, else the browser's guess
-    get() { const m = api.measured; return m ? m.ms / 1000 : api.estimate(); },
+    // (measured on one output and played on another, wireless headphones on or off since: the browser's word for how
+    // much later the output is now goes on top, past OUT_MOVED; its number wanders a little by itself)
+    get() {
+      const m = api.measured;
+      if (!m) return api.estimate();
+      const d = Number.isFinite(m.out) ? outNow() - m.out / 1000 : 0;
+      return Math.max(0, m.ms / 1000 + (Math.abs(d) > OUT_MOVED ? d : 0));
+    },
     estimate() {
       const c = audio.ctx, st = audio.state.settings || {};
       return (+st.latency || 0) + (c ? (c.baseLatency || 0) + (c.outputLatency || 0) : 0);
@@ -121,15 +149,21 @@ export function createLatency(audio) {
     get measured() { const m = all[dev()]; return m && Number.isFinite(+m.ms) ? { ...m, device: dev() } : null; },
     set(ms, info = {}) {
       if (!Number.isFinite(+ms)) return false;
-      all[info.device || dev()] = { ms: Math.round(Math.max(0, Math.min(1000, +ms)) * 100) / 100, at: Date.now(), how: info.how || 'manual', spread: info.spread ?? null, label: info.label ?? audio.state.label ?? '', confidence: Number.isFinite(+info.confidence) && info.confidence != null ? +info.confidence : null };
+      all[info.device || dev()] = { ms: Math.round(Math.max(0, Math.min(1000, +ms)) * 100) / 100, at: Date.now(), how: info.how || 'manual', spread: info.spread ?? null, label: info.label ?? audio.state.label ?? '', confidence: Number.isFinite(+info.confidence) && info.confidence != null ? +info.confidence : null, out: Math.round(outNow() * 1e4) / 10 };
       save(); fire(); return true;
     },
     clear() { delete all[dev()]; save(); fire(); },
     onChange(fn) { fns.add(fn); return () => fns.delete(fn); },
-    // Run one measurement. how: 'tap' (tap/clap/strum along to 8 clicks) | 'loop' (chirps through a loopback).
+    // Run one measurement. how: 'tap' (tap/clap/strum along to the clicks) | 'loop' (chirps through a loopback).
     // onStep({ i, ms, click }) as it goes. Resolves { ok, ms, spread|agree, hits|finds } (not saved: call set()).
-    async measure({ how = 'tap', onStep = null, sig = {} } = {}) {
+    // Monitoring is held off while it runs: a player who hears their own guitar come back late plays early to line it up
+    // (the measure would read near nothing), and a loopback would go round again.
+    async measure(o = {}) {
       await audio.ensureOpen();
+      audio.hold?.('timing');
+      try { return await api._measure(o); } finally { audio.release?.('timing'); }
+    },
+    async _measure({ how = 'tap', onStep = null, sig = {} } = {}) {
       const c = audio.ctx, sr = c.sampleRate, out = c.destination;
       const bufOf = (y) => { const b = c.createBuffer(1, y.length, sr); b.copyToChannel(y, 0); return b; };
       const shot = (b, t) => { const s = c.createBufferSource(); s.buffer = b; s.connect(out); s.start(t); return s; };
@@ -160,7 +194,7 @@ export function createLatency(audio) {
         res.ok = good.length >= 2 && res.agree <= 0.1;
         return res;
       }
-      const n = 8, warm = 2, beat = 60 / 100, t0 = c.currentTime + 0.9, F = [];
+      const n = WARM + COUNT, warm = WARM, beat = 60 / 100, t0 = c.currentTime + 0.9, F = [];
       for (let i = 0; i < n; i++) F.push(Math.round((t0 + i * beat) * sr));
       const pre = Math.round(0.15 * sr), post = Math.round(0.45 * sr), hiB = bufOf(click(sr, true)), loB = bufOf(click(sr, false));
       const src = F.map((f, i) => shot(i < warm ? hiB : loB, f / sr));

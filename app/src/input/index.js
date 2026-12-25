@@ -22,6 +22,7 @@
 // out (recorder.undoPass), never an earlier take. R itself is the transport's (ui/transport.js).
 
 import * as pitch from './pitch.js';
+import { LATE_OUT, lateOutputLine } from './latency.js';
 import { createAudioIn } from './audioin.js';
 import { createLivePath } from './livepath.js';
 import { createHum } from './hum.js';
@@ -136,6 +137,18 @@ export default function (app) {
     const what = [u.notes ? `${u.notes} ${u.notes === 1 ? 'note' : 'notes'}` : '', u.moves ? `${u.moves} knob ${u.moves === 1 ? 'move' : 'moves'}` : ''].filter(Boolean).join(' and ');
     say(`Pass ${u.pass + 1} is out of the take${what ? ` (${what})` : ''}. Sketch keeps it.`);
   }
+
+  // An output that is late by itself (wireless headphones, most likely): said once as a take starts, and again only after
+  // another output has been in between. The room says its own line (ui/liveroom/soundcheck.js) when it lines you up
+  let lateSaid = false;
+  rec.on?.('state', () => {
+    if (rec.state === 'idle') return;
+    const out = input.audio.outLatency();
+    if (out < 0.05) lateSaid = false;
+    if (out <= LATE_OUT || lateSaid) return;
+    lateSaid = true;
+    input.path.speak(lateOutputLine(out), { key: 'output' });
+  });
 
   // H: the hum goes where the song is. With the song playing (or With song on, which starts it) the notes land on the
   // beats they were sung against; while a take records, the hum is a source of that take.

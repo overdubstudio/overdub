@@ -53,6 +53,7 @@ import { transcribe, keyChosen } from '../input/hum.js';
 import { spellNote, keyLabel, scalePcs, parsePc, beatsPerBar, DRUM_MAP } from '../core/music.js';
 import { barsOf, isDrumTrack as isDrumT, leanWords } from '../input/recorder.js';
 import { snapGentle } from '../input/timing.js';
+import { WARM, COUNT } from '../input/latency.js';
 
 const MODES = [
   { id: 'hum', label: 'Hum it', icon: 'hum', kbd: 'H', title: 'Hum it.', blurb: 'Sing or hum the idea. It comes back as notes, with every fix shown.' },
@@ -1917,8 +1918,8 @@ function mount(el, app) {
           h('button.btn.btn-txt', { onclick: () => { calib = calibView(); paintSide(); } }, m ? 'Recalibrate' : 'Calibrate')));
     }
     function calibView() {
-      const dots = h('div.sk-dots', Array.from({ length: 8 }, (_, i) => h('i' + (i < 2 ? '.w' : ''))));
-      const res = h('p.sk-calres', 'Clap, tap or mute-strum on each click (the first two are a warm-up). Or loop an output back into the input and send chirps.');
+      const dots = h('div.sk-dots', Array.from({ length: WARM + COUNT }, (_, i) => h('i' + (i < WARM ? '.w' : ''))));
+      const res = h('p.sk-calres', 'Clap, tap or mute-strum on each click (the first five are practice). Or loop an output back into the input and send chirps.');
       const use = h('button.btn.btn-go', { disabled: true, onclick: () => { if (last && last.ok) { audio.latency.set(Math.max(0, last.ms), { how: last.how, spread: last.spread ?? last.agree, confidence: last.confidence }); ui.toast(`Using ${fmtMs(Math.max(0, last.ms))} ms for ${audio.state.label || 'this input'}.`, { kind: 'ok' }); calib = null; paintSide(); } } }, 'Use this');
       let last = null, sig = null;
       const run = async (how) => {

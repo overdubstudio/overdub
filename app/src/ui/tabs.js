@@ -180,7 +180,7 @@ export function installTabs(app, room) {
         for (const ev of finder.push(blk.d[0], blk.f)) {
           if (!engine.playing && !(TB.learn && learn.waiting)) continue;
           // the round trip comes off: a note played in time with what you heard reaches the page that much later
-          const lat = (a.latency?.get?.() || 0) + (engine.latency?.total || 0);
+          const lat = (a.late?.() || 0) + (engine.latency?.total || 0);
           const beat = engine.playing ? engine.clock.beatAt(ev.f / sr - lat) : null;
           hear({ p: ev.p, ps: ev.ps, beat, src: 'guitar' });
         }

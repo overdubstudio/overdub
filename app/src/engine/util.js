@@ -45,8 +45,11 @@ export function setNow(c, param, v) {
 
 // Call fn once the audio clock has passed t (or right away if the context isn't running: nothing is audible then).
 export function afterAudio(c, t, fn) {
+  const t0 = c.currentTime;
+  // (a clock standing still, the audio thread stuck: a second past when it was due is late enough)
+  const due = performance.now() + Math.max(0, t - c.currentTime) * 1000 + 1000;
   const chk = () => {
-    if (c.state !== 'running' || c.currentTime >= t) { try { fn(); } catch (e) { console.warn('engine:', e); } return; }
+    if (c.state !== 'running' || c.currentTime >= t || (performance.now() > due && c.currentTime === t0)) { try { fn(); } catch (e) { console.warn('engine:', e); } return; }
     setTimeout(chk, 4);
   };
   if (c.state !== 'running' || isOffline(c)) return chk();

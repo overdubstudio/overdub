@@ -13,7 +13,7 @@
 //        cents flat, on string 6; U again and the monitor's back as it was. A tuning picked on it is one step by you
 //        (the song's tuning and the guitars' low cut), undone exactly
 //     4. the tuner never leaves you muted: off, a take starting, Getting started skipped, the screen unmounted
-//     5. Timing: eight clicks (latency.measure faked: the clicks are sound), a good run kept for the interface
+//     5. Timing: the clicks (latency.measure faked: the clicks are sound), a good run kept for the interface
 //     6. Your sound names the stack; the tour's seven stops each put the camera on its thing; Done finishes it (gprefs
 //        gs.done), the slate and the spotlight gone, the camera home
 //     7. Esc pauses it where it is; the header's button carries on from there
@@ -225,10 +225,10 @@ export async function run(T, ctx) {
     await E(async () => {
       const a = window.overdub.input.audio, lat = a.latency;
       const { judgeTaps } = await import('/app/src/input/latency.js');
-      const hits = [12, 9, 14.1, 15.9, 13.2, 15.0, 16.8, 14.4];
+      const hits = [30, 12, 10, 25, 12, 13.9, 14.6, 14.1, 15.9, 13.2, 15.0, 16.8, 14.4];
       window.__realMeasure = lat.measure;
       lat.measure = async ({ onStep, sig }) => {
-        for (let i = 0; i < 8; i++) { if (sig.stop) return null; onStep({ i, click: true }); await new Promise((r) => setTimeout(r, 50)); onStep({ i, ms: hits[i] }); }
+        for (let i = 0; i < hits.length; i++) { if (sig.stop) return null; onStep({ i, click: true }); await new Promise((r) => setTimeout(r, 50)); onStep({ i, ms: hits[i] }); }
         return { how: 'tap', hits: hits.slice(), ...judgeTaps(hits) };
       };
     });
@@ -238,7 +238,7 @@ export async function run(T, ctx) {
     await page.waitForFunction(() => /Kept/.test(document.querySelector('.gr-callout .gg-tm-say')?.textContent || ''), null, { timeout: 6000 }).catch(() => {});
     const tm = await E(() => ({ say: document.querySelector('.gr-callout .gg-tm-say')?.textContent || '', kept: window.overdub.input.audio.latency.measured }));
     T.ok(t0.step === 'time' && t0.cam === 'gs' && /Round trip 14/.test(tm.say) && tm.kept && Math.abs(tm.kept.ms - 14.25) < 1,
-      `Timing: Enter counts eight clicks, the round trip is kept for the interface ("${tm.say}")`);
+      `Timing: Enter counts the clicks, the round trip is kept for the interface ("${tm.say}")`);
     await shot('timing-kept');
     await press(page, 'Enter');
 

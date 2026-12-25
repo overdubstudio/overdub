@@ -11,4 +11,19 @@ import '../devices/worklets/end.js';
 import { overdubDsp } from './dsp.js';
 import { overdubKernelWorklet, kernelCompiler, kernelCore } from './worklet.js';
 
+// Answers from the audio thread, so the page can tell a stuck thread from an output that isn't pulling (engine/watch.js)
+const G = /** @type {any} */ (globalThis);
+G.registerProcessor(
+  'overdub-ping',
+  class extends G.AudioWorkletProcessor {
+    constructor() {
+      super();
+      this.port.onmessage = () => this.port.postMessage(0);
+    }
+    process() {
+      return true;
+    }
+  },
+);
+
 overdubKernelWorklet(overdubDsp, kernelCompiler, kernelCore);

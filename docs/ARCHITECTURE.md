@@ -931,6 +931,18 @@ Timing rules (`engine/engine.js` header; checked in `tools/engine-test.js`):
   max(0.5 s, min(tail, 10 s)) dozes until something arrives (`kernel/worklet.js`, `processorOptions.idle`; renders
   never doze). `tools/perf-check.js` measures 16 heavy tracks at 48 kHz: playing, stopped, and stopped without dozing.
 
+- **When the audio stops** (`engine/watch.js`, `app.audioWatch`). A clock that stands still for 1.5 s in a context that
+  says `running` is a device's code that never returned (the audio thread is stuck: `'overdub-ping'`, a node in the
+  kernel worklet, doesn't answer) or an output that isn't pulling (it does). Once a probe context runs, the engine
+  starts again on a new one (`engine.restart({ before })`, then `'restart'`): the transport stops where it was heard, a
+  take in progress goes in with what reached the page, the graph is built from the song, and the input opens again as
+  it was. After a hang the song's own devices that play in it are held first (`app.trust.hold()`), until Play it. The
+  old context is never closed or suspended: either would wait for its thread and freeze the page. Three restarts in two
+  minutes, or a probe that doesn't run, and it says so instead.
+- **The first touch.** A touch lets audio start only as the finger lifts, so the engine asks again at the end of every
+  gesture while its context isn't running, and a live note played before the engine could sound it plays as soon as it
+  can (within 0.6 s of a tap that is already over), for as long as it was held.
+
 ### The canonical render and the preview
 
 "Deterministic" has one definition: the **canonical render** is the Node one, `app/src/engine/node/render.js`
@@ -1824,7 +1836,7 @@ shared classes built on them (`.btn`, `.tog`, `.ledger`, `.sheet-head`, `.by`, â
   band's grid rides alongside as linear pieces read off the engine's clock at every peak post and transport event
   (`input/tape-core.js` `createGrid`: a tempo change splits a piece where the two lines meet, a loop wrap where the
   song beat reached the loop's end, a new run from its start), and frames meet beats by the recorder's rule: input
-  frame f was played to the band's scheduled time f / sr âˆ’ (the measured round trip + the engine's delay
+  frame f was played to the band's scheduled time f / sr âˆ’ (`audio.late()` + the engine's delay
   compensation), so a grab lines up with a deck take to the sample (`tools/liveroom/checks-tape.js`). The UI reads
   `span()`, `peaks(from, to, n, out)`, `lines(from, to)` (the drummer's bars, numbered), `beatAt`, `frameAt` and `snap`
   in its frame; `select()` is the default selection (`defaultSelection`: the last phrase from the attacks,
@@ -1834,8 +1846,12 @@ shared classes built on them (`.btn`, `.tog`, `.ledger`, `.sheet-head`, `.by`, â
   channels: 1, duration }`) with its place (`start`, `from`, `to`, `beats`, `length`, `bars`, `bpm`) and touches
   nothing else; a riff goes in the song only when it's kept, as `tape.ops(grab, { track, at })` (`riffOps`:
   `asset.add` and the clip, one dispatch by whoever keeps it). The full API is `input/tape.js`'s header.
-- **Latency** (`input/latency.js`): tap along to eight clicks, or a loopback, once per input device; takes, hums and
-  beatbox are shifted by the measured round trip. A strum along is judged by `judgeTaps(hits)` (one wild strum left
+- **Latency** (`input/latency.js`): tap along to thirteen clicks (five to practice, eight that count), or a
+  loopback, once per input device, with monitoring held off; hums, beatbox and takes are shifted by the measured round
+  trip, moved by what the browser says the output's latency has changed by since (`measured.out`). An instrument
+  monitored through the studio is placed as its player heard it instead: they already play early by the round trip to
+  line their sound up with the band, so only the monitored chain's own latency is allowed for (`lateOf`,
+  `audio.late()`; the recorder, the rolling tape and the tab's judge). A take keeps the numbers it started with. A strum along is judged by `judgeTaps(hits)` (one wild strum left
   out; grade good, fair, poor or none; a confidence 0 to 1), and the confidence is kept beside the round trip
   (`measured.confidence`, `localStorage overdub:latency`, per deviceId).
 - **Getting started's gauges** (the guitar room, `docs/research/GUITAR-ROOM.md` Â§2.1): three instruments any screen

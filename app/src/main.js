@@ -263,6 +263,14 @@ async function boot() {
     // hash back (a Try whose dispatch failed after its allow, or one taken off the shelf). -> n
     allowForNow(sources) { const n = trust.allowForNow(sources); syncProjectDevices(store); return n; },
     forget(sources) { const n = trust.forget(sources); syncProjectDevices(store); return n; },
+    // the audio hung (engine/watch.js): the devices that came with this song and play in it, held until the person's Play
+    // it, in every song and after a reload (the studio's own can't be). -> their names
+    hold() {
+      const kept = new Set(devices.heldDevices().map((d) => d.hash));
+      const list = heldIn(store.get(), (h) => trust.shipped(h)).filter((d) => d.uses.length && !kept.has(d.hash));
+      if (list.length) { trust.forget(list.map((d) => d.hash)); syncProjectDevices(store); }
+      return list.map((d) => d.name);
+    },
     forNow: (source) => trust.forNow(kernelHash(source)),
     // a link opened in this tab (ui/share.js): one this browser made before its trusted set began opens as yours
     ownLink: (res) => trustOwnLink(res),
@@ -328,6 +336,9 @@ async function boot() {
   window.addEventListener('pointerdown', wake, { once: true, capture: true });
   window.addEventListener('keydown', wake, { once: true, capture: true });
   if (params.has('autostart')) wake();
+  // and it starts again, without a reload, if a device's code or the output stops it (engine/watch.js)
+  const wm = await tryImport('./engine/watch.js');
+  if (wm && engine.restart) app.audioWatch = wm.createAudioWatch(app, { load: async (c) => (await import('./kernel/host.js')).ensureKernelWorklet(c) });
 
   if (displaced) {
     const kept = displaced, what = opened === 'new' ? 'New song.' : `Opened the demo, “${store.get().title}”.`;

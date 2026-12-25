@@ -20,7 +20,7 @@
 //      it was said with until the verdict changes (or the lamp is pressed and listens again).
 //   3. Tune: the open low string (the tuner down to 38 Hz) names the tuning, or asks which of two; the answer is a
 //      step by you (room.set { tuning }) when the song has a room. Six sustained notes more than 15 cents off say so.
-//   4. Line it up: eight strums to the clicks (input/latency.js, how: 'tap'), kept per device; long round trips and
+//   4. Line it up: strums to the clicks (input/latency.js, how: 'tap'), kept per device; long round trips and
 //      long outputs said. No ramps of their own (Chrome 155: no setValueCurveAtTime anywhere here).
 // The lamps speak through ctx.say, never while a count or a take runs (the talkback is between passes).
 

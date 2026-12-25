@@ -19,6 +19,9 @@
 //      over the wrap, is the next pass's downbeat, not a stub at the end of the pass before, and ⌘Z takes it out with
 //      that pass ("(5 notes)").
 //
+//   5. A take you can trust: the first tap before the audio has started is heard; a take is on the beat heard in the
+//      room and monitored through the studio; a device that hangs the audio mid-take is held and the studio starts again.
+//
 // The Node sections (the commit plans, the pass map, the seam, where a take goes) are test/unit/record.test.js.
 //   node tools/record-test.js
 import { open, tally } from './pw.js';
@@ -718,5 +721,94 @@ await close();
   }
   async function shot4(name) { try { await s4.shot(name); } catch { /* ok */ } }
   await s4.close();
+}
+/* ------------------------------------------------------------------ 5. a take you can trust */
+// The engine's first note, a take placed as its player heard it, and a device that hangs the audio mid-take. The input
+// is a node on the engine's own context (no stream between: every frame is where it was put), named as an interface;
+// the player is scheduled against the band to the sample. Nothing sounds (--mute-audio).
+{
+  const INPUT_SHIM = `(() => {
+    const ins = new WeakMap();
+    window.__in = (c) => { if (!ins.has(c)) ins.set(c, c.createGain()); return ins.get(c); };
+    AudioContext.prototype.createMediaStreamSource = function () { return window.__in(this); };
+    Object.defineProperty(MediaStreamTrack.prototype, 'label', { get() { return 'Scarlett Solo USB'; } });
+  })();`;
+  const s5 = await open('/app/', { query: 'new&studio', init: INPUT_SHIM });
+  try {
+    await s5.page.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
+    // a tap before the engine is up (a phone's first): over in 60 ms, and still heard
+    const first = await s5.page.evaluate(async () => {
+      const app = window.overdub, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const r = app.store.dispatch({ type: 'track.add', ref: 'd', track: { name: 'Drums', kind: 'instrument', instrument: { device: 'core.drums' } } }, { by: 'you' });
+      const cold = !app.engine.ctx;
+      app.engine.liveNoteOn(r.created.d, 36, 0.9);
+      await wait(60);
+      app.engine.liveNoteOff(r.created.d, 36);
+      let peak = -120;
+      for (const t0 = performance.now(); performance.now() - t0 < 1500;) { await wait(20); peak = Math.max(peak, app.engine.meters.tracks[r.created.d]?.peak ?? -120); }
+      return { cold, peak };
+    });
+    t.ok(first.cold && first.peak > -40, `the first tap, before the audio has started, is heard (${first.peak.toFixed(1)} dB)`);
+
+    const placed = await s5.page.evaluate(async () => {
+      const app = window.overdub, S = app.store, en = app.engine, a = app.input.audio, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const { onset } = await import('/app/src/input/latency.js');
+      const tr = S.dispatch({ type: 'track.add', ref: 'g', track: { name: 'Guitar', kind: 'audio', arm: true, inserts: [{ device: 'core.stack' }] } }, { by: 'you' }).created.g;
+      await a.open({ monitor: false, capture: true });
+      await en.settled();
+      await wait(300);
+      const RT = 0.03, out = {}, c = en.ctx, spb = 60 / S.get().tempo;
+      a.latency.set(RT * 1000, { how: 'loop' });
+      const knock = c.createBuffer(1, 480, c.sampleRate); knock.getChannelData(0).fill(0.4);
+      for (const ear of [false, true]) {
+        a.monitor(ear);
+        en.seek(0);
+        await app.input.recorder.record({ audio: tr, countIn: 1 });
+        const l = en.latency, k = en.lastCount, chain = l.tracks[tr] + l.master;
+        // unmonitored, a note on the beat comes in the round trip after the band leaves; monitored, the player's own
+        // sound leaves the studio with the band's
+        for (let b = 0; b < 4; b++) { const s = c.createBufferSource(); s.buffer = knock; s.connect(window.__in(c)); s.start(k.startT + (k.beats + b) * k.spb + l.total + (ear ? -chain : RT)); }
+        await wait((k.beats + 4) * spb * 1000 + 200);
+        const res = await app.input.recorder.stop({});
+        const cl = S.track(tr).clips.find((x) => x.asset === res.audio.asset), buf = await en.assets.get(res.audio.asset), sr = buf.sampleRate, x = buf.getChannelData(0);
+        out[ear ? 'ear' : 'trip'] = [1, 2, 3].map((b) => { const f = ((b - cl.start) * spb + (cl.offset || 0)) * sr, o = onset(x, sr, f - 0.2 * sr, f + 0.2 * sr); return o < 0 ? null : ((o - f) / sr) * 1000; });
+      }
+      return out;
+    });
+    const says = (v) => v.map((x) => (x == null ? 'none' : x.toFixed(2))).join(', ');
+    const on = (v) => v.every((x) => x != null && Math.abs(x) < 1);
+    t.ok(on(placed.trip), `a guitar heard in the room, 30 ms round trip: the take is on the beat (${says(placed.trip)} ms)`);
+    t.ok(on(placed.ear), `the same guitar monitored through the studio: on the beat as its player heard it, not 30 ms early (${says(placed.ear)} ms)`);
+
+    const hung = await s5.page.evaluate(async () => {
+      const app = window.overdub, S = app.store, en = app.engine, wait = (ms) => new Promise((r) => setTimeout(r, ms)), tr = S.get().tracks.find((x) => x.name === 'Guitar').id;
+      const kernel = '({ create() { return { process(L, R, n, p) { while (p.go > 0.5) {} } }; } })';
+      const add = S.dispatch([
+        { type: 'device.define', device: { id: 'tester.tar-pit', name: 'Tar Pit', kind: 'effect', params: [{ key: 'go', name: 'Go', min: 0, max: 1, def: 0 }], kernel } },
+        { type: 'insert.add', ref: 'i', track: tr, insert: { device: 'tester.tar-pit' } },
+      ], { by: 'you' });
+      await en.settled();
+      const takes = () => new Set(S.track(tr).clips.map((x) => x.asset)).size, before = takes(), c0 = en.ctx;
+      en.seek(16);
+      const sig = window.__in(c0).context.createConstantSource(); sig.offset.value = 0.2; sig.connect(window.__in(c0)); sig.start();
+      await app.input.recorder.record({ audio: tr, countIn: 0 });
+      await wait(1500);
+      S.dispatch({ type: 'insert.set', track: tr, insert: add.created.i, patch: { params: { go: 1 } } }, { by: 'you' });
+      const t0 = performance.now();
+      while (!app.audioWatch.last && performance.now() - t0 < 12000) await wait(50);
+      const ms = performance.now() - t0;
+      for (let i = 0; i < 60 && !(app.input.audio.state.open && app.input.audio.ctx === en.ctx && app.input.recorder.state === 'idle'); i++) await wait(50);
+      await en.play(0);
+      await wait(600);
+      const beat = en.beat;
+      en.stop();
+      return { ms, last: app.audioWatch.last, fresh: en.ctx !== c0, beat, held: app.trust.held().map((d) => d.name), took: takes() - before, input: app.input.audio.state.open && app.input.audio.ctx === en.ctx };
+    });
+    t.ok(hung.last?.ok && hung.last.hung && hung.fresh && hung.beat > 0.3 && hung.held.join() === 'Tar Pit' && hung.took === 1 && hung.input,
+      `a device that never returns hangs the audio mid-take: back in ${(hung.ms / 1000).toFixed(1)} s with no reload, the take kept, the input open, Tar Pit held (${JSON.stringify(hung)})`);
+  } catch (e) {
+    t.ok(false, 'the trust run threw: ' + ((e && e.stack) || e));
+  }
+  await s5.close();
 }
 t.done();

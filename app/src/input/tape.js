@@ -68,10 +68,11 @@ export function createTape(app, input) {
   let gid = 0, seq = 0, ticks = 0;
 
   function pieceCap(s) { return Math.round(s * 12) + 256; }
-  // seconds from a frame to the band's scheduled time it was played to: the round trip and the engine's delay compensation
+  // seconds from a frame to the band's scheduled time it was played to: how late it came in (the round trip, or as heard
+  // through the studio: audio.late) and the engine's delay compensation
   function lat() {
     let L = 0;
-    try { L = +input.audio?.latency?.get?.() || 0; } catch { L = 0; }
+    try { L = +(input.audio?.late ? input.audio.late() : input.audio?.latency?.get?.()) || 0; } catch { L = 0; }
     try { L += +engine?.latency?.total || 0; } catch { /* no engine */ }
     return L;
   }

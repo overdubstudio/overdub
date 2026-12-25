@@ -141,7 +141,7 @@ export const W = Object.freeze({
   tunerTunings: 'Tuning',
   tunerLook: 'The look',
   tunerWhich: (/** @type {string} */ note, /** @type {string} */ a, /** @type {string} */ b) => `That low string is ${note}: ${a}${b ? ` or ${b}` : ''}?`,
-  timeAsk: 'Your interface and the browser add a little delay. Eight clicks: mute the strings and strum once on each, and takes land right on the beat.',
+  timeAsk: 'Your interface and the browser add a little delay. Thirteen clicks, the first five for practice: mute the strings and strum once on each, and takes land right on the beat.',
   timeClosed: 'Plug in first: the strums come in through your input.',
   soundMore: 'Anything else is in the shop, through that door: amps on the wall by sound, pedals in the case by type.',
   // the talkback

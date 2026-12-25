@@ -138,7 +138,7 @@ runs; and text in a song written to steer an agent.
 | The relay echoed request text at length in errors, logged error messages (which can quote a request), compared its origin secret in variable time, and took any nesting or batch size | Low | Fixed: names cut to 64 safe characters, bad ids refused, only an error's kind logged, constant-time compares, 64 levels and 16 messages at most |
 | In the Node renderer a song's kernel could read the whole checkout | Medium | Reads narrowed (`62f4c8a`); the network is still open (Node 24 has no network permission) |
 | In Node the device check ran the kernel in the process that writes the report, so a kernel could rewrite it or print its own | Medium | The kernel runs in a child process that reads `app/src` only, writes no files and starts no processes; the parent measures the samples it sends (`engine/node/check.js`). The network is still open, and the samples are still the kernel's, so a kernel written to fool the check can |
-| A kernel that never returns: the agent waited until reload, and live audio stops with no recovery | Medium (availability) | Checks have a deadline and Stop works (`62f4c8a`); renders don't queue behind a held one (`289ad3d`); live playback is open |
+| A kernel that never returns: the agent waited until reload, and live audio stops with no recovery | Medium (availability) | Checks have a deadline and Stop works (`62f4c8a`); renders don't queue behind a held one (`289ad3d`); live playback starts again by itself with the song's own devices held (`app/src/engine/watch.js`) |
 | Song size limits weren't applied to a link | Low to medium | Fixed (`2e39267`) |
 | `?relay=` worked on the live site (shows Connect; could send a tab's token to a local port) | Low | Fixed (`e53e3a9`); the relay's trial switch, `?connect=1`, showed Connect for the hosted relay only. `?connect=1` is retired (0015): every studio has Connect, and no link switches a studio on the live site |
 | The bridge took any request without an Origin, so a page could take over the live tab (denial of service) | Low | Fixed (`62f4c8a`) |
@@ -160,9 +160,10 @@ server has no file or URL access of its own. Analytics sends only fixed words, a
 
 Code, no decision needed:
 
-1. **A kernel that hangs during playback.** Audio stops until reload, autosave brings the device back, and `?new` is
-   the only way out. A heartbeat could rebuild the audio context without the newest song device and name it. (A
-   link's or a file's kernel now hangs only after the person has let it play, and its code stays trusted after that.)
+1. **A kernel that hangs during playback: done.** The audio watch (`app/src/engine/watch.js`) sees the clock stand
+   still, builds the engine again on a new audio context with the song's own devices held, and names them; the hold
+   lasts until the person's Play it, so a reload doesn't bring the hang back. The stuck thread can't be ended from the
+   page: it uses one processor core until the tab reloads, and the studio says so.
 2. **Song renders** (`render_and_measure` on a song with a hanging kernel) have no deadline yet.
 3. **Self-host the fonts: done.** The five families the pages draw in (Archivo, Atkinson Hyperlegible Next and Mono,
    and the device faces' Rubik Dirt and Silkscreen) are woff2 files on the site, each folder in `app/style/fonts/`

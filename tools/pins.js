@@ -123,12 +123,19 @@ function patched(def) {
   if (!(dsts > 0 && srcs > 0)) return [];
   const on = { a_warp: 2, a_warp_amt: 0.3, b_level: 0.6, b_warp: 2, b_warp_amt: 0.3, b_unison: 3, sub_level: 0.4, noise_level: 0.3, flt_drive: 0.3, fx_dist: 1, fx_drive: 0.3, fx_drive_mix: 0.5, fx_chorus_mix: 0.3, fx_delay_mix: 0.3, fx_delay_time: 0, fx_verb_mix: 0.3, fx_mband: 40, macro1: 0.5, macro2: 0.6, macro3: 0.7, macro4: 0.8 };
   const n = Math.ceil(dsts / 8);
-  return Array.from({ length: n }, (_, c) => {
+  const cases = Array.from({ length: n }, (_, c) => {
     const params = { ...on };
     // (the LFOs keep four slots, so their rates are heard; the other sources take turns on the rest)
     for (let s = 0; s < 8; s++) Object.assign(params, { [`m${s + 1}_src`]: s < 4 ? 4 + s : 1 + ((s - 4 + 4 * c) % srcs), [`m${s + 1}_dst`]: 1 + ((c + n * s) % dsts), [`m${s + 1}_amt`]: 0.6 });
     return { label: `the matrix patched, ${c + 1} of ${n}`, params };
   });
+  // a slot that moves another slot's amount is heard only where that slot moves something in the voice: so four slots
+  // here move the other four's, from the mod wheel (only the long notes send one) and the macros among them
+  const at = (list, name) => def.params.find((p) => p.key === list).opts.indexOf(name);
+  const wires = [['LFO1', 'M3 AMT'], ['MACRO 1', 'M6 AMT'], ['LFO3', 'A PITCH'], ['MACRO 2', 'M7 AMT'], ['MOD WHEEL', 'M8 AMT'], ['LFO2', 'CUTOFF'], ['LFO4', 'PITCH'], ['LFO1', 'A POS']];
+  const params = { ...on };
+  wires.forEach(([src, dst], s) => Object.assign(params, { [`m${s + 1}_src`]: at('m1_src', src), [`m${s + 1}_dst`]: at('m1_dst', dst), [`m${s + 1}_amt`]: 0.4 }));
+  return [...cases, { label: 'the matrix patched into itself', params, how: { long: true } }];
 }
 
 export function cases(def) {

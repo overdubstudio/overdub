@@ -564,7 +564,7 @@
    }
   },
   "core.wavetable": {
-   "of": 118,
+   "of": 119,
    "pins": {
     "default": "011407fe27cdf4a5 -20.34 -6.58",
     "Low Key": "4b7a60f652fc5b1f -18.01 -8.68",
@@ -667,6 +667,7 @@
     "the matrix patched, 3 of 5": "4388d11d71efab96 -12.65 -1.48",
     "the matrix patched, 4 of 5": "969e8106913d1595 -10.18 -1.18",
     "the matrix patched, 5 of 5": "4ba257e0a33b55f7 -12.06 -1.29",
+    "the matrix patched into itself": "7f0aeaea0521a32d -14.03 -1.41",
     "every knob swept": "fcfb6f62f17e0264 -8.64 -1.17",
     "at 44.1 kHz": "ee40b1590fb4d71c -20.33 -6.59",
     "at 96 kHz": "cf9633b0ee139d62 -20.35 -6.85",

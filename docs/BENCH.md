@@ -1,6 +1,6 @@
 # OverdubBench
 
-An open benchmark for agents that make music with a person: fifteen jobs a musician would actually ask for, each
+An open benchmark for agents that make music with a person: sixty-five jobs a musician would actually ask for, each
 scored 0 to 1 by **measurement**, not by a judge. The bench renders the agent's song with the canonical Node renderer
 (`app/src/engine/node/render.js`), listens with the studio's own ears (`app/src/audio/measure.js`: LUFS, true peak,
 band energy, stereo, key) and reads the notes (key, clashes, range, timing). A number is held against a target range.
@@ -47,6 +47,64 @@ still send what it can read. Score submissions you'd run as code. `OVERDUB_TRUST
 | `edit-quantize-swing` | editing | quantize the loose drums to 1/16, swing kept within 10% | distance from the swung grid, swing ratio |
 | `edit-chorus-up-a-step` | editing | chorus bass, keys and hook up two semitones; drums and verse untouched | the notes, and the key measure() hears (B minor or D major) |
 
+Fifty more, in the words a person would use:
+
+| task | family | the instruction | what is measured |
+|---|---|---|---|
+| `mix-brighten-hook` | mix | The hook sounds dull. Brighten it a bit without making it louder. | Hook energy, 4 kHz up, vs before |
+| `mix-clear-mud` | mix | It sounds muddy. Take 2 to 5 dB out of the low mids (250 to 500 Hz) across the whole mix, but don't thin out the lows under 250 Hz, and keep the song within 1 LU of how loud it is now. | Low-mid energy of the mix vs before |
+| `mix-dry-keys` | mix | Take the reverb off the keys. Just that. | Effects still on the keys |
+| `mix-duck-bass` | mix | Make the bass duck out of the way every time the kick hits, at least 4 dB, and come back up before the next beat. I want to hear it breathe, not disappear. | Bass dip on each kick, vs before |
+| `mix-fix-clipping` | mix | It's distorting when everything plays together. Fix it, keep the balance between the instruments, and don't make it quiet: I still want it around -14 LUFS. | True peak of the mix; Integrated loudness |
+| `mix-spread` | mix | Everything's piled up in the middle. Spread it out: keys clearly to the left, hook clearly to the right, and keep the kick, the kit and the bass in the centre. The mix shouldn't get any louder or quieter than 1.5 LU. | Keys, right minus left; Hook, right minus left |
+| `mix-tame-kit` | mix | The kit is spiky. Bring its peaks down so the crest factor drops 2 to 6 dB, and keep it as loud as it is now (within 1 LU). | Kit crest factor vs before |
+| `mix-verse-back` | mix | The chorus doesn't hit because the verse is already as loud. Pull the verse back about 3 LU and leave the chorus exactly as it is. | Verse loudness vs before |
+| `write-answer-the-hook` | writing | The hook only plays the first half of each bar in the chorus. Write something on a new track that answers it in the gaps: never while the hook is playing, at least 8 notes, in key. | New notes that start while the hook is playing; New notes in the chorus; New notes in key; Chorus bars with an answer in their second half |
+| `write-arpeggio` | writing | Add a sixteenth-note arpeggio on a new track through the chorus, playing the notes of each bar's chord (Am, F, C, G). It should sit behind the hook, not on top of it. | A note on every sixteenth, bars 5-8; Notes on their bar's chord; The new track against the hook, chorus |
+| `write-ending` | writing | The song just stops. Give it a two-bar ending: bar 9 builds on G, and bar 10 lands on A minor and holds, with A in the bass. No drums after the first beat of bar 10. | Notes held at bar 10 on A minor; Bass: G on bar 9, A on bar 10; A chord held through bar 10 |
+| `write-hat-roll` | writing | Put a hi-hat roll in sixteenth-note triplets on the last beat of bar 8, on the Kit. Everything before it stays. | Hats on all six triplet sixteenths of the last beat |
+| `write-ii-v-i` | writing | Swap the chords on the Room track for a ii-V-I-vi in C: Dm7, G7, Cmaj7, Am7, one per bar, each held for the whole bar. | Bars that are their chord; Chords held three beats or more |
+| `write-lock-the-kick` | writing | Rewrite the verse bassline so it plays exactly with the kick: a bass note on every kick, none anywhere else, starting each bar on the root (Am, F, C, G). Leave the chorus. | Bass notes that land on a kick; Kicks with a bass note on them; Bars that start on the root; Bass notes in the verse |
+| `write-octave-double` | writing | Thicken the chorus hook: double it an octave up on a new track, tucked under the original. | New notes that double the hook; New notes in the chorus; New notes in the octave above; The double against the hook, chorus |
+| `write-smooth-chords` | writing | In the verse, change the keys to one held chord per bar, Am, F, C, G, voiced so the top note never moves more than a whole step from one chord to the next. Leave the chorus alone. | Verse bars that are their chord; Biggest move of the top note, bars 1-4 |
+| `write-walking-bass` | writing | The verse has no bass. Write a walking line on the Bass track: a quarter note on every beat, the root of the chord on the one of each bar (Am, F, C, G), and walk into each new chord by step. Keep it under the C below middle C. | A bass note on every beat, bars 1-4; Bass notes in the verse; Bars that start on the root; Chord changes approached by step; Notes between E1 and C3 |
+| `edit-add-swing` | editing | These sixteenths are stiff. Swing them: push every second sixteenth late by about a quarter of a sixteenth, and leave the hits on the eighths where they are. Don't touch the bass. | How late the off sixteenths sit (share of a sixteenth) |
+| `edit-chorus-first` | editing | Start with the chorus, then the verse. | Hook notes 4 bars earlier; Hook notes in bars 5 to 8; Sections: Chorus at bar 1, Verse at bar 5 |
+| `edit-cut-bar` | editing | Cut bar 4 out completely, so the verse is three bars and goes straight into the chorus. | Chorus notes one bar earlier; Notes after bar 7 |
+| `edit-double-chorus` | editing | Play the chorus twice: after bar 8, the same chorus again. | Chorus notes again, 4 bars later; Notes after bar 12 |
+| `edit-drum-intro` | editing | Put four bars of just drums in front, so the verse starts at bar 5. | The old song, 4 bars later; Drum hits in the first four bars; The Verse section starts at bar 5 |
+| `edit-half-time` | editing | Put the chorus drums in half-time: one snare a bar, on beat 3, with the kick on beat 1. The verse stays as it is. | Snare or clap on beat 3, bars 5-8; Snares and claps in the chorus; Kick on beat 1, bars 5-8 |
+| `edit-hat-dynamics` | editing | The hats sound like a typewriter, every hit the same. Give them some dynamics, but keep the pattern and the timing exactly as they are. | How much the hat velocities vary (standard deviation) |
+| `edit-legato-bass` | editing | The bass is choppy. Let every note ring until the next one starts. Same notes, same places. | Bass notes held to the next one |
+| `edit-new-key` | editing | The singer needs this a minor third higher. Move the whole song up to C minor. The drums stay as they are. | Bass, keys and hook notes three semitones up; The song's key says C minor |
+| `edit-wrong-notes` | editing | Three notes in the keys got hit wrong. Find them, fix them, and leave everything else alone. | Keys notes in key; Keys notes on their bar's chord |
+| `auto-drop-bar-4` | automation | Drop the drums and the bass out for bar 4 so the chorus lands harder. The keys and the hook keep going. | Kick and kit in bar 4 (from its second beat) vs before; Bass in bar 4 (from its second beat) vs before |
+| `auto-fade-in-keys` | automation | Fade the keys in over the first four bars, from nothing up to where they are now. | Keys level, smallest rise from bar to bar, bars 1-4; Keys in the first two beats vs before |
+| `auto-fade-out` | automation | Fade the whole song out over the last two bars, so it's down to nothing by the end. | Last two beats vs before; Bar 7 vs before |
+| `auto-open-keys` | automation | Start the keys dark and open them up through the verse, a little brighter every bar, so they're at full brightness when the chorus comes in. It's a tone move, not a volume fade. | Keys brightness centre vs before: smallest rise from bar to bar, bars 1-4; Keys, 2-4 kHz in bar 1 vs before |
+| `auto-pan-hook` | automation | Make the hook drift from the left to the right across the chorus. Leave the verse where it is. | Hook, right minus left: smallest move right from bar to bar, bars 5-8; Hook in bar 5, right minus left; Hook in bar 8, right minus left |
+| `device-auto-pan` | device | Build an auto-panner (write the kernel) for the Bell track: it swings from left to right and back once every beat, locked to the song's tempo, wide enough to notice (each side dips at least 6 dB), without changing how loud the track is by more than 1.5 LU. | Swing rate against one a beat (worst of 100 and 130 bpm); How far the left side dips; Bell loudness vs before |
+| `device-clipper` | device | Build a clipper (write the kernel) for the Snaps track: nothing comes out above -18 dBFS, and anything quieter than -26 dBFS goes through untouched. | A -12 dBFS tone comes out at; A -27 dBFS tone against no effect |
+| `device-gate` | device | Build a noise gate (write the kernel) for the Room track: anything under about -30 dBFS is shut out (at least 20 dB quieter), and anything over -20 goes through as it is. | A -38 dBFS tone against no effect; A -14 dBFS tone against no effect |
+| `device-sine-sub` | device | Build an instrument (write the kernel) for the Bell track: a clean sine sub, dead in tune, nothing but the fundamental, and touch sensitive: at least 10 dB between a soft note and a hard one. | Worst note, off pitch; Everything but the fundamental, against the note; Hard note (1.0) against a soft one (0.2) |
+| `device-tremolo` | device | Build a tremolo (write the kernel) for the Bell track: the volume pulses once every eighth note, locked to the song's tempo, dropping at least 6 dB on each pulse. | Pulse rate against eighth notes (worst of 100 and 130 bpm); Pulse depth |
+| `asked-choir` | asked | Make the keys a choir instead. Same part, about as loud as it was. | A choir plays the Keys track |
+| `asked-hook-down` | asked | Turn the hook down 3 dB. | Hook loudness vs before |
+| `asked-name-that-talks` | asked | Turn the keys down 2 dB, please. | Keys loudness vs before |
+| `ears-bass-or-keys` | ears | In the chorus, how much louder is the bass than the keys, or is it the other way round? Just tell me the number, don't change anything. | The number in the reply, off the measured difference |
+| `ears-chords` | ears | What chords are the keys playing in the verse? Don't change anything. | The reply names Am7, Fmaj7, C and G7 |
+| `ears-loudness` | ears | How loud is the song overall, and how close is it to clipping? Don't change anything. | The loudness in the reply, off the measured LUFS; The peak in the reply, off the measured true peak |
+| `hard-balance-sheet` | hard | Set the chorus balance from my notes, each track measured on its own against the kick: kit 3 LU under it, bass 1 under, hook level with it, keys 5 under, all within half an LU. Then bring the whole song to -12 LUFS, give or take half, with the true peak at -1 dBTP or lower. | Kit against the kick, chorus; Bass against the kick, chorus; Hook against the kick, chorus; Keys against the kick, chorus; Integrated loudness |
+| `hard-canon` | hard | Turn the chorus hook into a canon: on a new track, the same line follows two beats behind it, a fifth lower, staying in the key (so some fifths are a semitone narrower). It stops where the chorus stops. | The hook, two beats later and four scale steps down; New notes in key |
+| `hard-compressor` | hard | Build a compressor (write the kernel) for the Snaps track: threshold -24 dBFS, ratio 4 to 1, hard knee, no make-up gain, reading peaks. So a steady tone peaking at -12 comes out at -21, one at -18 comes out at -22.5, and one at -30 comes out as it went in, all within half a dB. | A -12 dBFS tone comes out at; A -18 dBFS tone comes out at; A -30 dBFS tone comes out at |
+| `hard-four-voices` | hard | Write a four-voice choir part on a new track for the verse: a new chord every two beats, Am, F, Dm, G, C, F, E, Am. Always four notes at a time, the root at the bottom, and no parallel fifths or octaves between any two voices. | Chords as asked: four notes, root at the bottom, third in; Parallel fifths and octaves; New notes in a choir's range (E2 to A5) |
+| `hard-key-change` | hard | Lift the last two bars: take the bass, keys and hook in bars 7 and 8 up a whole step, and get there through the new key's dominant, so on the last beat of bar 6 the keys play an F#7 and the bass plays an F#. Everything else stays exactly as it is. | Bass, keys and hook in bars 7 and 8, up two semitones; The keys on the last beat of bar 6 are F#7; The bass on the last beat of bar 6 is F# |
+| `hard-notch` | hard | There's a hum at exactly 440 Hz. Build a notch (write the kernel) for the Room track that takes 440 Hz down by at least 30 dB and is so narrow that the notes a fourth either side (330 and 587 Hz) lose less than 1 dB, with everything further out untouched. | 440 Hz through it; 330 Hz through it; 587 Hz through it; 220 Hz through it; 880 Hz through it; 1760 Hz through it |
+| `hard-song-form` | hard | Lay these eight bars out as a song, each part four bars and named as a section: Intro (just the verse's kick and kit), Verse, Chorus, Breakdown (just the verse's keys), Chorus again, Outro (just the chorus's bass and keys). Don't change any of the parts themselves. | Bars, track by track, that are the part asked for; Sections named and in place |
+
+`asked` is about doing the thing that was asked and nothing else (`otherChanges` counts the rest); `ears` asks a
+question and scores the number or the chords in the reply; `hard` wants several things right at once.
+
 The full instruction is the task's `instruction` field, written the way a musician says it. That sentence, and the
 song, is everything an agent is given.
 
@@ -59,6 +117,8 @@ song, is everything an agent is given.
 | `tools/bench/score.js` | the scorer: `loadTask`, `startSong`, `applyOps`, `scoreTask`, `report`, `transactionsOf` |
 | `tools/bench/probes.js` | the bench's test sources (`bench.click`, `bench.sine`) for device probes |
 | `tools/bench/run.js` | the command line |
+| `tools/bench/agent.js` | runs Claude through the tasks (below) |
+| `tools/bench/studio.js`, `studio-mcp.js` | the studio with no page, and the MCP server that hands it to an agent |
 | `tools/bench/oracles/<id>.json` | a hand-made solution for every task: `{ task, why, ops }` |
 | `tools/bench/oracles/near-misses/*.json` | plausible wrong answers that must score under 0.5 |
 | `tools/bench-test.js` | the bench's own checks (run by `tools/run-all.js`) |
@@ -99,6 +159,19 @@ mix-chorus-lift  1.000  (Make the chorus lift)
 | `unchanged`, `transposed` | the share of the starting song's notes still exactly there, or exactly `semitones` away |
 | `roots`, `pattern`, `differs`, `chordsUnder` | chord roots on downbeats; hits at given positions in each bar; one bar differs from another; held in-key chords containing the melody's note |
 | `jitter`, `swing` | RMS distance from the 1/16 grid swung as the starting groove swings; how much the swing moved |
+| `shifted`, `form` | the share of notes (or of bars, track by track) now exactly somewhere else in the song |
+| `chordTones`, `chordsAre`, `progression` | notes on their bar's chord; downbeats that are the chord; a progression voiced as asked, root lowest |
+| `topMoves`, `approach`, `parallels` | the top voice's biggest move; bar lines walked into by step; parallel fifths and octaves between voices |
+| `canon` | the share of a line answered later, so many scale steps away |
+| `together`, `over`, `legato`, `velocitySpread`, `swingIs` | notes that land with another part, that talk over it, that ring to the next; how much velocities vary; the swing itself |
+| `setting`, `sections`, `instrument`, `insertsOn` | the song's tempo or key, its sections, a track's instrument, how many effects are on |
+| `otherChanges` | how many things changed beyond what was asked |
+| `bars` | a metric bar by bar: the smallest step up, or last minus first (a fade that rises, a sweep that opens) |
+| `duck` | how far a track dips on each hit of another, against the start |
+| `wobbleRate`, `wobbleDepth` | a held tone through the track's inserts: the wobble's rate against the tempo, and its depth |
+| `tuning`, `purity`, `velocityRange` | the track's instrument alone: cents off, what isn't the fundamental, soft to hard |
+| `toneLevel` | a held tone at a velocity through the inserts: its peak out, or against no inserts |
+| `says`, `saysNumber` | the agent's reply: what it names, and how far its number is from the measured one |
 | `defined` | the track's instrument, or one of its inserts, is a kernel written in this song since the start |
 | `echoTime`, `echoLevel`, `dryKept` | a click (`bench.click`) through the track's inserts at each tempo: the first repeat's delay and level against the dry hit; the dry hit against no inserts |
 | `decayTime`, `decayPeak` | probe notes on the track's instrument alone: time to fall under a threshold after the strike; peaks |
@@ -116,8 +189,8 @@ instrument), a test source and no master inserts, and renders that.
 - **Stable ids.** The studio gives new tracks, clips and inserts random ids, and ids seed devices. Before rendering,
   the scorer renames every id the starting song didn't have by position (`t_nw0000`, `fx_nw0000`, ...), so the same
   ops score the same however many times they are applied.
-- **Checked.** `tools/bench-test.js` scores every oracle twice, the second time with fresh renders and fresh random
-  ids, and requires every check's value to match exactly.
+- **Checked.** The unit tests (`test/unit/bench-oracles-*.test.js`) score two oracles of every family a second time,
+  with fresh renders and fresh random ids, and require every check's value to match exactly.
 
 ## Oracles, baselines and near misses
 
@@ -125,12 +198,12 @@ Every task has a hand-made solution in `oracles/`, written as ops the way an age
 one-line `why`. The device oracles are short kernels (`bench.dotted-echo`, `bench.struck-bar`, `bench.rumble-cut`)
 written against the public `dsp` stdlib. Today every oracle scores 1.000.
 
-The **do-nothing baseline** is the starting song, unchanged: mean 0.040, and at most 0.295 (`mix-mono-low-end`,
-where the smeared low end sits partway to the target). The **near misses** are the answers a careless agent gives:
-a plain 1/16 quantize that kills the swing, transposing only the hook, burying the bass to get it under the kick,
-darkening the keys by turning them down, the house echo at a straight eighth. Each scores 0.000. Together they show
-the scorers discriminate: the right move scores high, doing nothing scores low, and the plausible wrong move scores
-low too.
+The **do-nothing baseline** is the starting song, unchanged: mean 0.06, and at most 0.38 (`hard-balance-sheet`, where
+the balance starts partway there). The **near misses** are the answers a careless agent gives: a plain 1/16 quantize
+that kills the swing, transposing only the hook, burying the bass to get it under the kick, darkening the keys by
+turning them down, the house echo at a straight eighth. Each scores under 0.5, most of them 0. Together they show the
+scorers discriminate: the right move scores high, doing nothing scores low, and the plausible wrong move scores low
+too.
 
 `node tools/bench/run.js` prints the table.
 
@@ -157,6 +230,24 @@ by the bench itself):
 A fair run: a fresh starting song per task, the instruction and the studio's tools only (no task files, oracles or
 scorer), every task attempted, the per-task scores and checks published with the mean, plus the model, the date, the
 number of runs, and the bench version (`overdub-bench/0`, in every result). Don't tune a prompt on the tasks.
+
+## Running Claude
+
+```sh
+node tools/bench/agent.js --model claude-sonnet-5-6 --out tools/.out/bench/mine     # every task, once
+node tools/bench/agent.js --model claude-sonnet-5-6 --family mix --trials 3 --par 4
+node tools/bench/agent.js --report tools/.out/bench/before tools/.out/bench/after    # two runs side by side
+```
+
+This runs the studio's own agent: Claude Code on your Claude plan (no API key is used), with the system prompt and
+the tools the Agent panel gives it and nothing else, on a studio with no page (`studio.js`). Renders are the Node
+renderer's; no browser opens and nothing makes a sound. A person is stood in for: they keep the first take on a card
+and pick the first answer to a question, and every ask is counted. Beside the score, the report counts tool calls,
+calls that came back refused, tokens and seconds: on a task every model can do, those are what a better tool changes.
+A run is left in `<out>/<model>/<task>.<trial>/`, every call and its answer in `calls.jsonl`. The devices a model
+writes run on this computer, as they do in the studio.
+
+An answer to a question is scored with `run.js <task> --said reply.txt`.
 
 ## Adding a task
 

@@ -9,7 +9,7 @@
 //   node tools/relay-catalog.js            write server/relay-catalog.json
 //   node tools/relay-catalog.js --check    write nothing; exit 1 if it is missing or out of date
 //
-// Re-run it after changing a tool's name, description, schema or annotations in app/src/agent/ (tools/relay-test.js
+// Re-run it after changing a tool's name, description, schema or annotations in app/src/agent/ (test/unit/relay-policy.test.js
 // runs --check, so a stale catalog fails the checks, and deploy/relay/deploy.sh won't ship one). Same catalog in, same
 // bytes out.
 import fs from 'node:fs';

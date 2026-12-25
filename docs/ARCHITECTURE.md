@@ -1948,7 +1948,7 @@ AGENTS.md documents each tool in the catalog; by job:
   `provenance_report` (`ui/provenance.js`). Their schemas live in `agent/extra-schemas.js` (no DOM), and
   `catalogSchemas()` lists them with the static ones, so `server/mcp.js` and `server/bridge.js` list them all before a
   studio tab connects. `tools/relay-catalog.js` writes the same list to `server/relay-catalog.json`, which is all the
-  relay ever lists, tab or no tab (`relay-test` checks it is current). `register()` emits ui `agent:tools` and the
+  relay ever lists, tab or no tab (`test/unit/relay-policy.test.js` checks it is current). `register()` emits ui `agent:tools` and the
   local bridge says hello again; `mcp.js` advertises `tools.listChanged` and sends
   `notifications/tools/list_changed` when the tab's catalog differs from the one it listed.
 - **Annotations.** Every tool has MCP annotations beside its name, in `TOOLS` or in its `extra-schemas.js` schema:

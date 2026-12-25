@@ -41,8 +41,8 @@ The studio makes two keys, one from the other:
 
 - **The tab secret**: 32 random bytes from `crypto.getRandomValues`, base64url (43 characters, 256 bits), kept in
   this browser. It leaves the browser only in the `x-overdub-tab-secret` header of the tab's requests to the relay:
-  never in a URL, never in a log. The tab reads its event stream with `fetch`, not `EventSource`, because
-  `EventSource` can't send a header.
+  never in a URL, never in a log. The tab reads its event stream with an `XMLHttpRequest`, because `EventSource`
+  can't send a header and WebKit holds back the end of what `fetch` streams (a call waited for the next keep-alive).
 - **The connector token**: the first 22 characters of base64url(SHA-256(`"overdub-relay-token/v1:"` + secret)), 132
   bits. The prefix means this hash is a connector token and nothing else. The connector URL carries only the token.
 
@@ -242,9 +242,9 @@ Its AWS is Terraform's, `infra/live/relay.tf` (in the Overdub account, beside th
   does, then `deploy.sh`.
 - **Live sessions** (`server/live.js`): the same process passes sealed messages between studios playing one song
   (`/live/<room>/events` and `/send`; ARCHITECTURE.md, "Playing together live"). It holds nothing: at most 200 rooms of 8,
-  1 MB a message, 24 MB a minute out of a room, and 28 GB a day out of all of them (recordings stop at three quarters of
-  that, so edits still pass). That daily cap is what keeps the cost bounded: a month at the cap is about 0.96 TB, under the 1 TB a
-  month CloudFront gives free (the site shares it). A four-minute mono take is about 15 MB to each person. The studio needs this deployed before **Play together live** works on
+  24 of them opened from one address, 1 MB a message, 24 MB a minute out of a room, and 28 GB a day out of all of them (recordings stop at three quarters of
+  that, so edits still pass). That daily cap bounds the cost: a month at it is about 0.96 TB, and CloudFront's first
+  1 TB a month out is free (the site shares it). A four-minute mono take is about 15 MB to each person. The studio needs this deployed before **Play together live** works on
   the live site.
 - **`deploy.sh`**: checks `server/relay-catalog.json` is current, builds a release (`relay.js`, `live.js` and that catalog),
   ships it inside an SSM `RunShellScript` command (tar, gzip and base64, about 54 KB, so no bucket and no SSH), and

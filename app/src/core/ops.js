@@ -485,9 +485,11 @@ export const OPS = {
     if (op.device && op.device !== t.instrument.device) {
       checkDevice(ctx, op.device, 'instrument');
       t.instrument = { device: op.device, params: {} };
+      mergeParams(t.instrument.params, op.params);
+      return { inverse: [{ type: 'instrument.set', track: t.id, _restore: old }] };
     }
-    mergeParams(t.instrument.params, op.params);
-    return { inverse: [{ type: 'instrument.set', track: t.id, device: old.device, params: null, _restore: old }] };
+    // (the knobs alone: the rest of the instrument may be someone else's by the time this is undone)
+    return { inverse: [{ type: 'instrument.set', track: t.id, params: mergeParams(t.instrument.params, op.params) }] };
   },
 
   'insert.add'(p, op, ctx) {
@@ -848,7 +850,7 @@ OPS['notes.set'] = function (p, op, ctx) {
         old.s = n.s ?? null; old.f = n.f ?? null;
         if (patch.s == null) { delete n.s; delete n.f; } else { n.s = patch.s; n.f = patch.f; }
       }
-      if (patch.by) n.by = patch.by; else if (patch.by === null) delete n.by;
+      if (patch.by) n.by = patch.by; else if (patch.by === null) delete n.by; else delete old.by;
       inv.unshift(old);
     }
     sortNotes(c);
@@ -877,6 +879,43 @@ for (const [type, plan] of Object.entries(ARRANGEMENT_OPS)) {
 // The live room's ops (docs/research/LIVE-ROOM-MODE.md §9.2): the song's room (room.set, room.part.set) and the
 // kitchen table's sheet (sheet.set, sheet.section.add/set/remove, sheet.line.add/set/remove), in core/liveroom/.
 Object.assign(OPS, ROOM_OPS, SHEET_OPS);
+
+// What an op sets, as addresses: for the inverse of a change, exactly the fields it put a value in
+/** @param {any} op @returns {string[]} */
+export function fieldsOf(op) {
+  const under = (at, x) => Object.keys(x || {}).map((k) => `${at}|${k}`);
+  switch (op.type) {
+    case 'track.set': return under(`track|${op.track}`, op.patch);
+    case 'clip.set': return under(`clip|${op.clip}`, op.patch);
+    case 'project.set': return under('song', op.patch);
+    case 'master.set': return under('master', op.patch);
+    case 'instrument.set': return op._restore ? [`inst|${op.track}|*`] : under(`inst|${op.track}`, op.params);
+    case 'insert.set': { const { params, ...rest } = op.patch || {}, at = `fx|${op.track}|${op.insert}`; return [...under(at, rest), ...under(`${at}|params`, params)]; }
+    case 'notes.set': return (op.notes || []).flatMap((n) => { const { id, ...rest } = n; return under(`note|${op.clip}|${id}`, rest); });
+    default: return [];
+  }
+}
+// The same op without the fields in `since` (someone set them later, and theirs stand), or null when nothing's left
+/** @param {any} op @param {Set<string>} since */
+export function withoutFields(op, since) {
+  const fields = fieldsOf(op);
+  if (!fields.length || (!fields.some((f) => since.has(f)) && !(op.type === 'instrument.set' && since.has(`inst|${op.track}|*`)))) return op;
+  const left = (at, x) => Object.fromEntries(Object.entries(x || {}).filter(([k]) => !since.has(`${at}|${k}`)));
+  const some = (x) => Object.keys(x).length > 0;
+  switch (op.type) {
+    case 'instrument.set': { if (since.has(`inst|${op.track}|*`)) return null; const params = left(`inst|${op.track}`, op.params); return some(params) ? { ...op, params } : null; }
+    case 'insert.set': {
+      const { params, ...rest } = op.patch, at = `fx|${op.track}|${op.insert}`, patch = left(at, rest), knobs = left(`${at}|params`, params);
+      if (some(knobs)) patch.params = knobs;
+      return some(patch) ? { ...op, patch } : null;
+    }
+    case 'notes.set': {
+      const notes = op.notes.map((n) => { const { id, ...rest } = n; return { id, ...left(`note|${op.clip}|${id}`, rest) }; }).filter((n) => Object.keys(n).length > 1);
+      return notes.length ? { ...op, notes } : null;
+    }
+    default: { const at = { 'track.set': `track|${op.track}`, 'clip.set': `clip|${op.clip}`, 'project.set': 'song', 'master.set': 'master' }[op.type], patch = left(at, op.patch); return some(patch) ? { ...op, patch } : null; }
+  }
+}
 
 export const OP_TYPES = Object.keys(OPS).filter((k) => k !== 'notes.restore');
 

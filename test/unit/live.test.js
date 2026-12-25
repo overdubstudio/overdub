@@ -9,7 +9,7 @@ import { demoProject } from '../../app/src/core/demo.js';
 import * as devices from '../../app/src/devices/registry.js';
 import '../../app/src/devices/builtin/index.js';
 import '../../app/src/devices/library/index.js';
-import { roomFor, seal, unseal, newSecret } from '../../app/src/core/live-wire.js';
+import { hostedBy, identity, liveSecret, markOf, newSecret, roomFor, unseal } from '../../app/src/core/live-wire.js';
 import { startRelay } from '../../server/relay.js';
 
 function mulberry(a) {
@@ -23,11 +23,11 @@ function mulberry(a) {
 const KERNEL = 'return { process(L, R, n) { for (let i = 0; i < n; i++) L[i] = R[i] = 0; } };';
 
 // A room of studios. Messages keep each sender's order (as the relay does) and wait until step() lets one through.
-function room(names, song = demoProject()) {
+function room(names, song = demoProject(), ids = []) {
   const studios = names.map((name, i) => {
     const store = createStore(i ? undefined : structuredClone(song), { getDevice: devices.getDevice });
     const s = { name, store, inbox: [], up: true, lost: [], ended: null };
-    const me = { id: `guest:${name.toLowerCase()}-${i}${i}${i}${i}${i}${i}`, name };
+    const me = { id: ids[i] || `guest:${name.toLowerCase()}-${i}${i}${i}${i}${i}${i}`, name };
     const send = (m) => {
       const text = JSON.stringify(m);
       if (s.up) for (const o of studios) if (o !== s && o.up) o.inbox.push(text);
@@ -36,7 +36,9 @@ function room(names, song = demoProject()) {
       if (type === 'lost') s.lost.push(...d.labels);
       if (type === 'end') s.ended = d.why;
     };
-    s.live = createLive({ store, host: i === 0, me, peer: `p${i}`, send, on });
+    s.open = (peer = `p${i}`, taken = []) =>
+      createLive({ store, host: i === 0, me, peer, taken, fromHost: (p) => p[1] === '0', send, on });
+    s.live = s.open();
     return s;
   });
   const step = (s) => s.inbox.length && s.live.receive(JSON.parse(s.inbox.shift()));
@@ -131,6 +133,7 @@ function play(s, rnd) {
         },
       }),
     () => store.undo(),
+    () => store.history.length && store.undo({ id: pick(store.history).id }),
     () => store.undo({ by: 'claude' }),
     () => store.redo(),
     () => rnd() < 0.2 && store.revertAuthor('claude'),
@@ -210,6 +213,72 @@ test('each part is signed by whoever played it, and undo takes back only your ow
   assert.deepEqual([sam.get().tempo, by(sam, 41), by(sam, 43), by(sam, 45)], [was, 'you', 'claude', undefined]);
 });
 
+test('an undo puts back only what is still yours, two knobs turn at once, and a host can undo anyone’s row', () => {
+  const r = room(['Ann', 'Sam']);
+  const [ann, sam] = r.studios;
+  const bass = (s) => s.store.get().tracks.find((t) => t.name === 'Bass');
+  const track = bass(ann).id;
+  const [k1, k2] = devices.getDevice(bass(ann).instrument.device).params.map((p) => p.key);
+  const knob = (s, k, v) => s.store.dispatch({ type: 'instrument.set', track, params: { [k]: v } });
+  knob(ann, k1, 0.11);
+  knob(sam, k2, 0.22);
+  r.settle();
+  for (const s of [ann, sam]) {
+    assert.deepEqual([bass(s).instrument.params[k1], bass(s).instrument.params[k2]], [0.11, 0.22]);
+  }
+  ann.store.dispatch({ type: 'track.set', track, patch: { gain: -3, pan: 0.5 } });
+  r.settle();
+  sam.store.dispatch({ type: 'track.set', track, patch: { gain: -7 } });
+  r.settle();
+  const pan = bass(ann).pan;
+  ann.store.undo();
+  r.settle();
+  assert.equal(bass(sam).gain, -7, 'Sam’s fader stays where Sam put it');
+  assert.notEqual(bass(sam).pan, pan, 'and Ann’s pan goes back');
+  const ep = sam.live.seq;
+  ann.store.undo({ id: ann.store.history.at(-1).id });
+  r.settle();
+  assert.deepEqual([sam.live.seq, sam.ended, sums(r)[0] === sums(r)[1]], [ep + 1, null, true]);
+});
+
+test('nobody joins as someone else, speaks for the host, or signs a part as a person who never played it', () => {
+  const ids = [null, null, 'guest:ann-000000', 'guest:sam-111111'];
+  const r = room(['Ann', 'Sam', 'Mal', 'Mel'], demoProject(), ids);
+  const [ann, sam, mal, mel] = r.studios;
+  assert.deepEqual([sam.live.joined, mal.live.joined, mel.live.joined], [true, false, false]);
+  for (const m of [
+    { t: 'out', to: 'p1' },
+    { t: 'song', ep: 'x', seq: 9, song: demoProject(), people: [] },
+    { t: 'bye' },
+  ]) {
+    sam.live.receive({ ...m, peer: 'p2' });
+  }
+  assert.equal(sam.ended, null);
+  const track = ann.store.get().tracks[0].id;
+  const clip = { kind: 'notes', start: 40, length: 4, by: 'guest:ann-000000', name: 'Forged', notes: [] };
+  sam.store.dispatch({ type: 'clip.add', track, clip });
+  r.settle();
+  assert.ok(!JSON.stringify([ann.store.get(), sam.store.get()]).includes('Forged'));
+});
+
+test('a host’s reload takes a guest’s change once, even when the answer to it never arrived', () => {
+  const r = room(['Ann', 'Sam']);
+  const [ann, sam] = r.studios;
+  const { id: track, clips } = ann.store.get().tracks.find((t) => t.name === 'Bass');
+  const op = { type: 'notes.add', track, clip: clips[0].id, notes: [{ p: 40, t: 0.3, d: 1 }] };
+  sam.store.dispatch(op);
+  sam.live.flush();
+  r.step(ann);
+  const saved = ann.live.taken;
+  sam.inbox = [];
+  ann.live.stop({ quiet: true });
+  ann.live = ann.open('p0-again', saved);
+  ann.live.connected();
+  r.settle();
+  const there = (s) => s.store.clip(track, clips[0].id).notes.filter((n) => n.p === 40 && n.t === 0.3).length;
+  assert.deepEqual([there(ann), there(sam), sam.live.pending], [1, 1, 0]);
+});
+
 test('someone taken out is told, the others keep their place, and one who never turns up in the new room is let go', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
   const r = room(['Ann', 'Sam', 'Jo', 'Kit']);
@@ -226,7 +295,7 @@ test('someone taken out is told, the others keep their place, and one who never 
   sam.store.dispatch({ type: 'project.set', patch: { tempo: 101 } });
   sam.live.connected();
   r.settle();
-  t.mock.timers.tick(20000);
+  t.mock.timers.tick(40000);
   r.settle();
   assert.equal(ann.store.get().tempo, 101);
   assert.deepEqual(
@@ -271,10 +340,12 @@ test('what no song could hold is turned away, and nobody signs as someone else',
 test('the relay passes sealed messages between the studios in a room, and only those', async (t) => {
   const relay = await startRelay({ port: 0, log() {}, live: { peers: 2, graceMs: 50 } });
   t.after(() => relay.close());
-  const secret = newSecret();
+  const [ann, sam] = [await identity(), await identity()];
+  const secret = newSecret(ann.key);
+  assert.equal(liveSecret(`https://x.example/app/#live=${secret}`), secret);
   const name = await roomFor(secret);
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-  const at = (what, peer) => `${relay.url}/live/${name}/${what}?peer=${peer}`;
+  const at = (what, peer, to = '') => `${relay.url}/live/${name}/${what}?peer=${peer}${to}`;
   const listen = async (peer) => {
     const ac = new AbortController();
     const res = await fetch(at('events', peer), { signal: ac.signal });
@@ -300,16 +371,49 @@ test('the relay passes sealed messages between the studios in a room, and only t
       { ready: true, others: 1 },
     ],
   );
-  const sealed = await seal(key, name, { t: 'join', title: 'Night Shift' });
+  const sealed = await ann.seal(key, name, { t: 'join', title: 'Night Shift' });
   assert.ok((await send('peer-aaaa', sealed)).ok);
   const got = await b.next();
-  assert.deepEqual(await unseal(key, name, got.m), { t: 'join', title: 'Night Shift' });
+  const m = await unseal(key, name, got.m);
+  assert.deepEqual([m.t, m.title, m.peer], ['join', 'Night Shift', ann.peer]);
+  assert.deepEqual([hostedBy(secret, m.peer), hostedBy(secret, sam.peer)], [true, false], 'the link names the host');
+  const again = await identity(ann.jwk);
+  assert.deepEqual([again.key, markOf(again.peer), again.peer === ann.peer], [ann.key, markOf(ann.peer), false]);
+  const posing = await sam.seal(key, name, { t: 'out' });
+  assert.equal((await unseal(key, name, posing)).peer, sam.peer);
+  const lying = await { ...sam, peer: ann.peer }.seal(key, name, { t: 'out', peer: ann.peer });
+  assert.equal((await unseal(key, name, lying)).peer, sam.peer, 'who a message is from is what its key says');
   await assert.rejects(unseal(key, 'x'.repeat(22), got.m), 'a message belongs to its room');
   assert.equal((await listen('peer-cccc')).status, 409, 'a full room');
   assert.equal((await send('peer-cccc', sealed)).status, 409, 'only someone listening can send');
   assert.equal((await send('peer-aaaa', '{"plain":1}')).status, 400);
   assert.equal((await fetch(at('events', 'peer-dddd'), { headers: { origin: 'https://evil.example' } })).status, 403);
+  assert.ok((await fetch(at('send', 'peer-aaaa', '&to=peer-zzzz'), { method: 'POST', body: sealed })).ok);
+  assert.ok((await fetch(at('send', 'peer-aaaa', '&to=peer-bbbb'), { method: 'POST', body: posing })).ok);
+  assert.equal((await b.next()).m, posing, 'what was for someone else is not passed on here');
   b.close();
   assert.deepEqual(await a.next(), { gone: 'peer-bbbb' });
   a.close();
+});
+
+test('one address can’t take every room, and a message to a full room always fits', async (t) => {
+  const relay = await startRelay({
+    port: 0,
+    log() {},
+    live: { peers: 4, body: 1000, bytes: 1000, roomsEach: 2, graceMs: 50 },
+  });
+  t.after(() => relay.close());
+  const open = [];
+  const stream = async (room, peer) => {
+    const ac = new AbortController();
+    open.push(ac);
+    return (await fetch(`${relay.url}/live/${room.repeat(22)}/events?peer=${peer}`, { signal: ac.signal })).status;
+  };
+  const got = [];
+  for (const [room, peer] of ['aa', 'ab', 'ac', 'ad', 'ba', 'ca'])
+    got.push(await stream(room, `peer-${peer.repeat(4)}`));
+  assert.deepEqual(got, [200, 200, 200, 200, 200, 429]);
+  const url = `${relay.url}/live/${'a'.repeat(22)}/send?peer=peer-aaaa`;
+  assert.equal((await fetch(url, { method: 'POST', body: 'A'.repeat(1000) })).status, 200);
+  for (const ac of open) ac.abort();
 });

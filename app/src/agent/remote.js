@@ -6,8 +6,8 @@
 // connector token is made from it one way (tokenFor: SHA-256, the same as the relay's), and the connector URL
 // <relay>/s/<token>/mcp is what the person pastes into claude.ai. Holding the URL lets Claude drive this tab; only the
 // secret lets a tab take the calls and answer them, so the URL can't be used to pose as this studio. With Connect on
-// ('overdub:remote-on'), the tab says hello, listens for calls on an event stream (fetch, so the secret can go in a
-// header, which EventSource can't send) and posts each result back:
+// ('overdub:remote-on'), the tab says hello, listens for calls on an event stream (an XMLHttpRequest, so the secret can go in
+// a header, which EventSource can't send) and posts each result back:
 //
 //   POST <relay>/s/<token>/hello { tab } ; GET <relay>/s/<token>/events?tab=… ; POST <relay>/s/<token>/result
 //
@@ -66,7 +66,7 @@ const NOTICE_KEY = 'overdub:remote-notice';
 const ON_KEY = 'overdub:remote-on';
 const MAX_RESULT = 950 * 1024;   // the relay takes 1 MB bodies
 const STALL_MS = 45000;          // the relay pings every 15 s: three missed and the stream is dead, so reconnect
-const MAX_EVENT = 4 * 1024 * 1024;
+const MAX_EVENT = 4 * 1024 * 1024, MAX_READ = 16 * 1024 * 1024;
 
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 // The relay a ?relay= asks for: its origin when the studio itself is on this machine and it's an http(s) URL, else
@@ -310,44 +310,53 @@ export default async function (app) {
     }
   }
 
-  // The event stream: Server-Sent Events read with fetch, so the request can carry the secret in a header.
-  async function listen(my) {
-    const ac = new AbortController();
-    stream = ac;
-    let res = null;
-    try { res = await fetch(`${route('events')}?tab=${tab}`, { headers: headers({ accept: 'text/event-stream' }), signal: ac.signal, cache: 'no-store' }); } catch { /* offline, refused, aborted */ }
-    if (my !== epoch) { ac.abort(); return; }
-    if (res && res.status === 401 && account()) ticket = null;   // a new ticket on the next try
-    // every one of the account's tab slots at the relay is connected: say so here, and keep trying
-    if (res && res.status === 409 && account()) {
-      let why = '';
-      try { why = String((await res.json())?.error || '').slice(0, 200); } catch { /* no body */ }
-      if (why && why !== R.connectError) { R.connectError = why; emit(); }
-    } else if (res && res.ok && R.connectError) { R.connectError = ''; emit(); }
-    if (!res || !res.ok || !res.body) { if (stream === ac) stream = null; return retry(waitOf(res)); }
-    backoff = 1000; set('on');
-    const reader = res.body.getReader(), dec = new TextDecoder();
-    let buf = '', last = Date.now();
-    const watch = setInterval(() => { if (Date.now() - last > STALL_MS) ac.abort(); }, 5000);
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done || my !== epoch) break;
-        last = Date.now();
-        buf += dec.decode(value, { stream: true });
-        let i;
-        while ((i = buf.indexOf('\n\n')) >= 0) {
-          const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
-          const data = chunk.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).replace(/^ /, '')).join('\n');
-          if (data) onEvent(data);
-        }
-        if (buf.length > MAX_EVENT) break;   // a runaway event: drop the stream and connect again
+  // The event stream: Server-Sent Events, read as they come from an XMLHttpRequest. The request has to carry the secret in
+  // a header, which EventSource can't send, and a fetch won't do: WebKit holds the last piece of a fetched stream back
+  // until more arrives, so in Safari's engine a call sat there until the relay's next keep-alive, up to 15 seconds.
+  function listen(my) {
+    const xhr = stream = new XMLHttpRequest();
+    let read = 0, buf = '', last = Date.now(), on = false;
+    const watch = setInterval(() => { if (Date.now() - last > STALL_MS) xhr.abort(); }, 5000);
+    const take = () => {
+      if (!on || my !== epoch) return;
+      last = Date.now();
+      buf += xhr.responseText.slice(read); read = xhr.responseText.length;
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        const data = chunk.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).replace(/^ /, '')).join('\n');
+        if (data) onEvent(data);
       }
-    } catch { /* aborted, or the connection dropped */ }
-    clearInterval(watch);
-    ac.abort();
-    if (stream === ac) stream = null;
-    if (my === epoch) retry();
+      // a runaway event, or (between calls) a stream long enough that what's been read is worth letting go: connect again
+      if (buf.length > MAX_EVENT || (read > MAX_READ && !running.size)) xhr.abort();
+    };
+    xhr.onreadystatechange = () => {
+      if (xhr.readyState !== 2) return;
+      if (my !== epoch) { xhr.abort(); return; }
+      if (xhr.status !== 200) return;
+      on = true; backoff = 1000;
+      if (R.connectError) { R.connectError = ''; emit(); }
+      set('on');
+    };
+    xhr.onprogress = take;
+    xhr.onloadend = () => {
+      take();
+      clearInterval(watch);
+      if (stream === xhr) stream = null;
+      if (my !== epoch) return;
+      if (on) { retry(); return; }
+      if (xhr.status === 401 && account()) ticket = null;   // a new ticket on the next try
+      // every one of the account's tab slots at the relay is connected: say so here, and keep trying
+      if (xhr.status === 409 && account()) {
+        let why = '';
+        try { why = String(JSON.parse(xhr.responseText)?.error || '').slice(0, 200); } catch { /* no body */ }
+        if (why && why !== R.connectError) { R.connectError = why; emit(); }
+      }
+      retry(xhr.status ? waitOf({ headers: { get: (k) => xhr.getResponseHeader(k) } }) : 0);
+    };
+    xhr.open('GET', `${route('events')}?tab=${tab}`);
+    for (const [k, v] of Object.entries(headers({ accept: 'text/event-stream' }))) xhr.setRequestHeader(k, v);
+    xhr.send();
   }
 
   async function connect() {

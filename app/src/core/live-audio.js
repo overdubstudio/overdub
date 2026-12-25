@@ -8,14 +8,19 @@
 // one take reaches seven people in one pass out of the studio that made it. A part that doesn't come is asked for again, from
 // someone else if whoever had it has gone. Edits go first: parts have a lane of their own in the wire and at the relay.
 //
-//   createLiveAudio({ peer, song, assets, session, send, on }) -> audio
+//   createLiveAudio({ peer, song, assets, session, mine, refused, send, on }) -> audio
 //     song() -> the song on screen;  assets: engine/assets.js;  session: what arrives is for this session only (a
 //     guest's, until they keep the song: assets.put's { session })
-//     on(type, detail): 'progress' | 'in' ({ id }) | 'nobody' ({ id }: nobody here has it, said once)
+//     mine, refused: ids it may hand out already, and ones it never may (a page that was reloaded: 'mine' and 'refused')
+//     send(msg, done)       done() once the message has gone, or never will
+//     on(type, detail): 'progress' | 'in' ({ id }) | 'nobody' ({ id }: nobody here has it, said once) | 'failed' ({ id }:
+//       it came and couldn't be kept) | 'mine' ({ id }: this studio put it in the song) | 'refused' ({ id }: someone else
+//       did, and it was in this browser already)
 //   audio.look(mine)      after every change: mine when it was made in this studio. Finds what's missing
 //   audio.receive(msg)    -> true when the message was one of these
 //   audio.check()         now and then: asks again for what hasn't come
 //   audio.gone(peer), audio.met()   someone left; someone came (they may have what nobody had)
+//   audio.waiting         how many are missing and may still come
 //   audio.coming          -> { ids, done } recordings on their way, and how much of them is here (0..1), or null
 //
 // Messages: { t: 'want', id }  { t: 'has', to, id, ...shape }  { t: 'want', from, id, i }  { t: 'part', id, i, ...shape, data }
@@ -28,9 +33,9 @@
 // without further loss: each block is predicted from the samples before it and what's left is Rice coded, the way FLAC's
 // fixed predictors work. Packing a copy that crossed gives the same bytes again, so copies of copies don't wear.
 
-const PART = 1 << 17;          // samples in a part, all channels together
+const PART = 1 << 16;          // samples in a part, all channels together
 const BLOCK = 2048, RAW = 24;  // samples predicted together; a run this long says the value follows whole
-const AHEAD = 3, WAIT_MS = 8000, SAID_MS = 2000;
+const AHEAD = 6, WAIT_MS = 8000, SAID_MS = 2000;
 const MAX_CHANNELS = 8, MAX_BYTES = 1024 * 1024 * 1024;   // what a session may bring in, as samples in memory
 
 /* ---------------------------------------------------------------- packing */
@@ -128,23 +133,27 @@ function paste(channels, s, i, data) {
 
 /* ---------------------------------------------------------------- a session's recordings */
 /**
- * @param {{ peer: string, song: () => any, assets: any, session: boolean, send: (msg: object) => void, on?: (type: string, detail?: any) => void }} o
+ * @param {{ peer: string, song: () => any, assets: any, session: boolean, mine?: Iterable<string>, refused?: Iterable<string>, send: (msg: object, done?: () => void) => void, on?: (type: string, detail?: any) => void }} o
  */
-export function createLiveAudio({ peer, song, assets, session, send, on = (_type, _detail) => {} }) {
+export function createLiveAudio({ peer, song, assets, session, mine: vouched = [], refused = [], send, on = (_type, _detail) => {} }) {
   let open = true, room = MAX_BYTES;
-  const seen = new Set();    // every recording the song has named
-  const ours = new Set();    // the ones this studio may hand out
+  let active = null;         // the recording being pulled
+  const seen = new Set([...vouched, ...refused]);   // every recording the song has named
+  const ours = new Set(vouched);    // the ones this studio may hand out
   const shapes = new Map();  // id -> shape, for the ones handed out
-  const sent = new Map();    // 'id:i' -> when that part last went out
+  const sent = new Map();    // 'id:i' -> when that part last went out (Infinity: it's still waiting to)
   const missing = new Map(); // id -> { from, shape, channels, have (a flag per part), got, asks: Map(i -> when), at, tries, told }
-  const post = (m) => { if (open) send({ ...m, peer }); };
+  const post = (m, done = () => {}) => { if (open) send({ ...m, peer }, done); };
   const named = () => new Set((song().tracks || []).flatMap((t) => (t.clips || []).filter((c) => c.kind === 'audio' && typeof c.asset === 'string').map((c) => c.asset)));
 
   function look(mine = false) {
     const now = named();
     for (const id of missing.keys()) if (!now.has(id)) drop(id);   // (its clip is gone)
     for (const id of now) {
-      if (!seen.has(id)) { seen.add(id); if (mine) ours.add(id); }
+      if (!seen.has(id)) {
+        seen.add(id);
+        if (mine) { ours.add(id); on('mine', { id }); } else Promise.resolve(assets.get(id)).then((buf) => { if (buf && open && !ours.has(id)) on('refused', { id }); });
+      }
       if (missing.has(id) || assets.peek(id)) continue;
       Promise.resolve(assets.get(id)).then((buf) => {
         if (buf || !open || missing.has(id) || !named().has(id)) return;
@@ -155,8 +164,12 @@ export function createLiveAudio({ peer, song, assets, session, send, on = (_type
   }
   function drop(id) {
     const m = missing.get(id);
-    if (m?.shape && m.got < partsOf(m.shape)) room += m.shape.len * m.shape.ch * 4;
+    if (m) empty(m);
     missing.delete(id);
+  }
+  function empty(m) {
+    if (m.shape) room += m.shape.len * m.shape.ch * 4;
+    m.shape = m.channels = m.have = null; m.got = 0;
   }
   function seek(id) {
     const m = missing.get(id);
@@ -167,14 +180,18 @@ export function createLiveAudio({ peer, song, assets, session, send, on = (_type
   function pull() {
     for (const [id, m] of missing) {
       if (!m.from) continue;
+      if (active !== id) { active = id; m.at = Date.now(); }
       const parts = partsOf(m.shape);
       for (let i = 0; i < parts && m.asks.size < AHEAD; i++) if (!m.have[i] && !m.asks.has(i)) { m.asks.set(i, Date.now()); post({ t: 'want', from: m.from, id, i }); }
       return;
     }
   }
-  // -> whether this recording can come in under that shape
-  function begin(m, s) {
-    if (m.shape) return alike(m.shape, s);
+  // -> whether this recording can come in under that shape. (Whoever is asked for it says what shape it has: a part of
+  // another shape that went by before then is forgotten.)
+  function begin(m, s, told = false) {
+    if (m.shape && alike(m.shape, s)) return true;
+    if (m.shape && !told) return false;
+    empty(m);
     if (s.len * s.ch * 4 > room) return false;
     room -= s.len * s.ch * 4;
     m.shape = s; m.have = new Uint8Array(partsOf(s));
@@ -193,8 +210,8 @@ export function createLiveAudio({ peer, song, assets, session, send, on = (_type
     // (several asked at once: they all hear the one answer)
     const key = `${m.id}:${m.i}`;
     if (Date.now() - (sent.get(key) || 0) < SAID_MS) return;
-    sent.set(key, Date.now());
-    post({ t: 'part', id: m.id, i: m.i, ...s, data: cut(buf, s, m.i) });
+    sent.set(key, Infinity);   // (a slow connection: asked again while it waits, it goes once)
+    post({ t: 'part', id: m.id, i: m.i, ...s, data: cut(buf, s, m.i) }, () => sent.set(key, Date.now()));
   }
   function take(m) {
     const w = missing.get(m.id), s = shapeOf(m);
@@ -203,7 +220,7 @@ export function createLiveAudio({ peer, song, assets, session, send, on = (_type
     w.have[m.i] = 1; w.got++; w.asks.delete(m.i); w.at = Date.now();
     if (w.got < partsOf(s)) { on('progress'); pull(); return; }
     missing.delete(m.id);
-    Promise.resolve(assets.put(m.id, { sr: s.sr, channels: w.channels }, { session })).then(() => { ours.add(m.id); on('in', { id: m.id }); });
+    Promise.resolve(assets.put(m.id, { sr: s.sr, channels: w.channels }, { session })).then(() => { ours.add(m.id); on('in', { id: m.id }); }, () => { room += s.len * s.ch * 4; on('failed', { id: m.id }); });
     pull();
   }
 
@@ -216,18 +233,18 @@ export function createLiveAudio({ peer, song, assets, session, send, on = (_type
       else if (m.t === 'part') take(m);
       else {
         const w = missing.get(m.id), s = shapeOf(m);
-        if (m.to === peer && w && !w.from && s && begin(w, s)) { w.from = m.peer; w.at = Date.now(); w.told = false; on('progress'); pull(); }
+        if (m.to === peer && w && !w.from && s && begin(w, s, true)) { w.from = m.peer; w.at = Date.now(); w.told = false; on('progress'); pull(); }
       }
       return true;
     },
     check() {
       if (!open) return;
       const now = Date.now();
-      for (const [id, m] of missing) {
+      for (const [id, m] of [...missing]) {
         if (m.from) {
           for (const [i, at] of m.asks) if (now - at > WAIT_MS) m.asks.delete(i);
-          // (nothing at all for a while, with parts asked for: someone else may have it)
-          if (!m.asks.size && now - m.at > 2 * WAIT_MS && id === missing.keys().next().value) seek(id);
+          // (nothing at all for a while, with parts asked for: someone else may have it, and the next one gets its turn)
+          if (id === active && now - m.at > 2 * WAIT_MS) { missing.delete(id); missing.set(id, m); active = null; seek(id); }
         } else if (now - m.at > Math.min(60000, 2500 * 2 ** m.tries)) {
           if (!m.told) { m.told = true; on('nobody', { id }); }
           seek(id);
@@ -239,6 +256,7 @@ export function createLiveAudio({ peer, song, assets, session, send, on = (_type
     gone(who) { for (const [id, m] of missing) if (m.from === who) { m.tries = 0; seek(id); } pull(); },
     met() { for (const [id, m] of missing) if (!m.from) { m.tries = 0; seek(id); } },
     stop() { open = false; missing.clear(); },
+    get waiting() { return [...missing.values()].filter((m) => !m.told).length; },
     get coming() {
       const on = [...missing].filter(([, m]) => m.from);
       if (!on.length) return null;

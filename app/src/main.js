@@ -316,7 +316,7 @@ async function boot() {
   const save = () => {
     saveT = 0;
     const song = kept();
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(song)); } catch { app.ui.toast('Could not save the song in this browser (storage is full or blocked)', { kind: 'bad' }); }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(song)); app.live?.saved(); } catch { app.ui.toast('Could not save the song in this browser (storage is full or blocked)', { kind: 'bad' }); }
     try { shelf?.keep(song); } catch (e) { console.error('overdub: the shelf', e); }
   };
   store.on('change', () => { clearTimeout(saveT); saveT = 0; if (app.share?.listening) return; saveT = setTimeout(save, 500); });

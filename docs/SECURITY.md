@@ -48,8 +48,11 @@ the agent asking before it takes anything out of a song from a link.
 
 - **A live session** (Play together live). The link holds a secret after its `#`; the messages are sealed with a key made
   from it (AES-GCM), so the relay sees which rooms are busy and how much passes through, never the song or the names.
-  Whoever has the link can join, read and change the song, and could pose as another person in the session: the link is
-  the invitation, and there's no list of who may use it. **Remove** moves the session to a new secret that the person
+  Whoever has the link can join, read and change the song: the link is the invitation, and there's no list of who may
+  use it. Someone who only listens in with the link isn't shown to the others. Each browser signs its messages with a key
+  of its own (ECDSA P-256, kept in `overdub:live-key`), and the link names the host's, so nobody else can speak as the
+  host or as someone already in the session. A name is whatever its person types; a second person under the same one is
+  shown with a number. **Remove** moves the session to a new secret that the person
   taken out never gets (they keep what they already saw). Ending the session (or closing the host's tab) ends the link.
 
 The threats: someone who sends a share link, a song file or a device file; a web page open while the local server
@@ -63,7 +66,7 @@ runs; and text in a song written to steer an agent.
   a link and the registry. The worklet scope is a rule for determinism, not a security boundary.
 - **A live session's edits** come through the same doors, one at a time (`core/live.js`): known ops only, within the
   growth limits, leaving a song `cleanProject` wouldn't change (so no name that isn't text and no colour that's a URL),
-  signed as the person who sent them or an agent, and never a device under an id the studio ships. A device in one
+  signed as the person who sent them, an agent, or someone who really played that part here, and never a device under an id the studio ships. A device in one
   is held until this person plays it.
 - **A live session's recordings** (`core/live-audio.js`) are samples, never a file to decode: at most 1 GB a session, only
   for clips in the song that have no audio here, so nothing arriving replaces a recording you have. Yours go out only if

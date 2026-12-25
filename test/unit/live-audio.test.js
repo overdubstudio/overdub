@@ -65,7 +65,8 @@ test('a take reaches everyone, over dropped messages and a studio that leaves ha
   let n = 0;
   const join = (peer, had, mine) => {
     const s = { peer, inbox: [], assets: store(had), here: true };
-    const send = (m) => {
+    const send = (m, done) => {
+      done();
       if (m.t === 'part') parts.push(`${peer}:${m.i}`);
       if (s.here && ++n % 7) for (const o of studios) if (o !== s && o.here) o.inbox.push(JSON.stringify(m));
     };
@@ -95,8 +96,8 @@ test('a take reaches everyone, over dropped messages and a studio that leaves ha
     for (let i = 0; i < x.length; i++) worst = Math.max(worst, Math.abs(x[i] - y[i]));
     assert.ok(worst < 0.6 / 65000, `off by ${worst}`);
   }
-  // nine parts, heard by both: a second pass would be eighteen
-  assert.ok(parts.length < 16, `${parts.length} parts went out for 9`);
+  // eighteen parts, heard by both: a second pass would be thirty-six
+  assert.ok(parts.length < 30, `${parts.length} parts went out for 18`);
 
   // Kit comes later; Ann goes with the take half-way there, and Sam's copy finishes it, the same to the last bit
   const kit = join('kit', {}, false);
@@ -110,14 +111,99 @@ test('a take reaches everyone, over dropped messages and a studio that leaves ha
   assert.deepEqual(kit.assets.m.get('a_take').getChannelData(1), got.getChannelData(1));
 });
 
+// One studio with a take, one without; over(m, done) carries what the first says
+function pair(t, had, names, over) {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
+  const song = { tracks: [{ clips: names.map((asset) => ({ kind: 'audio', asset })) }] };
+  const p = { got: store(), asks: [], ann: null, sam: null };
+  const says = (m) => {
+    p.asks.push(m);
+    p.ann.receive(m);
+  };
+  const theirs = { tracks: [{ clips: Object.keys(had).map((asset) => ({ kind: 'audio', asset })) }] };
+  p.ann = createLiveAudio({
+    peer: 'ann',
+    song: () => theirs,
+    assets: store(had),
+    session: false,
+    send: (m, d) => over(m, d, p),
+  });
+  p.ann.look(true);
+  p.sam = createLiveAudio({
+    peer: 'sam',
+    song: () => song,
+    assets: p.got,
+    session: true,
+    send: (m) => (p.hear || says)(m, says),
+  });
+  p.start = () => p.sam.look();
+  p.run = async (steps, each = () => {}) => {
+    for (let i = 0; i < steps && !p.got.m.size; i++) {
+      await tick();
+      t.mock.timers.tick(100);
+      each(i);
+      if (i % 15 === 0) p.sam.check();
+    }
+  };
+  return p;
+}
+
+test('a slow upload carries each part once, and a take still gets there', async (t) => {
+  const queue = [];
+  let sent = 0;
+  let longest = 0;
+  const p = pair(t, { a: take(30) }, ['a'], (m, done, { sam }) =>
+    m.t === 'part' ? queue.push([m, done]) : sam.receive(m),
+  );
+  p.start();
+  // (a part every five seconds: asked for again long before it has gone)
+  await p.run(3000, (i) => {
+    longest = Math.max(longest, queue.length);
+    if (i % 50 !== 49 || !queue.length) return;
+    const [m, done] = queue.shift();
+    done();
+    sent++;
+    p.sam.receive(m);
+  });
+  assert.ok(p.got.m.size, 'it never finished');
+  assert.deepEqual([sent, longest <= 7], [22, true]);
+});
+
+test('a studio that goes quiet, a part that isn’t one and a full disk each cost a retry, not the recording', async (t) => {
+  const p = pair(t, { a: take(2) }, ['lost', 'a'], (m, done, { sam }) => {
+    done();
+    sam.receive(m);
+  });
+  const shape = { sr: 48000, ch: 1, len: 96000, peak: 0.5 };
+  // (nobody has the first; someone says they have the second and is never heard from again)
+  p.hear = (m, says) => {
+    if (m.id === 'a' && p.asks.filter((x) => x.id === 'a').length) return says(m);
+    if (m.id !== 'a') return says(m);
+    p.asks.push(m);
+    p.sam.receive({ t: 'part', peer: 'mal', id: 'a', i: 0, sr: 44100, ch: 1, len: 9, peak: 1, data: 'AAAA' });
+    p.sam.receive({ t: 'has', to: 'sam', peer: 'ghost', id: 'a', ...shape });
+  };
+  const put = p.got.put;
+  let full = 1;
+  p.got.put = async (...x) => {
+    if (full--) throw new Error('no room');
+    return put(...x);
+  };
+  p.start();
+  await p.run(3000, (i) => i % 100 === 0 && p.sam.look());
+  assert.ok(p.got.m.has('a'));
+});
+
 test('a recording someone else’s clip names is not handed out from your other songs', async () => {
   const song = { tracks: [{ clips: [] }] };
   const said = [];
+  const refused = [];
   const mine = createLiveAudio({
     peer: 'ann',
     song: () => song,
     assets: store({ a_private: take(1), a_here: take(1) }),
     session: false,
+    on: (type, { id } = {}) => type === 'refused' && refused.push(id),
     send: (m) => said.push(`${m.t} ${m.id}`),
   });
   mine.look(true);
@@ -131,10 +217,20 @@ test('a recording someone else’s clip names is not handed out from your other 
   }
   for (let i = 0; i < 5; i++) await tick();
   assert.deepEqual(said, ['has a_here', 'part a_here']);
+  // and still isn't once Ann's page is reloaded, when every recording in the song looks like Ann's
+  assert.deepEqual(refused, ['a_private']);
+  said.length = 0;
+  const assets = store({ a_private: take(1), a_here: take(1) });
+  const send = (m) => said.push(`${m.t} ${m.id}`);
+  const again = createLiveAudio({ peer: 'ann', song: () => song, assets, session: false, refused, send });
+  again.look(true);
+  for (const id of ['a_private', 'a_here']) again.receive({ t: 'want', id, peer: 'mal' });
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(said, ['has a_here']);
 });
 
-test('a room full of recordings still passes the edits', async () => {
-  const rooms = createRooms({ bytes: 300_000, bigSpare: 100_000 });
+test('a room full of recordings still passes the edits, and a studio that reads slowly isn’t dropped', async () => {
+  const rooms = createRooms({ bytes: 300_000, bigSpare: 100_000, body: 1000, holdMs: 60 });
   const url = (what, peer) => new URL(`http://x/live/${'r'.repeat(22)}/${what}?peer=${peer}`);
   const answer = () => ({
     on(_, gone) {
@@ -143,21 +239,34 @@ test('a room full of recordings still passes the edits', async () => {
     writeHead(code) {
       this.code = code;
     },
-    write() {},
+    wrote: 0,
+    write() {
+      this.wrote++;
+    },
     end() {},
     writableLength: 0,
   });
   const streams = [answer(), answer()];
   await rooms.handle({ method: 'GET' }, streams[0], url('events', 'peer-aaaa'));
   await rooms.handle({ method: 'GET' }, streams[1], url('events', 'peer-bbbb'));
-  const send = async (size) => {
+  const send = async (size, more = '') => {
     const res = answer();
-    await rooms.handle({ method: 'POST' }, res, url('send', 'peer-aaaa'), {
+    await rooms.handle({ method: 'POST' }, res, url('send', `peer-aaaa${more}`), {
       read: async () => ({ text: 'A'.repeat(size) }),
     });
     return res.code;
   };
   assert.deepEqual([await send(150_000), await send(150_000), await send(2000)], [200, 429, 200]);
+  // Bea has plenty unread: a part passes over Bea, and an edit doesn't
+  const bea = streams[1];
+  bea.writableLength = 100_000;
+  const was = bea.wrote;
+  assert.deepEqual([await send(1000, '&part=1'), bea.wrote - was], [200, 0]);
+  assert.deepEqual([await send(1000), bea.wrote - was], [200, 1]);
+  setTimeout(() => {
+    bea.writableLength = 0;
+  }, 10);
+  assert.deepEqual([await send(1000, '&part=1'), bea.wrote - was], [200, 2], 'it waits for the only one there');
   for (const s of streams) s.gone();
   rooms.close();
 });

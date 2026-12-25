@@ -14,26 +14,35 @@
 //   keep()                               a guest's copy of the song, theirs, and out of the session
 //   sheet(anchor), row()
 // }
+//   saved()                              the song was just saved here (main.js): what's in it from whom is kept with it
 // Recordings follow their clips (core/live-audio.js). A guest holds the ones that arrive in memory, and stores them when
 // the song is kept.
-// A host's reload picks the session up again (sessionStorage 'overdub:live'); a guest's reload finds the link in the
+// A host's reload picks the session up again (sessionStorage 'overdub:live'; one tab at a time, by a Web Lock); a
+// guest's reload finds the link in the
 // address. Off where the page can't seal messages (crypto.subtle: https or localhost).
 
 import { h, css, icon, byline } from './dom.js';
 import { popover } from './rack.js';
 import { RELAY, relayOverride } from '../agent/remote.js';
-import { browserId, guestId } from '../core/share.js';
+import { guestId } from '../core/share.js';
 import { createLive } from '../core/live.js';
 import { createLiveAudio } from '../core/live-audio.js';
-import { openWire, newBox, boxFor, newSecret, newPeer, liveSecret } from '../core/live-wire.js';
+import { openWire, newBox, boxFor, newSecret, liveSecret, identity, hostedBy, markOf } from '../core/live-wire.js';
 
-const KEPT = 'overdub:live';
+const KEPT = 'overdub:live', KEY = 'overdub:live-key', MINE = 'overdub:live-mine', REFUSED = 'overdub:live-refused';
 // The live site and its preview meet at the relay; a studio served from anywhere else (this machine) at its own server
 const base = () => relayOverride() || (/(^|\.)overdubstudio\.com$/.test(location.hostname) ? RELAY : location.origin);
 const kept = {
   get() { try { return JSON.parse(sessionStorage.getItem(KEPT) || 'null'); } catch { return null; } },
   set(v) { try { if (v) sessionStorage.setItem(KEPT, JSON.stringify(v)); else sessionStorage.removeItem(KEPT); } catch { /* blocked: a reload ends it */ } },
 };
+// Lists of recordings that outlast the page: a guest's own in the session with that host, so a reload still shares them;
+// and the ones someone else's edit named out of this browser's other songs, by song, so they're never handed out
+const list = (at, key) => ({
+  get() { try { const v = JSON.parse(at().getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } },
+  add(x) { const v = this.get(); if (!v.includes(x)) try { at().setItem(key, JSON.stringify([...v, x].slice(-500))); } catch { /* blocked: until the page goes */ } },
+  of(under) { return this.get().filter((x) => typeof x === 'string' && x.startsWith(under)).map((x) => x.slice(under.length)); },
+});
 // "Sam", "Sam and Jo", "Sam, Jo and Kit", as bylines
 const names = (list, app) => list.flatMap((p, i) => [i ? (i === list.length - 1 ? ' and ' : ', ') : '', byline(p.id, { app, name: p.name })]);
 
@@ -41,6 +50,7 @@ export default function (app) {
   const { store, ui, share } = app;
   if (!globalThis.crypto?.subtle || !share) return;
   css('live', CSS);
+  const own = list(() => sessionStorage, MINE), refusals = list(() => localStorage, REFUSED);
   let S = null;          // the session: { live, wire, host, secret, song, checks }
   let state = 'off', last = null, secret = null;
   const paint = () => share.paint();
@@ -48,19 +58,22 @@ export default function (app) {
   const others = () => (S?.live.people || []).filter((p) => p.id !== S.live.me.id);
   const linkOf = (s) => `${location.origin}${location.pathname}#live=${s}`;
 
-  // Who the others see: the name links are signed with, and a mark of this browser that says nothing about it
-  async function whoAmI() {
-    const raw = new TextEncoder().encode(`overdub-live-mark/v1:${browserId() || newPeer()}`);
-    const mark = [...new Uint8Array(await crypto.subtle.digest('SHA-256', raw)).slice(0, 3)].map((b) => b.toString(16).padStart(2, '0')).join('');
-    const name = share.name || 'Guest';
-    return { id: guestId({ name, mark }), name };
+  // Who the others see: the name links are signed with, and a mark that goes with the key this browser signs with
+  let jwk = null;
+  async function sign() {
+    try { jwk = jwk || JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { /* a new one */ }
+    const by = await identity(jwk);
+    if (by.jwk !== jwk) try { localStorage.setItem(KEY, JSON.stringify(by.jwk)); } catch { /* blocked: it lasts as long as the page */ }
+    jwk = by.jwk;
+    return by;
   }
 
-  async function open(host, key) {
-    const me = await whoAmI(), peer = newPeer(), box = await newBox();
-    const s = S = { host, secret: key, song: host ? store.get().id : null, live: null, audio: null, wire: null, box, checks: 0 };
-    s.live = createLive({ store, host, me, peer, pk: box.pub, on: (type, d) => { if (S === s) heard(type, d); }, send: (m) => s.wire?.send(m) });
-    s.audio = createLiveAudio({ peer, song: () => store.get(), assets: app.engine.assets, session: !host, on: (type, d) => { if (S === s) sound(type, d); }, send: (m) => s.wire?.send(m) });
+  async function open(host, key, taken = []) {
+    const by = await sign(), box = await newBox(), name = share.name || 'Guest', me = { id: guestId({ name, mark: markOf(by.peer) }), name };
+    const s = S = { host, secret: key, song: host ? store.get().id : null, live: null, audio: null, wire: null, by, box, checks: 0, taken, free: null };
+    s.live = createLive({ store, host, me, peer: by.peer, pk: box.pub, taken, fromHost: (p) => hostedBy(s.secret, p), proves: (p, id) => id.split('-').pop() === markOf(p), on: (type, d) => { if (S === s) heard(type, d); }, send: (m) => s.wire?.send(m) });
+    s.under = `${host ? s.song : key.slice(44)}/`;
+    s.audio = createLiveAudio({ mine: host ? [] : own.of(s.under), refused: host ? refusals.of(s.under) : [], peer: by.peer, song: () => store.get(), assets: app.engine.assets, session: !host, on: (type, d) => { if (S === s) sound(type, d); }, send: (m, done) => { if (s.wire) s.wire.send(m, done); else done?.(); } });
     if (host) s.audio.look(true);
     await connect(s);
     s.checks = setInterval(() => { s.live.check(); if (s.live.joined) s.audio.check(); }, 1500);
@@ -68,24 +81,47 @@ export default function (app) {
   }
   async function connect(s) {
     const key = s.secret;
-    s.wire = await openWire({
-      base: base(), secret: key, peer: s.live.peer,
-      onMessage: (m) => { if (!s.audio.receive(m)) s.live.receive(m); },
+    const wire = await openWire({
+      base: base(), secret: key, me: s.by,
+      onMessage: (m) => { if (s.secret === key && !s.audio.receive(m)) s.live.receive(m); },
       onOpen: () => { if (s.secret !== key) return; s.live.connected(); if (S === s && state === 'away') set('on'); },
       onDown: () => { if (S === s && s.secret === key && state === 'on') set('away'); },
       onGone: (p) => { if (s.secret === key) { s.live.gone(p); s.audio.gone(p); } },
       onRefused: (code) => { if (S === s && s.secret === key) refused(code); },
       beat: () => { if (s.secret === key) s.live.flush(); },
     });
+    if (S === s && s.secret === key) s.wire = wire; else wire.close(0);
   }
-  // The same session in another room, under another link
+  const note = (s) => kept.set({ secret: s.secret, song: s.song, taken: s.taken });
+  // The same session in another room, under another link. -> the wire to the old room, still open
   async function move(s, key) {
     const old = s.wire;
-    s.secret = key;
-    if (s.host) kept.set({ secret: key, song: s.song }); else { secret = key; try { history.replaceState(null, '', `#live=${key}`); } catch { /* the old link stays in the address */ } }
-    await old?.close();
-    if (S === s) await connect(s);
+    s.secret = key; s.wire = null;
+    if (s.host) { note(s); s.free?.(); hold(key).then((free) => { if (S === s && s.secret === key) s.free = free; else free?.(); }); } else { secret = key; try { history.replaceState(null, '', `#live=${key}`); } catch { /* the old link stays in the address */ } }
+    await connect(s);
+    return old;
   }
+  // Everyone who stays is told the new link, sealed for them alone, until they've turned up there: a slow connection
+  // may still be sending what came before it
+  async function bring(s, old, stay) {
+    const { peer } = s.live;
+    for (let i = 0; i < 10 && S === s; i++) {
+      const left = stay.filter((x) => x.pk && s.live.awaited(x.peer));
+      if (!left.length) break;
+      for (const x of left) {
+        const box = await boxFor(x.pk, { secret: s.secret }).catch(() => null);
+        if (box) old.send({ t: 'move', to: x.peer, box, peer });
+      }
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    if (S !== s) old.send({ t: 'bye', peer });
+    old.close();
+  }
+  // Only one tab hosts a session (a duplicated tab has a copy of everything that says it's the host): -> let go, or
+  // null when another tab has it
+  const hold = (key) => (navigator.locks ? new Promise((got) => {
+    navigator.locks.request(`overdub-live:${key.slice(0, 43)}`, { signal: AbortSignal.timeout(3000) }, () => new Promise((free) => got(() => free()))).catch(() => got(null));
+  }) : Promise.resolve(() => {}));
   function close({ quiet = false } = {}) {
     const s = S;
     S = null;
@@ -95,32 +131,38 @@ export default function (app) {
     if (!quiet) s.live.stop();
     s.wire?.close();
     if (s.host) kept.set(null);
+    s.free?.();
     last = null;
   }
 
   /* ---------------------------------------------------------------- hosting */
-  async function start({ name = null, resume = null } = {}) {
+  let coming = null;   // a session being picked up after a reload
+  async function resume(was) {
+    const free = hostedBy(was.secret, (await sign()).peer) ? await hold(was.secret) : null;
+    if (!free || S || store.get().id !== was.song) { free?.(); kept.set(null); return; }
+    await open(true, was.secret, Array.isArray(was.taken) ? was.taken : []);
+    S.free = free;
+    set('on');
+  }
+  async function start({ name = null } = {}) {
+    await coming;
     if (S) return { ok: true, link: linkOf(S.secret) };
     if (share.listening) return { ok: false, error: 'This song came from a link. Make it yours first, then play in it together.' };
     if (name != null) share.name = name;
-    const key = resume || newSecret();
+    const key = newSecret((await sign()).key), free = await hold(key);
     await open(true, key);
-    kept.set({ secret: key, song: store.get().id });
+    S.free = free;
+    note(S);
     set('on');
     return { ok: true, link: linkOf(key) };
   }
 
-  // Whoever is out still has the link, so the link has to change: each studio that stays gets the new one sealed for it
-  // alone, and the old room is left empty.
+  // Whoever is out still has the link, so the link has to change, and the old room is left empty.
   async function remove(id) {
     const s = S, who = others().find((p) => p.id === id);
     if (!s?.host || !who) return { ok: false, error: 'they’re not in the session' };
-    const key = newSecret(), stay = s.live.expel(id);
-    for (const { peer, pk } of stay) {
-      const box = pk && await boxFor(pk, { secret: key }).catch(() => null);
-      if (box) s.wire.send({ t: 'move', to: peer, box, peer: s.live.peer });
-    }
-    await move(s, key);
+    const key = newSecret(s.by.key), stay = s.live.expel(id), old = await move(s, key);
+    if (old) bring(s, old, stay);
     ui.toast([byline(id, { app, name: who.name }), ' is out, and the old link no longer works. Their parts stay.'], { kind: 'ok', ms: 6000 });
     return { ok: true, link: linkOf(key) };
   }
@@ -166,7 +208,7 @@ export default function (app) {
       ui.toast(['A change from ', byline(d.who.id, { app, name: d.who.name }), ` was turned away: ${d.why}.`], { kind: 'bad' });
     } else if (type === 'move') {
       const s = S;
-      s.box.open(d.box).then((m) => { if (S === s && liveSecret(`#live=${m?.secret}`)) return move(s, m.secret); }).catch(() => { /* not for this studio */ });
+      s.box.open(d.box).then((m) => { if (S === s && m?.secret !== s.secret && liveSecret(`#live=${m?.secret}`)) return move(s, m.secret).then((old) => old?.close(0)); }).catch(() => { /* not for this studio */ });
     } else if (type === 'away') set('away');
     else if (type === 'end') {
       const wasIn = S.live.joined, host = others().find((p) => p.host)?.name || 'The host';
@@ -186,13 +228,15 @@ export default function (app) {
   }
   const clipOf = (id) => { for (const t of store.get().tracks) for (const c of t.clips) if (c.asset === id) return c; return null; };
   function sound(type, { id = '' } = {}) {
+    if (type === 'mine') { if (!S.host) own.add(S.under + id); return; }
+    if (type === 'refused') { if (S.host) refusals.add(S.under + id); return; }
     if (type === 'in') ui.emit('live:recording', { id });
+    if (type === 'failed') { ui.toast('A recording came over but this browser couldn’t hold it, so its clip is silent.', { kind: 'bad' }); }
     if (type === 'nobody') {
       const c = clipOf(id);
       if (c) ui.toast(['Nobody here has the audio for ', ...(c.by && c.by !== 'you' ? [byline(c.by, { app }), '’s recording'] : ['a recording']), c.name ? ` “${c.name}”` : '', ', so its clip is silent.'], { ms: 7000 });
-      return;
-    }
-    say();
+    } else say();
+    if (S?.keeping && !S.audio.waiting) keep({ now: true });
   }
   let complained = 0;
   function refused(code) {
@@ -227,8 +271,14 @@ export default function (app) {
     else if (joined) return share.leave();
     return { ok: true };
   }
-  function keep() {
+  function keep({ now = false } = {}) {
     if (!S || S.host) return { ok: false, error: 'the song is already yours' };
+    // (a copy made now would have a silent clip where a recording is still crossing)
+    if (!now && S.audio.waiting) {
+      S.keeping = true;
+      ui.toast('A recording is still coming over. You’ll have your copy as soon as it’s here.', { ms: 9000, action: { label: 'Keep it without', run: () => keep({ now: true }) } });
+      return { ok: true, waiting: true };
+    }
     close(); secret = null;
     state = 'off';
     return share.fork();
@@ -301,12 +351,13 @@ export default function (app) {
     get state() { return state; }, get on() { return !!S; }, get host() { return !!S?.host; }, get people() { return S?.live.people || []; },
     get link() { return S ? linkOf(S.secret) : null; }, get invited() { return state === 'invited' || state === 'joining'; }, get session() { return S?.live || null; }, get coming() { return S?.audio?.coming || null; },
     start, join, stop, remove, keep, sheet, row,
+    saved() { if (S?.host) { S.taken = S.live.taken; note(S); } },
   };
   window.addEventListener('hashchange', () => { const k = liveSecret(location.hash); if (k && k !== S?.secret) invite(k); });
   window.addEventListener('pagehide', () => { if (S && !S.host) S.live.stop(); });
   const k = liveSecret(location.hash), was = kept.get();
   if (k) invite(k);
-  else if (was?.secret && was.song === store.get().id && !share.listening) start({ resume: was.secret }).catch(() => kept.set(null));
+  else if (was?.secret && was.song === store.get().id && !share.listening) coming = resume(was).catch(() => kept.set(null));
   else if (was) kept.set(null);
 }
 

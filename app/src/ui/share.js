@@ -193,7 +193,7 @@ export default function (app) {
       ok && navigator.share ? h('button.ew-btn.ew-btn-small.sh-native', { onclick: async () => { callIt(); share.name = nameIn.value; const n = await link({ name: share.name }); if (!n.ok) return; field.value = n.url; navigator.share({ title: n.title, text: `“${n.title}” in Overdub`, url: n.url }).then(() => ui.emit('share:made', { how: 'shared' }), () => {}); } }, icon('send', { size: 13 }), 'Share…') : null);
     const pop = popover(anchor, body, { align: 'end', className: 'sh-pop',
       // (Start a song's Share goes once the link is made: closing this then hands the keyboard to the song)
-      onClose: () => { if (!anchor.isConnected) requestAnimationFrame(() => { if (document.activeElement === document.body) document.querySelector('.ar-canvas, .ew-region-center')?.focus?.({ preventScroll: true }); }); } });
+      onClose: () => { if (!anchor.isConnected) requestAnimationFrame(() => { if (document.activeElement === document.body) document.querySelector('.ar-scroll')?.focus?.({ preventScroll: true }); }); } });
     // asked first: the name field has focus (Enter copies); else the link is selected, ready to copy by hand
     setTimeout(() => { try { if (asked) { const f = songIn || nameIn; f.focus(); f.select(); } else if (r.ok) field.select(); } catch { /* ok */ } }, 0);
     return pop;

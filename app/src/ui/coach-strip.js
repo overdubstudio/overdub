@@ -275,7 +275,7 @@ export default function (app) {
     sync();
     const had = el?.contains(document.activeElement);
     el?.remove(); el = null;
-    if (had) { try { document.querySelector('.ar-canvas, .ew-region-center')?.focus?.({ preventScroll: true }); } catch { /* ok */ } }
+    if (had) { try { document.querySelector('.ar-scroll')?.focus?.({ preventScroll: true }); } catch { /* ok */ } }
     return true;
   }
 

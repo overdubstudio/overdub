@@ -819,6 +819,10 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
     // (as long as it always had: 6.45 s from the click, the 250 ms it waited and the 6.2 s after)
     await holds(page, () => !document.querySelector('.cs') && window.overdub.ui.state.coach === null, null, Math.max(1, 6450 - (Date.now() - longer)));
     const bye = await E(page, () => ({ strip: !!document.querySelector('.cs'), coach: window.overdub.ui.state.coach }));
+    await page.keyboard.press('Escape');
+    await holds(page, () => document.activeElement?.classList.contains('ar-scroll'), null, 1000);
+    const on = await E(page, () => document.activeElement?.className);
+    t.ok(/ar-scroll/.test(on), `closing Share leaves the keyboard on the song, its strip gone (${on || 'the page'})`);
     t.ok(!bye.strip && bye.coach === null, `after 6 s the strip goes and the run is over`);
     t.ok(!real(o.errors).length, `the run: no page errors${real(o.errors).length ? ': ' + real(o.errors).slice(0, 2).join(' | ') : ''}`);
   } catch (e) { t.ok(false, 'the run threw: ' + (e.stack || e)); }

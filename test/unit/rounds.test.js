@@ -620,6 +620,11 @@ test('the 1, the readings, the timing words', () => {
       2,
     'steadiest: the round with the least jitter, ties to the latest',
   );
+  const full = { notes: [0, 1, 2, 3].map((b) => ({ t: b, raw: b + 0.08 })) };
+  t.ok(
+    steadiest([{ notes: [{ t: 3, raw: 3 }] }, full]) === 1,
+    'steadiest: one note bang on the beat never beats a round somebody played',
+  );
 });
 
 test('the landing', () => {

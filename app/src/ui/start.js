@@ -201,7 +201,15 @@ export default function (app) {
     try { if (opener?.isConnected) opener.focus(); } catch { /* ok */ }
     opener = null;
   }
-  const say = (text) => { if (statusEl) statusEl.textContent = text || ''; };
+  // tally: the count under your hands (hits, notes, rounds). It's for the eye: read out, it would talk over the take
+  const say = (text, { tally = false } = {}) => {
+    if (!statusEl || statusEl.textContent === (text || '')) return;
+    statusEl.setAttribute('aria-live', tally ? 'off' : 'polite');
+    statusEl.textContent = text || '';
+  };
+  // the step just drawn, for a screen reader: its title and its line (focus lands on a button that says neither)
+  const readStep = () => { const t = body?.querySelector('.st-title')?.textContent; if (t) ui.announce?.(`${t} ${body.querySelector('.st-sub')?.textContent || ''}`.trim()); };
+  const undoBtn = () => h('button.btn.btn-txt.st-undo', { type: 'button', onclick: () => store.undo({ by: 'you' }) }, 'Undo takes it out.');
   function setStep(step) {
     S.step = step;
     S.asking = false;
@@ -214,6 +222,7 @@ export default function (app) {
     draw();
     // (the step's controls were redrawn: focus that was on one goes to the step's first control, not the page)
     if (stage && (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected)) { const f = stage.querySelector('.st-first') || stage; try { f.focus({ preventScroll: true }); } catch { /* ok */ } }
+    readStep();
     emit('step', step);
   }
 
@@ -628,10 +637,10 @@ export default function (app) {
   }
   // the hum's steps (ui/start-hum.js): Hum over the beat, and the free hum, both on the stage
   const hum = humStage(app, {
-    S, say: (t) => say(t),
-    sayMic: (t) => statusEl?.replaceChildren(t, h('button.btn.btn-txt', { type: 'button', onclick: () => open({ kind: 'keys', over: S.over ? { track: S.over.track, clip: S.over.clip } : null }) }, 'play the keys instead'), '.'),
+    S, say: (t, o) => say(t, o),
+    sayMic: (t) => { statusEl?.setAttribute('aria-live', 'polite'); statusEl?.replaceChildren(t, h('button.btn.btn-txt', { type: 'button', onclick: () => open({ kind: 'keys', over: S.over ? { track: S.over.track, clip: S.over.clip } : null }) }, 'play the keys instead'), '.'); },
     release: () => release(), setStep: (x) => setStep(x), draw: () => draw(), emit, bpbOf, guideOn, statusEl: () => statusEl, body: () => body,
-    dropGuide: () => dropPreview('guide'), longerPlan: (o) => longerPlan(app, o),
+    dropGuide: () => dropPreview('guide'), dropKeys: () => dropPreview('keysPv'), longerPlan: (o) => longerPlan(app, o),
     // a hum landed: the stage's step 'in', as a tapped beat's
     landed(take, landed) {
       S.take = take; S.landed = landed; S.level = 'tight'; S.reading = 0; S.tune = !take.keys; S.before = null; S.inLine = ''; S.trying = null;
@@ -790,7 +799,7 @@ export default function (app) {
       const unsure = !r.downbeat.sure && r.readings.length > 1;
       body.replaceChildren(
         h('div.st-head', h('div', h('h2.st-title.disp', 'Your beat is in the song.'),
-          h('p.st-sub', `${t?.name || 'Drums'}, ${bars === 1 ? 'bar 1' : `bars 1–${bars}`} at ${Math.round(rd.bpm)} BPM, played by `, byline('you', { app }), '. ', foldLine, ' ', h('span.t3', 'Undo takes it out.')))),
+          h('p.st-sub', `${t?.name || 'Drums'}, ${bars === 1 ? 'bar 1' : `bars 1–${bars}`} at ${Math.round(rd.bpm)} BPM, played by `, byline('you', { app }), '. ', foldLine, ' ', undoBtn()))),
         h('div.st-inrow', h('div.st-inleft', h('div.st-gridwrap', grid.cv), timingLine(levelLine, null)), slot()),
         h('footer.st-foot', statusEl,
           h(unsure ? 'p.st-unsure' : 'span', unsure ? 'The studio isn’t sure where the 1 is. ' : null,
@@ -867,9 +876,9 @@ export default function (app) {
     const bpm = Math.round(rd.bpm), key = r.key ? keyLabel(r.key) : 'no key';
     const barsW = bars === 1 ? 'bar 1' : `bars 1–${bars}`;
     const sub = r.free
-      ? [`${t?.name || 'Melody'}, ${barsW} at ${bpm} BPM, in ${key}, ${r.keys ? 'played' : 'sung'} by `, byline('you', { app }), '. ', h('span.t3', 'Undo takes it out.')]
-      : r.keys ? [`${t?.name || 'Keys'}, ${barsW} at ${bpm} BPM, over ${r.over}, played by `, byline('you', { app }), '. ', r.rounds > 1 ? `Kept round ${r.kept}, the steadiest of ${r.rounds}.` : 'One time round, kept as you played it.', ' ', h('span.t3', 'Undo takes it out.')]
-      : [`${t?.name || 'Melody'}, ${barsW} at ${bpm} BPM, in ${key}, over ${r.over}. `, r.rounds > 1 ? `Kept round ${r.kept}, the steadiest of ${r.rounds}.` : 'One time round, kept as you sang it.', ' ', h('span.t3', 'Undo takes it out.')];
+      ? [`${t?.name || 'Melody'}, ${barsW} at ${bpm} BPM, in ${key}, ${r.keys ? 'played' : 'sung'} by `, byline('you', { app }), '. ', undoBtn()]
+      : r.keys ? [`${t?.name || 'Keys'}, ${barsW} at ${bpm} BPM, over ${r.over}, played by `, byline('you', { app }), '. ', r.rounds > 1 ? `Kept round ${r.kept}, the steadiest of ${r.rounds}.` : 'One time round, kept as you played it.', ' ', undoBtn()]
+      : [`${t?.name || 'Melody'}, ${barsW} at ${bpm} BPM, in ${key}, over ${r.over}. `, r.rounds > 1 ? `Kept round ${r.kept}, the steadiest of ${r.rounds}.` : 'One time round, kept as you sang it.', ' ', undoBtn()];
     grid = canvas('st-grid');
     const mv = moved(rd.notes, S.level, { bpm: rd.bpm });
     const levelLine = S.level === 'played' ? `As you ${r.keys ? 'played' : 'sang'} it.` : `${LEVEL_WORD[S.level]} moved ${plural(mv.n, 'note')}${mv.n ? `, ${mv.ms} ms on average` : ''}.`;
@@ -904,7 +913,7 @@ export default function (app) {
     doneB.setAttribute('aria-disabled', String(!ready));
     // (a weak pulse: one more time round, never a block on Done; rounds-test measures what it buys a beginner)
     const nudge = shown && r.fit && r.fit.fit < 0.5 ? ' One more time round helps the studio hear it.' : '';
-    if (!S.asking) say(!n ? '' : shown ? `${plural(n, 'hit')}. ${Math.round(r.bpm)} BPM${loopOk ? `, ${plural(r.loop.bars, 'bar')} round, ${plural(r.fold.rounds, 'time')} round` : ''}.${nudge}` : `${plural(n, 'hit')}.`);
+    if (!S.asking) say(!n ? '' : shown ? `${plural(n, 'hit')}. ${Math.round(r.bpm)} BPM${loopOk ? `, ${plural(r.loop.bars, 'bar')} round, ${plural(r.fold.rounds, 'time')} round` : ''}.${nudge}` : `${plural(n, 'hit')}.`, { tally: true });
   }
   function syncClick() {
     if (S.step !== 'play' || S.view !== 'click' || !body || !S.ck) return;
@@ -917,7 +926,7 @@ export default function (app) {
     doneB.classList.toggle('btn-go', ready);
     doneB.firstChild.textContent = ready ? 'Done ' : 'A few more ';
     doneB.setAttribute('aria-disabled', String(!ready));
-    if (!S.asking) say(ck.folded ? `Round ${ck.folded + 1}. Kept so far: ${plural(k, 'hit')}. What you play most often stays; one-off misses don’t.` : ck.tapLine || '');
+    if (!S.asking) say(ck.folded ? `Round ${ck.folded + 1}. Kept so far: ${plural(k, 'hit')}. What you play most often stays; one-off misses don’t.` : ck.tapLine || '', { tally: true });
   }
   // a pad that just sounded lights for a moment (reverse print), so a tap is seen as well as heard
   function flashPads(now) {
@@ -1105,6 +1114,8 @@ const CSS = `
 .st-sub { margin: 10px 0 0; max-width: 62ch; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
 .st-read { display: grid; justify-items: end; gap: 2px; min-width: 120px; }
 .st-bpm { font-size: 44px; line-height: 1; color: var(--text); min-height: 44px; }
+/* (in the line it ends) */
+.st-sub .st-undo { display: inline; height: auto; padding: 0; font: inherit; color: var(--text-2); }
 .st-unit { font-size: 11px; letter-spacing: .08em; color: var(--text-3); text-transform: uppercase; }
 .st-rounds { font-size: 12px; color: var(--text-2); min-height: 16px; }
 .st-winwrap, .st-gridwrap { position: relative; border-top: var(--rule); border-bottom: var(--rule); }
@@ -1146,6 +1157,8 @@ const CSS = `
 .st-keys .ew-qw.docked .ew-qw-k { height: clamp(48px, 9vh, 76px); }
 .st-keys .ew-qw.docked .ew-qw-k.blk { height: clamp(36px, 6vh, 52px); }
 .st-keys .ew-qw-k kbd { font-size: 15px; }
+/* (a touch screen has no Space or H to press) */
+@media (pointer: coarse) and (not (any-pointer: fine)) { .st-stage .btn > kbd { display: none; } }
 .st-tune { margin-left: auto; }
 .st-inrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 28px; align-items: start; }
 .st-inleft { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
@@ -1182,6 +1195,7 @@ const CSS = `
   .st-foot { position: sticky; bottom: 0; background: var(--bg); }
   .st-stage .st-done, .st-stage .st-next, .st-stage .st-use, .st-stage .st-hum, .st-stage .st-back.btn-go { height: 48px; flex: 1 1 100%; }
   .st-stage .st-hum { height: 40vh; max-height: 260px; width: 100%; font-size: 22px; }
+  .st-stage .st-ready .st-hum { height: 64px; }
   .st-alt .btn-txt, .st-skip { font-size: 12.5px; }
   .ledger.st-ways > li.st-way { grid-template-columns: 1fr 20px; padding: 8px 0; }
   .st-way-b { grid-column: 1; height: 44px; }

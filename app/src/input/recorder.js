@@ -1572,6 +1572,8 @@ export function createRecorder(app, input, opts = {}) {
     let line = null;
     try { line = app.sounds?.toastLine?.(res) || null; } catch { line = null; }
     const parts = [text, shown ? ' ' : null, shown, more ? ' ' : null, more, own ? ' ' : null, own, line ? ' ' : null, line].filter(Boolean);
+    // (Start a song's stage says what went in, with its own Undo: a toast there sits over its buttons and the strip's)
+    if (app.start?.step) return res;
     app.ui?.toast?.(parts.length > 1 ? parts : text, { kind: 'ok', ms: 6000, action: { label: 'Undo', run: () => store.undo({ by: 'you' }) } });
     return res;
   }

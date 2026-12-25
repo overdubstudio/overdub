@@ -141,10 +141,11 @@ export default function (app) {
     } else how = (await writeClipboard(r.url, into?.field)) ? 'copied' : 'shown';
     if (how !== 'shared') ui.toast(how === 'copied' ? `Link copied: “${r.title}”, ${kb(r.chars)}, signed as ${signedAs(share.name)}. Whoever opens it can listen, then make it theirs.` : 'Here’s the link: copy it from the box.', { kind: 'ok', ms: 5000 });
     if (into) into.done(r, how); else if (anchor) sheet(anchor, r);
+    ui.emit('share:made', { how });
     return { ...r, how };
   }
 
-  // The share sheet: the link and Copy link, the name it's signed with, what travels. r: the link just made (copied),
+  // The share sheet: the link and Copy link, the song's name when it has none yet, the name it's signed with, what travels. r: the link just made (copied),
   // or null when it asks for the name first. Copy link always makes the link anew from the name in the field.
   function sheet(anchor, r) {
     const p = store.get();
@@ -160,26 +161,39 @@ export default function (app) {
         status.textContent = how === 'copied' ? `Copied, signed as ${signedAs(share.name)}. ${kb(x.chars)} of ${kb(MAX_CHARS)}.` : 'Select the link and copy it.';
       },
     };
+    // a song nobody has named: its name is asked for here, where someone else is about to read it
+    const songIn = /^untitled$/i.test(p.title || 'Untitled') ? h('input.sh-name.sh-song', { type: 'text', placeholder: 'Untitled', maxLength: 80, 'aria-label': 'Name the song', autocomplete: 'off',
+      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); copyNow(); } }, onchange: () => { if (callIt()) remake(); } }) : null;
+    const callIt = () => {
+      const t = songIn?.value.trim();
+      if (!t || t === store.get().title) return false;
+      const ok = store.dispatch({ type: 'project.set', patch: { title: t } }, { by: 'you', label: `name the song “${t}”` }).ok;
+      if (ok) head.textContent = t;
+      return ok;
+    };
+    const head = h('span', p.title);
     // (the analytics count wraps share.copy: the sheet's copy goes through it too)
-    const copyNow = () => share.copy({ anchor: null, name: nameIn.value, into });
+    const copyNow = () => { callIt(); return share.copy({ anchor: null, name: nameIn.value, into }); };
     const copyBtn = h('button.ew-btn.ew-btn-primary.ew-btn-small.sh-copy', { type: 'button', onclick: () => copyNow() }, icon('copy', { size: 13 }), 'Copy link');
     const nameIn = h('input.sh-name', { type: 'text', placeholder: 'Guest', value: share.name, maxLength: 40, 'aria-label': 'Sign it as', autocomplete: 'nickname',
       // (kept as it's typed, so a link made any other way carries it too; the link in the box is made anew on Copy link)
       oninput: () => { share.name = nameIn.value; if (field.value) status.textContent = `Copy link signs it as ${signedAs(nameIn.value)}.`; },
       onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); copyNow(); } },
-      onchange: async () => { share.name = nameIn.value; if (!field.value) return; const n = await link({ name: share.name }); if (n.ok) { field.value = n.url; status.textContent = `Signed as ${signedAs(share.name)}. Copy link copies this one.`; } } });
+      onchange: () => remake() });
+    const remake = async () => { share.name = nameIn.value; if (!field.value) return; const n = await link({ name: share.name }); if (n.ok) { field.value = n.url; status.textContent = `Signed as ${signedAs(share.name)}. Copy link copies this one.`; } };
     const devs = Object.keys(p.devices || {}).length;
     const ok = asked || r.ok;
     const body = h('div.sh-sheet',
-      h('div.sh-h', h('b', 'Share “', p.title, '”'), h('small', `${p.tracks.length} track${p.tracks.length === 1 ? '' : 's'}${devs ? `, ${devs} device${devs === 1 ? '' : 's'} written in it` : ''}`)),
+      h('div.sh-h', h('b', 'Share “', head, '”'), h('small', `${p.tracks.length} track${p.tracks.length === 1 ? '' : 's'}${devs ? `, ${devs} device${devs === 1 ? '' : 's'} written in it` : ''}`)),
+      ok && songIn ? h('label.sh-sign', h('span', 'Name the song'), songIn) : null,
       ok ? h('label.sh-sign', h('span', 'Sign it as'), nameIn) : null,
       ok ? h('div.sh-row', field, copyBtn) : (app.exporter ? h('div.sh-row', h('button.ew-btn.ew-btn-small', { onclick: () => app.exporter.saveProject() }, 'Save the project file')) : null),
       status,
       ok ? h('small.sh-note', 'Notes, devices, the mix and the sections travel, each part signed by whoever played it. ', droppedLine(r?.dropped || shareable(p).dropped)) : null,
-      ok && navigator.share ? h('button.ew-btn.ew-btn-small.sh-native', { onclick: async () => { share.name = nameIn.value; const n = await link({ name: share.name }); if (!n.ok) return; field.value = n.url; navigator.share({ title: p.title, text: `“${p.title}” in Overdub`, url: n.url }).catch(() => {}); } }, icon('send', { size: 13 }), 'Share…') : null);
+      ok && navigator.share ? h('button.ew-btn.ew-btn-small.sh-native', { onclick: async () => { callIt(); share.name = nameIn.value; const n = await link({ name: share.name }); if (!n.ok) return; field.value = n.url; navigator.share({ title: n.title, text: `“${n.title}” in Overdub`, url: n.url }).catch(() => {}); } }, icon('send', { size: 13 }), 'Share…') : null);
     const pop = popover(anchor, body, { align: 'end', className: 'sh-pop' });
     // asked first: the name field has focus (Enter copies); else the link is selected, ready to copy by hand
-    setTimeout(() => { try { if (asked) { nameIn.focus(); nameIn.select(); } else if (r.ok) field.select(); } catch { /* ok */ } }, 0);
+    setTimeout(() => { try { if (asked) { const f = songIn || nameIn; f.focus(); f.select(); } else if (r.ok) field.select(); } catch { /* ok */ } }, 0);
     return pop;
   }
 

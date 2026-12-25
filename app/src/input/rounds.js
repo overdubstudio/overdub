@@ -40,7 +40,7 @@
 //   moved(notes, level, { bpm }) -> { n, ms }   how many hits the level moves from where they were played, and by how
 //       much on average (the line under the Timing words counts it)
 //   steadiest(rounds [{ notes: [{ t, raw }] }], { grid = 0 }) -> index   the round with the least mean |raw - t|, ties
-//       to the latest. grid (beats; a hum's is 0.5, it moves in eighths at the quickest): a note the snap put off the
+//       to the latest, of those with at least half the notes of the fullest. grid (beats; a hum's is 0.5, it moves in eighths at the quickest): a note the snap put off the
 //       grid counts from the grid line nearest where it was sung, since |raw - t| hides how far off it was
 //   takeOf(hits, { bpb }) -> all of the above at once, for a beat tapped in free time (below)
 
@@ -293,9 +293,11 @@ export function steadiest(rounds, { grid = 0 } = {}) {
     if (!grid || Math.abs(n.t / grid - Math.round(n.t / grid)) < 1e-6) return Math.abs(n.raw - n.t);
     return Math.abs(n.raw - Math.round(n.raw / grid) * grid);
   };
-  rounds.forEach((r, i) => {
-    const ns = (r.notes || []).filter((n) => n.raw != null);
-    if (!ns.length) return;
+  // (a round you came in late on, or tried one note in, is steady only because there's nothing in it: it needs half
+  // the notes of the fullest to be in the running)
+  const placed = rounds.map((r) => (r.notes || []).filter((n) => n.raw != null)), most = Math.max(0, ...placed.map((ns) => ns.length));
+  placed.forEach((ns, i) => {
+    if (!ns.length || ns.length < most / 2) return;
     const e = ns.reduce((a, n) => a + off(n), 0) / ns.length;
     if (e <= bestE + 1e-9) { bestE = e; best = i; }
   });

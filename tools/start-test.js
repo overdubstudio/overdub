@@ -800,12 +800,19 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
     t.ok(u.join() === 'Drums,Melody', `one undo takes every band track out (${u.join(', ')})`);
     await E(page, () => window.overdub.store.redo());
     await holds(page, (n) => window.overdub.store.get().tracks.length === n && document.querySelector('.cs-go')?.textContent === 'Make it longer', k.n);
-    // Make it longer: the song repeats to 8 bars, then "Done." for 6 s, and the strip goes
+    // Make it longer: the song repeats to 8 bars and the strip stays, Share its primary; a link made ends the run:
+    // "Done." for 6 s, and the strip goes
     await page.click('.cs-go');
+    await holds(page, () => document.querySelector('.cs-go')?.textContent === 'Share');
+    await page.click('.cs-go');
+    await holds(page, () => document.activeElement?.classList.contains('sh-song'));
+    const asked = await E(page, () => ({ step: window.overdub.coach.state()?.step, line: document.querySelector('.cs-line')?.textContent }));
+    await page.keyboard.type('First Light');
     const longer = Date.now();
+    await page.keyboard.press('Enter');
     await holds(page, () => document.querySelector('.cs-line')?.textContent === 'Done. Find (⌘K) gets you anywhere.');
-    const lg = await E(page, () => ({ line: document.querySelector('.cs-line')?.textContent, hist: window.overdub.store.history.at(-1), go: document.querySelectorAll('.cs .btn-go').length }));
-    t.ok(lg.line === 'Done. Find (⌘K) gets you anywhere.' && lg.hist?.label === 'make it 8 bars' && lg.hist.by === 'you' && lg.go === 0, `Make it longer ("${lg.hist?.label}"), then "${lg.line}"`);
+    const lg = await E(page, () => ({ line: document.querySelector('.cs-line')?.textContent, hist: window.overdub.store.history.at(-2), title: window.overdub.share.lastLink?.title, go: document.querySelectorAll('.cs .btn-go').length }));
+    t.ok(lg.line === 'Done. Find (⌘K) gets you anywhere.' && lg.hist?.label === 'make it 8 bars' && lg.hist.by === 'you' && lg.go === 0 && asked.step === 'end' && / 8 bars at /.test(asked.line) && lg.title === 'First Light', `Make it longer ("${lg.hist?.label}") leaves Share the primary; it asks an unnamed song's name ("${lg.title}"), then "${lg.line}"`);
     // (as long as it always had: 6.45 s from the click, the 250 ms it waited and the 6.2 s after)
     await holds(page, () => !document.querySelector('.cs') && window.overdub.ui.state.coach === null, null, Math.max(1, 6450 - (Date.now() - longer)));
     const bye = await E(page, () => ({ strip: !!document.querySelector('.cs'), coach: window.overdub.ui.state.coach }));
@@ -898,10 +905,11 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
         t.ok(tm.step === 'play' && tm.view === 'click' && tm.tracks === 1, `Tap more on the drums: the click view over the Drums clip, no new track (${JSON.stringify(tm)})`);
         await E(page, () => window.overdub.start.close({ quiet: true }));
         // Play keys over it: the stage over the song for the keys, nothing in the song until Play
+        const hist0 = await E(page, () => window.overdub.store.history.length);
         await page.click('.cs-more:has-text("Play keys over it")');
         await holds(page, () => window.overdub.start.step === 'hum' && window.overdub.start.hum()?.mode === 'keys' && !!document.querySelector('.st-stage .btn-go'));
-        const pk = await E(page, () => ({ step: window.overdub.start.step, hum: window.overdub.start.hum(), title: document.querySelector('.st-title')?.textContent, go: [...document.querySelectorAll('.st-stage .btn-go')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()), speed: !!document.querySelector('.st-stage .st-choice'), hist: window.overdub.store.history.length, tracks: window.overdub.store.get().tracks.length }));
-        t.ok(pk.step === 'hum' && pk.hum?.mode === 'keys' && pk.hum.over && pk.title === 'Play your part.' && /^Play Space$/.test(pk.go.join()) && !pk.speed && pk.tracks === 1, `Play keys over it: "${pk.title}" over the song, [${pk.go.join()}], no Speed, nothing in the song until Play (${pk.tracks} track)`);
+        const pk = await E(page, () => ({ step: window.overdub.start.step, hum: window.overdub.start.hum(), title: document.querySelector('.st-title')?.textContent, go: [...document.querySelectorAll('.st-stage .btn-go')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()), speed: !!document.querySelector('.st-stage .st-choice'), hist: window.overdub.store.history.length, keys: [...document.querySelectorAll('.st-keys .ew-qw-k')].filter((k) => k.getClientRects().length).length }));
+        t.ok(pk.step === 'hum' && pk.hum?.mode === 'keys' && pk.hum.over && pk.title === 'Play your part.' && /^Play Space$/.test(pk.go.join()) && !pk.speed && pk.hist === hist0 && pk.keys > 10, `Play keys over it: "${pk.title}" over the song, [${pk.go.join()}], no Speed, ${pk.keys} keys drawn to try it on, nothing in the song until Play (History ${hist0} → ${pk.hist})`);
         await E(page, () => window.overdub.start.close({ quiet: true }));
       }
       t.ok(!real(o.errors).length, `${door}: no page errors${real(o.errors).length ? ': ' + real(o.errors).slice(0, 2).join(' | ') : ''}`);

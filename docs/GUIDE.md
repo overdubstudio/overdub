@@ -196,8 +196,10 @@ on a steady beat it says so, and you can hear the other ways it could go (each w
 takes you to that step). **Hum over it**, **Play keys over it** and **Tap more on the drums** reopen the stage over
 your song at its tempo. **Put a beat under it** opens Grooves at your song's tempo (**Use it** puts one in). **Build a
 band around it**: `↓` `↑` hear each style on the loop, nothing kept until **Keep the band** (one undo step); **Not
-this one** goes back to the styles. At the end the strip counts your song, offers **Make it longer**, a part from your agent (the demo agent if
-none is on) and **Share**, and goes. `×` ends it at any step.
+this one** goes back to the styles. **Play keys over it** loops the song under the
+keys first, so you can find a part before **Play** counts you in. At the end the strip counts your song, offers **Make it
+longer** (8 bars), a part from your agent (the demo agent if none is on) and **Share**, which asks the song's name if it
+has none and whose name goes on the link. Once the link is made, the strip goes. `×` ends it at any step.
 
 `Esc` before you've played anything closes the stage; after, it asks once (*Leave without keeping this take? It stays
 in Takes.*). **Skip to the studio** is always top right. While you play on the stage, an agent's changes to the song

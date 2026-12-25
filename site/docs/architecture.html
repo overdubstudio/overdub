@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 166 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 167 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -1175,8 +1175,9 @@ steadiest round is kept) and free (the pitch trace and the notes as they form, <
 side-stick tick on a preview track while they're heard). <strong>Play the keys</strong> is the free step with <code>S.hum.keys</code>: <code>keysIn</code>
 (<code>start-hum.js</code>) stands in for the mic, taking <code>input</code> note events from musical typing, MIDI or the on-screen keys
 (<code>touchKeys</code>, <code>ui/sketch.js</code>) onto a sound kept in the preview, and nothing is in History until Done. While it's up
-<code>input.hostKeys(fn)</code> makes that preview track what <code>input.target('keys')</code> answers, and capture is told no track. Both
-hum steps open the mic before the count-in or a dispatch; a mic that won't open is a line on the stage and a way to the
+<code>input.hostKeys(fn)</code> makes that preview track what <code>input.target('keys')</code> answers, and capture is told no track. The
+hum step's keys over the song (<code>S.hum.mode</code> <code>'keys'</code>) use the same preview to be tried on the loop before Play. Both hum
+steps open the mic before the count-in or a dispatch; a mic that won't open is a line on the stage and a way to the
 keys. On <code>'in'</code> the stage hosts the sound card (<code>app.sounds.setHost</code>,
 <code>offer({ track, from: 'take', take })</code>; its Keep is a <code>.btn</code>, its own undo step) and its primary is the run's next part
 (<code>app.coach.after</code>).</p>
@@ -1204,7 +1205,8 @@ rule; each step has one <code>.btn-go</code>, up to two text buttons and ×. Its
 never stored: a reload ends the run. <strong>Put a beat under it</strong> opens Grooves at the song's tempo (<code>app.grooves.fit({ bpm, bar, bars })</code>, whose Put reads <strong>Use it</strong>). <strong>Build a band around it</strong> lists the <code>STYLES</code> rows: ↓/↑ hear one through
 <code>agent/arrange-tool.js</code> <code>buildBand(..., { preview: true })</code> (<code>store.preview</code>, nothing in History); <strong>Keep the band</strong> is
 one measured dispatch signed <code>'overdub'</code> (the house: unsigned on the lanes). It points at the controls it names with
-<code>ui.point</code>. <code>app.coach = { expect(door), after(landing), dock(door, clips?), go(step), band(), preview(i), keep(), notThis(), end(), state(), beatUnder() }</code>.</p>
+<code>ui.point</code>. At <code>'end'</code> the run stays, Share its primary once the song is 8 bars, until <code>ui/share.js</code> emits <code>'share:made'</code>
+(a link copied or handed over). <code>app.coach = { expect(door), after(landing), dock(door, clips?), go(step), band(), preview(i), keep(), notThis(), end(), state(), beatUnder() }</code>.</p>
 <p><strong>Flip a song</strong> (<code>ui/flip.js</code>, <code>app.flip</code>; the pure parts <code>core/flip.js</code>, <code>audio/analyze/</code>, <code>jobs/</code>; spec 0014): the
 door's fourth row opens the file picker (<code>importers.pickFlip</code>, one file or several, the formats Import audio takes;
 local files only, nothing is ever fetched from a link). <code>importers.importFlip</code> decodes and labels them

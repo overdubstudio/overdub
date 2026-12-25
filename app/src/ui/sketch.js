@@ -1668,6 +1668,7 @@ function mount(el, app) {
       const key = tap.beatboxing ? 'bb' : freeRec ? `free:${cur ? cur.hits.length : 0}` : fol ? `follow:${fol}` : cur ? `take:${cur.hits.length}` : lb?.rec ? `rec:${lb.take.id}:${lb.notes.length}:${lastCommit?.take || ''}` : l ? `kept:${l.id}:${l.at || ''}:${rawOf.has(l.id)}` : `idle:${keysOn}`;
       if (key === statusKey) return;
       statusKey = key;
+      status.setAttribute('aria-live', cur ? 'off' : 'polite');   // (the count under your hands is for the eye)
       if (tap.beatboxing) status.replaceChildren(h('span.sk-live.rec', 'Rolling'), ' “b” for kick, “k” for snare, “ts” for hat. Stop when you’re done.');
       else if (freeRec) status.replaceChildren(h('span.sk-live.rec', 'Recording'), cur ? ` ${cur.hits.length} hit${cur.hits.length === 1 ? '' : 's'}, in your own time. ` : ' In your own time: no click. ', touch ? 'Stop when you’re done.' : 'Space when you’re done.');
       else if (fol === 'rec') status.replaceChildren(h('span.sk-live.rec', 'Recording'), touch ? ' Each hit goes on the beat nearest it.' : ' The ticks are your taps; the cells are where they went in.');
@@ -1811,6 +1812,7 @@ function mount(el, app) {
         : !m.connected && m.status ? m.status : '';
       midiNote.textContent = note; midiNote.hidden = !note;
       const live = input.capture.live();
+      status.setAttribute('aria-live', live ? 'off' : 'polite');   // (as the pads': a count read out talks over the playing)
       if (live) status.replaceChildren(h('span.sk-live.rec', 'Capturing'), ` ${live.notes.length} note${live.notes.length === 1 ? '' : 's'}… stop for 2.5 s and it’s kept.`);
       else status.replaceChildren(h('span.ew-muted', m.connected && m.inputs.length ? `${m.inputs.map((i) => i.name).join(', ')}: play anything. It’s kept.` : tk ? 'Lower on a key is louder. Everything you play is kept.' : q.on ? 'Type A–L to play. Z X octave, C V velocity.' : m.supported ? 'Turn on musical typing (`) or connect a MIDI keyboard. Everything you play is kept.' : 'Turn on musical typing (`) to play with your computer keys. Everything you play is kept.'));
       status.title = status.textContent;

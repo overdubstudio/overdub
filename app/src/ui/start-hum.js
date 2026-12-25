@@ -300,6 +300,8 @@ export function humStage(app, ctx) {
     if (!store.findClip(o.clip)) { ctx.say('That part isn’t in the song any more.'); return false; }
     try { rec.setAim?.(keys ? 'keys' : 'hum', 'new'); } catch { /* ok */ }
     ctx.dropGuide();
+    // (the keys tried over the loop played a previewed sound: the take makes its own track)
+    keysIn.cancel(); ctx.dropKeys();
     const chosen = keyChosen(store.get(), store.history);
     const { ops, length } = overOps();
     let txn = null;
@@ -337,7 +339,7 @@ export function humStage(app, ctx) {
     let res = null;
     try { res = await rec.stop(); } catch (e) { console.error('start: hum take', e); }
     H.busy = false; H.rec = false;
-    if (H.mode === 'keys') giveTyping();
+    if (H.mode === 'keys') keysIn.cancel();
     if (S.step !== 'hum' || S.hum !== H) return false;
     if (!res || !res.ok || res.empty || !keep) {
       ctx.say(S.over ? 'Nothing heard in that take. Press it again to go round once more.' : 'Nothing heard in that take. The beat is in the song: press Hum to go again.');
@@ -422,6 +424,7 @@ export function humStage(app, ctx) {
     if (H.mode === 'free' && hum?.active && !hum.recording) { try { if ((hum.segs() || []).length && !quiet) hum.stop(); else hum.cancel(); } catch { /* ok */ } }
     if ((H.mode === 'beat' || H.mode === 'keys') && H.rec && rec) { try { if (rec.state === 'count') rec.cancel(); else if (rec.state === 'rec') rec.stop(); } catch { /* ok */ } }
     H.rec = false; H.on = false;
+    if (H.mode === 'keys') keysIn.cancel();
     giveTyping();
   }
   function state() {
@@ -454,24 +457,30 @@ export function humStage(app, ctx) {
       return;
     }
     const keys = H.mode === 'keys', tempo = S.over ? store.get().tempo : S.speed;
+    const slot = keys ? h('div.st-keys') : null;
     if (H.rec) {
       win = canvas('st-hwin');
       body.replaceChildren(
         h('div.st-head', h('div', h('h2.st-title.disp', keys ? 'Play your part.' : 'Hum over this beat.'), h('p.st-sub', `${tempo} BPM. ${keys ? 'Play it' : 'Hum it'} each time round the loop, as many times as you like; every round is kept as a take, and the steadiest one plays.`)),
           h('div.st-read', { 'aria-hidden': 'true' }, h('span.num.st-bpm', String(tempo)), h('span.st-unit', 'BPM'), h('span.st-rounds', ''))),
         h('div.st-winwrap', win.cv, h('p.st-empty.t3.st-count', 'Come in on 1.')),
+        slot,
         h('footer.st-foot', ctx.statusEl(), keys ? null : h('span.t3.st-phones', 'Headphones keep the beat out of your hum.'),
           h('button.btn.btn-go.st-done.st-first', { type: 'button', onclick: () => beatDone() }, 'Done ', h('kbd', 'Space'))));
+      if (slot) keysIn.dock(slot);
       sync();
       return;
     }
     if (S.over) {
       // over the song: no Speed and no Beat (the song has both), and no free hum
       body.replaceChildren(
-        h('div.st-head', h('div', h('h2.st-title.disp', keys ? 'Play your part.' : 'Hum over this beat.'), h('p.st-sub', keys ? `Your keys play a new track over ${S.over.name}. Press Play and the loop counts you in for a bar; play as many times round as you like. Space stops.` : 'Press Hum and the beat counts you in for a bar. Hum anything, as many times round as you like. Space stops.')),
+        h('div.st-head', h('div', h('h2.st-title.disp', keys ? 'Play your part.' : 'Hum over this beat.'), h('p.st-sub', keys ? `${touchFirst() ? 'Tap the keys below' : 'Press the keys drawn below'} to find a part over ${S.over.name}; nothing is kept yet. Then press Play: a bar counts you in, and you go round as many times as you like.` : 'Press Hum and the beat counts you in for a bar. Hum anything, as many times round as you like. Done stops.')),
           h('div.st-read', { 'aria-hidden': 'true' }, h('span.num.st-bpm', String(tempo)), h('span.st-unit', 'BPM'), h('span.st-rounds', ''))),
-        h('div.st-humwrap', h('button.btn.btn-go.st-hum.st-first', { type: 'button', onclick: () => beatStart() }, h('span.st-dot', { 'aria-hidden': 'true' }), keys ? 'Play ' : 'Hum ', h('kbd', keys ? 'Space' : 'H'))),
+        slot,
+        h('div.st-humwrap' + (keys ? '.st-ready' : ''), h('button.btn.btn-go.st-hum.st-first', { type: 'button', onclick: () => beatStart() }, h('span.st-dot', { 'aria-hidden': 'true' }), keys ? 'Play ' : 'Hum ', h('kbd', keys ? 'Space' : 'H'))),
         h('footer.st-foot', ctx.statusEl(), keys ? null : h('span.t3.st-phones', 'Headphones keep the beat out of your hum.')));
+      // (the keys sound before Play, so a part can be found over the loop first)
+      if (slot && !S.asking) { try { if (!keysIn.active) keysIn.start(); keysIn.dock(slot); } catch (e) { console.error('start: keys', e); } }
       return;
     }
     alt.append(h('button.btn.btn-txt.st-view', { type: 'button', onclick: () => freeStart() }, 'No beat; I’ll hum freely'));
@@ -479,7 +488,7 @@ export function humStage(app, ctx) {
     const choice = (label, items, cur, set) => h('div.st-choice', { role: 'radiogroup', 'aria-label': label }, h('span.st-choice-l.t3', label),
       items.map(([word, val]) => h('button.st-word', { type: 'button', role: 'radio', 'aria-checked': String(val === cur), onclick: () => { set(val); ctx.guideOn(); ctx.draw(); } }, typeof val === 'number' ? `${word} ${val}` : word)));
     body.replaceChildren(
-      h('div.st-head', h('div', h('h2.st-title.disp', 'Hum over this beat.'), h('p.st-sub', 'Press Hum and the beat counts you in for a bar. Hum anything, as many times round as you like. Space stops.'))),
+      h('div.st-head', h('div', h('h2.st-title.disp', 'Hum over this beat.'), h('p.st-sub', 'Press Hum and the beat counts you in for a bar. Hum anything, as many times round as you like. Done stops.'))),
       choice('Speed', speeds, S.speed, (v) => { S.speed = v; }),
       choice('Beat', BEATS, S.beat, (v) => { S.beat = v; }),
       h('div.st-humwrap', h('button.btn.btn-go.st-hum.st-first', { type: 'button', onclick: () => beatStart() }, h('span.st-dot', { 'aria-hidden': 'true' }), 'Hum ', h('kbd', 'H'))),
@@ -498,7 +507,7 @@ export function humStage(app, ctx) {
       if (empty) empty.hidden = k > 0;
       const doneB = body.querySelector('.st-done');
       if (doneB) { doneB.classList.toggle('btn-go', k > 0); doneB.firstChild.textContent = k > 0 ? 'Done ' : H.keys ? 'Play something ' : 'Hum something '; doneB.setAttribute('aria-disabled', String(!k)); }
-      if (!S.asking && !H.busy) ctx.say(H.starting ? 'Opening the mic.' : !H.on ? '' : !k ? (H.keys ? '' : 'Listening. Hum your tune; go round as many times as you like.') : f ? `About ${Math.round(f.bpm)} BPM · ${plural(k, 'note')}` : `${plural(k, 'note')}.`);
+      if (!S.asking && !H.busy) ctx.say(H.starting ? 'Opening the mic.' : !H.on ? '' : !k ? (H.keys ? '' : 'Listening. Hum your tune; go round as many times as you like.') : f ? `About ${Math.round(f.bpm)} BPM · ${plural(k, 'note')}` : `${plural(k, 'note')}.`, { tally: k > 0 });
       return;
     }
     if (H.rec) {
@@ -507,7 +516,7 @@ export function humStage(app, ctx) {
       if (rounds) rounds.textContent = counting ? '' : `round ${n}`;
       const c = body.querySelector('.st-count');
       if (c) c.hidden = !counting;
-      if (!S.asking && !H.busy) ctx.say(counting ? 'Come in on 1.' : `Round ${n}. ${H.mode === 'keys' ? 'Play it' : 'Hum it'} each time round; Space stops, and the steadiest round is kept.`);
+      if (!S.asking && !H.busy) ctx.say(counting ? 'Come in on 1.' : `Round ${n}. ${H.mode === 'keys' ? 'Play it' : 'Hum it'} each time round; Done stops, and the steadiest round is kept.`, { tally: !counting && n > 1 });
     }
   }
   let lastSync = 0;

@@ -14,7 +14,8 @@
 // STYLES, each with its blurb): ↓/↑ hear one on the loop (agent/arrange-tool.js buildBand({ preview: true }): a
 // store.preview, nothing in History), Keep the band is one dispatch signed 'overdub' (measured, as the house band is),
 // Not this one goes back to the rows; with an agent connected a sixth row asks it to build one (arrange_around). Then
-// the song, counted: "Your song: {n} tracks, {b} bars at {bpm} BPM. Take one was yours.", Make it longer, a part from the agent and Share; then
+// the song, counted: "Your song: {n} tracks, {b} bars at {bpm} BPM. Take one was yours.", Make it longer (then Share is the primary),
+// a part from the agent and Share, until a link is made; then
 // "Done. Find (⌘K) gets you anywhere." for 6 s, and the strip goes. × ends the run at any step and changes nothing.
 //
 // It docks when app.start closes to the song after a landing (Back to the song, Esc on 'in', a next part), or, for
@@ -106,10 +107,11 @@ export default function (app) {
     if (step === 'end') {
       const p = store.get(), bars = Math.max(1, Math.ceil(songEnd(p) / bpbOf() - 1e-6));
       const longer = app.song?.longerPlan?.({ bars: 8 })?.ok;
+      const send = app.share?.copy ? ['Share', (b) => share(b)] : null;
       return { line: `Your song: ${plural(p.tracks.length, 'track')}, ${plural(bars, 'bar')} at ${Math.round(p.tempo)} BPM. Take one was yours.`,
-        go: longer ? ['Make it longer', () => longer8()] : null, more: [app.onboard?.ask ? [agentName() ? `Ask ${agentName()} for a part` : 'Ask the demo agent for a part', () => askPart()] : null, app.share?.copy ? ['Share', (b) => share(b)] : null].filter(Boolean) };
+        go: longer ? ['Make it longer', () => longer8()] : send, more: [app.onboard?.ask ? [agentName() ? `Ask ${agentName()} for a part` : 'Ask the demo agent for a part', () => askPart()] : null, longer ? send : null].filter(Boolean) };
     }
-    if (step === 'bye') return { line: 'Done. Find (⌘K) gets you anywhere.', go: null, more: [] };
+    if (step === 'bye') return { line: PHONE.matches ? 'Done. It’s saved in this browser; Song has Share and your other songs.' : 'Done. Find (⌘K) gets you anywhere.', go: null, more: [] };
     return { line: '', go: null, more: [] };
   }
   // what the stage's primary on 'in' is for this landing: the step the run would move to
@@ -206,6 +208,8 @@ export default function (app) {
     if (!R || tok !== R.pvSeq || !R.rows) { try { r?.preview?.release(); } catch { /* ok */ } return null; }
     if (!r || r.error) { R.line = `That style didn’t fit: ${r?.error || 'no band'}.`; paint(); return null; }
     R.pv = r.preview;
+    // (on a row, the row is read; from the buttons, nothing says which style this is)
+    if (!document.activeElement?.closest?.('.cs-style')) ui.announce?.(`Hearing ${STYLES[STYLE_IDS[i]].label}: ${STYLES[STYLE_IDS[i]].blurb}. The arrow keys hear the others.`);
     try { if (!app.engine.playing) app.engine.play(store.get().loop?.on ? store.get().loop.start : 0); } catch { /* silent engine */ }
     return STYLE_IDS[i];
   }
@@ -243,12 +247,15 @@ export default function (app) {
   /* ---------------------------------------------------------------- the end */
   function longer8() {
     const r = app.song?.longer?.({ bars: 8, toast: false });
-    if (r && r.ok === false) { R.line = r.error; paint(); return; }
-    bye();
+    // (the strip stays, counted again, with Share its primary: the song isn't out of the door yet)
+    R.line = r && r.ok === false ? r.error : null;
+    paint();
   }
-  function share(b) { try { app.share.copy({ anchor: b || null }); } catch (e) { console.error('coach: share', e); } bye(); }
+  // (the first Share asks for names before it copies: the run ends when the link is made, 'share:made')
+  function share(b) { try { app.share.copy({ anchor: b || null }); } catch (e) { console.error('coach: share', e); } }
+  ui.on('share:made', () => { if (R?.step === 'end') bye(); });
   // (your tune, or your beat when that's all there is; with no agent on, the demo agent: its takes come as cards)
-  function askPart() { const c = tuneClip() || beatClip(); try { if (c) ui.select({ ...c, notes: [] }); ui.setOpen?.('right', true); app.onboard.ask(); } catch (e) { console.error('coach: ask', e); } bye(); }
+  function askPart() { const c = tuneClip() || beatClip(); try { if (c) ui.select({ ...c, notes: [] }); ui.setOpen?.('right', true); app.onboard.ask(); } catch (e) { console.error('coach: ask', e); } }
   function bye() {
     if (!R) return;
     stopPreview();
@@ -287,10 +294,10 @@ export default function (app) {
     const st = stepOf(R.step);
     const phone = PHONE.matches;
     const sheet = h('nav.cs-sheet', { 'aria-label': 'The run' }, R.words.flatMap((w, i) => (i ? [h('span.cs-dot', { 'aria-hidden': 'true' }, '·'), word(w)] : [word(w)])));
-    const line = h('p.cs-line', { role: 'status', 'aria-live': 'polite' }, R.line || st.line,
+    const line = h('p.cs-line#cs-line', { role: 'status', 'aria-live': 'polite' }, R.line || st.line,
       R.step === 'tune' && instName() && !phone ? h('span.cs-aside.t3', { onpointerenter: () => pointFor('tune') }, ` ${instName()} ↗ opens it big.`) : null,
       R.waiting === 'grooves' && R.step === 'beat' ? h('span.cs-aside.t3', ' Grooves’ Use it puts one in.') : null);
-    const goB = st.go ? h('button.btn.btn-go.cs-go', { type: 'button', dataset: { cs: 'go' }, 'aria-disabled': st.go[2] ? 'true' : null, onclick: (e) => { if (!st.go[2]) st.go[1](e.currentTarget); } }, st.go[0]) : null;
+    const goB = st.go ? h('button.btn.btn-go.cs-go', { type: 'button', dataset: { cs: 'go' }, 'aria-describedby': 'cs-line', 'aria-disabled': st.go[2] ? 'true' : null, onclick: (e) => { if (!st.go[2]) st.go[1](e.currentTarget); } }, st.go[0]) : null;
     const more = (st.more || []).slice(0, 2).map(([label, run], i) => h('button.btn.btn-txt.cs-more', { type: 'button', dataset: { cs: `more${i}` }, onclick: (e) => run(e.currentTarget) }, label));
     const x = h('button.cs-x', { type: 'button', dataset: { cs: 'x' }, title: 'End the run (nothing in the song changes)', 'aria-label': 'End Start a song' }, '×');
     x.onclick = () => end();
@@ -336,6 +343,8 @@ export default function (app) {
     if (was) { R.rows = false; R.sel = -1; R.waiting = null; R.line = null; }
     expecting = null;
     sync(); paint(); pointFor(R.step);
+    // (the button that closed the stage went with it: the keyboard carries on from the strip)
+    if (!document.activeElement || document.activeElement === document.body) { try { el?.querySelector('.cs-go')?.focus({ preventScroll: true }); } catch { /* ok */ } }
   });
   // Put a beat under it: Grooves' Use it (or any groove put in on this step) moves the run on
   ui.on('grooves:placed', (d) => {
@@ -369,7 +378,7 @@ export default function (app) {
   });
   // ↓/↑ walk the style rows (each heard), Esc closes them; nothing while the stage is up
   const rowsOpen = () => !!R?.rows && !app.start?.step && !document.activeElement?.closest?.('input, textarea, [contenteditable="true"]');
-  ui.keys.add({ key: 'ArrowDown', when: rowsOpen, run: () => { preview(R.sel + 1); focusRow((R.sel + 1) % rowsN()); }, label: 'Hear the next style (Start a song)', group: 'Start a song', first: true, hidden: true });
+  ui.keys.add({ key: 'ArrowDown', when: rowsOpen, run: () => { const i = (R.sel + 1) % rowsN(); preview(i); focusRow(i); }, label: 'Hear the next style (Start a song)', group: 'Start a song', first: true, hidden: true });
   ui.keys.add({ key: 'ArrowUp', when: rowsOpen, run: () => { const i = R.sel <= 0 ? rowsN() - 1 : R.sel - 1; preview(i); focusRow(i); }, label: 'Hear the style before (Start a song)', group: 'Start a song', first: true, hidden: true });
   ui.keys.add({ key: 'Escape', when: rowsOpen, run: () => { stopPreview(); R.rows = false; R.sel = -1; R.line = null; paint(); }, label: 'Close the band rows (Start a song)', group: 'Start a song', first: true, hidden: true });
 

@@ -1,0 +1,20 @@
+{
+  "id": "hard-reference",
+  "family": "hard",
+  "title": "Match the reference",
+  "instruction": "Match the mix to my reference. Its band balance, each band's energy against the whole: sub -10, low -6.5, low mids -6, mids -7, high mids -13, presence -9.5, air -12 dB. I need every band within 1 dB of that, the song at -11 LUFS within half, and the true peak at -1 dBTP or lower. Do it on the master, and leave the tracks alone.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "sub", "label": "Sub against the whole", "kind": "measure", "metric": "bandRel.sub", "unit": "dB", "scope": {}, "target": [-11, -9], "soft": 1.5, "weight": 1},
+    {"id": "low", "label": "Lows against the whole", "kind": "measure", "metric": "bandRel.low", "unit": "dB", "scope": {}, "target": [-7.5, -5.5], "soft": 1.5, "weight": 1},
+    {"id": "lowmid", "label": "Low mids against the whole", "kind": "measure", "metric": "bandRel.lowmid", "unit": "dB", "scope": {}, "target": [-7, -5], "soft": 1.5, "weight": 1},
+    {"id": "mid", "label": "Mids against the whole", "kind": "measure", "metric": "bandRel.mid", "unit": "dB", "scope": {}, "target": [-8, -6], "soft": 1.5, "weight": 1},
+    {"id": "highmid", "label": "High mids against the whole", "kind": "measure", "metric": "bandRel.highmid", "unit": "dB", "scope": {}, "target": [-14, -12], "soft": 1.5, "weight": 1},
+    {"id": "presence", "label": "Presence against the whole", "kind": "measure", "metric": "bandRel.presence", "unit": "dB", "scope": {}, "target": [-10.5, -8.5], "soft": 1.5, "weight": 1},
+    {"id": "air", "label": "Air against the whole", "kind": "measure", "metric": "bandRel.air", "unit": "dB", "scope": {}, "target": [-13, -11], "soft": 1.5, "weight": 1},
+    {"id": "loud", "label": "Integrated loudness", "kind": "measure", "metric": "lufs", "unit": "LUFS", "scope": {}, "target": [-11.6, -10.4], "soft": 1, "weight": 2},
+    {"id": "peak", "label": "True peak of the mix", "kind": "measure", "metric": "truePeak", "unit": "dBTP", "scope": {}, "target": [null, -0.95], "soft": 1, "gate": true},
+    {"id": "only", "label": "Changes beyond what was asked", "kind": "otherChanges", "allow": ["master.gain", "master.inserts", "master.clip", "master.auto"], "soft": 2, "gate": true, "unit": "things", "target": [0, 0]}
+  ]
+}

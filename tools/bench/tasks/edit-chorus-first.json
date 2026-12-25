@@ -2,7 +2,7 @@
   "id": "edit-chorus-first",
   "family": "editing",
   "title": "Start with the chorus",
-  "instruction": "Start with the chorus, then the verse.",
+  "instruction": "Swap the sections round: the song should open with the chorus and then go to the verse.",
   "song": "songs/night-shift.json",
   "setup": [
     {"type": "clip.remove", "track": "Hook", "clip": "c_hook01"}

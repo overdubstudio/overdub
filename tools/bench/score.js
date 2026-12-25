@@ -542,6 +542,9 @@ const KINDS = {
     for (let bar = c.bars[0]; bar < c.bars[1]; bar++) { const s = soundingAt(notes, bar * 4 + 0.05); if (!s.length) return Infinity; tops.push(Math.max(...s.map((n) => n.p))); }
     return Math.max(...tops.slice(1).map((p, i) => Math.abs(p - tops[i])));
   },
+  // a line played one note at a time: its biggest move from a note to the next (semitones), and how often it repeats one
+  biggestMove(ctx, song, c) { const n = notesOf(ctx, song, c.sel); return n.length > 1 ? Math.max(...n.slice(1).map((x, i) => Math.abs(x.p - n[i].p))) : Infinity; },
+  repeats(ctx, song, c) { const n = notesOf(ctx, song, c.sel); return n.length > 1 ? n.slice(1).filter((x, i) => x.p === n[i].p).length : Infinity; },
   // the share of bar lines (between the bars) approached by step: the bar's last note is 1 or 2 semitones from the
   // next bar's first
   approach(ctx, song, c) {

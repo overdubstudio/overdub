@@ -1,0 +1,2 @@
+{ "task": "hard-reference", "why": "The level without the balance.",
+  "ops": [{"type": "insert.add", "track": "master", "insert": {"device": "core.limiter", "params": {"gain": 2, "ceiling": -1.5, "release": 90}}}] }

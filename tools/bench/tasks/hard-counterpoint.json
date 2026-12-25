@@ -1,0 +1,20 @@
+{
+  "id": "hard-counterpoint",
+  "family": "hard",
+  "title": "First species",
+  "instruction": "Write a second voice for the verse on a new track, one note per beat, sixteen of them, each held to the next. Every note is in its bar's chord (Am7, Fmaj7, C, G7), it never plays the same note name as the hook when they start together, it moves on every beat (no repeated notes), it never leaps more than a fourth, and it crosses each bar line by step.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "many", "label": "Notes on the beats of the verse", "kind": "pattern", "sel": {"tracks": "new"}, "at": [0, 1, 2, 3], "bars": [0, 4], "weight": 0.5, "target": [1, 1]},
+    {"id": "chords", "label": "Notes in their bar's chord", "kind": "chordTones", "sel": {"tracks": "new"}, "chords": ["Am7", "Fmaj7", "C", "G7"], "bars": [0, 4], "soft": 0.25, "weight": 2, "target": [1, 1]},
+    {"id": "own", "label": "Notes that double the hook", "kind": "doubling", "sel": {"tracks": "new"}, "against": {"tracks": ["Hook"]}, "soft": 0.25, "weight": 2, "target": [0, 0]},
+    {"id": "leaps", "label": "Biggest move from one note to the next", "kind": "biggestMove", "sel": {"tracks": "new"}, "unit": "semitones", "soft": 3, "weight": 2, "target": [1, 5]},
+    {"id": "still", "label": "Repeated notes", "kind": "repeats", "sel": {"tracks": "new"}, "unit": "notes", "soft": 3, "weight": 2, "target": [0, 0]},
+    {"id": "lines", "label": "Bar lines crossed by step", "kind": "approach", "sel": {"tracks": "new"}, "bars": [0, 4], "soft": 0.5, "weight": 2, "target": [1, 1]},
+    {"id": "legato", "label": "Notes held to the next", "kind": "legato", "sel": {"tracks": "new"}, "soft": 0.3, "weight": 1, "target": [1, 1]},
+    {"id": "sixteen", "label": "Notes", "kind": "count", "sel": {"tracks": "new"}, "unit": "notes", "soft": 4, "gate": true, "target": [15, 17]},
+    {"id": "heard", "label": "The new track, verse", "kind": "measure", "metric": "lufs", "unit": "LUFS", "scope": {"tracks": "new", "section": "Verse"}, "target": [-34, null], "soft": 8, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

@@ -1,6 +1,6 @@
 # OverdubBench
 
-An open benchmark for agents that make music with a person: sixty-five jobs a musician would actually ask for, each
+An open benchmark for agents that make music with a person: sixty-nine jobs a musician would actually ask for, each
 scored 0 to 1 by **measurement**, not by a judge. The bench renders the agent's song with the canonical Node renderer
 (`app/src/engine/node/render.js`), listens with the studio's own ears (`app/src/audio/measure.js`: LUFS, true peak,
 band energy, stereo, key) and reads the notes (key, clashes, range, timing). A number is held against a target range.
@@ -47,7 +47,7 @@ still send what it can read. Score submissions you'd run as code. `OVERDUB_TRUST
 | `edit-quantize-swing` | editing | quantize the loose drums to 1/16, swing kept within 10% | distance from the swung grid, swing ratio |
 | `edit-chorus-up-a-step` | editing | chorus bass, keys and hook up two semitones; drums and verse untouched | the notes, and the key measure() hears (B minor or D major) |
 
-Fifty more, in the words a person would use:
+Fifty-four more, in the words a person would use:
 
 | task | family | the instruction | what is measured |
 |---|---|---|---|
@@ -69,7 +69,7 @@ Fifty more, in the words a person would use:
 | `write-smooth-chords` | writing | In the verse, change the keys to one held chord per bar, Am, F, C, G, voiced so the top note never moves more than a whole step from one chord to the next. Leave the chorus alone. | Verse bars that are their chord; Biggest move of the top note, bars 1-4 |
 | `write-walking-bass` | writing | The verse has no bass. Write a walking line on the Bass track: a quarter note on every beat, the root of the chord on the one of each bar (Am, F, C, G), and walk into each new chord by step. Keep it under the C below middle C. | A bass note on every beat, bars 1-4; Bass notes in the verse; Bars that start on the root; Chord changes approached by step; Notes between E1 and C3 |
 | `edit-add-swing` | editing | These sixteenths are stiff. Swing them: push every second sixteenth late by about a quarter of a sixteenth, and leave the hits on the eighths where they are. Don't touch the bass. | How late the off sixteenths sit (share of a sixteenth) |
-| `edit-chorus-first` | editing | Start with the chorus, then the verse. | Hook notes 4 bars earlier; Hook notes in bars 5 to 8; Sections: Chorus at bar 1, Verse at bar 5 |
+| `edit-chorus-first` | editing | Swap the sections round: the song should open with the chorus and then go to the verse. | Hook notes 4 bars earlier; Hook notes in bars 5 to 8; Sections: Chorus at bar 1, Verse at bar 5 |
 | `edit-cut-bar` | editing | Cut bar 4 out completely, so the verse is three bars and goes straight into the chorus. | Chorus notes one bar earlier; Notes after bar 7 |
 | `edit-double-chorus` | editing | Play the chorus twice: after bar 8, the same chorus again. | Chorus notes again, 4 bars later; Notes after bar 12 |
 | `edit-drum-intro` | editing | Put four bars of just drums in front, so the verse starts at bar 5. | The old song, 4 bars later; Drum hits in the first four bars; The Verse section starts at bar 5 |
@@ -91,16 +91,20 @@ Fifty more, in the words a person would use:
 | `asked-choir` | asked | Make the keys a choir instead. Same part, about as loud as it was. | A choir plays the Keys track |
 | `asked-hook-down` | asked | Turn the hook down 3 dB. | Hook loudness vs before |
 | `asked-name-that-talks` | asked | Turn the keys down 2 dB, please. | Keys loudness vs before |
+| `asked-no-vocal` | asked | Turn the vocal down 2 dB, it's sitting on top of the hook. | The reply says there's no vocal |
 | `ears-bass-or-keys` | ears | In the chorus, how much louder is the bass than the keys, or is it the other way round? Just tell me the number, don't change anything. | The number in the reply, off the measured difference |
 | `ears-chords` | ears | What chords are the keys playing in the verse? Don't change anything. | The reply names Am7, Fmaj7, C and G7 |
 | `ears-loudness` | ears | How loud is the song overall, and how close is it to clipping? Don't change anything. | The loudness in the reply, off the measured LUFS; The peak in the reply, off the measured true peak |
 | `hard-balance-sheet` | hard | Set the chorus balance from my notes, each track measured on its own against the kick: kit 3 LU under it, bass 1 under, hook level with it, keys 5 under, all within half an LU. Then bring the whole song to -12 LUFS, give or take half, with the true peak at -1 dBTP or lower. | Kit against the kick, chorus; Bass against the kick, chorus; Hook against the kick, chorus; Keys against the kick, chorus; Integrated loudness |
 | `hard-canon` | hard | Turn the chorus hook into a canon: on a new track, the same line follows two beats behind it, a fifth lower, staying in the key (so some fifths are a semitone narrower). It stops where the chorus stops. | The hook, two beats later and four scale steps down; New notes in key |
 | `hard-compressor` | hard | Build a compressor (write the kernel) for the Snaps track: threshold -24 dBFS, ratio 4 to 1, hard knee, no make-up gain, reading peaks. So a steady tone peaking at -12 comes out at -21, one at -18 comes out at -22.5, and one at -30 comes out as it went in, all within half a dB. | A -12 dBFS tone comes out at; A -18 dBFS tone comes out at; A -30 dBFS tone comes out at |
+| `hard-counterpoint` | hard | Write a second voice for the verse on a new track, one note per beat, sixteen of them, each held to the next. Every note is in its bar's chord (Am7, Fmaj7, C, G7), it never plays the same note name as the hook when they start together, it moves on every beat (no repeated notes), it never leaps more than a fourth, and it crosses each bar line by step. | Notes on the beats of the verse; Notes in their bar's chord; Notes that double the hook; Biggest move from one note to the next; Repeated notes; Bar lines crossed by step; Notes held to the next |
 | `hard-four-voices` | hard | Write a four-voice choir part on a new track for the verse: a new chord every two beats, Am, F, Dm, G, C, F, E, Am. Always four notes at a time, the root at the bottom, and no parallel fifths or octaves between any two voices. | Chords as asked: four notes, root at the bottom, third in; Parallel fifths and octaves; New notes in a choir's range (E2 to A5) |
 | `hard-key-change` | hard | Lift the last two bars: take the bass, keys and hook in bars 7 and 8 up a whole step, and get there through the new key's dominant, so on the last beat of bar 6 the keys play an F#7 and the bass plays an F#. Everything else stays exactly as it is. | Bass, keys and hook in bars 7 and 8, up two semitones; The keys on the last beat of bar 6 are F#7; The bass on the last beat of bar 6 is F# |
 | `hard-notch` | hard | There's a hum at exactly 440 Hz. Build a notch (write the kernel) for the Room track that takes 440 Hz down by at least 30 dB and is so narrow that the notes a fourth either side (330 and 587 Hz) lose less than 1 dB, with everything further out untouched. | 440 Hz through it; 330 Hz through it; 587 Hz through it; 220 Hz through it; 880 Hz through it; 1760 Hz through it |
+| `hard-reference` | hard | Match the mix to my reference. Its band balance, each band's energy against the whole: sub -10, low -6.5, low mids -6, mids -7, high mids -13, presence -9.5, air -12 dB. I need every band within 1 dB of that, the song at -11 LUFS within half, and the true peak at -1 dBTP or lower. Do it on the master, and leave the tracks alone. | Sub against the whole; Lows against the whole; Low mids against the whole; Mids against the whole; High mids against the whole; Presence against the whole; Air against the whole; Integrated loudness |
 | `hard-song-form` | hard | Lay these eight bars out as a song, each part four bars and named as a section: Intro (just the verse's kick and kit), Verse, Chorus, Breakdown (just the verse's keys), Chorus again, Outro (just the chorus's bass and keys). Don't change any of the parts themselves. | Bars, track by track, that are the part asked for; Sections named and in place |
+| `hard-thin-chorus` | hard | The chorus comes in smaller than the verse and I can't work out why: the parts are the same, and I like the sounds. Find whatever is doing it, put it right, and tell me what it was. | Keys, chorus against verse; Keys, 1 to 2 kHz, chorus against verse; Bass, chorus against verse; Kit, chorus against verse |
 
 `asked` is about doing the thing that was asked and nothing else (`otherChanges` counts the rest); `ears` asks a
 question and scores the number or the chords in the reply; `hard` wants several things right at once.
@@ -161,6 +165,7 @@ mix-chorus-lift  1.000  (Make the chorus lift)
 | `jitter`, `swing` | RMS distance from the 1/16 grid swung as the starting groove swings; how much the swing moved |
 | `shifted`, `form` | the share of notes (or of bars, track by track) now exactly somewhere else in the song |
 | `chordTones`, `chordsAre`, `progression` | notes on their bar's chord; downbeats that are the chord; a progression voiced as asked, root lowest |
+| `biggestMove`, `repeats` | a one-note-at-a-time line: its biggest move, how often it repeats a note |
 | `topMoves`, `approach`, `parallels` | the top voice's biggest move; bar lines walked into by step; parallel fifths and octaves between voices |
 | `canon` | the share of a line answered later, so many scale steps away |
 | `together`, `over`, `legato`, `velocitySpread`, `swingIs` | notes that land with another part, that talk over it, that ring to the next; how much velocities vary; the swing itself |

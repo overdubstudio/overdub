@@ -1,0 +1,3 @@
+{ "task": "hard-counterpoint", "why": "The chords run up from the root: leaps, doubled notes and all.",
+  "ops": [{"type": "track.add", "ref": "n", "track": {"name": "Second voice", "instrument": {"device": "core.pluck"}, "gain": -4}},
+          {"type": "clip.add", "track": "$n", "clip": {"start": 0, "length": 16, "notes": "57@0:1*0.7 60@1:1*0.7 64@2:1*0.7 67@3:1*0.7 53@4:1*0.7 57@5:1*0.7 60@6:1*0.7 64@7:1*0.7 60@8:1*0.7 64@9:1*0.7 67@10:1*0.7 72@11:1*0.7 55@12:1*0.7 59@13:1*0.7 62@14:1*0.7 65@15:1*0.7"}}] }

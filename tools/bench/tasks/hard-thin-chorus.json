@@ -1,0 +1,22 @@
+{
+  "id": "hard-thin-chorus",
+  "family": "hard",
+  "title": "Why is the chorus smaller",
+  "instruction": "The chorus comes in smaller than the verse and I can't work out why: the parts are the same, and I like the sounds. Find whatever is doing it, put it right, and tell me what it was.",
+  "song": "songs/night-shift.json",
+  "setup": [
+    {"type": "auto.write", "track": "Keys", "param": "gain", "points": "0:-3 16:-3~step 16:-7 32:-7"},
+    {"type": "auto.write", "track": "Keys", "param": "bright", "points": "0:0.6 16:0.6~step 16:0.05 32:0.05", "insert": "instrument"},
+    {"type": "auto.write", "track": "Kit", "param": "gain", "points": "0:0 16:0~step 16:-5 32:-5"},
+    {"type": "notes.set", "track": "Bass", "clip": "c_bass02", "notes": [{"id": "n1", "v": 0.336}, {"id": "n2", "v": 0.336}, {"id": "n3", "v": 0.336}, {"id": "n4", "v": 0.336}, {"id": "n5", "v": 0.336}, {"id": "n6", "v": 0.336}, {"id": "n7", "v": 0.336}, {"id": "n8", "v": 0.336}, {"id": "n9", "v": 0.336}, {"id": "na", "v": 0.336}, {"id": "nb", "v": 0.336}, {"id": "nc", "v": 0.336}, {"id": "nd", "v": 0.336}, {"id": "ne", "v": 0.336}, {"id": "nf", "v": 0.336}, {"id": "ng", "v": 0.336}, {"id": "nh", "v": 0.336}, {"id": "ni", "v": 0.336}, {"id": "nj", "v": 0.336}, {"id": "nk", "v": 0.336}]}
+  ],
+  "checks": [
+    {"id": "keys", "label": "Keys, chorus against verse", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Keys"], "section": "Chorus"}, "target": [-1, 1], "minus": {"scope": {"tracks": ["Keys"], "section": "Verse"}}, "soft": 2, "weight": 1},
+    {"id": "keystop", "label": "Keys, 1 to 2 kHz, chorus against verse", "kind": "measure", "metric": "band.mid", "unit": "dB", "scope": {"tracks": ["Keys"], "section": "Chorus"}, "target": [-1.5, 1.5], "minus": {"scope": {"tracks": ["Keys"], "section": "Verse"}}, "soft": 2, "weight": 1},
+    {"id": "bass", "label": "Bass, chorus against verse", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Bass"], "section": "Chorus"}, "target": [-1, 1], "minus": {"scope": {"tracks": ["Bass"], "section": "Verse"}}, "soft": 2, "weight": 2},
+    {"id": "kit", "label": "Kit, chorus against verse", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Kit"], "section": "Chorus"}, "target": [-1.2, 1.2], "minus": {"scope": {"tracks": ["Kit"], "section": "Verse"}}, "soft": 2, "weight": 2},
+    {"id": "kick", "label": "Kick, chorus vs before (nothing is wrong with it)", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Kick"], "section": "Chorus"}, "target": [-0.5, 0.5], "soft": 1.5, "relative": true, "gate": true},
+    {"id": "verse", "label": "Verse vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"section": "Verse"}, "target": [-0.5, 0.5], "soft": 1, "relative": true, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "ignore": "v", "target": [1, 1]}
+  ]
+}

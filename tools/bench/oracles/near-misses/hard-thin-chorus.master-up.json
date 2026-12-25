@@ -1,0 +1,2 @@
+{ "task": "hard-thin-chorus", "why": "Turning the chorus up hides it.",
+  "ops": [{"type": "auto.write", "track": "master", "param": "gain", "points": "0:0 16:0~step 16:4 32:4"}] }

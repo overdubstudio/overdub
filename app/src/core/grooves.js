@@ -50,7 +50,7 @@
 // the same groove, seed and tempo give the same notes everywhere.
 
 import { DRUM_MAP, DRUM_NAMES, beatsPerBar, parsePitch } from './music.js';
-import { rng } from './transforms.js';
+import { isDrumDevice, rng } from './transforms.js';
 import { TEXTS } from './grooves/index.js';
 
 const EPS = 1e-6;
@@ -690,7 +690,7 @@ export function kitFor(style, { studioA = null, device = null } = {}) {
   return { device: 'core.drums', params: { kit: KITS[kit.kind] ?? 5, ...kit.params }, preset: null };
 }
 const kitName = (kit) => (kit.device === STUDIO_A ? `Studio A${kit.preset ? ` (${kit.preset})` : ''}` : KIT_NAMES[kit.device] || 'Gobo Kit');
-const isDrumTrack = (t, isDrum) => !!t && t.kind === 'instrument' && !!t.instrument && (isDrum ? isDrum(t) : /drum|studioa|clubkit|metalkit/i.test(t.instrument.device));
+const isDrumTrack = (t, isDrum) => !!t && t.kind === 'instrument' && !!t.instrument && (isDrum ? isDrum(t) : isDrumDevice(t.instrument.device));
 function uniqueName(p, name) {
   const used = new Set(p.tracks.map((t) => t.name.toLowerCase()));
   let n = name, i = 2;

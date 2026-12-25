@@ -1337,6 +1337,16 @@ async function recordingAndAutomation(page, T) {
       let end = 0; for (let i = Math.max(0, c.L.length - 256); i < c.L.length; i++) end += c.L[i]; end /= Math.min(256, c.L.length);
       out.kill = { maxPos, minNeg, end, n: c.L.length };
       s3.dispose();
+      // 3b. an insert added and undone while it is still being built (nothing built differs from the undone chain, but the
+      // build under way would wire the old one)
+      const s5 = mkStrip(); s5.out.connect(sink); src.connect(s5.input);
+      await s5.sync(spec(0));
+      s5.sync(spec(1)); await s5.sync(spec(0)); await s5.job; await T.sleep(150);
+      const an5 = ctx.createAnalyser(); an5.fftSize = 512; s5.keyTap().connect(an5);
+      await T.sleep(60);
+      an5.getFloatTimeDomainData(buf);
+      out.undone = { wired: s5.fx.length, mean: buf.reduce((x, y) => x + y, 0) / buf.length };
+      s5.dispose();
       src.stop(); await ctx.close();
       // 4. a build that isn't ready in time plays its stand-in; the instance that turns up later is let go (a kernel's
       // processor would otherwise run for the page's life, one more on every try)
@@ -1358,6 +1368,8 @@ async function recordingAndAutomation(page, T) {
       `renews racing builds never wire a disposed device: one insert wired, ${r.race.live} built and alive, the chain passing it (${r.race.mean.toFixed(3)}, want -0.500)`);
     T.ok(r.kill.n > 4000 && r.kill.maxPos < 0.05 && Math.abs(r.kill.end + 0.5) < 0.02,
       `while the killswitch's renew builds, the chain's end is silence, never the dry input (highest ${r.kill.maxPos.toFixed(4)}: the dry input reads +0.5), and the new chain comes up wet (${r.kill.end.toFixed(3)})`);
+    T.ok(r.undone.wired === 0 && Math.abs(r.undone.mean - 0.5) < 0.02,
+      `an insert undone while it is still being built never plays: ${r.undone.wired} wired, the input comes through as it was (${r.undone.mean.toFixed(3)}, want 0.500)`);
     T.ok(r.late.standIn && r.late.made === 2 && r.late.running === 0,
       `a build not ready in time plays its stand-in (${r.late.standIn}), and the instance that turns up after is let go: ${r.late.running} of ${r.late.made} late kernels left running`);
   }

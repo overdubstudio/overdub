@@ -46,6 +46,7 @@ import { guardDevices } from '../core/share.js';
 import { DEMOS, demoById } from '../core/demo.js';
 import { dawprojectFiles } from '../core/dawproject.js';
 import { hasTempoMap, mapSec, mapTempo } from '../core/music.js';
+import { isDrumDevice } from '../core/transforms.js';
 import { installProvenance, openProvenanceReport } from './provenance.js';
 import { lufs, truePeak } from '../audio/measure.js';
 
@@ -196,7 +197,7 @@ export function encodeMidi(p, { ppq = 480, isDrums = null } = {}) {
   for (const t of p.tracks || []) {
     const clips = (t.clips || []).filter((c) => c.kind === 'notes' && c.notes?.length);
     if (t.kind !== 'instrument' || !clips.length) continue;
-    const drums = isDrums ? isDrums(t) : /drum/i.test(t.instrument?.device || '');
+    const drums = isDrums ? isDrums(t) : isDrumDevice(t.instrument?.device);
     const chan = drums ? 9 : ch;
     if (!drums) { ch++; if (ch === 9) ch++; if (ch > 15) ch = 0; }
     const evs = [];

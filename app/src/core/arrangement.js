@@ -51,6 +51,7 @@ import { newId, LIMITS, songSize, isTakeId, clipTail, clipBodyEnd } from './proj
 import { beatsPerBar, beatSecs, beatsBefore, hasTempoMap, mapInsert, mapRemove } from './music.js';
 import { lanesOf, specFor, cutLane, spliceLane, insertTime, removeTime, laneKey, mkPoint, rt, valueBefore, valueAt, pointBy } from './automation.js';
 import { partOf } from './liveroom/model.js';
+import { isDrumDevice } from './transforms.js';
 
 const EPS = 1e-6;
 const MIN_NOTE = 1 / 64;      // music.js normNote's shortest note
@@ -58,7 +59,7 @@ const MIN_CLIP = 0.25;        // ops.js clip.set's shortest clip
 const r4 = (x) => Math.round(x * 10000) / 10000;
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 const clone = (x) => JSON.parse(JSON.stringify(x));
-const isDrums = (t) => /drum/i.test(String(t?.instrument?.device || ''));
+const isDrums = (t) => isDrumDevice(t?.instrument?.device);
 const plural = (n, w, ws = w + 's') => `${n} ${n === 1 ? w : ws}`;
 const count = (n) => Number(n).toLocaleString('en-US');
 

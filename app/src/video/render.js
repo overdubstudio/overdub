@@ -1,7 +1,8 @@
 // The first cut: the song's mix with its footage cut to the takes as they play (video/cut.js), rendered in this tab to
 // one video file. It plays the mix into a recorder alongside a canvas that draws each moment's shots, so it takes as
 // long as the song, and the tab has to stay in front (a hidden tab's frames stop). The footage plays on its own clock;
-// each frame it's held to the mix's by its playback rate, and seeked when it's further out than a quarter second.
+// each frame it's held to the mix's by its playback rate (the films are muted, so nobody hears it), and seeked when it's
+// further out than a quarter second: once, to where the mix will be when the seek lands, and left alone until it has.
 // Nothing here is the canonical render of the sound: the mix is engine.render's, as Export mix makes it.
 //
 //   renderVideo({ cut, mix, footage, title, width = 1280, height = 720, fps = 30, onProgress?, signal? })
@@ -97,10 +98,20 @@ export async function renderVideo({ cut, mix, footage, title = '', width = 1280,
 
   const want = (s, t) => s.src + (t - s.from);
   let frames = 0, late = 0, si = 0;
+  let lands = 0.05;   // how long a seek takes here, in seconds: the last ones', smoothed
+  const seek = (v, to) => {
+    const at = performance.now();
+    v.addEventListener('seeked', () => { lands += (Math.min(0.5, (performance.now() - at) / 1000) - lands) * 0.5; }, { once: true });
+    v.currentTime = Math.max(0, to);
+    v.playbackRate = 1;
+  };
   const hold = (v, s, t) => {
-    const d = v.currentTime - want(s, t);
-    if (v.paused || Math.abs(d) > 0.25) { v.currentTime = Math.max(0, want(s, t)); v.playbackRate = 1; if (v.paused) v.play().catch(() => {}); return; }
-    v.playbackRate = Math.abs(d) < 1 / 120 ? 1 : 1 - Math.max(-0.08, Math.min(0.08, d * 2));
+    const to = want(s, t);
+    if (v.seeking || to < 0) return;   // (a seek on its way; a film that hasn't started yet)
+    const d = v.currentTime - to;
+    if (Math.abs(d) > 0.25) seek(v, to + lands);
+    else v.playbackRate = Math.abs(d) < 1 / 120 ? 1 : 1 - Math.max(-0.35, Math.min(0.35, d * 3));
+    if (v.paused) v.play().catch(() => {});
   };
   await new Promise((resolve) => {
     const tick = () => {
@@ -111,7 +122,7 @@ export async function renderVideo({ cut, mix, footage, title = '', width = 1280,
       const seg = segs[si], next = segs[si + 1];
       const on = new Set(t >= 0 ? seg.shots : []);
       // the next segment's shots start rolling 0.6 s before their cut
-      if (next && t >= next.from - 0.6) for (const id of next.shots) if (!on.has(id)) { const v = els.get(id); if (v && v.paused) hold(v, shots.get(id), Math.max(t, next.from - 0.6)); }
+      if (next && t >= next.from - 0.6) for (const id of next.shots) if (!on.has(id)) { const v = els.get(id); if (v) hold(v, shots.get(id), t); }
       const vids = [];
       for (const id of seg.shots) {
         const v = els.get(id), s = shots.get(id);

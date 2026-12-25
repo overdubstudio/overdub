@@ -127,7 +127,13 @@ try {
         await sleep(10);
         if (seekTo != null && sought == null && engine.ctx.currentTime > c0 + secs / 2) { sought = ons.length; engine.seek(seekTo); }
       }
-      const beat = engine.beat, bpm = engine.clock.bpm();
+      // the song runs on between two reads: a pair that straddles a segment's edge says nothing, so read again
+      let beat, bpm;
+      for (let i = 0; i < 20; i++) {
+        beat = engine.beat;
+        bpm = engine.clock.bpm();
+        if (Math.floor(engine.beat) === Math.floor(beat)) break;
+      }
       engine.stop();
       await engine.dispose();
       return { ons, sought, beat, bpm };

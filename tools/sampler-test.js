@@ -38,6 +38,8 @@ import { EBASS_HASH } from '../app/src/devices/builtin/ebass.js';
 import { RECIPE as EBASS_RECIPE } from './kits/karoryfer-bass.js';
 import { RECIPE as ACOUSTIC_RECIPE } from './kits/meta-steel.js';
 import { ACOUSTIC_HASH } from '../app/src/devices/builtin/acoustic.js';
+import { RECIPE as NYLON_RECIPE } from './kits/meta-nylon.js';
+import { NYLON_HASH } from '../app/src/devices/builtin/nylon.js';
 import { EGUITAR_HASH } from '../app/src/devices/builtin/eguitar.js';
 import { RECIPE as EGUITAR_RECIPE } from './kits/karoryfer-guitar.js';
 import { BARISAX_HASH } from '../app/src/devices/builtin/barisax.js';
@@ -230,6 +232,7 @@ const MORE = [
   { id: 'core.ebass', hash: EBASS_HASH, recipe: EBASS_RECIPE, only: 'dark black', mb: 8, keys: [23, 64], layers: [[0, 31], [32, 63], [64, 95], [96, 127]], preset: 'Thumb' },
   { id: 'core.eguitar', hash: EGUITAR_HASH, recipe: EGUITAR_RECIPE, only: 'green', mb: 8, keys: [40, 86], layers: [[0, 42], [43, 84], [85, 127]], preset: 'Jazz neck' },
   { id: 'core.acoustic', hash: ACOUSTIC_HASH, recipe: ACOUSTIC_RECIPE, only: 'meta steel', mb: 8, keys: [40, 86], layers: [[0, 48], [49, 96], [97, 127]], preset: 'Let ring', picks: [40, 84] },
+  { id: 'core.nylon', hash: NYLON_HASH, recipe: NYLON_RECIPE, only: 'meta nylon', mb: 8, keys: [40, 86], layers: [[0, 42], [43, 85], [86, 127]], preset: 'Bossa', picks: [40, 84] },
   { id: 'core.barisax', hash: BARISAX_HASH, recipe: BARISAX_RECIPE, only: 'bear sax', mb: 8, keys: [37, 68], layers: [[0, 63], [64, 127]], preset: 'Subtone' },
   // (the cello's bow settles in its first second: its velocity is read after that, as Rosin's is)
   { id: 'core.cello', hash: CELLO_HASH, recipe: CELLO_RECIPE, only: 'cello', mb: 8, keys: [36, 84], layers: [[0, 80], [81, 127]], preset: 'Sul tasto', velWin: [1.5, 2] },
@@ -294,7 +297,7 @@ for (const x of fetched.filter((y) => y.id === PART)) {
   let worst = 0, wk = x.keys[0];
   const monos = new Map(), unread = [];
   for (let k = x.keys[0]; k <= x.keys[1]; k++) {
-    // (a kit whose round robins are neighbours' picks, Flat Top, plays any of several zones here: the one it played is the
+    // (a kit whose round robins are neighbours' picks, Flat Top and Rosette, plays any of several zones here: the one it played is the
     // closest; every other kit's share one zone, and its first is read)
     const zones = att.filter((q) => k >= q.lo && k <= q.hi && vTop >= q.vlo && vTop <= q.vhi).sort((p, q) => (p.rr | 0) - (q.rr | 0)).filter((q, i, l) => l.findIndex((z) => z.key === q.key) === i);
     const r = dplay([on(k, vTop / 127)], { secs: 0.8, params: { release: 6 } }), y = mono(r.channels[0], r.channels[1]);

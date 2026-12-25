@@ -8,7 +8,7 @@
 //                core.drumroom (Studio A), core.wavetable (Light Table), core.clubkit (Sandbag)
 //   sampled:     core.drumkit (Virtuosity Kit), core.upright (Parlour Upright), core.brushkit (Rusty Brushes),
 //                core.handkit (Hand Crate), core.grand (Full Stick), core.ensemble (Rosin),
-//                core.vibes (Damper Bar), core.ebass (Roundwound), core.eguitar (Hollow Body), core.acoustic (Flat Top),
+//                core.vibes (Damper Bar), core.ebass (Roundwound), core.eguitar (Hollow Body), core.acoustic (Flat Top), core.nylon (Rosette),
 //                core.barisax (Bell Up),
 //                core.cello (Endpin), core.flute (Head Joint), core.trumpet (Spit Valve),
 //                core.metalkit (Rusty Sticks): instruments that play
@@ -53,6 +53,7 @@ import vibes from './vibes.js';
 import ebass from './ebass.js';
 import eguitar from './eguitar.js';
 import acoustic from './acoustic.js';
+import nylon from './nylon.js';
 import barisax from './barisax.js';
 import cello from './cello.js';
 import flute from './flute.js';
@@ -81,6 +82,6 @@ import rooms from './rooms.js';
 
 export const INSTRUMENTS = [poly, bass, keys, pluck, drums, pad, piano, organ, strings, bassguitar, guitar, ep, mallets, poly2, brass, choir, drumroom, wavetable, clubkit];
 export const EFFECTS = [eq, comp, verb, delay, chorus, filter, drive, crush, width, limiter, eq8, shaper, multiband, ducker, clipper, drumbus, stack, cab, bassrig, rooms];
-export const SAMPLED = [drumkit, upright, brushkit, handkit, grand, ensemble, vibes, ebass, eguitar, acoustic, barisax, cello, flute, trumpet, metalkit];
+export const SAMPLED = [drumkit, upright, brushkit, handkit, grand, ensemble, vibes, ebass, eguitar, acoustic, nylon, barisax, cello, flute, trumpet, metalkit];
 export const BUILTINS = [...INSTRUMENTS, ...SAMPLED, ...EFFECTS];
 export default BUILTINS;

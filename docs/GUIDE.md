@@ -456,6 +456,8 @@ yours to pick by ear:
 - **An acoustic guitar.** Flat Top, under Plucked, is a recorded steel-string acoustic. Harder notes are harder picks, and
   a repeated note alternates between two. **Let ring** is the preset for fingerpicking, **Strummed** for chords under a
   voice. Play a strum's notes a few milliseconds apart, low to high, or it sounds like a keyboard.
+- **A nylon-string guitar.** Rosette, beside it, is a recorded classical guitar. Play softly for the fingers, harder for a
+  pick. **Let ring** suits arpeggios; **Bossa** keeps chords even and short.
 - **A metal guitar.** Put **Half Stack** on an audio track with a guitar DI (record one through your interface, or
   drop a WAV on the track). It plays as you play. **Modern** is a tight rhythm tone; **Djent**, **Thrash**, **Doom** and
   **Lead** are the others. **GAIN** at 6 to 7 is a modern rhythm; **TIGHT** higher makes palm mutes faster; **GATE**
@@ -819,7 +821,7 @@ underwater in a cathedral."* The agent writes it as a small piece of audio code.
   `.overdub-device.json` file. In another song, **Import a device…** in the Song menu (`⌘⇧I`) brings it in. It is
   checked again on the way in, and refused, with the report, if it fails.
 
-The [device library](/app/library.html) has 67 devices: the 54 built-in instruments and effects, and 13 Claude
+The [device library](/app/library.html) has 68 devices: the 55 built-in instruments and effects, and 13 Claude
 wrote, each from one request, and the request is on the card. Play any of them on the page. The Guitar Studio's 101
 pedals and 27 amps aren't on that shelf; find them in the studio's browser. To write one by hand, see
 [Writing devices](DEVICES.md).

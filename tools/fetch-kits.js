@@ -55,6 +55,8 @@ import { RECIPE as EGUITAR_RECIPE } from './kits/karoryfer-guitar.js';
 import { EGUITAR_HASH } from '../app/src/devices/builtin/eguitar.js';
 import { RECIPE as ACOUSTIC_RECIPE } from './kits/meta-steel.js';
 import { ACOUSTIC_HASH } from '../app/src/devices/builtin/acoustic.js';
+import { RECIPE as NYLON_RECIPE } from './kits/meta-nylon.js';
+import { NYLON_HASH } from '../app/src/devices/builtin/nylon.js';
 import { RECIPE as BARISAX_RECIPE } from './kits/karoryfer-barisax.js';
 import { BARISAX_HASH } from '../app/src/devices/builtin/barisax.js';
 import { RECIPE as CELLO_RECIPE } from './kits/karoryfer-cello.js';
@@ -363,7 +365,7 @@ function writePacked(file, bytes) {
 const mb = (x) => (x / 1e6).toFixed(2) + ' MB';
 const sizes = (s) => `${mb(s.gzOdk)} gzipped as .odk, ${mb(s.gzOdkz)} as .odkz (${(100 * (1 - s.gzOdkz / s.gzOdk)).toFixed(0)}% less)`;
 
-// a recipe whose sound files are a release zip's members (Meta's steel guitar): those come out of the pinned zip by range
+// a recipe whose sound files are a release zip's members (Meta's guitars): those come out of the pinned zip by range
 // (tools/kits/zip.js), its licence and documents from the pinned commit as ever
 function zipFetcher(recipe) {
   let zip = null;
@@ -404,6 +406,7 @@ const KITS = [[KIT_RECIPE, KIT_HASH, build], [UPRIGHT_RECIPE, UPRIGHT_HASH, buil
   [ENSEMBLE_RECIPE, ENSEMBLE_HASH, buildLaidOut], [VIBES_RECIPE, VIBES_HASH, buildLaidOut],
   [EBASS_RECIPE, EBASS_HASH, buildLaidOut], [EGUITAR_RECIPE, EGUITAR_HASH, buildLaidOut],
   [ACOUSTIC_RECIPE, ACOUSTIC_HASH, buildLaidOut],
+  [NYLON_RECIPE, NYLON_HASH, buildLaidOut],
   [BARISAX_RECIPE, BARISAX_HASH, buildLaidOut],
   [CELLO_RECIPE, CELLO_HASH, buildLaidOut],
   [FLUTE_RECIPE, FLUTE_HASH, buildLaidOut],

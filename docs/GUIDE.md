@@ -559,7 +559,8 @@ and gospel. Each has grooves for the parts of a song: intro, verse, chorus, brid
 fills of a beat, two beats and a bar, and an ending. **Dubstep** plays half-time at 140 on **Sandbag**, the club kit
 (kick on one, snare on three, riddim's triplet kicks, a four-bar build roll from quarters to 32nds). Each groove is drawn as a picture of its hits: the bigger the
 mark, the harder the hit, and a hollow mark is a ghost note. They play with a feel, not on a grid: swing that tightens
-as the tempo rises, a neo-soul snare a little behind the beat, punk hats a hair ahead, and a drummer's small drift.
+as the tempo rises, a neo-soul snare a little behind the beat, punk hats a hair ahead, and a drummer's small drift. Every four bars is a phrase: the
+first bar as drawn, then small changes, with the biggest in the fourth. Fills go from hand to hand and build.
 
 - **Hear** plays the groove you picked at the song's tempo, from the bar in the **Put it at bar** box: alone, or
   **with the song** in place of its drums. Stop, Space or `Esc` ends it. Nothing goes into the song.

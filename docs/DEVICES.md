@@ -703,6 +703,12 @@ too ([SOUNDS.md](SOUNDS.md)). One kernel plays both (`app/src/devices/builtin/mi
 - **Strokes.** A velocity asks for a level; the strokes recorded nearest that velocity can answer, never either of the
   piece's last two, and one is drawn from the seed and brought to the level, with 0.3 dB and 3 cents of its own.
   DYNAMICS says how far soft notes fall; a soft note plays a softly hit drum whatever it says.
+- **The hats.** A hat note's `mod` (0 to 1) says how open the hats are for that stroke, as on Studio A. The kernel plays
+  the next recording at least that open (tight, closed, half, open: `hats` in each kit's file) and closes it down to the
+  ring that openness asks for, so the ring grows from about 0.2 s to 2 s (to fall 30 dB) without a jump. A hat note
+  without `mod` plays its own recording as it is.
+- **No rimshot.** Neither library has a stroke marked as one (head and rim together). 37 is the side stick; a rimshot
+  written for another kit (40) plays Main Room's second snare and Red Light's ordinary one.
 - **The microphones.** Each stroke is up to three stems cut from one moment: the drum's own microphones, the overheads
   and the room, so they add up in the time and the phase they were recorded in. The kick and the snare each have two (KICK
   and BEATER, SNARE and WIRES). -40 is off. Bleed is what the overheads and the room heard; what one drum left in another's

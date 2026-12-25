@@ -200,3 +200,23 @@ test('Arrange and the agents see both kits as drums', () => {
   for (const d of [MAIN_KIT, RED_KIT]) assert.ok(d.cat === 'drums' && isDrumDevice(d.id), d.id);
   assert.ok(!isDrumDevice('core.rooms') && !isDrumDevice('core.keys'));
 });
+
+test("a hat note's mod opens it by degrees, and no mod plays the note as it always was", () => {
+  const hats = {
+    hats: [
+      [0.15, 'hat', 0.15, 0],
+      [1, 'open', 1.6, 0],
+    ],
+  };
+  const play = createCompiler(mixKitKernel({ ...OPTS, ...hats }), SR, kernelSpecs(DEV));
+  const go = (notes) => play({ notes, params: { ...DEFAULTS, finish: 0 }, secs: 1.5, data: { kit: kit() } }).L;
+  const plain = [{ at: 100, p: 42, v: 1 }];
+  assert.deepEqual(go(plain), render(plain, { finish: 0 }, 1.5).L);
+  // (how far the ring has fallen a third of a second in)
+  const left = [undefined, 0.3, 0.5, 0.7, 1].map((mod) =>
+    dB(rms(go([{ ...plain[0], x: mod && { mod } }]), 16000, 20000)),
+  );
+  for (let i = 1; i < left.length; i++) assert.ok(left[i] > left[i - 1] + 2, left.map((x) => x.toFixed(1)).join(' '));
+  // the snare doesn't read it
+  assert.deepEqual(go([{ at: 0, p: 38, v: 1, x: { mod: 0.9 } }]), go([{ at: 0, p: 38, v: 1 }]));
+});

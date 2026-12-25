@@ -21,9 +21,10 @@
 //                                        too, and a held device's code is known with its names and comments changed
 //
 // What counts (AJ's list): deletions (a track, a clip, notes, a section, bars of time, an insert, a lane or its points, a
-// device, a recording, the reference track), rewrites of what's there (notes.replace, notes.set on notes that were
+// device, a recording, the reference track, words from the singing sheet: a section, a line, an alternate, the notes, the
+// whole sheet), rewrites of what's there (notes.replace, notes.set on notes that were
 // there, an automation write that takes out points that were there, a new instrument in place of the one there, a loop
-// that drops the notes past a clip's end) and new code (device.define, new or a new version). Everything else (adds,
+// that drops the notes past a clip's end, a sheet line's words or its notes) and new code (device.define, new or a new version). Everything else (adds,
 // mix moves, renames, moves, splits, copies, tempo) takes nothing away. Something the same call made first (a track it
 // added, notes it added) is the call's own: taking it out again takes nothing away.
 //
@@ -34,6 +35,7 @@ import { applyOp } from '../core/ops.js';
 import { idNotes, songSize, sizeError } from '../core/project.js';
 import { laneAt } from '../core/automation.js';
 import { spanLabel, whereLabel } from '../core/arrangement.js';
+import { lineWords } from '../core/liveroom/sheet-text.js';
 import { laneParam } from './diff.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -168,12 +170,16 @@ export function takenBy(project, ops, { by = 'claude', getDevice = null } = {}) 
   for (const t of doc.tracks) for (const c of t.clips) if (c.kind === 'notes') idNotes(c, seq);
   const ctx = { by, refs: {}, getDevice, doc, restore: false, noteSeq: seq };
   const size0 = songSize(doc);
-  const born = { tracks: new Set(), clips: new Set(), inserts: new Set(), sections: new Set(), notes: new Set() };
+  const born = { tracks: new Set(), clips: new Set(), inserts: new Set(), sections: new Set(), notes: new Set(), sheetSections: new Set(), sheetLines: new Set() };
   const items = [], out = [];
   const tname = (id) => (id === 'master' ? 'the master' : doc.tracks.find((t) => t.id === id)?.name || id);
   const clipOf = (tid, cid) => doc.tracks.find((t) => t.id === tid)?.clips.find((c) => c.id === cid) || null;
   const clipWhere = (tid, cid, c = clipOf(tid, cid)) => `${c && c.name ? c.name : 'a clip'} on ${tname(tid)}`;
   const dname = (id) => getDevice?.(id)?.name || doc.devices?.[id]?.name || id;
+  // the singing sheet's words: a line quoted short, and whether a line has any
+  const wordy = (l) => typeof l?.text === 'string' && !!l.text.trim();
+  const quote = (s) => { const w = lineWords(s).trim() || String(s).trim(); return `“${w.length > 40 ? `${w.slice(0, 39).trim()}…` : w}”`; };
+  const lineBy = (lines) => lines.flatMap((l) => [l.by, ...(Array.isArray(l.alts) ? l.alts.map((a) => a?.by) : [])]);
   const bornNote = (cid, nid) => born.clips.has(cid) || born.notes.has(`${cid}:${nid}`);
   for (let i = 0; i < ops.length; i++) {
     // a track named by its name is named by its id from here on, so a Keep later lands on the track the card showed
@@ -310,6 +316,49 @@ export function takenBy(project, ops, { by = 'claude', getDevice = null } = {}) 
           take(device0
             ? { kind: 'device', code: true, device: d.id, verb: 'rewrite', past: 'rewrote', what: `the device ${device0.name || d.id}`, whose: [device0.by] }
             : { kind: 'device', code: true, device: d.id, verb: 'add', past: 'added', what: `a new device, ${d.name || d.id}` });
+          break;
+        }
+        // the singing sheet (core/liveroom/sheet-ops.js): its words are someone's writing
+        case 'sheet.section.add': { for (const id of Object.values(r.created || {})) { born.sheetSections.add(id); for (const s of doc.sheet?.sections || []) if (s.id === id) for (const l of s.lines) born.sheetLines.add(l.id); } break; }
+        case 'sheet.line.add': { for (const id of Object.values(r.created || {})) born.sheetLines.add(id); break; }
+        case 'sheet.section.remove': {
+          const s = inv.find((o) => o.type === 'sheet.section.add')?.section;
+          const lines = (s?.lines || []).filter((l) => !born.sheetLines.has(l.id) && (wordy(l) || l.alts?.length));
+          if (lines.length) take({ kind: 'sheet', verb: 'delete', past: 'deleted', what: `the words of ${s.name || 'a section'} (${plural(lines.length, 'line')})`, whose: lineBy(lines) });
+          break;
+        }
+        case 'sheet.line.remove': {
+          const l = inv.find((o) => o.type === 'sheet.line.add')?.line;
+          if (l && !born.sheetLines.has(l.id) && (wordy(l) || l.alts?.length)) take({ kind: 'sheet', verb: 'delete', past: 'deleted', what: `the line ${quote(l.text || l.alts[0].text)}`, whose: lineBy([l]) });
+          break;
+        }
+        case 'sheet.line.set': {
+          const a = inv.find((o) => o.type === 'sheet.line.set'), old = a?.patch?.text;
+          const l = (doc.sheet?.sections || []).find((s) => s.id === a?.section)?.lines.find((x) => x.id === a.line);
+          // (a swap: the old words are in the line's margin now, so nothing's gone)
+          if (!l || born.sheetLines.has(l.id) || !wordy({ text: old }) || l.text === old || l.alts?.some((x) => x.text === old)) break;
+          take({ kind: 'sheet', verb: 'rewrite', past: 'rewrote', what: `the line ${quote(old)}`, whose: [a._by] });
+          break;
+        }
+        case 'sheet.line.alts': {
+          const a = inv.find((o) => o.type === 'sheet.line.alts');
+          const l = (doc.sheet?.sections || []).find((s) => s.id === a?.section)?.lines.find((x) => x.id === a.line);
+          if (!l || born.sheetLines.has(l.id)) break;
+          // (one the call then puts on the line, a swap, isn't gone)
+          const put = ops.slice(i + 1).filter((o) => o?.type === 'sheet.line.set' && resolve(o.line) === l.id).at(-1)?.patch?.text;
+          const gone = (a.alts || []).filter((x) => x.text !== l.text && x.text !== put && !(l.alts || []).some((y) => y.text === x.text));
+          if (gone.length) take({ kind: 'sheet', verb: 'delete', past: 'deleted', what: gone.length === 1 ? `the other line ${quote(gone[0].text)}` : `${gone.length} other lines beside ${quote(l.text)}`, whose: gone.map((x) => x.by) });
+          break;
+        }
+        case 'sheet.set': {
+          const a = inv.find((o) => o.type === 'sheet.set'), was = a?._restore;
+          if (was) {
+            const lines = (was.sections || []).flatMap((s) => s.lines || []).filter((l) => !born.sheetLines.has(l.id) && (wordy(l) || l.alts?.length));
+            if (lines.length || was.notes) take({ kind: 'sheet', verb: 'delete', past: 'deleted', what: lines.length ? `the singing sheet (${plural(lines.length, 'line')})` : 'the sheet’s notes', whose: lineBy(lines) });
+            break;
+          }
+          const notes = a?.patch?.notes;
+          if (typeof notes === 'string' && notes.trim() && !String(doc.sheet?.notes || '').includes(notes)) take({ kind: 'sheet', verb: doc.sheet?.notes ? 'rewrite' : 'delete', past: doc.sheet?.notes ? 'rewrote' : 'deleted', what: 'the sheet’s notes' });
           break;
         }
         default: break;   // adds, mix moves, renames, moves, splits, copies, tempo: nothing taken

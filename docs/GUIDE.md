@@ -230,6 +230,8 @@ monitor in the top corner shows the picture, mirrored, and stays up while you re
 After each take it says *The take is on film, in sync.*: Overdub finds the take's sound in the film, so the picture
 lines up with the sound exactly. A take you trim, comp or move takes its picture with it. The film stays in this
 browser, on this computer: never in a share link, a song file or your account. Leaving the room turns the camera off.
+Turn it off in the middle of a take and the film stops there; the take goes on. Films are big: the **Shelf** lists them
+under your songs, each with its size, a **Watch** and a **Delete** that asks first. Nothing else ever deletes one.
 
 When the takes are done, Song ▸ Export ▸ **Music video** puts them together: the mix, with each part's take on screen
 while it plays (two takes at once side by side). It plays the song through once to make it, so keep the tab in front.

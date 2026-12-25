@@ -14,7 +14,7 @@
 //   footage.held(id) -> rec | null         the same, by the footage's own id
 //   await footage.update(id, patch) -> rec | null
 //   await footage.list() -> [rec without blob, with bytes]   newest first
-//   await footage.remove(id)
+//   await footage.remove(id) -> bool       only ever at the person's press (the shelf's films); false: it's still here
 //   footage.on('change', fn) -> off
 
 const DB = 'overdub-video', STORE = 'takes', VERSION = 1;
@@ -108,11 +108,12 @@ export function createFootage() {
 
     async remove(id) {
       const r = mem.get(id) || (await api.get(id));
+      const d = await db();
+      if (d) { try { await tx(d, 'readwrite', (s) => s.delete(id)); } catch (e) { console.warn('overdub footage: could not delete', id, e && e.message); return false; } }
       mem.delete(id);
       for (const a of r?.assets || []) if (byAsset.get(a) === id) byAsset.delete(a);
-      const d = await db();
-      if (d) { try { await tx(d, 'readwrite', (s) => s.delete(id)); } catch { /* gone */ } }
       changed({ id, removed: true });
+      return true;
     },
   };
   return api;

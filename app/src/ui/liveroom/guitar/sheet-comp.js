@@ -61,6 +61,8 @@ export function mount(R) {
   let C = null;     // the listen-back: { part, line, take (asset), hold, until, playing }
   let sel = null;   // the line last touched in the margin: { part, line }
   let rec = null;   // a line punch this started: { part, from, to }
+  let stale = false; // the song changed under the listen-back: drawn again on the next frame
+  const offChange = store.on('change', (e) => { if (e?.kind !== 'preview') stale = true; });
   let key = '';     // what the margin draws from beside the song (./sheet-margin.js)
 
   /* ------------------------------------------------------------------------------------------- reading the song */
@@ -100,6 +102,9 @@ export function mount(R) {
     }
     release();
   }
+  // someone changed the song while a line played (an agent, a word on the paper, History's Undo): the store let the
+  // preview go first (core/store.js yields), so the line stops
+  const yielded = () => { stopListen(); stale = true; };
   function play() {
     if (!C) return { ok: false };
     if (R.busy()) { tell('gcomp.busy'); return { ok: false, error: lineOf('gcomp.busy') }; }
@@ -108,7 +113,7 @@ export function mount(R) {
     if (pl.error) { R.say(pl.say); render(); return { ok: false, error: pl.error }; }
     // (the margin and the sheet go on showing the song as it is, not the preview: what's circled is what's kept)
     C.snap = lt(C.part);
-    if (pl.ops.length) { const hd = store.preview(pl.ops, { by: 'overdub' }); C.hold = hd.ok ? hd : null; }
+    if (pl.ops.length) { const hd = store.preview(pl.ops, { by: 'overdub', yields: yielded }); C.hold = hd.ok ? hd : null; }
     const e = eng();
     if (!e) { release(); return { ok: false, error: 'No engine here.' }; }
     const bpb = beatsPerBar(store.get().meter || [4, 4]);
@@ -213,7 +218,7 @@ export function mount(R) {
     const was = !!C.hold;
     release();
     const r = store.dispatch(pl.ops, { by: 'you', label: pl.label, reason: pl.reason });
-    if (was && C.playing) { C.snap = lt(C.part); const p2 = planLinePick(store.get(), { part: C.part, line: C.line, take: C.take, levels }); if (p2.ops.length) { const hd = store.preview(p2.ops, { by: 'overdub' }); C.hold = hd.ok ? hd : null; } }
+    if (was && C.playing) { C.snap = lt(C.part); const p2 = planLinePick(store.get(), { part: C.part, line: C.line, take: C.take, levels }); if (p2.ops.length) { const hd = store.preview(p2.ops, { by: 'overdub', yields: yielded }); C.hold = hd.ok ? hd : null; } }
     if (!r.ok) return { ok: false, error: String(r.error) };
     R.say(pl.say);
     render();
@@ -247,7 +252,10 @@ export function mount(R) {
     if (!l || !sp) { close(); return; }
     const takes = l.takes.filter((t) => sp.sung.includes(t.n));
     const marks = store.get().room?.parts?.[C.part]?.marks?.[C.line] || {};
+    // (the take heard is gone, undone or deleted: the first of those left; none left, and there's nothing to hear)
+    if (!takes.length) { close(); return; }
     const cur = takes.find((t) => t.asset === C.take) || takes[0];
+    if (cur.asset !== C.take) { C.take = cur.asset; stopListen(); }
     const btn = (t) => h('button.grc-t', {
       type: 'button', 'aria-current': String(t.asset === cur?.asset), dataset: { plays: sp.plays === t.n ? '1' : '', hearing: C.playing && t.asset === cur?.asset ? '1' : '' },
       'aria-label': `Take ${t.n}${sp.plays === t.n ? ', plays the line' : ''}${marks[t.asset] ? `, marked ${MARK_SAID[marks[t.asset]]}` : ''}: hear it`,
@@ -285,6 +293,7 @@ export function mount(R) {
     return false;
   }
   function frame() {
+    if (stale) { stale = false; render(); }
     if (C?.playing) {
       const e = eng();
       if (!e?.playing || (Number.isFinite(e.beat) && e.beat >= C.until)) { stopListen(); render(); }
@@ -320,6 +329,6 @@ export function mount(R) {
     state: () => ({ open: !!C, part: C?.part || null, line: C?.line || null, take: C?.take || null, playing: !!C?.playing, sel, rec }),
     // (the part's lines as the song has them, while a line's pick is only a preview: what the margin draws then)
     held: (part) => (C?.hold && C.snap && C.part === part ? C.snap : null),
-    unmount() { close(); el.replaceChildren(); },
+    unmount() { offChange(); close(); el.replaceChildren(); },
   };
 }

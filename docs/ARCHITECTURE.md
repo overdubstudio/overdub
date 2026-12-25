@@ -370,7 +370,8 @@ store.dispatch(ops, { by = 'you', label, reason, coalesce, audition, silent, kep
    // join: a txn id; when it is still the newest (nothing done after it, nothing undone) and by the same author, the
    // change goes into it (one undo step for both: a take and the track made for it at its count-in)
 store.guard = (ops, { by, label, reason, as }) → null | { error, hold }   // set by the agent layer (agent/keep.js)
-store.preview(ops, { by }) → { release() }   // hold-to-hear: applied silently, never in the history
+store.preview(ops, { by, yields? }) → { release() }   // hold-to-hear: applied silently, never in the history; with
+                                 // yields (a function) it lets go by itself before anyone changes the song
 store.undo({ by?, id?, redo? }?) → { ok, txn, forward } / store.redo() / store.canUndo(by?) / store.canRedo()
 store.revertAuthor(by, { since }) → { ok, reverted, skipped }
 store.on('change', fn) → off      // fn({ txn, ops, by, kind: 'do' | 'undo' | 'redo' | 'load' | 'preview', created?, reverted? })
@@ -1965,7 +1966,9 @@ format change, and a film never travels in a song file, a share link, the song z
 - **The films** (`video/footage.js`): IndexedDB `overdub-video` (a storage name, forever), one record a take
   `{ id: 'tk_…', assets, blob, mime, width, height, fps, seconds, at, sync, score, camera, made, song }`, found by any
   of its recordings (a split take's channels share one film); in memory where IndexedDB is refused. A take undone or
-  tossed keeps its film, as its recording is kept.
+  tossed keeps its film, as its recording is kept. The camera let go mid-take keeps the film up to there. Nothing
+  deletes a film but the person: the shelf (`ui/liveroom/shelf.js`) lists them with their sizes, Watch and Delete, and
+  its space line counts them.
 - **The cut** (`video/cut.js` `cutOf(project, footageOf)`, pure): a shot is an audio clip that is heard (not muted, its
   track not muted or soloed out) whose recording was filmed, over its body (and its tail until the next take on the
   track begins), where its film has picture; film second = `at + clip.offset + (song second - the clip's start)`. The

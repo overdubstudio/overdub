@@ -209,7 +209,9 @@ async function exportTake(args) {
 // ~/Downloads/Overdub videos/<song>/, and answers with the paths.
 export function videoDir(to, folder, home = os.homedir()) {
   const t = String(to || '').trim().replace(/^~(?=$|\/)/, home);
-  return t ? path.resolve(t) : path.join(home, 'Downloads', 'Overdub videos', folder || 'Overdub');
+  // (the folder's name comes from the tab, from the song's title: one name, never a way out of Overdub videos)
+  const name = path.basename(String(folder || '').replace(/\\/g, '/'));
+  return t ? path.resolve(t) : path.join(home, 'Downloads', 'Overdub videos', /^\.*$/.test(name) ? 'Overdub' : name);
 }
 async function exportVideo(args) {
   const r = await callTool(EXPORT_VIDEO.name, args);

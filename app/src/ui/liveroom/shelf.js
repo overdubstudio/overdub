@@ -11,7 +11,12 @@
 //   comeBack(app) -> Promise of the lines said      the same, for a room song opened from the shelf, a file, a zip or
 //                                                   the account (ui event 'song:opened', with the room over it)
 //   inUse(app, { except }) -> Promise of Set        every recording another song in this browser names
-//   spaceLine() -> Promise of the space line or ''  the line at 80% of navigator.storage.estimate()
+//   spaceLine() -> Promise of the space line or ''  the line at 80% of navigator.storage.estimate(), and what the
+//                                                   films take of it
+//
+// Under the boxes, the films the camera made (video/footage.js), newest first: the song, the day, the length, the size
+// and whether a song here still uses its recording. Watch plays one where it sits; Delete asks first, and only that
+// press ever deletes one (the recording stays).
 //
 // A box: the title (the display face, or the house's "Untitled · 132 · drop C"), the slate, the parts as words, the day,
 // the size of its takes, the engineer's note, the cover; a die on an untitled box offers three titles (a press names
@@ -27,6 +32,7 @@ import { labelOf, titleDice } from '../../core/liveroom/label.js';
 import { LINES as SHELF } from '../../core/liveroom/lines/shelf.js';
 import { LINES as STAGE } from '../../core/liveroom/lines/stage.js';
 import { songAssets } from '../export.js';
+import { footage } from '../../video/footage.js';
 
 // (the shelf's own lines, and coming back's, which are the stage's: back.where, back.assets)
 const LINES = { ...SHELF, ...STAGE };
@@ -37,6 +43,8 @@ const roomy = (p) => isObj(p?.room);
 // (the metal club is the guitar room's screen, ./guitar/)
 const stageOf = (p) => (p?.room?.place === 'kitchen' ? 'kitchen' : p?.room?.place === 'metal' || p?.room?.place === 'acoustic' ? 'guitar' : 'stage');
 const MB = (b) => Math.round(b / 1e6);
+const sizeOf = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b < 1e6 ? 'under 1 MB' : `${MB(b)} MB`);
+const mmss = (x) => `${Math.floor(Math.round(x) / 60)}:${String(Math.round(x) % 60).padStart(2, '0')}`;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const dayOf = (at) => { const d = new Date(at); return `${DAYS[d.getDay()]} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const COVER = { w: 128, h: 80 };
@@ -86,7 +94,8 @@ export async function spaceLine() {
   try {
     const e = await navigator.storage?.estimate?.();
     if (!e || !(e.quota > 0) || !(e.usage >= 0) || e.usage / e.quota < SPACE_AT) return '';
-    return line('shelf.space', { minutes: Math.max(0, Math.floor((e.quota - e.usage) / TAKE_MINUTE)) });
+    const films = (await footage.list().catch(() => [])).reduce((n, f) => n + (f.bytes || 0), 0);
+    return line('shelf.space', { minutes: Math.max(0, Math.floor((e.quota - e.usage) / TAKE_MINUTE)), films: films >= 1e6 ? sizeOf(films) : '' });
   } catch { return ''; }
 }
 const safari = () => typeof navigator !== 'undefined' && /^((?!chrome|chromium|crios|fxios|android|edg).)*safari/i.test(navigator.userAgent || '');
@@ -192,6 +201,13 @@ const CSS = `
 .lrsh-ask div { display: flex; gap: 8px; }
 .lrsh-plain .lrsh-title { font-size: 17px; }
 .lrsh-here { font-size: 13px; color: var(--text-3); }
+.lrsh-films { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+.lrsh-films h2 { margin: 0; font-size: 22px; }
+.lrsh-films ul { list-style: none; margin: 0; padding: 0; }
+.lrsh-film { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.lrsh-film-t { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.lrsh-film .lrsh-ask { flex: 1 0 100%; border-top: 0; padding: 4px 0 8px; }
+.lrsh-film video { flex: 0 1 480px; min-width: 0; max-width: 100%; aspect-ratio: 16 / 9; background: #000; margin: 4px 0 8px; }
 @media (max-width: 640px) { .lrsh-boxes { grid-template-columns: 1fr; } }
 `;
 
@@ -206,9 +222,10 @@ screens.add({
     const corner = h('button.btn.btn-txt.lrsh-corner', { type: 'button', hidden: true, style: { display: 'none' }, onclick: () => backup() }, 'Back it up');
     const showCorner = (yes) => { corner.hidden = !yes; corner.style.display = yes ? '' : 'none'; };
     const boxes = h('div.lrsh-boxes', { role: 'list', 'aria-label': 'Songs on the shelf' });
+    const filmsEl = h('section.lrsh-films', { hidden: true, 'aria-label': 'Films' });
     el.append(h('div.lrsh',
       h('div.lrsh-top', h('h1.lr-h.disp', 'The shelf'), corner, h('button.btn.btn-txt.lrsh-back', { type: 'button', onclick: back }, !roomy(store.get()) ? 'Back to the door' : stageOf(store.get()) === 'kitchen' ? 'Back to the table' : 'Back to the stage')),
-      said, boxes));
+      said, boxes, filmsEl));
 
     async function backup() {
       const { sendSong } = await import('./send.js');
@@ -319,6 +336,65 @@ screens.add({
           h('span.lrsh-meta', `${dayOf(e.at)} · ${e.tracks} track${e.tracks === 1 ? '' : 's'}`),
           h('span.lrsh-parts', line('shelf.control'))));
     }
+    /* the films: what the camera made, each deleted only by its own press */
+    let films = [], used = new Set(), watching = null, dropping = null;   // (watching: { id, url })
+    function unwatch() { if (watching) URL.revokeObjectURL(watching.url); watching = null; }
+    async function watch(f) {
+      const was = watching?.id;
+      unwatch();
+      if (was !== f.id) {
+        const r = await footage.get(f.id);
+        if (gone || !r?.blob) return;
+        unwatch();
+        watching = { id: f.id, url: URL.createObjectURL(r.blob) };
+      }
+      drawFilms(f.id, '.lrsh-film-watch');
+    }
+    async function dropFilm(f) {
+      if (watching?.id === f.id) unwatch();
+      const ok = await footage.remove(f.id);
+      app.liveRoom.say(line(ok ? 'shelf.film.gone' : 'shelf.film.stuck', { size: sizeOf(f.bytes) }));
+      dropping = null;
+      if (gone) return;
+      const at = films.findIndex((x) => x.id === f.id);
+      await loadFilms();
+      const next = films[Math.min(at, films.length - 1)];
+      if (next) focusFilm(next.id, '.lrsh-film-drop');
+      space = await spaceLine();
+      if (!gone) sayTop();
+    }
+    const focusFilm = (id, sel) => /** @type {any} */ ([...filmsEl.querySelectorAll('.lrsh-film')].find((x) => /** @type {any} */ (x).dataset.id === id)?.querySelector(sel))?.focus();
+    function filmRow(f) {
+      const what = `${f.song || 'Untitled'}, ${new Date(f.made).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}, ${mmss(f.seconds || 0)}`;
+      const on = watching?.id === f.id;
+      const video = on ? h('video', { controls: true, playsinline: true, src: watching?.url, 'aria-label': `The film: ${what}` }) : null;
+      const asked = dropping === f.id ? h('div.lrsh-ask', { role: 'group', 'aria-label': 'Delete this film?' },
+        h('span', line('shelf.film.ask', { size: sizeOf(f.bytes) })),
+        h('div', h('button.btn.btn-small.lrsh-film-yes', { type: 'button', onclick: () => dropFilm(f) }, 'Delete it'), h('button.btn.btn-small', { type: 'button', onclick: () => { dropping = null; drawFilms(f.id, '.lrsh-film-drop'); } }, 'Keep it'))) : null;
+      return h('li.lrsh-film', { dataset: { id: f.id } },
+        h('span.lrsh-film-t', what),
+        h('span.lrsh-meta', `${sizeOf(f.bytes)}${(f.assets || []).some((a) => used.has(a)) ? '' : ' · no song here uses this take'}`),
+        h('button.lrsh-act.lrsh-film-watch', { type: 'button', 'aria-expanded': String(on), 'aria-label': `${on ? 'Close' : 'Watch'}: ${what}`, onclick: () => watch(f) }, on ? 'Close' : 'Watch'),
+        h('button.lrsh-act.lrsh-film-drop', { type: 'button', 'aria-label': `Delete the film: ${what}`, onclick: () => { dropping = f.id; drawFilms(f.id, '.lrsh-film-yes'); } }, 'Delete'),
+        video, asked);
+    }
+    function drawFilms(id = null, sel = '') {
+      if (gone) return;
+      filmsEl.hidden = !films.length;
+      if (!films.length) { filmsEl.replaceChildren(); return; }
+      filmsEl.replaceChildren(h('h2.disp', 'Films'), h('p.lrsh-said', line('shelf.films', { n: films.length, size: sizeOf(films.reduce((n, f) => n + (f.bytes || 0), 0)) })), h('ul', films.map(filmRow)));
+      if (id) focusFilm(id, sel);
+    }
+    async function loadFilms() {
+      const [l, u] = await Promise.all([footage.list().catch(() => []), inUse(app)]);
+      if (gone) return;
+      films = l; used = u;
+      drawFilms();
+    }
+    loadFilms();
+    // (a film filed or its sync measured while the shelf is up; not under a question or one playing)
+    const offFilms = footage.on('change', (d) => { if (!d.removed && !dropping && !watching) loadFilms(); });
+
     function draw() {
       if (gone) return;
       sayTop();
@@ -337,7 +413,7 @@ screens.add({
     load();
     const offShelf = ui.on?.('liveroom:shelf', () => { if (!asking) load(); });
     const open_ = () => !gone && app.liveRoom?.isOpen?.();
-    const offs = [ui.keys.add({ key: 'Escape', first: true, when: open_, group: 'Live room', label: 'Back', run: () => { if (asking) { asking = null; draw(); } else back(); } })];
+    const offs = [ui.keys.add({ key: 'Escape', first: true, when: open_, group: 'Live room', label: 'Back', run: () => { if (asking) { asking = null; draw(); } else if (dropping) { const id = dropping; dropping = null; drawFilms(id, '.lrsh-film-drop'); } else back(); } })];
     return {
       frame() {},
       press(id) {
@@ -347,7 +423,7 @@ screens.add({
       },
       // (for the checks: what the shelf shows, and its actions by record id)
       get records() { return records; },
-      unmount() { gone = true; for (const off of offs) off(); if (typeof offShelf === 'function') offShelf(); el.replaceChildren(); },
+      unmount() { gone = true; unwatch(); offFilms(); for (const off of offs) off(); if (typeof offShelf === 'function') offShelf(); el.replaceChildren(); },
     };
   },
 });

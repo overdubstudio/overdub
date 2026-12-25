@@ -155,6 +155,36 @@ export async function run(T, ctx) {
     await openShelf(s);
     const over = await s.E(() => document.querySelector('.lrsh-space')?.textContent || '');
     T.ok(!under && over === 'This browser has room for about 8 more minutes of takes.', `past 80% of the estimate the shelf says how much is left: “${over}” (under it: “${under}”)`);
+    // the films: listed with their size and whether a song here uses the take, counted in the space line, and one goes
+    // only when its Delete is pressed and then answered
+    const noFilms = await s.E(() => document.querySelector('.lrsh-films').hidden);
+    await s.E(async () => {
+      const { footage } = await import('/app/src/video/footage.js');
+      const film = (id, asset, mb, song, made) => footage.put({ id, assets: [asset], blob: new Blob([new Uint8Array(mb * 1e6)], { type: 'video/webm' }), mime: 'video/webm', width: 1280, height: 720, fps: 30, seconds: 65, at: 0, sync: 'clock', score: 0, camera: 'Cam', made, song });
+      await film('tk_one', 'a_onlyA', 3, 'Void Weather', Date.UTC(2026, 10, 3, 12));
+      await film('tk_two', 'a_nowhere', 2, 'Gone Song', Date.UTC(2026, 10, 4, 12));
+    });
+    await openShelf(s);
+    await until(s, () => document.querySelectorAll('.lrsh-film').length === 2);
+    const filmsNow = () => s.E(async () => { const { footage } = await import('/app/src/video/footage.js'); return { rows: [...document.querySelectorAll('.lrsh-film')].map((r) => `${r.querySelector('.lrsh-film-t').textContent} | ${r.querySelector('.lrsh-meta').textContent}`), said: document.querySelector('.lrsh-films .lrsh-said')?.textContent || '', space: document.querySelector('.lrsh-space')?.textContent || '', kept: (await footage.list()).map((f) => f.id), asked: document.querySelector('.lrsh-films .lrsh-ask span')?.textContent || '', focus: document.activeElement?.className || '', side: document.documentElement.scrollWidth - innerWidth }; });
+    const f0 = await filmsNow();
+    await s.shot('liveroom-shelf-films');
+    T.ok(noFilms && /^Gone Song, .*2026.*, 1:05 \| 2 MB · no song here uses this take$/.test(f0.rows[0]) && /^Void Weather, .*2026.*, 1:05 \| 3 MB$/.test(f0.rows[1]) && f0.said === '2 takes on film, 5 MB. They stay in this browser until you delete them.' && /Your films take up 5 MB: the shelf lists them\.$/.test(f0.space),
+      `the shelf lists the films (${f0.rows.join('; ')}: “${f0.said}”), and the space line counts them (“${f0.space}”)`);
+    await s.page.click('.lrsh-film[data-id="tk_two"] .lrsh-film-watch');
+    await until(s, () => !!document.querySelector('.lrsh-film[data-id="tk_two"] video'));
+    const watched = await s.E(() => /^blob:/.test(document.querySelector('.lrsh-film[data-id="tk_two"] video')?.src || ''));
+    await s.page.click('.lrsh-film[data-id="tk_two"] .lrsh-film-drop');
+    const f1 = await filmsNow();
+    await s.page.keyboard.press('Escape');
+    await sleep(100);
+    const f2 = await filmsNow();
+    await s.page.click('.lrsh-film[data-id="tk_two"] .lrsh-film-drop');
+    await s.page.click('.lrsh-film-yes');
+    await until(s, () => document.querySelectorAll('.lrsh-film').length === 1);
+    const f3 = await filmsNow(), still = await s.E(async () => !!(await window.overdub.engine.assets.get('a_onlyA')));
+    T.ok(watched && f1.asked === 'Delete this film (2 MB)? That can’t be undone; the recording stays.' && f1.kept.length === 2 && /lrsh-film-yes/.test(f1.focus) && !f2.asked && f2.kept.length === 2 && f3.kept.join() === 'tk_one' && f3.rows.length === 1 && still,
+      `Watch plays one; Delete asks first (“${f1.asked}”), Esc keeps it (${f2.kept.length} films), Delete it takes that one alone (${f3.kept.join(', ')} left)`);
     // Send, from the shelf: the box's song, and the send screen on it
     await s.page.click('.lrsh-box[data-id="p_a"] .lrsh-send');
     const sentFrom = await until(s, () => window.overdub.store.get().id === 'p_a' && window.overdub.ui.state.liveRoom.screen === 'send');

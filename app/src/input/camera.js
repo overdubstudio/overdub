@@ -16,7 +16,7 @@
 //                   width, height, fps, mime, last: the newest film filed { id, assets, sync, at, seconds } | null }
 //   camera.devices() -> Promise<[{ id, label }]>
 //   camera.setOn(on, { deviceId? }) -> Promise<state>   on: asks for the camera (the browser asks the first time); off:
-//                   lets it go (its light goes out). Never on by itself: each visit turns it on (the device is
+//                   lets it go (its light goes out; a take being filmed keeps its film up to there). Never on by itself: each visit turns it on (the device is
 //                   remembered, localStorage overdub:camera { deviceId })
 //   camera.use(deviceId) -> Promise<state>              another camera, reopened if on
 //   camera.stream                                       the live MediaStream, or null
@@ -85,6 +85,7 @@ export function createCamera(app, input) {
   function close() {
     asked++;
     const s = stream;
+    if (cur) halt(cur);
     stream = null;
     if (s) for (const t of s.getTracks()) { try { t.stop(); } catch { /* ok */ } }
     state.open = false;
@@ -122,6 +123,16 @@ export function createCamera(app, input) {
     state.recording = take; state.mime = mr.mimeType || type;
     changed();
   }
+  // The camera let go while a take is filmed (turned off, unplugged, another picked): the film stops there, and what it
+  // has is kept for when the take goes in. The rest of the take isn't filmed, even with the camera back on.
+  function halt(c) {
+    if (c.stopped != null) return;
+    c.stopped = performance.now();
+    try { if (c.mr.state !== 'inactive') c.mr.stop(); } catch { /* stopped */ }
+    c.untap && c.untap();
+    c.untap = null;
+    state.recording = '';
+  }
   async function end(c) {
     if (cur === c) { cur = null; state.recording = ''; changed(); }
     try { if (c.mr.state !== 'inactive') c.mr.stop(); } catch { /* stopped */ }
@@ -136,8 +147,10 @@ export function createCamera(app, input) {
     if (!au || !au.asset) { drop(c); return null; }
     const blob = await end(c);
     if (!blob.size) return null;
-    const seconds = c.perfStart != null ? (performance.now() - c.perfStart) / 1000 : 0;
+    const seconds = c.perfStart != null ? ((c.stopped ?? performance.now()) - c.perfStart) / 1000 : 0;
     const guess = au.t0 != null && c.ctxStart != null ? au.t0 - c.ctxStart : 0;
+    // (stopped in the count, before the recording's first sample: there's no picture of the take)
+    if (c.stopped != null && (c.perfStart == null || seconds <= guess)) return null;
     const rec = {
       id: c.take, assets: au.assets?.length ? au.assets : [au.asset], blob, mime: blob.type, width: state.width, height: state.height, fps: state.fps,
       seconds: Math.round(seconds * 1000) / 1000, at: Math.round(guess * 1e5) / 1e5, sync: c.heard ? 'clock' : 'none', score: 0, camera: state.label, made: Date.now(), song: app.store?.get()?.title || '',
@@ -179,7 +192,7 @@ export function createCamera(app, input) {
   // soundtrack is the input from its first frame, so it can be heard in sync
   const rec = input.recorder;
   let want = null;
-  const tryBegin = () => { if (want && stream && cur?.take !== want && input.audio?.ctx && input.audio.state?.open) begin(want); };
+  const tryBegin = () => { if (want && state.on && stream && cur?.take !== want && input.audio?.ctx && input.audio.state?.open) begin(want); };
   rec.on('state', (d) => {
     if (d && d.take && (d.state === 'count' || d.state === 'rec')) { want = d.take; tryBegin(); } else if (d && d.state === 'idle') want = null;
   });
@@ -199,7 +212,7 @@ export function createCamera(app, input) {
     },
     async setOn(on, { deviceId } = {}) {
       if (deviceId) state.deviceId = deviceId;
-      if (!on) { if (cur) drop(cur); close(); state.on = false; state.error = ''; changed(); return { ...state }; }
+      if (!on) { close(); state.on = false; state.error = ''; changed(); return { ...state }; }
       if (!state.supported) { state.error = 'This browser can’t film.'; changed(); return { ...state }; }
       state.on = true; state.error = '';
       changed();

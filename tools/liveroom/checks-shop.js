@@ -2,10 +2,7 @@
 // module, app/src/ui/liveroom/guitar/shop.js, says what it owns and its frozen API). Run by tools/liveroom-test.js
 // (ONLY=shop), whose header says what a checks module exports. The seams it shares with the other streams are
 // checks-guitar.js's.
-//   Node: the catalogue (the amp wall holds every amp once, in its tone's section; the pedal case every pedal once, in
-//     its drawer); a carried amp keeps your cab and mics and comes in at its measured level; the house's stacks and
-//     the club's (rack-db get knows 'house.metal.club'); the shop's own words keep the talkback's rules
-//     (checks-copy.js)
+//   (the catalogue, a carried amp, a stack in words and the shop's own words: test/unit/guitar-shop.test.js)
 //   LEVELS: every amp carried onto the club's stack, rendered offline in muted Chromium with the metal DI fixtures,
 //     reads as the club's stack within 1 LU (shop-data.js AMP_TRIM; SHOP_PRINT=1 prints the measured table)
 //   muted Chromium: the shop through the door, the wall in five sections with name plates and the case in drawers;
@@ -23,51 +20,53 @@ export const pages = true;
 
 const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : String(x));
 
+// In a page: the metal DIs (their float32 bytes, base64) offline through the club's stack (club: the level to read as)
+// and through it with each of `ids` carried on, at the amp's default level and as carried
+const LEVELS = async ({ dis, ids, club: withClub }) => {
+  // (the studio's devices: a page that isn't the studio has none until these load)
+  for (const m of ['builtin', 'guitar', 'library']) await import(`/app/src/devices/${m}/index.js`);
+  const R = await import('/app/src/devices/registry.js');
+  const M = await import('/app/src/audio/measure.js');
+  const D = await import('/app/src/ui/liveroom/guitar/shop-data.js');
+  const { CLUB_STACK } = await import('/app/src/core/liveroom/guitar/setup.js');
+  const SR = 48000;
+  async function render(chain, x) {
+    const c = new OfflineAudioContext(2, x.length, SR), src = c.createBufferSource(), b = c.createBuffer(1, x.length, SR);
+    b.copyToChannel(x, 0); src.buffer = b;
+    let at = src;
+    const made = [];
+    for (let k = 0; k < chain.length; k++) {
+      const l = chain[k];
+      if (l.on === false) continue;
+      const inst = await R.instantiate(c, l.device, { uid: `sl${k}`, params: l.params || {}, on: true, bpm: 132 });
+      await inst.ready; made.push(inst); at.connect(inst.input); at = inst.output;
+    }
+    at.connect(c.destination); src.start(0);
+    const r = await c.startRendering();
+    for (const i of made) i.dispose();
+    return r;
+  }
+  const xs = Object.values(dis).map((b64) => new Float32Array(Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)).buffer));
+  const loud = async (chain) => { let s = 0; for (const x of xs) s += M.lufs(await render(chain, x)); return s / xs.length; };
+  const club = CLUB_STACK.chain.map((l) => ({ ...l, params: { ...l.params } }));
+  const ai = club.findIndex((l) => l.device === 'amp.recto');
+  const out = { target: withClub ? await loud(club) : null, amps: {} };
+  for (const id of ids) {
+    const carried = D.carriedAmp(id, club[ai]);
+    // (at the default level: what the trim was measured at; and as carried: what the trim makes it)
+    const lvl = D.carryLevel(id);
+    const atDef = { ...carried, params: { ...carried.params } };
+    delete atDef.params[lvl.key];
+    const chainDef = club.map((l, i) => (i === ai ? atDef : l));
+    const chainNow = club.map((l, i) => (i === ai ? carried : l));
+    out.amps[id] = { def: await loud(chainDef), now: await loud(chainNow), level: lvl.value };
+  }
+  return out;
+};
+
 export async function run(T, ctx) {
   const D = await import('../../app/src/ui/liveroom/guitar/shop-data.js');
-  const { getDevice, listDevices } = await import('../../app/src/devices/registry.js');
-  const { CLUB_STACK } = await import('../../app/src/core/liveroom/guitar/setup.js');
-
-  /* ---------------------------------------------------------------------------------------- Node */
-  {
-    const secs = D.ampsBySection();
-    const onWall = secs.flatMap((s) => s.amps.map((d) => d.id));
-    const amps = listDevices({ cat: 'amp' }).filter((d) => d.id.startsWith('amp.')).map((d) => d.id);
-    const missing = amps.filter((id) => !onWall.includes(id));
-    const twice = onWall.filter((id, i) => onWall.indexOf(id) !== i);
-    const wrong = secs.flatMap((s) => s.amps.filter((d) => D.toneOf(d) !== s.tone).map((d) => d.id));
-    T.ok(!missing.length && !twice.length && !wrong.length && onWall.includes('core.stack'), `the amp wall holds every amp once, in its tone's section, the Half Stack with the high-gain heads (${secs.map((s) => `${s.label} ${s.amps.length}`).join(', ')})${missing.length ? ': missing ' + missing.join(' ') : ''}${twice.length ? ': twice ' + twice.join(' ') : ''}`);
-    const cats = D.pedalsByCat();
-    const inCase = cats.flatMap((c) => c.pedals.map((d) => d.id));
-    const pedals = listDevices({ kind: 'effect' }).filter((d) => d.id.startsWith('pedal.')).map((d) => d.id);
-    const lost = pedals.filter((id) => !inCase.includes(id));
-    T.ok(!lost.length && inCase.length === pedals.length, `the pedal case holds every pedal once, in its drawer (${cats.map((c) => `${c.word} ${c.pedals.length}`).join(', ')}; ${inCase.length} of ${pedals.length})${lost.length ? ': not in a drawer ' + lost.join(' ') : ''}`);
-    const club = CLUB_STACK.chain.find((l) => l.device === 'amp.recto');
-    const meg = D.carriedAmp('amp.metal', club);
-    const keep = ['cab', 'mic', 'micpos', 'micdist', 'micang'].every((k) => meg.params[k] === club.params[k]);
-    const lv = D.carryLevel('amp.metal');
-    const hs = D.carriedAmp('core.stack', club);
-    T.ok(keep && meg.params.level === lv.value && meg.on && !('gain' in meg.params) && !('cab' in hs.params) && hs.params.level === D.carryLevel('core.stack').value,
-      `a carried amp keeps your cab and mics and comes in at its measured level, its own knobs at their defaults (Megalodon: MASTER ${lv.value}, on cab ${meg.params.cab}; the Half Stack: LEVEL ${hs.params.level} dB)`);
-    const said = D.describeStack(CLUB_STACK.chain);
-    T.ok(/^Kraken on a 4x12 Modern, a noise gate and a treble booster in front$/.test(said), `a stack in a phrase: "${said}"`);
-    const cab = D.cabOf(club);
-    T.ok(cab.kind === 'clawd' && cab.cab === 'v412' && cab.mic1.type === 'dyn' && cab.mic1.pos === 0.3 && cab.mic2 === null && D.cabOf({ device: 'core.stack', params: {} }).kind === 'stack', `the cab builder reads the amp's own params (Kraken: ${cab.cabName}, ${D.MICS[cab.mic1.type].name} ${D.onCone(cab.mic1.pos)}, ${D.inches(cab.mic1.dist)})`);
-    // the shop's own words keep the talkback's rules
-    const { SAY, SAMPLE } = await import('../../app/src/ui/liveroom/guitar/shop-say.js');
-    const { NEVER, sentences } = await import('./checks-copy.js');
-    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const NEVER_RE = Object.entries(NEVER).flatMap(([kind, words]) => words.map((w) => ({ kind, w, re: new RegExp(`(?<![\\p{L}\\p{N}])${esc(w).replace(/ /g, '\\s+')}(?:s|es)?(?![\\p{L}\\p{N}])`, 'iu') })));
-    const bad = [];
-    for (const [k, fn] of Object.entries(SAY)) {
-      let text;
-      try { text = fn(SAMPLE[k] || {}); } catch (e) { bad.push(`${k} throws: ${e.message}`); continue; }
-      for (const { kind, re } of NEVER_RE) { const m = text.match(re); if (m) bad.push(`${k} says "${m[0]}" (${kind})`); }
-      if (sentences(text) > 2) bad.push(`${k}: ${sentences(text)} sentences`);
-      if (/!|undefined|NaN|\[object|\s{2}/.test(text)) bad.push(`${k}: "${text}"`);
-    }
-    T.ok(!bad.length, `the shop's ${Object.keys(SAY).length} lines keep the talkback's rules (no never-says word, two sentences at most, nothing broken)${bad.length ? ': ' + bad.join('; ') : ''}`);
-  }
+  const { getDevice } = await import('../../app/src/devices/registry.js');
 
   if (!ctx.pages) return;
   /* ---------------------------------------------------------------------------------------- muted Chromium */
@@ -76,47 +75,20 @@ export async function run(T, ctx) {
   try {
     if (ctx.levels) {
       const { metalDI } = await import('../amp-scenes.js');
-      const dis = { chug: Array.from(metalDI('chug')), chords: Array.from(metalDI('chords')) };
-      const lv = await E(async (dis) => {
-        const R = await import('/app/src/devices/registry.js');
-        const M = await import('/app/src/audio/measure.js');
-        const D = await import('/app/src/ui/liveroom/guitar/shop-data.js');
-        const { CLUB_STACK } = await import('/app/src/core/liveroom/guitar/setup.js');
-        const SR = 48000;
-        async function render(chain, x) {
-          const c = new OfflineAudioContext(2, x.length, SR), src = c.createBufferSource(), b = c.createBuffer(1, x.length, SR);
-          b.copyToChannel(x, 0); src.buffer = b;
-          let at = src;
-          const made = [];
-          for (let k = 0; k < chain.length; k++) {
-            const l = chain[k];
-            if (l.on === false) continue;
-            const inst = await R.instantiate(c, l.device, { uid: `sl${k}`, params: l.params || {}, on: true, bpm: 132 });
-            await inst.ready; made.push(inst); at.connect(inst.input); at = inst.output;
-          }
-          at.connect(c.destination); src.start(0);
-          const r = await c.startRendering();
-          for (const i of made) i.dispose();
-          return r;
-        }
-        const xs = Object.values(dis).map((a) => Float32Array.from(a));
-        const loud = async (chain) => { let s = 0; for (const x of xs) s += M.lufs(await render(chain, x)); return s / xs.length; };
-        const club = CLUB_STACK.chain.map((l) => ({ ...l, params: { ...l.params } }));
-        const ai = club.findIndex((l) => l.device === 'amp.recto');
-        const target = await loud(club);
-        const out = { target, amps: {} };
-        for (const id of Object.keys(D.AMP_TRIM)) {
-          const carried = D.carriedAmp(id, club[ai]);
-          // (at the default level: what the trim was measured at; and as carried: what the trim makes it)
-          const lvl = D.carryLevel(id);
-          const atDef = { ...carried, params: { ...carried.params } };
-          delete atDef.params[lvl.key];
-          const chainDef = club.map((l, i) => (i === ai ? atDef : l));
-          const chainNow = club.map((l, i) => (i === ai ? carried : l));
-          out.amps[id] = { def: await loud(chainDef), now: await loud(chainNow), level: lvl.value };
-        }
-        return out;
-      }, dis);
+      // (the DIs handed over as their float32 bytes: the same samples, in a fraction of the time an Array of numbers
+      // takes; and the renders shared out over four pages of the browser, each a renderer of its own: the club's stack
+      // and every fourth amp on each, the room's page among them)
+      const bytes = (x) => Buffer.from(x.buffer, x.byteOffset, x.byteLength).toString('base64');
+      const dis = { chug: bytes(metalDI('chug')), chords: bytes(metalDI('chords')) };
+      const ids = Object.keys(D.AMP_TRIM);
+      const more = await Promise.all([1, 2, 3].map(async () => { const p = await s.context.newPage(); await p.goto(`${s.base}/`); return p; }));
+      const each = [page, ...more];
+      let parts;
+      try {
+        parts = await Promise.all(each.map((p, k) => p.evaluate(LEVELS, { dis, ids: ids.filter((_, i) => i % each.length === k), club: k === 0 })));
+      } finally { for (const p of more) await p.close(); }
+      const lv = { target: parts[0].target, amps: {} };
+      for (const id of ids) lv.amps[id] = parts.find((x) => id in x.amps).amps[id];
       const rows = Object.entries(lv.amps).map(([id, r]) => ({ id, ...r, trim: Math.round((lv.target - r.def) * 10) / 10 }));
       if (process.env.SHOP_PRINT) console.log('AMP_TRIM', JSON.stringify(Object.fromEntries(rows.map((r) => [r.id, r.trim]))), 'target', f1(lv.target));
       const off = rows.filter((r) => Math.abs(r.now - lv.target) > 1 && !(r.level <= 0 || r.level >= 10));
@@ -167,8 +139,8 @@ export async function run(T, ctx) {
     await wait(150);
     const carried = await rig(), h1 = await history(page);
     const lv = D.carryLevel('amp.metal');
-    T.ok(carried.amp.device === 'amp.metal' && carried.same && carried.amp.params.level === lv.value && carried.amp.params.cab === 7 && h1.length === h0 + 1 && h1.at(-1).by === 'you',
-      `a click carries Megalodon to your stack: one step by you, both guitars, at its measured level (MASTER ${lv.value}) on your 4x12 (${h1.at(-1)?.label})`);
+    T.ok(carried.amp.device === 'amp.metal' && carried.same && carried.amp.params.level === lv.value && carried.amp.params.cab == null && h1.length === h0 + 1 && h1.at(-1).by === 'you',
+      `a click carries Megalodon to your stack: one step by you, both guitars, at its measured level (MASTER ${lv.value}) on its own measured cab (${h1.at(-1)?.label})`);
     // refused during a take
     const refused = await E(() => {
       const o = window.overdub, L = o.ui.state.liveRoom, R = document.querySelector('.gr').__gr, was = L.run, n = o.store.history.length;
@@ -308,7 +280,18 @@ export async function run(T, ctx) {
     await press(page, 'KeyC');
     await wait(450);
     const cb0 = await rig(), hc0 = (await history(page)).length;
-    await page.click('.gr-panel[data-target=tryout-cab] .grs-cablist .grs-chip:nth-child(3)');
+    // on its measured cab: the six measured cabs first (its default marked and picked), the designed ones after, and no
+    // mic to place
+    const meas = await E(() => {
+      const p = document.querySelector('.gr-panel[data-target=tryout-cab]'), q = (sel) => [...p.querySelectorAll(sel)];
+      return { measured: q('.grs-cablist.measured .grs-chip').map((b) => b.textContent), on: q('.grs-cablist.measured .grs-chip[aria-checked=true]').map((b) => b.textContent),
+        designed: q('.grs-cablist:not(.measured) .grs-chip').length, faders: q('.grs-fader').length, mics: document.querySelectorAll('.gr .grs-cab.open .grs-mic').length,
+        note: p.textContent.includes('no mic to move'), plate: document.querySelector('.gr .grs-cab.open')?.classList.contains('ir') };
+    });
+    await s.shot('liveroom/gr-shop-cab-measured');
+    T.ok(meas.measured.length === 6 && meas.on.length === 1 && /· default$/.test(meas.on[0]) && meas.designed > 8 && !meas.faders && !meas.mics && meas.note && meas.plate,
+      `the cab builder on a measured cab: the six measured cabs (${meas.on[0]} picked), ${meas.designed} designed ones after; no mic to move, and it says so`);
+    await page.click('.gr-panel[data-target=tryout-cab] .grs-cablist:not(.measured) .grs-chip:nth-child(3)');
     await wait(100);
     const cb1 = await rig();
     await E(() => document.querySelector('.gr-panel[data-target=tryout-cab] .grs-fader[aria-label^="Mic 1: distance"]')?.focus());

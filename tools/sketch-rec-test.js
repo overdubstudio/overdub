@@ -49,32 +49,6 @@ import { perform, sloppyHum, wav } from './sloppy.js';
 const t = tally('sketch-rec');
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
 
-/* ---- 0. the line's words (input/qwerty.js snapWords): what the grid and Scale lock do to what the keys play, in every
-   state (fresh eyes 5: notes moved and nothing on screen said they would) */
-{
-  const qm = await import('../app/src/input/qwerty.js');
-  const sw = typeof qm.snapWords === 'function' ? qm.snapWords : null;
-  const line = (o) => { if (!sw) return null; const w = sw(o); return `${w.grid.text}, ${w.key.text}${w.key.aside ? `, ${w.key.aside}` : ''}`; };
-  const cm = { root: 'C', scale: 'minor' };
-  const states = [
-    [{ key: cm }, 'Snapping to 1/16, in C minor'],
-    [{ key: cm, quantize: false }, 'Your timing, in C minor'],
-    [{ key: cm, scaleLock: false }, 'Snapping to 1/16, every note'],
-    [{ key: cm, quantize: false, scaleLock: false }, 'Your timing, every note'],
-    [{ key: null }, 'Snapping to 1/16, in C major, no key set'],
-    [{ key: null, scaleLock: false }, 'Snapping to 1/16, every note'],
-    [{ key: cm, grid: 0.5 }, 'Snapping to 1/8, in C minor'],
-    [{ key: cm, grid: 1 / 3 }, 'Snapping to 1/8T, in C minor'],
-    [{ key: { root: 'Eb', scale: 'major' }, grid: 1 / 6 }, 'Snapping to 1/16T, in Eb major'],
-  ];
-  const got = states.map(([o]) => line(o));
-  t.ok(states.every(([, want], i) => got[i] === want), `the line's words for each state: ${got.map((x) => `"${x}"`).join(', ')}`);
-  const w = sw?.({ key: cm }), off = sw?.({ key: cm, quantize: false, scaleLock: false }), tw = sw?.({ key: cm, touch: true }), nk = sw?.({ key: null });
-  t.ok(!!w && w.grid.on && w.key.on && !off.grid.on && !off.key.on && w.grid.title === 'On the grid: what you play lands on the 1/16 grid. Click to keep your own timing.'
-    && w.key.title === 'Scale lock: the keys play only C minor, so no note sounds wrong. Click to play every note.' && /^Tap to keep/.test(tw.grid.title.split('. ').pop()) && /no key, so the keys play C major/.test(nk.key.title),
-  `each part says what it does and what a click does, "Tap" on a touch screen ("${w?.grid.title}" | "${w?.key.title}" | "${nk?.key.title}")`);
-}
-
 const { page, browser, url, errors, close, shot } = await open('/app/', { query: 'demo', width: 1440, height: 900 });
 try {
   await page.waitForSelector('html[data-ready="1"]', { timeout: 20000 });
@@ -612,15 +586,22 @@ try {
     // Logic), and the bar's lamp says Esc
     const lamp = await P(() => document.querySelector('.tp-hold')?.textContent || '');
     await P(() => { const a = window.overdub, t = a.store.get().tracks.find((x) => x.name === 'Keys'); a.ui.select({ track: t.id, clip: t.clips[0].id }); a.ui.state.focus = 'arranger'; a.engine.stop(); });
-    await pg.keyboard.press('Backquote');   // (on again: keysOver lent it, the stop may have let it go)
-    if (!(await P(() => window.overdub.input.qwerty.on))) await pg.keyboard.press('Backquote');
-    // first a menu open: Esc closes it and the keys stay
+    // musical typing on again (keysOver lent it, the stop may have let it go): set, not toggled, so a key that lands
+    // on whatever state the stop left can't turn it off
+    await P(() => window.overdub.input.qwerty.toggle(true));
+    // first a menu open: Esc closes it and the keys stay. Esc goes only once the menu is up with its item focused and
+    // the keys are on, so what the check reads is what Esc did, not where the page had got to
+    // (the take's row is drawn on a frame after the take: on a loaded machine, a little after)
+    let keepB = false;
+    for (let i = 0; i < 40 && !(keepB = await P(() => !!document.querySelector('.sk-idea .sk-keep'))); i++) await pg.waitForTimeout(50);
     await P(() => document.querySelector('.sk-idea .sk-keep')?.click());
-    await pg.waitForTimeout(100);
-    const menuOpen = await P(() => !!document.querySelector('.sk-menu'));
+    const ready = () => P(() => ({ menu: !!document.querySelector('.sk-menu'), focused: !!document.activeElement?.closest?.('.sk-menu'), on: window.overdub.input.qwerty.on }));
+    let before = await ready();
+    for (let i = 0; i < 40 && !(before.menu && before.focused && before.on); i++) { await pg.waitForTimeout(50); before = await ready(); }
+    const menuOpen = before.menu && before.focused && before.on;
     await pg.keyboard.press('Escape');
     await pg.waitForTimeout(100);
-    const afterMenu = await P(() => ({ menu: !!document.querySelector('.sk-menu'), on: window.overdub.input.qwerty.on }));
+    const afterMenu = { ...(await P(() => ({ menu: !!document.querySelector('.sk-menu'), on: window.overdub.input.qwerty.on }))), before, keep: keepB };
     await pg.keyboard.press('Escape');
     await pg.waitForTimeout(150);
     const esc = await P(() => ({ on: window.overdub.input.qwerty.on, lamp: !document.querySelector('.tp-hold') || document.querySelector('.tp-hold').hidden, sel: window.overdub.ui.state.selection.clip }));

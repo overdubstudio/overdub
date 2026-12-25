@@ -2,7 +2,7 @@
 // Getting started's plan and words [ui; the guitar room's START stream, pure] (docs/research/GUITAR-ROOM.md §2.1;
 // design/mock/guitar-room-2/ shots 01a-01k). What ./start.js walks through, where the camera goes for each step and
 // what the spotlight lands on, and everything the engineer says on the slate, the tuner's panel and the talkback. No
-// DOM and no audio: test/unit/guitar-start.test.js checks it, and tools/liveroom/checks-start.js holds every word here
+// DOM and no audio: test/unit/guitar-start.test.js checks it, and test/unit/guitar-start-plan.test.js holds every word here
 // to the room's copy rules (tools/liveroom/checks-copy.js NEVER, two sentences a line, a real minus).
 //
 //   STEPS                    [{ id: 'plug' | 'tune' | 'time' | 'sound' | 'tour', label }]
@@ -243,7 +243,7 @@ export function allWords() {
   out.push({ id: 'tunerSays.flat', text: tunerSays(reading({})) }, { id: 'tunerSays.in', text: tunerSays(reading({ inTune: true, shown: 0 })) },
     { id: 'tunerSays.far', text: tunerSays(reading({ string: { name: 'Low C', number: 6, cents: 140 }, shown: 40 })) },
     { id: 'tunerSays.held', text: tunerSays(reading({ live: false, held: true })) }, { id: 'tunerSays.all', text: tunerSays(null, { n: 6, of: 6, tuning: 'drop C' }) });
-  out.push({ id: 'soundSays', text: soundSays({ stack: 'the club’s stack', amp: 'Kraken', cab: '4x12 Modern', pedals: ['a noise gate', 'a treble booster'] }) });
+  out.push({ id: 'soundSays', text: soundSays({ stack: 'the club’s stack', amp: 'Kraken', cab: 'Modern 4x12, close dynamic', pedals: ['a noise gate', 'a treble booster'] }) });
   out.push({ id: 'plugSays', text: plugSays({ open: true, label: 'Scarlett Solo USB', input: 2, channels: 2 }) });
   out.push({ id: 'plugSays.on', text: plugSays({ open: true, label: 'Scarlett Solo USB', input: 2, channels: 2, monitoring: true }) });
   out.push({ id: 'plugSays.off', text: plugSays({ open: true, label: 'Scarlett Solo USB', input: 2, channels: 2, monitoring: false }) });

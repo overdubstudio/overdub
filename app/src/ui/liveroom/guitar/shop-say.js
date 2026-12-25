@@ -1,7 +1,7 @@
 // @ts-check
 // What the shop says on the talkback [ui; the guitar room's SHOP stream]: the engineer behind the glass (CLAUDE.md
 // "Copy"; docs/BRAND.md): what was done, then what changed, then the number. House lines, unsigned. Each is a function
-// of its vars; tools/liveroom/checks-shop.js holds every one to the talkback's rules (checks-copy.js: no never-says
+// of its vars; test/unit/guitar-shop.test.js holds every one to the talkback's rules (checks-copy.js: no never-says
 // word, two sentences at most, nothing broken) with SAMPLE's vars.
 //
 //   SAY.<id>(vars) -> string        SAMPLE.<id>: vars to check it with
@@ -36,7 +36,7 @@ export const SAY = {
 
 export const SAMPLE = {
   leave: { amp: 'Kraken on a 4x12 Modern', pedals: 3, changed: true },
-  ampOn: { name: 'Megalodon', cab: 'your 4x12 Modern', was: 'Kraken', sec: 'high gain' },
+  ampOn: { name: 'Megalodon', cab: 'its Modern 4x12, close dynamic', was: 'Kraken', sec: 'high gain' },
   ampAlready: { name: 'Kraken' },
   pedalOn: { name: 'Clam Shut', nth: 'second', loop: false },
   pedalOff: { name: 'Clam Shut', cat: 'Dynamics' },

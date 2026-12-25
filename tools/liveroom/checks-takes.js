@@ -2,9 +2,7 @@
 // stream's module, app/src/ui/liveroom/guitar/takes.js, says what it owns and its frozen API). Run by
 // tools/liveroom-test.js (ONLY=takes), whose header says what a checks module exports. The seams it shares with the other
 // streams are checks-guitar.js's.
-//   Node: the takes' lines keep to the room's copy rules (./checks-copy.js breaks(), rendered with every kind of value);
-//     the part line's plans each apply as one step and undo exactly (the unit tests hold the detail:
-//     test/unit/guitar-takes.test.js)
+//   (the takes' lines and the part line's plans: test/unit/guitar-takes-lines.test.js and guitar-takes.test.js)
 //   muted Chromium: the club opened on the guitar room (core/liveroom/guitar/setup.js planGuitarRoom, by you), the
 //     input open on a fake guitar playing all through the file (./fake.js session), the deck's latency 0. R at the
 //     start of an empty part line records a new part: the count (the deck's, the sticks its voice; the drummer told),
@@ -19,12 +17,6 @@
 import path from 'node:path';
 import { openRoom, press, history } from './harness.js';
 import { session } from './fake.js';
-import { breaks, renders } from './checks-copy.js';
-import { LINES, lineOf } from '../../app/src/ui/liveroom/guitar/takes-lines.js';
-import * as PP from '../../app/src/ui/liveroom/guitar/parts-plans.js';
-import { createProject } from '../../app/src/core/project.js';
-import { createStore } from '../../app/src/core/store.js';
-import { planGuitarRoom } from '../../app/src/core/liveroom/guitar/setup.js';
 import '../../app/src/devices/builtin/index.js';
 
 export const name = 'takes';
@@ -37,50 +29,6 @@ const RIFF = { bpm: BPM, beats: 4, chord: true, notes: [[0, 40, 0], [0.5, 40, 0]
 const ignorable = (e) => /Failed to load resource|favicon|net::ERR|fonts\.g|status of 404/.test(e);
 
 export async function run(T, ctx) {
-  /* ---------------------------------------------------------------------------------------- Node */
-  {
-    const V = [
-      // (a voice take's too: its length, the guitar take under it, the voice device and its input)
-      { part: 'Chorus', take: 2, bars: 4, ring: 1.5, next: 'Bridge', stopped: 3, n: 2, side: 'L', where: 'before the chorus', tape: true, time: '0:24', guitar: 2, label: 'MacBook Pro Microphone', ch: null },
-      { part: 'Verse', take: 1, bars: 1, ring: 0, next: null, stopped: 1, n: 1, side: 'R', where: '', tape: false, time: '1:05', guitar: null, label: 'Scarlett Solo USB', ch: 1 },
-      // (the other side's verdicts, measurePair's)
-      ...['tight', 'fine', 'bar', 'loose'].map((verdict, i) => ({ part: 'Rdn Intro', take: 1, bars: 4, ring: 0, next: null, stopped: 4, n: 1, side: 'R', where: '', tape: false, verdict, ms: [4, -12.6, 58, 31][i], bar: i + 1, dir: i % 2 ? 'late' : 'early', time: '0:12', guitar: 1, label: 'MacBook Pro Microphone', ch: null })),
-    ];
-    const bad = [];
-    for (const id of Object.keys(LINES)) {
-      for (const v of V) {
-        const t = lineOf(id, v);
-        for (const b of breaks(id, t)) bad.push(`${id} "${t}": ${b.why}`);
-      }
-      for (const r of renders(LINES[id])) {
-        if (r.error) bad.push(`${id} (${r.how}): ${r.error}`);
-        else for (const b of breaks(id, r.text)) bad.push(`${id} "${r.text}": ${b.why}`);
-      }
-    }
-    T.ok(!bad.length, `the takes' ${Object.keys(LINES).length} lines keep to the room's copy rules, every way they render${bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''}`);
-    const store = createStore(createProject());
-    const g = planGuitarRoom(store.get(), {});
-    store.dispatch(g.ops, { by: 'you' });
-    const strip = (p) => JSON.stringify({ ...p, meta: null });
-    const s0 = strip(store.get());
-    const plans = [
-      ['a part at the end', () => PP.planNewPart(store.get(), {})],
-      ['an intro before it', () => PP.planNewPart(store.get(), { at: 0, name: 'Intro', bars: 2 })],
-      ['a move', () => PP.planMovePart(store.get(), { section: PP.partLine(store.get()).parts[0].id, to: 2 })],
-      ['a delete', () => PP.planRemovePart(store.get(), { section: PP.partLine(store.get()).parts[0].id })],
-    ];
-    const res = [];
-    for (const [what, mk] of plans) {
-      const before = strip(store.get()), pl = mk();
-      const d = store.dispatch(pl.ops, { by: 'you', label: pl.label });
-      const u = store.undo();
-      const back = strip(store.get()) === before;
-      store.redo();
-      res.push([what, d.ok && u.ok && back]);
-    }
-    T.ok(res.every((r) => r[1]) && strip(store.get()) !== s0, `the part line's plans: each one step, undone exactly (${res.map(([w, ok]) => `${w}${ok ? '' : ' NOT'}`).join(', ')})`);
-  }
-
   if (!ctx.pages) return;
   /* ---------------------------------------------------------------------------------------- muted Chromium */
   const fk = session({ bpm: BPM, lead: 0.5, tail: 0.5, parts: [{ kind: 'riff', riff: RIFF, bar: 1, passes: 40, seed: 7, jitter: 0.003, peak: -12 }] });
@@ -89,7 +37,6 @@ export async function run(T, ctx) {
   const shot = (_s, n) => page.screenshot({ path: path.join(ctx.out, `gr-takes-${n}.png`) });
   const waitFor = (fn, arg, ms = 30000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 30 });
   const settle = (ms = 80) => page.evaluate((ms) => new Promise((r) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(r)), ms)), ms);
-  const beat = () => E(() => window.overdub.engine.beat);
   // the room's state as the checks read it
   const READ = () => E(() => {
     const o = window.overdub, R = document.querySelector('.gr').__gr, L = o.ui.state.liveRoom, p = o.store.get();
@@ -201,8 +148,11 @@ export async function run(T, ctx) {
     const ag = await READ();
     T.ok((await E(() => window.__tk.counts.length)) === nCounts + 1 && !ag.L.length && !ag.sections.length && ag.over, `R in review is Again: the take out and a new count (${ag.run})`);
     await waitFor(() => window.overdub.ui.state.liveRoom.run === 'take', null, 20000);
-    const b1 = await beat();
-    await waitFor((b) => window.overdub.engine.beat >= b, b1 + 8, 30000);
+    // (Space a sixteenth past two bars from where the take starts: a take is placed by where it sounds, a few ms short of
+    // when Space came, and Space right on the bar line made a take a hair short of two bars, a part of one bar, as often
+    // as not; the other side below needs the part's two bars)
+    const b1 = await E(() => window.__tk.takes.at(-1)?.from ?? 0);
+    await waitFor((b) => window.overdub.engine.beat >= b, b1 + 8.25, 30000);
     await press(page, 'Space');
     await waitFor(() => window.overdub.ui.state.liveRoom.gr.overlay === 'review', null, 20000);
     // the out handle dragged back with the pointer (it keeps focus), then Keep with Enter on it: a focused handle

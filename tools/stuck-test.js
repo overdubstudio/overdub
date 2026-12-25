@@ -1,6 +1,6 @@
 // Stuck notes: nothing may keep sounding after the transport stops (app/src/engine/engine.js, "Stop"; the watchdog in
 // app/src/kernel/host.js).
-//   1. Node, the kernel host (kernel/worklet.js KernelCore, the code the AudioWorklet runs): a 'flush' drops every
+//   1. Node (test/unit/stuck.test.js), the kernel host (kernel/worklet.js KernelCore, the code the AudioWorklet runs): a 'flush' drops every
 //      queued note at or after its time (and keeps what came before); 'alloff' then releases with the normal release;
 //      the stop-time pattern that used to stick (an off and an on for one note at the same frame) is caught by the
 //      watchdog, which releases a held voice the host has no open note for (and only while the transport is stopped),
@@ -23,170 +23,18 @@
 //
 //   node tools/stuck-test.js                 STUCK_TRIALS=150 for a longer fuzz (default 36), STUCK_SEED=n
 import { open, tally } from './pw.js';
-import { kernelCore, kernelCompiler } from '../app/src/kernel/worklet.js';
-import { makeDsp } from '../app/src/kernel/dsp.js';
 
 const t = tally('stuck');
 const TRIALS = Math.max(4, +process.env.STUCK_TRIALS || 36);
 const SEED = +process.env.STUCK_SEED || 20261001;
-
-/* ------------------------------------------------------------------ 1. Node: the kernel host */
-{
-  const SR = 48000, Core = kernelCore(SR, makeDsp(SR), kernelCompiler);
-  // a voice that holds at 0.5 until released, then fades over 10 ms
-  const SRC = `({ poly: 8, create({ sr }) { return { voice() { let g = 0, held = false, ph = 0, f = 0; return {
-    start(p) { held = true; g = 0.5; f = 440 * Math.pow(2, (p - 69) / 12) / sr; },
-    release() { held = false; },
-    render(L, R, n) { for (let i = 0; i < n; i++) { if (!held) g *= 0.995; ph += f; const s = Math.sin(ph * 6.283) * g; L[i] += s; R[i] += s; } return held || g > 1e-6; } }; } }; } })`;
-  const mk = (extra = {}) => { const out = []; const c = new Core({ source: SRC, kind: 'instrument', params: [], values: {}, poly: 8, seed: 1, ...extra }, (m) => out.push(m)); return { c, out }; };
-  const run = (c, frames, from = 0) => { const L = new Float32Array(128), R = new Float32Array(128); let pk = 0; for (let f = from; f < from + frames; f += 128) { c.block(null, null, L, R, f); for (let i = 0; i < 128; i++) pk = Math.max(pk, Math.abs(L[i])); } return pk; };
-  const stats = (k) => { k.out.length = 0; k.c.msg({ type: 'stats' }); return k.out.find((m) => m.type === 'stats'); };
-  const sec = (f) => f / SR;
-
-  // the old stop: alloff now, and the off for a note queued in the lookahead at its own start frame (before its on)
-  let k = mk();
-  k.c.msg({ type: 'on', p: 60, v: 0.8, time: sec(4800) });
-  k.c.msg({ type: 'alloff', time: sec(1200) });
-  k.c.msg({ type: 'off', p: 60, time: sec(4800) });
-  run(k.c, 48000);
-  let s = stats(k);
-  t.ok(s.voices === 1 && s.held === 1, `the cause, reproduced in the host: an off sent for a note's own start frame lands before its on (offs first at one frame), so the note sounds on with no off to come (${s.held} held voice 1 s later)`);
-
-  // flush: everything queued at or after its time goes, earlier events stay
-  k = mk();
-  k.c.msg({ type: 'on', p: 60, v: 0.8, time: sec(256) });
-  k.c.msg({ type: 'on', p: 64, v: 0.8, time: sec(4800) });
-  k.c.msg({ type: 'off', p: 64, time: sec(9600) });
-  k.c.msg({ type: 'on', p: 67, v: 0.8, time: sec(6000) });
-  k.c.msg({ type: 'flush', time: sec(2400) });
-  k.c.msg({ type: 'alloff', time: sec(2400) });
-  run(k.c, 2304);
-  s = stats(k);
-  const before = s.voices;
-  const tail = run(k.c, 48000, 2304);
-  s = stats(k);
-  t.ok(before === 1 && s.voices === 0 && s.held === 0 && s.notes === 1 && tail < 0.5, `'flush' drops the queued notes from its time on (2 note-ons and an off never happen), keeps the earlier one, and 'alloff' releases it with its own release (${s.notes} note played, ${s.voices} voices 1 s on)`);
-
-  // the watchdog: a held voice the host has no open note for, while stopped
-  k = mk({ transport: { playing: false } });
-  k.c.msg({ type: 'on', p: 62, v: 0.8, time: 0 });
-  k.c.msg({ type: 'on', p: 65, v: 0.8, time: 0 });
-  run(k.c, 4800);
-  k.out.length = 0;
-  k.c.msg({ type: 'watch', open: { 65: 1 }, time: sec(4800), ring: 5 });
-  const caught = k.out.filter((m) => m.type === 'stuck');
-  run(k.c, 24000, 4800);
-  s = stats(k);
-  t.ok(caught.length === 1 && caught[0].p === 62 && caught[0].why === 'held' && s.held === 1 && s.voices === 1, `the watchdog releases a held voice with no open note (pitch ${caught[0] && caught[0].p}, reported as 'stuck') with its normal release, and keeps the one the host holds open (${s.held} held)`);
-  k.c.msg({ type: 'transport', playing: true, bpm: 120, beat: 0, time: 0 });
-  k.out.length = 0;
-  k.c.msg({ type: 'watch', open: {}, time: sec(28800), ring: 5 });
-  t.ok(!k.out.some((m) => m.type === 'stuck'), 'while the transport plays, the watchdog leaves every voice alone');
-
-  // a pedal down, or an off still queued for that pitch: not stuck
-  k = mk({ transport: { playing: false } });
-  k.c.msg({ type: 'on', p: 60, v: 0.8, time: 0 });
-  k.c.msg({ type: 'expr', sustain: true, time: 0 });
-  k.c.msg({ type: 'on', p: 72, v: 0.8, time: 0 });
-  k.c.msg({ type: 'off', p: 72, time: sec(48000) });
-  run(k.c, 1280);
-  k.c.msg({ type: 'off', p: 60, time: sec(1280) });
-  run(k.c, 1280, 1280);
-  k.out.length = 0;
-  k.c.msg({ type: 'watch', open: {}, time: sec(2560), ring: 5 });
-  t.ok(!k.out.some((m) => m.type === 'stuck'), 'a voice the sustain pedal holds, and one whose off is still queued, are not stuck');
-
-  // a released voice that never goes quiet
-  const DRONE = SRC.replace('if (!held) g *= 0.995;', '').replace('return held || g > 1e-6;', 'return true;');
-  k = { out: [] };
-  k.c = new Core({ source: DRONE, kind: 'instrument', params: [], values: {}, poly: 8, seed: 1, transport: { playing: false } }, (m) => k.out.push(m));
-  k.c.msg({ type: 'on', p: 60, v: 0.8, time: 0 });
-  k.c.msg({ type: 'off', p: 60, time: sec(1280) });
-  run(k.c, 48000 * 3);
-  k.out.length = 0;
-  k.c.msg({ type: 'watch', open: {}, time: sec(48000 * 3), ring: 2 });
-  const rang = k.out.filter((m) => m.type === 'stuck');
-  run(k.c, 4800, 48000 * 3);
-  s = stats(k);
-  t.ok(rang.length === 1 && rang[0].why === 'ring' && s.voices === 0, `a released voice still sounding past its limit (2 s here) is faded out and reported ('${rang[0] && rang[0].why}')`);
-
-  // Live notes through the host (kernel/host.js on a stand-in AudioWorkletNode that runs this KernelCore): every note is
-  // stamped with currentTime, which moves a render quantum at a time, so ons and offs pile up on one frame.
-  const fake = () => {
-    const c = { sampleRate: SR, currentTime: 0, audioWorklet: { addModule: async () => true }, createGain: () => ({ gain: { value: 1 }, connect() {}, disconnect() {} }) };
-    globalThis.AudioWorkletNode = class {
-      constructor(ctx, name, o) {
-        const port = (this.port = { onmessage: null, postMessage: (m) => this.core.msg(structuredClone(m)), close() {} });
-        this.core = new Core(o.processorOptions, (m) => queueMicrotask(() => port.onmessage && port.onmessage({ data: m })));
-      }
-      connect() {} disconnect() {}
-    };
-    return c;
-  };
-  const host = await import('../app/src/kernel/host.js');
-  const live = async () => {
-    const c = fake();
-    const inst = await host.kernelInstance(c, { id: 'test.held', kind: 'instrument', kernel: SRC, params: [] }, { uid: 't_live:instrument' });
-    const core = inst.node.core;
-    let f = 0;
-    const L = new Float32Array(128), R = new Float32Array(128);
-    const to = (frame) => { for (; f < frame; f += 128) core.block(null, null, L, R, f); c.currentTime = f / SR; };
-    return { c, inst, core, to, done: () => { inst.dispose(); delete globalThis.AudioWorkletNode; } };
-  };
-
-  // the cause, in the worklet: a key held from one quantum, let go in the next, then pressed and let go again inside it
-  // (a blur or Cmd right after a key): two offs at one frame come before the new on, so the second off finds nothing
-  k = mk();
-  k.c.msg({ type: 'on', p: 60, v: 0.8, time: sec(1280) });
-  k.c.msg({ type: 'off', p: 60, time: sec(1408) });
-  k.c.msg({ type: 'on', p: 60, v: 0.8, time: sec(1408) });
-  k.c.msg({ type: 'off', p: 60, time: sec(1408) });
-  run(k.c, 48000);
-  s = stats(k);
-  const was = s.held;
-  // the same keys through the host: the off that would find nothing goes one frame later, after its on
-  const L1 = await live();
-  L1.to(1280); L1.inst.noteOn(60, 0.8, L1.c.currentTime);
-  L1.to(1408); L1.inst.noteOn(64, 0.8, L1.c.currentTime);
-  for (const p of [60, 64]) L1.inst.noteOff(p, L1.c.currentTime);       // the blur
-  L1.inst.noteOn(60, 0.8, L1.c.currentTime); L1.inst.noteOff(60, L1.c.currentTime);   // A again, then Cmd let go
-  L1.inst.noteOn(62, 0.8, L1.c.currentTime); L1.inst.noteOff(62, L1.c.currentTime);   // S, then the page hidden
-  L1.to(48000);
-  s = await L1.inst.stats();
-  L1.done();
-  t.ok(was === 1 && s && s.held === 0 && s.voices === 0 && s.notes === 4 && L1.inst.stuck === 0, `musical typing's intermittent held voice, reproduced in the host: a key held over a quantum boundary, let go, pressed and let go again inside the next quantum sends two offs at one frame, and the second came before its own on (${was} held); through kernel/host.js both find their notes (${s ? s.held : '?'} held of ${s ? s.notes : '?'} notes, 1 s on)`);
-
-  // and a fuzz of live keys through the host: three pitches, presses and releases at random, currentTime moving on
-  // a quantum now and then (or not at all, as on a busy main thread); every note must end, by its own note-off
-  const rnd = ((x) => () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 4294967296))(SEED);
-  let held = 0, played = 0, sent = 0, worst = '';
-  for (let trial = 0; trial < 200; trial++) {
-    const Lx = await live();
-    const down = new Set(), log = [];
-    for (let i = 0; i < 24; i++) {
-      if (rnd() < 0.3) Lx.to((Math.round(Lx.c.currentTime * SR / 128) + 1 + Math.floor(rnd() * 2)) * 128);
-      const p = 60 + Math.floor(rnd() * 3), now = Lx.c.currentTime;
-      if (!down.has(p) || rnd() < 0.15) {   // a press (of a key still down: its off first, as engine.liveNoteOn does)
-        if (down.has(p)) Lx.inst.noteOff(p, now);
-        Lx.inst.noteOn(p, 0.8, now); down.add(p); sent++; log.push(`+${p}@${Math.round(now * SR)}`);
-      } else { Lx.inst.noteOff(p, now); down.delete(p); log.push(`-${p}@${Math.round(now * SR)}`); }
-    }
-    for (const p of down) { Lx.inst.noteOff(p, Lx.c.currentTime); log.push(`-${p}@${Math.round(Lx.c.currentTime * SR)}`); }
-    Lx.to(Math.round(Lx.c.currentTime * SR) + 48000);
-    const st = await Lx.inst.stats();
-    Lx.done();
-    played += st.notes;
-    if (st.held) { held += st.held; if (!worst) worst = log.join(' '); }
-  }
-  t.ok(held === 0 && played === sent, `a fuzz of live keys through the host (200 runs of 24 presses and releases on 3 pitches, ons and offs piling up on one frame): every note is let go by its own note-off (${held} held of ${played} notes${worst ? '; first: ' + worst : ''})`);
-}
 
 /* ------------------------------------------------------------------ 2. the studio */
 const { page, errors, close } = await open('/app/');
 // (a sampled kit that isn't on this checkout, app/kits/ being gitignored, is a 404 the studio expects and plays nothing
 // for; only those are left out of "no page errors" below, and only while a kit is missing)
 const kit404 = [];
-page.on('response', (r) => { if (r.status() === 404 && /\/kits\/[0-9a-f]{64}\.odk$/.test(new URL(r.url()).pathname)) kit404.push(r.url()); });
+const watch404 = (pg) => pg.on('response', (r) => { if (r.status() === 404 && /\/kits\/[0-9a-f]{64}\.odk$/.test(new URL(r.url()).pathname)) kit404.push(r.url()); });
+watch404(page);
 await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
 
 // 3a. a live note let go while the engine is still starting never sounds (and is not held)
@@ -205,7 +53,8 @@ const race = await page.evaluate(async () => {
 if (race.skip) t.note('(the start race was not checked: ' + race.skip + ')');
 else t.ok(race.held === 0, `a key tapped and let go before the audio engine was up does not stick (${race.device}: ${race.held} held voices once it is)`);
 
-await page.evaluate(() => {
+// (the fuzz's helpers, on every page that fuzzes: the fuzzes run side by side, see STUCK_PAGES below)
+const helpers = (pg) => pg.evaluate(() => {
   const { engine } = window.overdub;
   window.__sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__rng = (seed) => { let s = seed >>> 0 || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); };
@@ -231,9 +80,11 @@ await page.evaluate(() => {
     return out;
   };
 });
+await helpers(page);
 
 // a sustain-heavy pattern for every instrument, release params at most 0.25 s, so 1 s after a stop is past any release
-const setup = await page.evaluate(async () => {
+// (on this page, and on the one that plays the second half of the pattern fuzz)
+const everyOn = (pg) => pg.evaluate(async () => {
   const { store, engine, devices } = window.overdub;
   const defs = devices.listDevices({ kind: 'instrument' }).filter((d) => !/^engine\./.test(d.id));
   const notes = [];
@@ -258,24 +109,30 @@ const setup = await page.evaluate(async () => {
   await window.__probe(tracks.map((x) => x.id)); // (taps on every output from the start, when there's no hook)
   return { ids: tracks.map((x) => x.id), kinds, hook: typeof engine.voices === 'function' };
 });
+const setup = await everyOn(page);
 const kernels = Object.values(setup.kinds).filter((k) => k.kernel).length, graphs = Object.values(setup.kinds).filter((k) => !k.kernel).length;
 t.ok(setup.ids.length >= 15 && kernels >= 14 && graphs >= 1, `the fuzz plays ${setup.ids.length} instruments at once (${kernels} kernels, ${graphs} graph: the fallback synth)`);
 t.ok(setup.hook, 'engine.voices() reads every instrument\'s voices (held and sounding), its output peak and what the watchdog caught');
 
-async function fuzz({ ids, trials, seed, settle = 1000, demo = false, long = 0 }) {
-  return page.evaluate(async ({ ids, trials, seed, settle, demo, long }) => {
+// trials from..trials-1 of the fuzz (from > 0: the ones before are another page's, and only their random draws are made
+// here, the same draws in the same order, so these trials are the very ones a single page would play)
+async function fuzz(pg, { ids, trials, seed, settle = 1000, demo = false, long = 0, from = 0 }) {
+  return pg.evaluate(async ({ ids, trials, seed, settle, demo, long, from }) => {
     const { store, engine } = window.overdub;
     const rnd = window.__rng(seed), pick = (a) => a[Math.floor(rnd() * a.length)];
     const end = engine.songEnd(), base = store.get().tempo;
     const res = { stops: 0, longs: 0, actions: {}, stuck: {}, ringing: {}, worst: {}, wd: 0 };
     const act = (k) => { res.actions[k] = (res.actions[k] || 0) + 1; };
     for (let i = 0; i < trials; i++) {
-      await engine.play(Math.floor(rnd() * end * 4) / 4);
-      act('play');
+      const go = i >= from;
+      const at = Math.floor(rnd() * end * 4) / 4;
+      if (go) { await engine.play(at); act('play'); }
       const k = Math.floor(rnd() * 4);
       for (let j = 0; j < k; j++) {
-        await window.__sleep(30 + rnd() * 600);
+        const ms = 30 + rnd() * 600;
         const a = pick(['seek', 'seek', 'tempo', 'loop', 'replay', 'audition', 'stopplay']);
+        if (!go) { rnd(); if (a === 'audition') { rnd(); rnd(); } continue; }   // (each action makes one draw, an audition three)
+        await window.__sleep(ms);
         act(a);
         if (a === 'seek') engine.seek(Math.floor(rnd() * end * 8) / 8);
         else if (a === 'tempo') store.dispatch({ type: 'project.set', patch: { tempo: Math.round(base * (0.6 + rnd() * 0.9)) } }, { by: 'you' });
@@ -284,7 +141,9 @@ async function fuzz({ ids, trials, seed, settle = 1000, demo = false, long = 0 }
         else if (a === 'audition') engine.audition(pick(ids), 50 + Math.floor(rnd() * 30), 0.8, 0.25 + rnd() * 2);
         else if (a === 'stopplay') { engine.stop(); await window.__sleep(rnd() * 120); await engine.play(); }
       }
-      await window.__sleep(20 + rnd() * 900);
+      const ms = 20 + rnd() * 900;
+      if (!go) continue;
+      await window.__sleep(ms);
       engine.stop();
       res.stops++;
       await window.__sleep(settle);
@@ -312,11 +171,60 @@ async function fuzz({ ids, trials, seed, settle = 1000, demo = false, long = 0 }
     const last = await window.__probe(ids);
     for (const id of ids) res.wd += +last[id].stuck || 0;   // (each instrument's count of watchdog catches, all along)
     return res;
-  }, { ids, trials, seed, settle, demo, long });
+  }, { ids, trials, seed, settle, demo, long, from });
 }
+// (two fuzzes' results as one: the second's counts added to the first's)
+const merge = (a, b) => {
+  const add = (x, y) => { for (const [k, v] of Object.entries(y)) x[k] = (x[k] || 0) + v; return x; };
+  const worst = { ...a.worst };
+  for (const [k, v] of Object.entries(b.worst)) worst[k] = Math.max(worst[k] == null ? -180 : worst[k], v);
+  return { stops: a.stops + b.stops, longs: a.longs + b.longs, actions: add({ ...a.actions }, b.actions), stuck: add({ ...a.stuck }, b.stuck), ringing: add({ ...a.ringing }, b.ringing), worst, wd: a.wd + b.wd };
+};
 
 const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
-const r1 = await fuzz({ ids: setup.ids, trials: TRIALS, seed: SEED, long: 5000 });
+
+// The pattern fuzz and the demo songs' fuzzes are played side by side, on STUCK_PAGES pages (default 4; 1 for all of
+// it on this page, one after the other, as before), each its own studio and audio clock: this page plays the first half
+// of the pattern fuzz's trials and a second page the second half (the same trials, see fuzz), and every page takes the
+// next demo song when it is free. Nothing about a fuzz changes: the same seeds, trials and waits after each stop.
+const demoIds = await page.evaluate(async () => { const m = await import('/app/src/core/demos/index.js'); return m.MORE_DEMOS.map((d) => d.id); }).catch(() => []);
+const fuzzDemo = async (pg, i) => {
+  const ids = await pg.evaluate(async (id) => {
+    const { store, engine } = window.overdub;
+    const m = await import('/app/src/core/demos/index.js');
+    const d = m.MORE_DEMOS.find((x) => x.id === id);
+    store.load(d.make(), { by: 'overdub' });
+    await engine.settled();
+    return store.get().tracks.filter((x) => x.kind !== 'audio' && x.instrument).map((x) => x.id);
+  }, demoIds[i]);
+  return { ids, r: await fuzz(pg, { ids, trials: Math.max(2, Math.round(TRIALS / 8)), seed: SEED + i + 1, settle: 600, demo: true }) };
+};
+const POOL = Math.max(1, +process.env.STUCK_PAGES || 4);
+const demoRes = new Array(demoIds.length), extra = [];
+let nextDemo = 0;
+const demos = async (pg) => { for (let i; (i = nextDemo++) < demoIds.length;) demoRes[i] = await fuzzDemo(pg, i); };
+const half = POOL > 1 ? Math.ceil(TRIALS / 2) : TRIALS;
+const pattern = { ids: setup.ids, trials: TRIALS, seed: SEED, long: 5000 };
+const [r1a, r1b] = await Promise.all([
+  fuzz(page, { ...pattern, trials: half }).then(async (r) => { await demos(page); return r; }),
+  ...Array.from({ length: POOL - 1 }, async (_, n) => {
+    const o = await open('/app/');
+    extra.push(o);
+    watch404(o.page);
+    await o.page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
+    await helpers(o.page);
+    let r = null;
+    if (n === 0) {
+      const s2 = await everyOn(o.page);
+      if (s2.ids.join() !== setup.ids.join()) throw new Error('the second page plays other instruments: ' + s2.ids.join());
+      r = await fuzz(o.page, { ...pattern, from: half });
+    } else await o.page.evaluate(async () => { const { engine } = window.overdub; await engine.start(); await engine.settled(); });
+    await demos(o.page);
+    return r;
+  }),
+]);
+for (const o of extra) { errors.push(...o.errors); await o.close(); }
+const r1 = r1b ? merge(r1a, r1b) : r1a;
 const moments = r1.stops * setup.ids.length;
 const actions = Object.entries(r1.actions).map(([k, v]) => `${v} ${k}`).join(', ');
 const name = (id) => setup.kinds[id] ? setup.kinds[id].device : id;
@@ -326,26 +234,26 @@ t.ok(sum(r1.stuck) === 0, `no instrument holds a voice 1 s after any stop (${sum
 t.ok(r1.longs >= 2 && sum(r1.ringing) === 0, `and every instrument is silent once its own tail is over: no voices, output under -90 dBFS, measured 5 s after ${r1.longs} of the stops (${sum(r1.ringing)} still sounding${sum(r1.ringing) ? ': ' + Object.entries(r1.worst).map(([id, db]) => `${name(id)} ${db.toFixed(0)} dBFS`).join(', ') : ''})`);
 t.ok(r1.wd === 0, `the watchdog never had to step in: the stops themselves let every note go (${r1.wd} voices caught)`);
 
-// the demo songs, stopped at random moments
-const demoIds = await page.evaluate(async () => { const m = await import('/app/src/core/demos/index.js'); return m.MORE_DEMOS.map((d) => d.id); }).catch(() => []);
+// the demo songs
 let dStops = 0, dStuck = 0, dWd = 0, dMoments = 0;
 const dBad = [];
 for (const [i, id] of demoIds.entries()) {
-  const ids = await page.evaluate(async (id) => {
-    const { store, engine } = window.overdub;
-    const m = await import('/app/src/core/demos/index.js');
-    const d = m.MORE_DEMOS.find((x) => x.id === id);
-    store.load(d.make(), { by: 'overdub' });
-    await engine.settled();
-    return store.get().tracks.filter((x) => x.kind !== 'audio' && x.instrument).map((x) => x.id);
-  }, id);
-  const r = await fuzz({ ids, trials: Math.max(2, Math.round(TRIALS / 8)), seed: SEED + i + 1, settle: 600, demo: true });
+  const { ids, r } = demoRes[i];
   dStops += r.stops; dMoments += r.stops * ids.length; dStuck += sum(r.stuck); dWd += r.wd;
   if (sum(r.stuck)) dBad.push(`${id}: ${Object.keys(r.stuck).join(', ')}`);
 }
 t.ok(demoIds.length >= 3 && dStuck === 0 && dWd === 0, `the ${demoIds.length} demo songs: ${dStops} stops (${dMoments} instrument-stops), ${dStuck} held voices 0.6 s after a stop, ${dWd} caught by the watchdog${dBad.length ? ' (' + dBad.join('; ') + ')' : ''}`);
 
 /* ------------------------------------------------------------------ 3. live keys */
+// (from the last demo song, as when every demo ran on this page: musical typing plays the track it arms or selects)
+if (demoIds.length) {
+  await page.evaluate(async (id) => {
+    const { store, engine } = window.overdub;
+    const m = await import('/app/src/core/demos/index.js');
+    store.load(m.MORE_DEMOS.find((x) => x.id === id).make(), { by: 'overdub' });
+    await engine.settled();
+  }, demoIds[demoIds.length - 1]);
+}
 const keys = await page.evaluate(async () => {
   const { engine, input, store } = window.overdub;
   const q = input && input.qwerty;

@@ -2,7 +2,7 @@
 // it is held to what makes a recorded kit sound recorded, measured on the canonical Node render
 // (app/src/engine/node/render.js), then checked in Chromium the way define_device checks a kernel:
 //
-//   the map     every note of NOTE_MAP is a piece and an articulation the kit has, every articulation has a note; the
+//   the map     (test/unit/studioa-map.test.js) every note of NOTE_MAP is a piece and an articulation the kit has, every articulation has a note; the
 //               names in core/music.js (DRUM_MAP, DRUM_NAMES) cover it, and the names that were there keep their numbers
 //               (and formatGrid its names); every param has a role, a desc and its piece's prefix
 //   pieces      every note sounds, in its piece's part of the spectrum (kick low, hats high, ...), chokes included; every
@@ -25,20 +25,22 @@
 //   levels      the GM drum phrase at house level (-18.5..-13.5 LUFS) at true peak <= -1 dBTP, every kit and preset
 //               within -20..-13 LUFS and <= -1 dBTP
 //   CPU         a busy groove (16th hats, a fill, three cymbals ringing) in CPU time against Gobo Kit's on the same notes
-//   Chromium    checkDevice (kernel/check.js) passes with no warnings at the defaults (full mode) and on every kit and
-//               preset (quick), with its declared latency where the onset lands
+//   device check  checkDevice (kernel/check.js, run by checkDeviceNode in a child process) passes with no warnings at the
+//               defaults (full mode) and on every kit and preset (quick), with its declared latency where the onset lands
+//   Chromium    the studio boots with the kit and raises no errors of its own
 //
 //   node tools/studioa-test.js            NODE_ONLY=1 skips Chromium
 import crypto from 'node:crypto';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { tally } from './pw.js';
 import { renderSong } from '../app/src/engine/node/render.js';
 import { createProject } from '../app/src/core/project.js';
 import { measure, lufs } from '../app/src/audio/measure.js';
 import { drumPhrase, DRUM_PHRASE_BEATS } from '../app/src/audio/testsignals.js';
-import { INSTRUMENTS } from '../app/src/devices/builtin/index.js';
-import { DRUM_MAP, DRUM_NAMES, formatGrid, parseGrid } from '../app/src/core/music.js';
+import { DRUM_MAP } from '../app/src/core/music.js';
+import '../app/src/devices/builtin/index.js';
 import { demoById } from '../app/src/core/demo.js';
-import kit, { NOTE_MAP, PIECES, ARTS, KITS } from '../app/src/devices/builtin/drumroom.js';
+import kit, { NOTE_MAP, KITS } from '../app/src/devices/builtin/drumroom.js';
 
 const t = tally('studioa');
 const SR = 48000, BPM = 120, BEAT = 60 / BPM, ID = 'core.drumroom';
@@ -90,53 +92,13 @@ const energy = (x, a, b) => { let s = 0; for (let i = Math.round(a * SR), e = Ma
 const loud = (r, a, b) => { const on = onset(r.m), i0 = on + Math.round(a * SR), i1 = on + Math.round(b * SR); return lufs({ sr: SR, channels: [r.L.subarray(i0, i1), r.R.subarray(i0, i1)] }); };
 const hash = (r) => crypto.createHash('sha256').update(Buffer.from(r.L.buffer)).update(Buffer.from(r.R.buffer)).digest('hex').slice(0, 16);
 
-// ================================================================================================ the map
-console.log('the definition and the note map');
-{
-  t.ok(INSTRUMENTS.includes(kit) && kit.id === ID && kit.cat === 'drums' && kit.kind === 'instrument', `${ID} (${kit.name}) is a built-in instrument on the drums shelf`);
-  const ROLES = ['tone', 'level', 'drive', 'mix', 'time', 'feedback', 'rate', 'depth', 'size', 'decay', 'attack', 'release', 'pitch', 'shape', 'width', 'gate', 'sens'];
-  const bad = kit.params.filter((p) => !ROLES.includes(p.role) || !(p.desc && p.desc.length >= 20) || !p.group);
-  t.ok(!bad.length, `all ${kit.params.length} params have a role, a desc an agent can act on and a group${bad.length ? ': not ' + bad.map((p) => p.key).join(', ') : ''}`);
-  const pieceKeys = kit.params.filter((p) => PIECES.includes(p.group));
-  t.ok(pieceKeys.length >= 30 && pieceKeys.every((p) => p.key.startsWith(p.group + '_')), `the ${pieceKeys.length} per-piece params are keyed by their piece (kick_*, snare_*, hat_*, tom1_* ...)`);
-  for (const k of ['mix_close', 'mix_oh', 'mix_room', 'mix_crush', 'bleed', 'room_size']) t.ok(kit.params.some((p) => p.key === k), `the mic mix has ${k}`);
-  for (const piece of ['kick', 'snare', 'hat', 'tom1', 'tom2', 'tom3', 'tom4', 'ride', 'crash1', 'crash2', 'china', 'splash']) {
-    t.ok(['tune', 'decay', 'level'].every((s) => kit.params.some((p) => p.key === `${piece}_${s}`)), `${piece}: tune, decay and level`);
-  }
-  const kitOpt = kit.params.find((p) => p.key === 'kit');
-  t.ok(kitOpt.opts.join() === KITS.join() && KITS.length === 5, `KIT offers ${KITS.join(', ')}`);
-  t.ok(kit.presets.length >= 8 && KITS.every((_, k) => kit.presets.some((pr) => pr.params.kit === k)), `${kit.presets.length} presets, one for every kit and a few mixes (${kit.presets.map((p) => p.name).join(', ')})`);
-  const notes = NOTE_MAP.map((r) => r[0]);
-  t.ok(new Set(notes).size === notes.length && notes.every((p) => p >= 0 && p <= 127), `${notes.length} notes in the map, each once`);
-  const wrong = NOTE_MAP.filter(([, piece, art]) => !PIECES.includes(piece) || !ARTS[piece].includes(art));
-  t.ok(!wrong.length, `every note plays a piece and an articulation the kit has${wrong.length ? ': not ' + wrong.map((r) => r[0]).join(', ') : ''}`);
-  const missing = PIECES.flatMap((piece) => ARTS[piece].filter((art) => !NOTE_MAP.some((r) => r[1] === piece && r[2] === art)).map((art) => piece + ' ' + art));
-  t.ok(!missing.length, `every articulation has a note${missing.length ? ': not ' + missing.join(', ') : ''}`);
-  const GM = { 35: 'kick', 36: 'kick', 37: 'snare', 38: 'snare', 39: 'clap', 40: 'snare', 41: 'tom4', 42: 'hat', 43: 'tom4', 44: 'hat', 45: 'tom3', 46: 'hat', 47: 'tom2', 48: 'tom1', 49: 'crash1', 50: 'tom1', 51: 'ride', 52: 'china', 53: 'ride', 54: 'tamb', 55: 'splash', 56: 'cowbell', 57: 'crash2', 59: 'ride', 69: 'shaker', 70: 'shaker' };
-  const gmOff = Object.entries(GM).filter(([p, piece]) => NOTE_MAP.find((r) => r[0] === +p)?.[1] !== piece);
-  t.ok(!gmOff.length, `General MIDI notes play what GM names (35-59, and the tambourine, cowbell, cabasa and maracas)${gmOff.length ? ': not ' + gmOff.map((g) => g[0]).join(', ') : ''}`);
-  const unnamed = notes.filter((p) => !DRUM_NAMES[p]);
-  t.ok(!unnamed.length, `DRUM_NAMES labels every note of the map${unnamed.length ? ' (not ' + unnamed.join(', ') + ')' : ''}`);
-  const strays = Object.entries(DRUM_MAP).filter(([, p]) => !notes.includes(p));
-  t.ok(!strays.length, `every DRUM_MAP name is a note Studio A plays${strays.length ? ' (not ' + strays.map((s) => s.join('=')).join(', ') + ')' : ''}`);
-  const beyond = NOTE_MAP.filter((r) => r[0] < 35 || r[0] > 81).filter((r) => r[0] !== 82);
-  const named = beyond.filter((r) => Object.values(DRUM_MAP).includes(r[0]));
-  t.ok(named.length === beyond.length, `the ${beyond.length} articulations beyond GM have DRUM_MAP names (${beyond.map((r) => Object.keys(DRUM_MAP).filter((k) => DRUM_MAP[k] === r[0]).pop() + '=' + r[0]).join(' ')})`);
-  // additive only: the names that were there keep their numbers, and grids print the same names
-  const OLD = { kick: 36, bd: 36, rim: 37, side: 37, snare: 38, sd: 38, clap: 39, cp: 39, hat: 42, hh: 42, ch: 42, closed: 42, pedal: 44, ph: 44, open: 46, oh: 46, tom1: 50, hitom: 50, tom2: 47, midtom: 47, tom3: 45, lotom: 45, floor: 43, crash: 49, cy: 49, ride: 51, rd: 51, bell: 53, cowbell: 56, cb: 56, shaker: 70, sh: 70, tamb: 54 };
-  const moved = Object.entries(OLD).filter(([k, p]) => DRUM_MAP[k] !== p);
-  t.ok(!moved.length, `the ${Object.keys(OLD).length} names that were there keep their numbers${moved.length ? ' (moved: ' + moved.map((m) => m[0]).join(', ') + ')' : ''}`);
-  const OLD_NAMES = { 36: 'Kick', 37: 'Rim', 38: 'Snare', 39: 'Clap', 42: 'Hat', 44: 'Pedal hat', 46: 'Open hat', 43: 'Floor tom', 45: 'Low tom', 47: 'Mid tom', 50: 'High tom', 49: 'Crash', 51: 'Ride', 53: 'Bell', 54: 'Tamb', 56: 'Cowbell', 70: 'Shaker' };
-  t.ok(Object.entries(OLD_NAMES).every(([p, n]) => DRUM_NAMES[p] === n), 'DRUM_NAMES keeps every label it had');
-  const grid = formatGrid(Object.values(OLD).map((p, i) => ({ p, t: (i % 16) * 0.25, d: 0.25, v: 0.8 })));
-  const WAS = ['kick', 'side', 'snare', 'clap', 'hat', 'pedal', 'open', 'hitom', 'midtom', 'lotom', 'floor', 'crash', 'ride', 'bell', 'cowbell', 'shaker', 'tamb'];
-  t.ok(Object.keys(grid.rows).sort().join() === WAS.sort().join(), `formatGrid names the old notes as before (${Object.keys(grid.rows).join(' ')})`);
-  const back = parseGrid({ steps: 4, rows: { rimshot: 'x...', half: '.x..', flam: '..x.', rideedge: '...x', tom4: 'x...' } }).map((n) => n.p).join();
-  t.ok(back === '40,24,31,59,43', `grids take the new names (rimshot half flam rideedge tom4 -> ${back})`);
-}
+// Each section is a function of its tally, run where the end of the file says (one after another as before, or in a
+// worker thread beside the others), its lines said in this order.
+const SECTIONS = [];
+const section = (title, fn) => SECTIONS.push({ title, fn });
 
 // ================================================================================================ the pieces
-console.log('every note sounds, in its part of the spectrum');
+section('every note sounds, in its part of the spectrum', (t) => {
 const REGION = { kick: [20, 250], snare: [700, 6000], hat: [2500, 16000], tom1: [60, 900], tom2: [60, 700], tom3: [50, 500], tom4: [40, 400],
   crash1: [2500, 12000], crash2: [2500, 12000], ride: [1800, 9000], china: [1500, 7000], splash: [3000, 14000], tamb: [4000, 14000], cowbell: [350, 1600], shaker: [4000, 14000], clap: [900, 4500] };
 const ART_REGION = { 'snare sidestick': [500, 4000], 'hat pedal': [1000, 7000], 'ride bell': [800, 3000], 'hat edge': [1500, 9000] };
@@ -161,9 +123,10 @@ for (const [p, piece, art, name] of NOTE_MAP) {
   const other = hit(64, 1, { humanize: 0 });
   t.ok(loud(other, 0, 0.4) > -40 && loud(other, 0, 0.4) < sounds[37].l, `a note outside the map plays the side stick, quietly (${fmt(loud(other, 0, 0.4))} LUFS)`);
 }
+});
 
 // ================================================================================================ velocity
-console.log('velocity changes the sound');
+section('velocity changes the sound', (t) => {
 for (const [p, name, want] of [[36, 'kick', 1.5], [38, 'snare', 1.3], [47, 'rack tom 2', 1.15], [43, 'floor tom', 1.15], [42, 'closed hat', 1.15], [51, 'ride', 1.15], [49, 'crash', 1.1]]) {
   const a = hit(p, 0.4, { humanize: 0 }), b = hit(p, 1, { humanize: 0 });
   const dl = loud(b, 0, 0.4) - loud(a, 0, 0.4), dc = centroid(b.m, onset(b.m), 2048) / centroid(a.m, onset(a.m), 2048);
@@ -176,9 +139,10 @@ for (const [p, name, want] of [[36, 'kick', 1.5], [38, 'snare', 1.3], [47, 'rack
   const soft = play([{ p: 38, t: 0, v: 0.6 }], { velocity: -1, humanize: 0 }), hard = play([{ p: 38, t: 0, v: 0.6 }], { velocity: 1, humanize: 0 });
   t.ok(loud(hard, 0, 0.4) - loud(soft, 0, 0.4) >= 6, `VEL: the same note is ${fmt(loud(hard, 0, 0.4) - loud(soft, 0, 0.4))} dB louder with a heavy hand (VEL 1) than a light touch (VEL -1)`);
 }
+});
 
 // ================================================================================================ humanity
-console.log('no machine-gun');
+section('no machine-gun', (t) => {
 {
   const eight = (h) => play(Array.from({ length: 8 }, (_, k) => ({ p: 38, t: k, v: 0.8 })), { humanize: h, mix_room: -40 }, 8, 0.5);
   const stats = (r) => {
@@ -196,9 +160,10 @@ console.log('no machine-gun');
   const a = play(drumPhrase(), {}, DRUM_PHRASE_BEATS, 1), b = play(drumPhrase(), {}, DRUM_PHRASE_BEATS, 1);
   t.ok(hash(a) === hash(b), `the drum phrase renders bit-identically twice (${hash(a)})`);
 }
+});
 
 // ================================================================================================ the hi-hat
-console.log('the hi-hat');
+section('the hi-hat', (t) => {
 {
   const open = play([{ p: 46, t: 0, v: 0.9 }], { humanize: 0 }, 2, 1);
   const tail = (r) => energy(r.m, 0.35, 0.9);
@@ -214,9 +179,10 @@ console.log('the hi-hat');
   const fs = ring(21);
   t.ok(fs > c + 6, `the foot splash rings after the chick (${fmt(fs)} dB against a closed hat's ${fmt(c)})`);
 }
+});
 
 // ================================================================================================ the overheads
-console.log('the overheads');
+section('the overheads', (t) => {
 {
   function itd(L, R, maxMs = 2.5) {
     const n = Math.round(0.08 * SR), K = Math.round(maxMs * 0.001 * SR);
@@ -230,9 +196,10 @@ console.log('the overheads');
     t.ok(mono('itd') && mono('ild'), `${side} view: rack tom 1, rack tom 2, floor tom 1, floor tom 2 go ${view ? 'right to left' : 'left to right'} by time (${pts.map((x) => fmt(x.itd, 2)).join(', ')} ms, R after L) and level (${pts.map((x) => fmt(x.ild)).join(', ')} dB, L over R)`);
   }
 }
+});
 
 // ================================================================================================ the mics
-console.log('the mic mix');
+section('the mic mix', (t) => {
 {
   const ph = drumPhrase().filter((n) => n.t < 8);
   const off = { mix_close: -40, mix_oh: -40, mix_room: -40, mix_crush: -40 };
@@ -259,9 +226,10 @@ console.log('the mic mix');
   const hh = (view) => { const r = hit(42, 0.9, { humanize: 0, view }, 0.5); return energy(r.L, 0, 0.3) - energy(r.R, 0, 0.3); };
   t.ok(hh(0) > 2 && hh(1) < -2, `VIEW: the hat is left from the drummer's seat (${fmt(hh(0))} dB) and right from out front (${fmt(hh(1))} dB)`);
 }
+});
 
 // ================================================================================================ the low end
-console.log('the low end: the room is mono under 120 Hz');
+section('the low end: the room is mono under 120 Hz', (t) => {
 {
   // A producer measured the kick's low end out of phase between left and right (docs/FRESH-EYES-6.md, Broken 5): the
   // room's reflections reach its two mics at different times and alternate in sign, and its tail differs on each side.
@@ -301,9 +269,10 @@ console.log('the low end: the room is mono under 120 Hz');
     t.ok(Math.abs(x.side - was.side) <= 0.5 && Math.abs(x.corr - was.corr) <= 0.03, `above 150 Hz ${name} is as wide as it was: the side ${fmt(x.side, 2)} dB under the middle (was ${was.side}), correlation ${fmt(x.corr, 3)} (was ${was.corr})`);
   }
 }
+});
 
 // ================================================================================================ the physics
-console.log('the physics');
+section('the physics', (t) => {
 {
   const close = { humanize: 0, mix_oh: -40, mix_room: -40 };
   const buzz = (p, wires) => { const r = hit(p, 1, { ...close, snare_wires: wires }, 0.5); return { b: band(r.m, Math.round(0.02 * SR), 32768, 3000, 9000), all: band(r.m, Math.round(0.02 * SR), 32768, 20, 20000) }; };
@@ -345,9 +314,10 @@ console.log('the physics');
   const after = energy(roll.m, 1.5, 2);
   t.ok(Math.max(...env) - Math.min(...env) < 8 && Math.min(...env) - after > 25, `a held roll keeps rolling (its 50 ms windows within ${fmt(Math.max(...env) - Math.min(...env))} dB while held) and stops with the note (${fmt(Math.min(...env) - after)} dB down 0.5 s after)`);
 }
+});
 
 // ================================================================================================ levels
-console.log('levels');
+section('levels', (t) => {
 {
   const m = measure({ sr: SR, channels: (({ L, R }) => [L, R])(play(drumPhrase(), {}, DRUM_PHRASE_BEATS, 2)) });
   t.ok(m.lufs >= -18.5 && m.lufs <= -13.5 && m.truePeak <= -1, `the GM drum phrase at defaults: ${m.lufs} LUFS (house: -18.5..-13.5), ${m.truePeak} dBTP (<= -1), crest ${m.crest} dB`);
@@ -360,9 +330,10 @@ console.log('levels');
     t.ok(mm.lufs >= -20 && mm.lufs <= -13 && mm.truePeak <= -1, `kit ${KITS[k]} at the default mix: ${mm.lufs} LUFS, ${mm.truePeak} dBTP`);
   }
 }
+});
 
 // ================================================================================================ CPU
-console.log('CPU');
+section('CPU', (t) => {
 if (process.env.CPU !== '0') {
   const N = [], add = (p, tt, v = 0.8) => N.push({ p, t: tt, d: 0.1, v });
   for (let b = 0; b < 8; b++) {
@@ -379,37 +350,89 @@ if (process.env.CPU !== '0') {
   const secs = 32 * BEAT + 1;
   t.ok(mine <= gobo * 1.25, `a busy groove (${N.length} notes: 16th hats, a fill every other bar, crash, ride and china ringing) costs ${fmt(mine / (secs * 10), 2)}% of a core, Gobo Kit ${fmt(gobo / (secs * 10), 2)}% (x${fmt(mine / gobo, 2)}; budget x1.25)`);
 }
+});
 
+// ================================================================================================ the device check
+// (checkDeviceNode: the same check in a child process; tools/sounds-test.js runs core.drumroom at its defaults through checkDevice in Chromium's worklet and only notes its warnings; its presets and kits are not run there)
+// (each check is a child process of its own: three run at once, their lines said in the order they always were)
+section('the device check (Node)', async (t) => {
+  const { checkDeviceNode } = await import('../app/src/engine/node/check.js');
+  const { summarize } = await import('../app/src/kernel/check.js');
+  const { getDevice } = await import('../app/src/devices/registry.js');
+  const run = async (over, quick) => {
+    const d = getDevice('core.drumroom');
+    const def = { ...d, params: d.params.map((p) => (p.key in over ? { ...p, def: over[p.key] } : p)) };
+    const r = await checkDeviceNode(def, { quick });
+    return { ok: r.ok, warnings: r.warnings, errors: r.errors, s: summarize(r), lat: r.latency };
+  };
+  const jobs = [[{}, false], ...kit.presets.map((pr) => [pr.params, true]), ...[1, 2, 3, 4].map((k) => [{ kit: k }, true])];
+  const got = jobs.map(() => null);
+  let next = 0;
+  await Promise.all(Array.from({ length: 3 }, async () => { while (next < jobs.length) { const i = next++; got[i] = await run(...jobs[i]); } }));
+  const [full, ...quick] = got;
+  t.ok(full.ok && !full.warnings.length, `checkDevice at the defaults (full mode): ${full.s}`);
+  t.ok(full.lat && full.lat.samples === full.lat.declared && full.lat.declared > 0, `the onset lands where the declared latency says (${full.lat && full.lat.samples} / ${full.lat && full.lat.declared} samples: the limiter's look-ahead)`);
+  kit.presets.forEach((pr, i) => {
+    const r = quick[i];
+    t.ok(r.ok && !r.warnings.length, `checkDevice (quick) with preset ${pr.name}: ${r.s}`);
+  });
+  [1, 2, 3, 4].forEach((k, i) => {
+    const r = quick[kit.presets.length + i];
+    t.ok(r.ok && !r.warnings.length, `checkDevice (quick) on kit ${KITS[k]}: ${r.s}`);
+  });
+});
 // ================================================================================================ Chromium
+// (the studio boots with the kit and raises no errors of its own)
 if (!process.env.NODE_ONLY) {
-  console.log('the device check in Chromium');
-  const { open } = await import('./pw.js');
-  const { page, errors, close } = await open('/app/');
-  try {
-    // the builtins register during boot (main.js imports them before it sets window.overdub): wait for that, as the
-    // other device tests do, instead of racing it from the load event
-    await page.waitForFunction(() => window.overdub && window.overdub.store, null, { timeout: 30000 });
-    const run = (over, quick) => page.evaluate(async ({ over, quick }) => {
-      const { getDevice } = await import('/app/src/devices/registry.js');
-      const { checkDevice, summarize } = await import('/app/src/kernel/check.js');
-      const d = getDevice('core.drumroom');
-      const def = { ...d, params: d.params.map((p) => (p.key in over ? { ...p, def: over[p.key] } : p)) };
-      const r = await checkDevice(def, { quick });
-      return { ok: r.ok, warnings: r.warnings, errors: r.errors, s: summarize(r), lat: r.latency };
-    }, { over, quick });
-    const full = await run({}, false);
-    t.ok(full.ok && !full.warnings.length, `checkDevice at the defaults (full mode): ${full.s}`);
-    t.ok(full.lat && full.lat.samples === full.lat.declared && full.lat.declared > 0, `the onset lands where the declared latency says (${full.lat && full.lat.samples} / ${full.lat && full.lat.declared} samples: the limiter's look-ahead)`);
-    for (const pr of kit.presets) {
-      const r = await run(pr.params, true);
-      t.ok(r.ok && !r.warnings.length, `checkDevice (quick) with preset ${pr.name}: ${r.s}`);
-    }
-    for (const k of [1, 2, 3, 4]) {
-      const r = await run({ kit: k }, true);
-      t.ok(r.ok && !r.warnings.length, `checkDevice (quick) on kit ${KITS[k]}: ${r.s}`);
-    }
-    const mine = errors.filter((e) => /drumroom|builtin/.test(e));
-    t.ok(!mine.length, `no page errors from the kit${mine.length ? ': ' + mine.join(' | ') : ''}`);
-  } finally { await close(); }
+  section('the studio boots with the kit in Chromium', async (t) => {
+    const { open } = await import('./pw.js');
+    const { page, errors, close } = await open('/app/');
+    try {
+      await page.waitForFunction(() => window.overdub && window.overdub.store, null, { timeout: 30000 });
+      const mine = errors.filter((e) => /drumroom|builtin/.test(e));
+      t.ok(!mine.length, `no page errors from the kit${mine.length ? ': ' + mine.join(' | ') : ''}`);
+    } finally { await close(); }
+  });
 }
-t.done();
+
+// ================================================================================================ running them
+// The CPU check runs first and alone: it holds the kit's CPU time to Gobo Kit's in this process, and nothing else may
+// run beside it. Then the renders in three worker threads (pure CPU, each section as it was) and Chromium, at once. Then,
+// with those gone, the device checks, three child processes at a time: checkDevice's cpu figure is wall clock, held to
+// 25% of real time, and beside this suite's own render workers it read up to 41%. Each section's lines are held and said
+// in the file's order, so the suite reads as it did.
+const LANES = [['levels'], ['the low end: the room is mono under 120 Hz', 'the physics', 'no machine-gun'],
+  ['every note sounds, in its part of the spectrum', 'velocity changes the sound', 'the hi-hat', 'the overheads', 'the mic mix']];
+const later = () => { const lines = []; return { lines, ok(c, m) { lines.push(['ok', !!c, m]); return !!c; }, note(m) { lines.push(['note', null, m]); } }; };
+const runSection = async (title) => {
+  const T = later();
+  try { await SECTIONS.find((x) => x.title === title).fn(T); } catch (e) { T.err = String(e?.stack || e); }
+  return { title, lines: T.lines, err: T.err };
+};
+if (!isMainThread && workerData?.studioaLane) {
+  const done = [];
+  for (const title of workerData.studioaLane) done.push(await runSection(title));
+  parentPort.postMessage(done);
+} else {
+  const said = new Map();
+  const keep = (r) => said.set(r.title, r);
+  keep(await runSection('CPU'));
+  const inWorker = (lane) => new Promise((resolve, reject) => {
+    const w = new Worker(new URL(import.meta.url), { workerData: { studioaLane: lane } });
+    let got = null;
+    w.once('message', (m) => { got = m; });
+    w.once('error', reject);
+    w.once('exit', (code) => (got ? resolve(got) : reject(new Error(`a render worker exited (${code}) with nothing said`))));
+  });
+  const DEVICE = 'the device check (Node)';
+  const here = SECTIONS.filter((x) => !LANES.flat().includes(x.title) && x.title !== 'CPU' && x.title !== DEVICE).map((x) => runSection(x.title).then(keep));
+  await Promise.all([...LANES.map((lane) => inWorker(lane).then((rs) => rs.forEach(keep))), ...here]);
+  keep(await runSection(DEVICE));
+  for (const { title } of SECTIONS) {
+    const r = said.get(title);
+    console.log(title);
+    for (const [kind, c, m] of r.lines) if (kind === 'ok') t.ok(c, m); else t.note(m);
+    if (r.err) { t.ok(false, `${title}: ${r.err.split('\n').slice(0, 3).join(' | ')}`); }
+  }
+  t.done();
+}

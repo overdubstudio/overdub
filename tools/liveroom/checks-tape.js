@@ -12,8 +12,7 @@
 //   4. it doesn't change recording: the deck's take landed as a take does (one step by you, asset.add and its clip)
 //   5. what it costs the page while it rolls: the JS heap after a forced collection, before and after ten seconds
 // And the guitar room's TAPE stream (app/src/ui/liveroom/guitar/tape.js and its tape-*.js, talk-room.js):
-//   6. in Node: every line it says keeps the room's copy rules (checks-copy.js's never-says words, no exclamation mark,
-//      two sentences at most), and a long reply from Claude is cut to a sentence or two for the talkback
+//   6. (every line it says and a long reply from Claude: test/unit/guitar-tape.test.js)
 //   7. in the club (the door's 1, the fake guitar, the drummer standing in as the transport counted in to the fake's
 //      bar 1): the tape rolls as the room mounts; G puts the camera on the machine and the last minute up, the default
 //      selection on its bar lines; a focused end moves a bar line at a time; B turns snapping off and on (the pref
@@ -30,8 +29,9 @@
 //      talkback signed in cool ink; a click away closes the field (its words kept) and gives the room its keys back;
 //      an edit by 'claude' while the room is up is one step ⌘Z takes back
 //  11. leaving the room stops the tape it started; no console or page errors
-import { openRoom, alignCount, history, press } from './harness.js';
+import { openRoom, withMark, hearMark, alignCount, history, press } from './harness.js';
 import { session } from './fake.js';
+import { fakeCaptureRate } from '../pw.js';
 
 export const name = 'tape';
 export const pages = true;
@@ -42,24 +42,37 @@ const IGNORE = (e) => /favicon|net::ERR|Failed to load resource|AudioContext was
 const fmt = (x, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : String(x));
 
 export async function run(T, ctx) {
-  await guitarNode(T);
   if (!ctx.pages) return;
   await rolling(T, ctx);
   await guitarRoom(T, ctx);
 }
 
 async function rolling(T, ctx) {
-  // the context's rate on this machine (the output device's), so the fake needs no resampling on its way in
+  // the fake mic's rate on this machine (pw.js pins the page's context to it), so the fake needs no resampling on its way in
   const probe = await openRoom('/app/', { ready: false });
   let sr = 48000;
-  try { sr = await probe.E(async () => { const c = new AudioContext(); const r = c.sampleRate; await c.close(); return r; }); } finally { await probe.close(); }
-  const fake = session({ bpm: BPM, lead: 5, tail: 8, sr, parts: [{ kind: 'riff', riff: RIFF, bar: 1, passes: 2, seed: 21 }] });
+  try { sr = await fakeCaptureRate(probe.context, probe.base); } finally { await probe.close(); }
+  const fake = withMark(session({ bpm: BPM, lead: 5, tail: 8, sr, parts: [{ kind: 'riff', riff: RIFF, bar: 1, passes: 2, seed: 21 }] }));
   const src = fake.wav.channels[0], bar1 = fake.timeline.bar1;
   // the 16-bit samples the file holds (fake.js writeWav's rounding)
   const v16 = Int16Array.from(src, (x) => Math.round(Math.max(-1, Math.min(1, x)) * 32767));
   const room = await openRoom('/app/', { fake, name: 'tape' });
   const { errors, E } = room;
   try {
+    await hearMark(room.page);
+    // (the input as it came in, each block at its audio-clock frame, from half a second before bar 1 to nine after: what
+    // the tape is held to. Chromium's fake capture can hand the file over a 10 ms block late on a busy machine, and the
+    // input then runs that much behind the file from there on, on the tape and the deck's take alike)
+    await E((bar1) => {
+      const o = window.overdub, keep = (window.__tpIn = []);
+      const off = o.input.audio.listen((b) => {
+        const F = window.__lrFile, sr = o.input.audio.state.sr;
+        if (F?.t0 == null || !sr) return;
+        const a = Math.round((F.t0 + bar1 - 0.5) * sr), z = Math.round((F.t0 + bar1 + 9) * sr);
+        if (b.f + b.d[0].length > a && b.f < z) keep.push({ f: b.f, d: Float32Array.from(b.d[0]) });
+        if (b.f >= z) off();
+      });
+    }, bar1);
     const setup = await E(async () => {
       const app = window.overdub, { store, input } = app;
       const { createProject } = await import('/app/src/core/project.js');
@@ -98,7 +111,7 @@ async function rolling(T, ctx) {
     T.ok(took.spans[1] > took.spans[0] + 8, `it fills as the band plays: ${fmt(took.spans[0])} s on tape, then ${fmt(took.spans[1])} s`);
 
     // the fake rings out and the band rolls on: then "that was the one"
-    await E(async (until) => { const st = window.overdub.input.audio.state, c = window.overdub.engine.ctx; while ((c.currentTime - st.firstFrame / st.sr) < until) await new Promise((r) => setTimeout(r, 50)); }, bar1 + 8 + 2.5);
+    await E(async (until) => { const c = window.overdub.engine.ctx; while ((c.currentTime - window.__lrFile.t0) < until) await new Promise((r) => setTimeout(r, 50)); }, bar1 + 8 + 2.5);
     const r = await E(async () => {
       const app = window.overdub, tape = app.input.tape, { deck, h0 } = window.__tp;
       const sel = await tape.select();
@@ -117,6 +130,14 @@ async function rolling(T, ctx) {
         const q = (x) => (x < 0 ? Math.round(x * 32768) : Math.round(x * 32767));
         const cmp = (shift) => { let ok = 0, n = 0; for (let i = 0; i + off < a.length && lead + i + shift < g.data.length && i < buf.sampleRate * 8; i++) { n++; if (q(a[i + off]) === q(g.data[lead + i + shift])) ok++; } return { ok, n }; };
         same = { at: cmp(0), before: cmp(-1), after: cmp(1) };
+        // (when they don't agree: the shift that lines the take up with the grab, for the line to say)
+        if (same.at.ok !== same.at.n) {
+          let i0 = 0; while (i0 + off < a.length && Math.abs(a[i0 + off]) < 0.05) i0++;
+          for (let sh = 0; sh <= buf.sampleRate && same.shift == null; sh++) for (const x of sh ? [sh, -sh] : [0]) {
+            let k = 0; while (k < 128 && lead + i0 + k + x >= 0 && q(a[i0 + off + k]) === q(g.data[lead + i0 + k + x])) k++;
+            if (k === 128) { same.shift = x; break; }
+          }
+        }
       }
       // the grab's samples as 16 bits, for Node to hold against the file
       let b64 = null;
@@ -127,8 +148,18 @@ async function rolling(T, ctx) {
         for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
         b64 = btoa(s);
       }
-      const ff = app.input.audio.state.firstFrame;
-      return { sel, g: g && { ok: g.ok, error: g.error, asset: g.asset, frames: g.frames, place: g.place, seconds: g.seconds, peak: g.peak, lead: g.lead }, b64, hist, h0, loud, same, take, ff, inAssets: g?.ok ? !!(await app.engine.assets.get(g.asset.id)) : false };
+      // the input as it came in, as 16 bits from its first block on (up to a frame it skipped, if any)
+      const blocks = window.__tpIn.slice().sort((x, y) => x.f - y.f), inF = blocks[0]?.f ?? null;
+      let n = 0;
+      for (const b of blocks) { if (b.f !== inF + n) break; n += b.d.length; }
+      const v = new Int16Array(n);
+      n = 0;
+      for (const b of blocks) { if (b.f !== inF + n) break; for (const x of b.d) v[n++] = x < 0 ? Math.round(x * 32768) : Math.round(x * 32767); }
+      const u = new Uint8Array(v.buffer); let s = '';
+      for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+      const input = { f: inF, b64: btoa(s) };
+      const f0 = Math.round(window.__lrFile.t0 * app.input.audio.state.sr);
+      return { sel, g: g && { ok: g.ok, error: g.error, asset: g.asset, frames: g.frames, place: g.place, seconds: g.seconds, peak: g.peak, lead: g.lead }, b64, hist, h0, loud, same, take, f0, input, inAssets: g?.ok ? !!(await app.engine.assets.get(g.asset.id)) : false };
     });
     const sel = r.sel;
     T.ok(sel && sel.snapped && sel.beats?.from === 0 && sel.beats?.to === 16 && sel.bars === 4 && sel.bar === 1,
@@ -136,9 +167,10 @@ async function rolling(T, ctx) {
     T.ok(r.loud > 0 && Math.abs(20 * Math.log10(r.loud) + 12) < 0.6, `its waveform peaks where the riff does: ${fmt(20 * Math.log10(r.loud), 2)} dBFS (the fake: −12)`);
     if (!r.g?.ok) { T.ok(false, `grab: ${r.g?.error || 'no selection'}`); return; }
 
-    // the grab against the file: where in the file its first sample is (around firstFrame's reckoning), then every sample
+    // the grab against the file: where in the file its first sample is (around where the mark put the file's start), then
+    // every sample
     const got = new Int16Array(Uint8Array.from(Buffer.from(r.b64, 'base64')).buffer);
-    const guess = r.g.frames.from - r.ff;
+    const guess = r.g.frames.from - r.f0;
     let off = null;
     for (let d = 0; d <= 4096 && off == null; d++) {
       for (const s of d ? [guess + d, guess - d] : [guess]) {
@@ -150,14 +182,32 @@ async function rolling(T, ctx) {
     }
     let bad = -1;
     if (off != null) { bad = 0; for (let i = 0; i < got.length; i++) if (got[i] !== v16[off + i]) bad++; }
-    T.ok(off != null && bad === 0, `grab: the asset's ${got.length} samples are the fake's, every one (${off == null ? 'not found in the file' : `${bad} differ`}), ${fmt(r.g.seconds, 3)} s at ${r.g.asset.sr} Hz, peaking at ${fmt(r.g.peak, 2)} dBFS`);
-    const lineErr = off == null ? null : r.g.frames.at - r.g.frames.from + off - Math.round(bar1 * sr);
-    // (the band was counted in by firstFrame, which reckons the fake capture's start a few ms either way: the deck's
-    // take, next, is off by the same, so this is the count's lining up with the file, not the tape's with the band)
-    T.ok(lineErr != null && Math.abs(lineErr) <= Math.round(0.05 * sr), `its line is the fake's bar 1 to ${lineErr} samples (${fmt((lineErr / sr) * 1000, 1)} ms: where firstFrame puts the fake capture's start; within 50 ms)`);
+    // the grab against the input as it came in, frame for frame: the tape holds what the input gave it at each frame
+    const inp = new Int16Array(Uint8Array.from(Buffer.from(r.input.b64, 'base64')).buffer), at0 = r.g.frames.from - r.input.f;
+    let badIn = 0;
+    for (let i = 0; i < got.length; i++) if (at0 + i < 0 || at0 + i >= inp.length || got[i] !== inp[at0 + i]) badIn++;
+    T.ok(off != null && badIn === 0, `grab: the asset's ${got.length} samples are the fake's, every one, at the frames the input gave them (${off == null ? 'not found in the file' : `${badIn} differ${bad ? `; ${bad} from the file, the input a block late` : ''}`}), ${fmt(r.g.seconds, 3)} s at ${r.g.asset.sr} Hz, peaking at ${fmt(r.g.peak, 2)} dBFS`);
+    // the line against the file where the input had it at bar 1: how much later on the audio clock the file came in there
+    // than the mark (4 s before it) said, found by the input's samples from 10 ms on (the riff's first note in them)
+    let late = null;
+    {
+      const k0 = Math.round((r.f0 + (bar1 + 0.01) * sr) - r.input.f), want = k0 + r.input.f - r.f0;
+      for (let d = 0; k0 >= 0 && k0 + 512 <= inp.length && d <= 4096 && late == null; d++) {
+        for (const s0 of d ? [want + d, want - d] : [want]) {
+          if (s0 < 0 || s0 + 512 > v16.length) continue;
+          let k = 0;
+          while (k < 512 && inp[k0 + k] === v16[s0 + k]) k++;
+          if (k === 512) { late = want - s0; break; }
+        }
+      }
+    }
+    const lineErr = off == null || late == null ? null : r.g.frames.at - r.g.frames.from + off - Math.round(bar1 * sr) + late;
+    // (the band was counted in to the file as the mark lined it up, harness.js alignCount: the tape's line is the band's
+    // bar 1, so this holds that lining up and the tape's frames to the band's clock at once)
+    T.ok(lineErr != null && Math.abs(lineErr) <= 0.0005 * sr, `its line is the fake's bar 1 to ${lineErr} samples (${fmt((lineErr / sr) * 1000, 2)} ms, the file lined up by its mark${late ? `, and the input ${fmt((late / sr) * 1000, 2)} ms behind it by bar 1` : ''}; within 0.5 ms)`);
     const sm = r.same;
     T.ok(sm && sm.at.n > sr * 4 && sm.at.ok === sm.at.n && sm.before.ok < sm.before.n * 0.5 && sm.after.ok < sm.after.n * 0.5,
-      `and the deck's: the take's first sample (beat ${r.take?.start}, offset ${r.take?.offset}) is the grab's at its line, and they agree for ${sm?.at.ok} of ${sm?.at.n} samples (a sample either way: ${sm?.before.ok}, ${sm?.after.ok})`);
+      `and the deck's: the take's first sample (beat ${r.take?.start}, offset ${r.take?.offset}) is the grab's at its line, and they agree for ${sm?.at.ok} of ${sm?.at.n} samples (a sample either way: ${sm?.before.ok}, ${sm?.after.ok})${sm && sm.at.ok !== sm.at.n ? `; the take lines up with the grab ${sm.shift == null ? 'nowhere within a second' : `${sm.shift} samples on`}` : ''}`);
     const p = r.g.place;
     T.ok(p && p.from === 0 && p.to === 16 && p.beats === 16 && p.bars === 4 && p.bpm === 120 && Math.abs(p.start + 0.06) < 0.002 && Math.abs(p.length - 16.06) < 0.002 && r.g.lead === Math.round(0.03 * sr) / sr,
       `its place: beats ${p?.from}–${p?.to} (${p?.bars} bars at ${p?.bpm}), the first sample at beat ${fmt(p?.start, 4)} (the 30 ms lead), ${fmt(p?.length, 4)} beats long`);
@@ -185,34 +235,13 @@ async function rolling(T, ctx) {
 }
 
 /* ============================================================================================ the guitar room's tape stream */
-async function guitarNode(T) {
-  const { TAPE_LINES } = await import('../../app/src/ui/liveroom/guitar/tape-lines.js');
-  const { breaks } = await import('./checks-copy.js');
-  const vars = { a: 30, b: 33, s: 7.3, name: 'Riff 4', n: 4, tempo: 132, tuning: 'Drop C', bar: 33, what: 'Bars 30–33', names: ['Claude Code'], why: 'the key on the server was turned down' };
-  const bad = [];
-  for (const [id, fn] of Object.entries(TAPE_LINES)) {
-    for (const v of [vars, { ...vars, n: 1, tuning: '', names: [] }]) {
-      let t;
-      try { t = String(fn(v)); } catch (e) { bad.push(`${id}: throws (${e?.message || e})`); break; }
-      for (const x of breaks(`tape.${id}`, t)) bad.push(`${id}: ${x.why}`);
-    }
-  }
-  T.ok(!bad.length, `the tape stream's ${Object.keys(TAPE_LINES).length} lines keep the room's copy rules${bad.length ? ': ' + bad.join('; ') : ''}`);
-  const { shorten } = await import('../../app/src/ui/liveroom/guitar/talk-room.js').catch(() => ({ shorten: null }));
-  if (shorten) {
-    const long = 'The drummer’s on **Double-kick gallop** now, at 132. A d-beat wants 160 or more: say if you want the tempo up. ⌘Z puts the old beat back. ' + 'More words here. '.repeat(30);
-    const s = shorten(long);
-    T.ok(s.length <= 280 && s.startsWith('The drummer’s on Double-kick gallop now') && !/\*/.test(s), `a long reply from Claude is a sentence or two in the talkback (${s.length} characters: "${s.slice(0, 60)}…")`);
-  }
-}
-
 async function guitarRoom(T, ctx) {
   const BPM = 120;
   const probe = await openRoom('/app/', { ready: false });
   let sr = 48000;
-  try { sr = await probe.E(async () => { const c = new AudioContext(); const r = c.sampleRate; await c.close(); return r; }); } finally { await probe.close(); }
+  try { sr = await fakeCaptureRate(probe.context, probe.base); } finally { await probe.close(); }
   // (three passes of the riff from bar 1, then the band rolls on)
-  const fake = session({ bpm: BPM, lead: 5, tail: 8, sr, parts: [{ kind: 'riff', riff: RIFF, bar: 1, passes: 3, seed: 21 }] });
+  const fake = withMark(session({ bpm: BPM, lead: 5, tail: 8, sr, parts: [{ kind: 'riff', riff: RIFF, bar: 1, passes: 3, seed: 21 }] }));
   const room = await openRoom('/app/?room', { fake, name: 'gr-tape' });
   const { page, E, errors } = room;
   const shot = (n) => page.screenshot({ path: `${ctx.out}/gr-tape-${n}.png` });
@@ -223,6 +252,7 @@ async function guitarRoom(T, ctx) {
     await wait(300);
     await press(page, 'Digit1');
     await page.waitForFunction(() => window.overdub.ui.state.liveRoom.screen === 'guitar', null, { timeout: 15000 }).catch(() => {});
+    await hearMark(page);
     const m = await E(async () => {
       const o = window.overdub, R = document.querySelector('.gr')?.__gr;
       const rollingAtMount = !!o.input.tape.state.rolling;
@@ -240,7 +270,7 @@ async function guitarRoom(T, ctx) {
     const al = await alignCount(page, { bar1: fake.timeline.bar1, beats: 4, bpm: BPM });
     if (!al.ok) { T.ok(false, `the count lined up with the fake: ${al.error}`); return; }
     await E(async ({ at }) => { const o = window.overdub; await o.engine.start(); o.engine.play(-4, { at }); }, { at: al.at });
-    await E(async (until) => { const st = window.overdub.input.audio.state, c = window.overdub.engine.ctx; while ((c.currentTime - st.firstFrame / st.sr) < until) await new Promise((r) => setTimeout(r, 50)); }, fake.timeline.bar1 + 12 + 2.5);
+    await E(async (until) => { const c = window.overdub.engine.ctx; while ((c.currentTime - window.__lrFile.t0) < until) await new Promise((r) => setTimeout(r, 50)); }, fake.timeline.bar1 + 12 + 2.5);
 
     // G: that was the one
     await press(page, 'KeyG');

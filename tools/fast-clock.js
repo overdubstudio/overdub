@@ -64,6 +64,9 @@ function install({ rate, fakeUrl }) {
   let loading = 0;
   const loads = (o, k) => { const f = o[k]; o[k] = function (...a) { loading++; const p = f.apply(this, a); Promise.resolve(p).catch(() => {}).finally(() => { loading--; }); return p; }; };
   loads(window, 'fetch'); loads(Response.prototype, 'arrayBuffer'); loads(Response.prototype, 'json'); loads(Response.prototype, 'text');
+  // an echo from the audio thread: once it's back, everything that thread sent before it (captured blocks, meters, the
+  // kernels' words) has been heard. Without it a busy machine lets time run on ahead of them, and a take ends short
+  const addModule = Worklet.prototype.addModule;
   loads(BaseAudioContext.prototype, 'decodeAudioData'); loads(Worklet.prototype, 'addModule');
   // (and so does a kernel compiling in the worklet, until its first word back: the app gives a device 8 s to build)
   const RealNode = window.AudioWorkletNode;
@@ -130,6 +133,13 @@ function install({ rate, fakeUrl }) {
     const suspend = RealOAC.prototype.suspend;
     const adv = S.advance; S.advance = () => { const own1 = Object.getOwnPropertyDescriptor(c, 'suspend'); delete c.suspend; try { return adv(); } finally { Object.defineProperty(c, 'suspend', own1); } };
     void suspend;
+    const heard = [];
+    S.echo = () => {};
+    addModule.call(c.audioWorklet, '/tools/test-worklets.js').then(() => {
+      const n = S.echoNode = new RealNode(c, 'fast-clock-echo', { numberOfInputs: 0 });
+      n.port.onmessage = () => heard.shift()?.();
+      S.echo = () => (S.state === 'closed' ? null : new Promise((r) => { heard.push(r); n.port.postMessage(0); }));
+    }, (e) => console.error('fast-clock: no echo from the audio thread', e));
     ctxs.add(S);
     queueMicrotask(run);
     return c;
@@ -165,7 +175,7 @@ function install({ rate, fakeUrl }) {
     v += STEP / 48;
     log.push([realNow(), v]);
     const p0 = realNow();
-    await Promise.all([...ctxs].map((S) => S.advance()));
+    await Promise.all([...ctxs].map(async (S) => { const p = S.advance(); if (p) { await p; const e0 = realNow(); await S.echo(); T.echoMax = Math.max(T.echoMax, realNow() - e0); } }));
     const p1 = realNow(); T.audio += p1 - p0;
     await turn();
     const due = [...timers.values()].filter((t) => t.at <= v).sort((a, b) => a.at - b.at || a.id - b.id);
@@ -180,7 +190,7 @@ function install({ rate, fakeUrl }) {
     T.frames += realNow() - p2; T.steps++;
     if (loading || booting) { const left = STEP / 48 - (realNow() - r0); if (left > 1) await new Promise((r) => rSet(r, left)); }
   }
-  const T = { audio: 0, timers: 0, frames: 0, steps: 0 };
+  const T = { echoMax: 0, audio: 0, timers: 0, frames: 0, steps: 0 };
   let stepping = null;
   async function pump() {
     if (pumping) return;

@@ -5,7 +5,7 @@
 // mix, mixkit-params.js the knobs. docs/DEVICES.md "The mixed kits" is what it does.
 import { defineDevice } from '../registry.js';
 import { mixKitKernel } from './mixkit.js';
-import { mixParams, MIX_EQ, MIX_PRESETS } from './mixkit-params.js';
+import { mixParams, MIX_EQ, mixPresets } from './mixkit-params.js';
 
 // The kit this device plays: the SHA-256 of app/kits/<hex>.odk, built by tools/fetch-kits.js. A different kit is a new
 // hash (and a new golden scene); songs carry only this.
@@ -53,7 +53,7 @@ export default defineDevice({
   data: { kit: REDLIGHT_HASH },
   light: { kit: REDLIGHT_LIGHT_HASH },
   params: mixParams({ kick: 'the microphone behind the kick', beater: 'the microphone in front of the kick', room: 'the pair further back in the room, arriving about 8 ms later' }),
-  presets: MIX_PRESETS,
+  presets: mixPresets({ 'Dry and tight': 2.2, 'Big rock room': -1.5, 'Warm and vintage': -2.3, Gated: -0.2, Crunch: -3.3, 'Small club': 1.3, 'Bare microphones': 0.5 }),
   look: { color: '#6b2a1e', ink: '#f4e6cf', shape: 'wide', finish: 'wood', knob: 'cream', label: 'plate', led: '#ff3b30' },
   tail: 6,
   kernel: mixKitKernel({

@@ -34,7 +34,8 @@ deploy/deploy.sh --next [REF]        # ships a committed ref to the preview, nex
 ```
 
 The browser checks use `tools/pw.js` (playwright-core + a cached Chromium; override with `PLAYWRIGHT_CORE`,
-`CHROMIUM`, `HEADED=1`). Each opens the studio on its own server on a free port, so they can run in parallel.
+`CHROMIUM`, `HEADED=1`), and none of them can make a sound: `tools/quiet.js` mutes every launch, in every engine, so a
+script that opens a browser imports `pw.js` or `quiet.js`. Each opens the studio on its own server on a free port, so they can run in parallel.
 
 ## Rules
 

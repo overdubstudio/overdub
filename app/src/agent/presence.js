@@ -195,9 +195,11 @@ export function installPresence(app) {
 
   /* ---------------------------------------------------------------- the floating pill (agent pane closed) */
   css('presence', PRESENCE_CSS);
-  const pill = h('button.ew-presence-pill', { type: 'button', hidden: true, title: 'Open the agent pane (A)', onclick: () => { ui.setOpen?.('right', true); ui.show?.('agent'); } });
-  document.body.append(pill);
+  // (no page, no pill: the agent's tools run in Node on this module too, test/unit/helpers/headless.js)
+  const pill = typeof document === 'undefined' ? null : h('button.ew-presence-pill', { type: 'button', hidden: true, title: 'Open the agent pane (A)', onclick: () => { ui.setOpen?.('right', true); ui.show?.('agent'); } });
+  if (pill) document.body.append(pill);
   function renderPill() {
+    if (!pill) return;
     const open = ui.isOpen ? ui.isOpen('right') : true;
     const live = [...statuses.entries()].filter(([, s]) => Date.now() - s.at < 60000);
     if (open || !live.length) { pill.hidden = true; return; }

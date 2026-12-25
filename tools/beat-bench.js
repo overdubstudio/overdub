@@ -139,9 +139,10 @@ export function passes(T) {
   };
 }
 
-export function runBench({ n = 16, seed = 1, on = null } = {}) {
+// only: some of the set's songs, by number (the unit test's few); on(row, song): after each
+export function runBench({ n = 16, seed = 1, only = null, on = null } = {}) {
   const rows = [];
-  for (let i = 0; i < n; i++) {
+  for (const i of only || Array.from({ length: n }, (_, k) => k)) {
     const spec = benchSpec(i, { seed });
     const song = fakeSong(spec);
     const t0 = performance.now();
@@ -149,7 +150,7 @@ export function runBench({ n = 16, seed = 1, on = null } = {}) {
     const ms = performance.now() - t0;
     const row = { i, spec, ms, dur: song.mix.length / song.sr, s: scoreSong(res, song.truth), res, truth: song.truth };
     rows.push(row);
-    if (on) on(row);
+    if (on) on(row, song);
   }
   return { rows, totals: totals(rows) };
 }

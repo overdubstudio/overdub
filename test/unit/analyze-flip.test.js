@@ -17,10 +17,33 @@ import { keyOf } from '../../app/src/audio/measure.js';
 const ok = (cond, msg) => assert.ok(cond, msg);
 const T = { note() {} };
 
+// The songs of the bench's 16 heard here, about nine minutes of audio: 1 live after a free intro, 2 the slow end (74 BPM,
+// two chords a bar), 3 a steady waltz, 4 the quick end (148), 8 a waltz with a pickup, speeding up. All three sample
+// rates, four of them tuned off A440. FLIP_ALL=1 (or node tools/beat-bench.js) hears all 16: run it after changing
+// the analyser on purpose.
+const HEARD = process.env.FLIP_ALL ? null : [1, 2, 3, 4, 8];
+let song, res; // song 1 and what the analysis made of it, looked at closely below
+const SMALL = fakeSong({
+  seed: 7,
+  bpm: 120,
+  form: [
+    ['Verse', 4],
+    ['Chorus', 4],
+  ],
+  sr: 22050,
+});
+
 /* ------------------------------------------------------------------ the bench (R18) */
 test('the bench (R18)', () => {
   const t0 = performance.now();
-  const { rows, totals: B } = runBench({ n: 16, seed: 1 });
+  const { rows, totals: B } = runBench({
+    n: 16,
+    seed: 1,
+    only: HEARD,
+    on: (row, x) => {
+      if (row.i === 1) [song, res] = [x, row.res];
+    },
+  });
   const P = passes(B);
   const pct = (x) => (100 * x).toFixed(1) + '%';
   ok(P.beatF, `beats: F-measure ${B.beatF.toFixed(3)} over ${B.songs} songs (gate ${GATES.beatF})`);
@@ -33,11 +56,10 @@ test('the bench (R18)', () => {
   ok(
     rows.some((r) => r.spec.bpb === 3) &&
       rows.some((r) => r.spec.freeIntro) &&
-      rows.some((r) => r.spec.drift === 'live') &&
-      rows.some((r) => r.spec.drift === 'ramp') &&
+      ['steady', 'live', 'ramp'].every((d) => rows.some((r) => r.spec.drift === d)) &&
       Math.min(...rows.map((r) => r.spec.bpm)) <= 75 &&
       Math.max(...rows.map((r) => r.spec.bpm)) >= 145,
-    'the bench covers 3/4 and 4/4, free intros, steady, live and ramping tempos, 70..150 BPM',
+    'the songs heard cover 3/4 and 4/4, free intros, steady, live and ramping tempos, 70..150 BPM',
   );
   T.note(
     `bench: ${(B.msPerMin / 1000).toFixed(2)} s an audio minute in Node; ${((performance.now() - t0) / 1000).toFixed(1)} s for the set`,
@@ -45,7 +67,7 @@ test('the bench (R18)', () => {
   const tuned = rows.filter((r) => r.spec.tuning);
   const tErr = tuned.map((r) => Math.abs(r.res.tuning - r.spec.tuning));
   ok(
-    tuned.length >= 6 && Math.max(...tErr) <= 5,
+    tuned.length >= 4 && Math.max(...tErr) <= 5,
     `tuning: the band's offset from A440 read within 5 cents on ${tuned.length} songs tuned off it (worst ${Math.max(...tErr)} c)`,
   );
   const keyRight = rows.filter(
@@ -61,13 +83,11 @@ test('the bench (R18)', () => {
 
 /* ------------------------------------------------------------------ one song, closely */
 const spec = benchSpec(1); // 118 BPM, live, a 6 s free intro, tuned -15 cents
-const song = fakeSong(spec);
-const res = analyze({ sr: song.sr, mix: song.mix });
-const resJson = JSON.stringify(res);
 test('one song, closely', () => {
+  const twice = [0, 1].map(() => JSON.stringify(analyze({ sr: SMALL.sr, mix: SMALL.mix })));
   ok(
-    JSON.stringify(analyze({ sr: song.sr, mix: song.mix })) === resJson,
-    `deterministic: the same input gives byte-identical JSON twice (${resJson.length} bytes)`,
+    twice[0] === twice[1] && JSON.parse(twice[0]).beats.length > 20,
+    `deterministic: the same input gives byte-identical JSON twice (${twice[0].length} bytes)`,
   );
   ok(
     res.version === ANALYZER_VERSION && res.input === 'mix' && !res.lowConfidence,
@@ -152,7 +172,7 @@ test('the input order (R11)', () => {
     rd.input === 'drums' && Math.abs(rd.tempo / res.tempo - 1) < 0.01 && scoreSong(rd, song.truth).downbeat,
     `from the stems: the drum stem's grid agrees with the mix's (${rd.tempo} against ${res.tempo})`,
   );
-  const rv = analyze({ sr: song.sr, stems: { vocals: st.vocals } });
+  const rv = analyze({ sr: SMALL.sr, stems: { vocals: SMALL.stems.vocals } });
   ok(
     rv.lowConfidence && !rv.sure && rv.why.includes('the vocal alone'),
     `from the vocal alone: low confidence, the readings shown (${rv.why.join(', ')})`,
@@ -385,16 +405,8 @@ test('keyOf: the default unchanged, Temperley added', () => {
 test('the cache and a cancel (R12)', async () => {
   const cache = createAnalysisCache();
   ok((await cache.mode()) === 'memory', 'no IndexedDB (Node): the cache lives in memory');
-  const small = fakeSong({
-    seed: 7,
-    bpm: 120,
-    form: [
-      ['Verse', 4],
-      ['Chorus', 4],
-    ],
-    sr: 22050,
-  });
-  const input = { sr: small.sr, mix: small.mix };
+  const small = SMALL,
+    input = { sr: small.sr, mix: small.mix };
   const a = await analyzeAudio(input, { cache, worker: false });
   const b = await analyzeAudio(input, { cache, worker: false });
   ok(

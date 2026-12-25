@@ -3,7 +3,7 @@
 // baseline scores under 0.5, the near misses (oracles/near-misses/) score under 0.5, a run replayed from an MCP
 // tool-call log scores what its ops score, and every score comes out the same twice: fresh renders, fresh random ids.
 // The sandbox checks (Node --permission child processes: run.js and render.js reading only what they need) stay in
-// tools/bench-test.js. The oracles' scores are in bench-oracles-1..4.test.js (test/unit/_bench.js says why).
+// tools/bench-test.js. BENCH_ALL=1 scores every task.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,11 +13,20 @@ import {
   listTasks,
   startSong,
   applyOps,
+  scoreTask,
   transactionsOf,
   CHECK_KINDS,
   HERE,
 } from '../../tools/bench/score.js';
-import { T, read, run, SHARDS, shardOf } from './_bench.js';
+import { T } from './_t.js';
+
+const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const run = (task, input, opts) => {
+  const start = startSong(task);
+  const r = applyOps(start, input);
+  if (!r.ok) return { error: r.error };
+  return scoreTask(task, r.song, { start, ...opts });
+};
 
 const ids = listTasks();
 test('the tasks are well formed', () => {
@@ -89,22 +98,54 @@ test('an MCP run, replayed', () => {
     `ops that fail are reported, not scored (${bad.error?.slice(0, 60)}…)`,
   );
 });
-test('every task has a file that scores it', () => {
-  const files = fs.readdirSync(import.meta.dirname).filter((f) => /^bench-oracles-\d+\.test\.js$/.test(f));
-  const want = Array.from({ length: SHARDS }, (_, i) => `bench-oracles-${i + 1}.test.js`);
-  T.ok(
-    JSON.stringify(files.sort()) === JSON.stringify(want),
-    `the oracles' files are ${want.join(', ')} (found ${files.join(', ')})`,
-  );
-  for (const f of want) {
-    const n = +f.match(/\d+/)[0];
+// Every score is a render of the task's song, so an everyday run scores the tasks in QUICK (each family, every kind of
+// check but the whole mix's loudness and width), and BENCH_ALL=1 scores all of them: run that after changing the scorer,
+// a task, an oracle or a device the bench songs play.
+const QUICK = [
+  'device-decaying-instrument',
+  'device-dotted-echo',
+  'device-rumble-filter',
+  'edit-quantize-swing',
+  'mix-bass-under-kick',
+  'write-bassline',
+  'write-harmonize-hook',
+];
+const scored = process.env.BENCH_ALL ? ids : QUICK;
+const oracleOf = (id) => read(path.join(HERE, 'oracles', `${id}.json`));
+const strip = (s) => JSON.stringify({ ...s, checks: s.checks.map(({ label, ...c }) => c) });
+const first = {};
+test('oracles, baselines, near misses', () => {
+  for (const id of scored) {
+    const task = loadTask(id);
+    const oracle = run(task, oracleOf(id));
+    const base = run(task, []);
+    first[id] = oracle;
     T.ok(
-      fs.readFileSync(path.join(import.meta.dirname, f), 'utf8').includes(`oracleTests(${n - 1})`),
-      `${f} scores shard ${n}`,
+      !oracle.error && oracle.score >= 0.9,
+      `${id}: the oracle scores ${oracle.error ? `nothing (${oracle.error})` : oracle.score.toFixed(3)} (≥ 0.9)`,
     );
+    T.ok(!base.error && base.score < 0.5, `${id}: doing nothing scores ${base.score?.toFixed(3)} (< 0.5)`);
   }
-  T.ok(
-    ids.every((id) => shardOf(id, ids) >= 0 && shardOf(id, ids) < SHARDS),
-    `each of the ${ids.length} tasks falls to one of them`,
-  );
+  const nearDir = path.join(HERE, 'oracles', 'near-misses');
+  for (const f of fs.readdirSync(nearDir).filter((x) => x.endsWith('.json'))) {
+    const near = read(path.join(nearDir, f));
+    if (!scored.includes(near.task)) continue;
+    const s = run(loadTask(near.task), near);
+    T.ok(!s.error && s.score < 0.5, `near miss ${f}: ${s.score?.toFixed(3)} (< 0.5): ${near.why}`);
+  }
+});
+test("every oracle's ops apply, and what it wrote scores full marks on every check read off the notes", () => {
+  const RENDERED = /^(measure|key|echoTime|echoLevel|dryKept|decayTime|decayPeak|toneGain)$/;
+  for (const id of ids) {
+    const task = loadTask(id);
+    const s = run({ ...task, checks: task.checks.filter((c) => !RENDERED.test(c.kind)) }, oracleOf(id));
+    const short = s.error || s.checks.filter((c) => c.score < 1).map((c) => `${c.id} ${c.value}`);
+    T.ok(!short.length, `${id}: ${short}`);
+  }
+});
+test('determinism', () => {
+  // (fresh renders and fresh random ids; the mixes and the longer songs under BENCH_ALL)
+  const twice = process.env.BENCH_ALL ? ids : [...QUICK.slice(0, 4), 'write-bassline'];
+  const differ = twice.filter((id) => strip(run(loadTask(id), oracleOf(id), { cache: false })) !== strip(first[id]));
+  T.ok(!differ.length, `every oracle scores the same twice, check by check; differ: ${differ.join(', ')}`);
 });

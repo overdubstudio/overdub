@@ -357,7 +357,12 @@ test('into ops: one dispatch adds the band, one undo takes it back', () => {
       JSON.stringify(pr.tracks[0]) === JSON.stringify(JSON.parse(before)[0]),
       `${style}: the seed track and its notes are untouched`,
     );
-    if (style === 'pop' || style === 'lofi' || style === 'ballad') {
+    // (one style rendered; every style's table puts each part at least 2 LU under the seed)
+    T.ok(
+      Object.values(STYLES[style].level).every((v) => v <= -2),
+      `${style}: every part is set under the seed`,
+    );
+    if (style === 'pop') {
       const L = Object.fromEntries(
         pr.tracks.map((x) => [x.name, measure(renderSong(pr, { tracks: [x.id], from: 0, to: 16, tail: 0.3 })).lufs]),
       );

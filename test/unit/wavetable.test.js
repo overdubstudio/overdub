@@ -170,18 +170,20 @@ test('the tables: one source, band limits, the AKWF bank, the closed-form spectr
     let worst = 0,
       phase = 0,
       onFrame = 0;
+    const CN = Float64Array.from({ length: n }, (_, j) => Math.cos((2 * Math.PI * j) / n)),
+      SN = Float64Array.from({ length: n }, (_, j) => Math.sin((2 * Math.PI * j) / n));
     for (let w = 0; w < W; w++) {
       const x = new Float64Array(n);
       for (let i = 0; i < n; i++) x[i] = pcm.readInt16LE(2 * (w * n + i)) / 32768;
       const mag = new Float64Array(n / 2);
-      let e = 0;
+      let e = 0; // (cos and sin of 2 pi k i / n, looked up by k i mod n)
       for (let k = 1; k < n / 2; k++) {
         let c = 0,
           q = 0;
         for (let i = 0; i < n; i++) {
-          const th = (2 * Math.PI * k * i) / n;
-          c += x[i] * Math.cos(th);
-          q += x[i] * Math.sin(th);
+          const j = (k * i) % n;
+          c += x[i] * CN[j];
+          q += x[i] * SN[j];
         }
         mag[k] = (2 * Math.hypot(c, q)) / n;
         e += mag[k] ** 2 / 2;
@@ -212,15 +214,19 @@ test('the tables: one source, band limits, the AKWF bank, the closed-form spectr
     );
   }
   // the closed-form spectra against the waves themselves (a DFT of the naive wave at 2^16 points)
-  const brute = (fn, K = 40, N = 1 << 16) => {
+  const N = 1 << 16,
+    CB = Float64Array.from({ length: 2 * N }, (_, j) => Math.cos((Math.PI * j) / N)),
+    SB = Float64Array.from({ length: 2 * N }, (_, j) => Math.sin((Math.PI * j) / N));
+  const brute = (fn, K = 40) => {
     const a = new Float64Array(K + 1),
       b = new Float64Array(K + 1);
     for (let i = 0; i < N; i++) {
       const x = (i + 0.5) / N,
         v = fn(x);
       for (let k = 1; k <= K; k++) {
-        a[k] += (2 * v * Math.sin(2 * Math.PI * k * x)) / N;
-        b[k] += (2 * v * Math.cos(2 * Math.PI * k * x)) / N;
+        const j = (k * (2 * i + 1)) & (2 * N - 1); // (2 pi k x)
+        a[k] += (2 * v * SB[j]) / N;
+        b[k] += (2 * v * CB[j]) / N;
       }
     }
     return { a, b };

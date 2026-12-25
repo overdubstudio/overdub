@@ -11,7 +11,7 @@ import { REAL_TIME, mayRetry } from '../../tools/suite-status.js';
 
 const TOOLS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'tools');
 
-function runAll(suites) {
+function runAll(suites, args = []) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-all-'));
   const tools = path.join(dir, 'tools');
   fs.mkdirSync(tools);
@@ -19,12 +19,22 @@ function runAll(suites) {
     fs.copyFileSync(path.join(TOOLS, f), path.join(tools, f));
   fs.writeFileSync(path.join(tools, 'fetch-kits.js'), '');
   for (const [name, code] of Object.entries(suites)) fs.writeFileSync(path.join(tools, name), code);
-  const r = spawnSync(process.execPath, [path.join(tools, 'run-all.js')], { cwd: dir, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [path.join(tools, 'run-all.js'), ...args], { cwd: dir, encoding: 'utf8' });
   fs.rmSync(dir, { recursive: true, force: true });
   return r;
 }
 
 const OK = "console.log('  ok fine');";
+
+test('a name that picks no suite fails the run: a typo is not a pass', () => {
+  const suites = { 'one-test.js': OK, 'two-test.js': OK };
+  assert.equal(runAll(suites, ['one-test.js']).status, 0);
+  for (const args of [['oen-test.js'], ['one', 'tow']]) {
+    const r = runAll(suites, args);
+    assert.equal(r.status, 1, args.join(' '));
+    assert.match(r.stdout, /no suite is called/);
+  }
+});
 // fails its first run and passes its second: a marker file beside the suite says which this is
 const ONCE = `import fs from 'node:fs';
 const seen = new URL('./seen', import.meta.url);

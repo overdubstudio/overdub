@@ -38,6 +38,12 @@ const only = changed || dueOnly ? [] : args;
 const git = (...a) => spawnSync('git', a, { cwd: ROOT, encoding: 'utf8' });
 const every = fs.readdirSync(HERE).filter((f) => /-test\.js$/.test(f)).sort();
 let tests = every.filter((f) => !only.length || only.some((w) => (/-test\.js$/.test(w) ? f === w : f.includes(w))));
+// a name that picks nothing is a typo, not a pass
+const unknown = only.filter((w) => !every.some((f) => (/-test\.js$/.test(w) ? f === w : f.includes(w))));
+if (unknown.length) {
+  console.log(`no suite is called ${unknown.map((w) => `"${w}"`).join(' or ')} (tools/*-test.js)`);
+  process.exit(1);
+}
 // --changed: the suites this change can reach, each with why; git that can't say runs them all
 if (changed) {
   const base = args[1] && !args[1].startsWith('-') ? args[1] : 'origin/main';

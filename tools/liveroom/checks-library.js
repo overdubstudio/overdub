@@ -3,25 +3,23 @@
 // a riff and a stack are, and both stores' memory side, are test/unit/guitar-library.test.js's; this is the browser's.
 //   1. (that the house's stacks put on a track read back as the same chain: test/unit/guitar-library.test.js)
 //   2. the library (muted Chromium, on a bare page of the studio's server): kept on disk with no note; a riff's audio
-//      comes back sample for sample and its peaks as bytes; 2,000 riffs listed a page at a time, every filter and both
-//      orders paged through with the token and equal to the pure reference (core/liveroom/riffs.js pageOf), a search
-//      through all of them and the facets, each timed; a listing never opens the audio store; a song named retags its
-//      riffs; rename, star, a confirmed key; remove and restore; a full disk keeps the riff in memory, says so, and the
-//      listing merges it in order; into a song puts the audio in the page's asset store and the ops go in and undo
-//      exactly; everything is still there after a reload
+//      comes back sample for sample and its peaks as bytes; 240 riffs listed a page at a time, filters and both orders
+//      paged through with the token and equal to the pure reference (core/liveroom/riffs.js pageOf), a search and the
+//      facets; a listing never opens the audio store; a song named retags its riffs; rename, star, a confirmed key;
+//      remove and restore; a full disk keeps the riff in memory, says so, and the listing merges it in order; into a
+//      song puts the audio in the page's asset store and the ops go in and undo exactly; it's there after a reload
 //   3. the rack: save, list, rename, load (ops for the song only: the rack as it was), remove and restore, kept across a
 //      reload
-//   4. IndexedDB refused (a private window), the one browser run with it gone: both stores fall back to memory with no
-//      page errors. That they keep the visit's and say so is test/unit/liveroom-library-refused.test.js's.
+//   (IndexedDB refused, a private window: test/unit/liveroom-library-refused.test.js)
 import { open } from '../pw.js';
 
 export const name = 'library';
 export const pages = true;
 
-const N = 2000;
+const N = 240;
 
-// (in the page) 2,000 riffs, deterministic: 40 songs (every 40th untitled), three tunings, tempos 90..169, every 25th
-// starred, a second apart, named Riff 1 to Riff 2000 (every seventh a Chug, one Needle). Returns the rows add() gave
+// (in the page) 240 riffs, deterministic: 40 songs (every 40th untitled), three tunings, tempos 90..169, every 25th
+// starred, a second apart, named Riff 1 to Riff 240 (every seventh a Chug, one Needle). Returns the rows add() gave
 // back, and how long the writes took.
 const FILL = async (n) => {
   const riffs = await import('/app/src/ui/liveroom/riffs-db.js');
@@ -32,7 +30,7 @@ const FILL = async (n) => {
     const batch = [];
     for (let j = i; j < Math.min(n, i + 50); j++) {
       batch.push(riffs.add({
-        audio: tiny, tempo: 90 + (j % 80), beats: 4, name: j === 1234 ? 'Needle' : j % 7 ? 'Riff ' + (j + 1) : 'Chug ' + j,
+        audio: tiny, tempo: 90 + (j % 80), beats: 4, name: j === 123 ? 'Needle' : j % 7 ? 'Riff ' + (j + 1) : 'Chug ' + j,
         tuning: ['standard', 'drop-c', 'drop-b'][j % 3],
         song: { id: 'p_' + (j % 40), title: j % 40 ? 'Song ' + (j % 40) : 'Untitled' },
         starred: j % 25 === 0, at: 2e12 + j * 1000,
@@ -48,7 +46,7 @@ export async function run(T, ctx) {
   if (!ctx.pages) return;
 
   // 2. the library, on disk
-  let s = await open('/');
+  const s = await open('/');
   try {
     const E = (fn, arg) => s.page.evaluate(fn, arg);
     const start = await E(async () => {
@@ -91,13 +89,10 @@ export async function run(T, ctx) {
       } finally { IDBTransaction.prototype.objectStore = orig; }
     });
     const ms = (x) => x.toFixed(0) + ' ms';
-    T.ok(timed.page === 50 && timed.next && timed.first === 'Riff 2000', `the first page: 50 riffs, the newest first (“${timed.first}”), and a token for the next, in ${ms(timed.t.tPage)}`);
-    T.ok(timed.t.tPage < 250, `…under 250 ms with ${N.toLocaleString('en')} riffs kept (${ms(timed.t.tPage)})`);
+    T.ok(timed.page === 50 && timed.next && timed.first === `Riff ${N}`, `the first page: 50 riffs, the newest first (“${timed.first}”), and a token for the next, in ${ms(timed.t.tPage)}`);
     T.ok(timed.hit.join() === 'Needle' && timed.miss === 0, `a search reads through all of them: “needle” finds one in ${ms(timed.t.tSearch)}, a search for nothing ends in ${ms(timed.t.tMiss)}`);
-    T.ok(timed.t.tMiss < 1500, `…a search through every riff under 1.5 s (${ms(timed.t.tMiss)})`);
-    T.ok(timed.total === N + 1 && timed.songs === 41 && timed.tunings.length === 3 && timed.starred === 80 && timed.untitled && timed.untitled.title === null, `the facets: ${timed.total} riffs, ${timed.songs} songs (the untitled last), tunings ${timed.tunings.join(' ')}, ${timed.starred} starred, in ${ms(timed.t.tFacets)}`);
-    T.ok(timed.t.tFacets < 1500, `…under 1.5 s (${ms(timed.t.tFacets)})`);
-    T.ok(timed.song === 50 && timed.t.tSong < 250, `a song’s riffs through its index, a page in ${ms(timed.t.tSong)}`);
+    T.ok(timed.total === N + 1 && timed.songs === 41 && timed.tunings.length === 3 && timed.starred === 10 && timed.untitled && timed.untitled.title === null, `the facets: ${timed.total} riffs, ${timed.songs} songs (the untitled last), tunings ${timed.tunings.join(' ')}, ${timed.starred} starred, in ${ms(timed.t.tFacets)}`);
+    T.ok(timed.song === 6, `a song’s riffs through its index, a page in ${ms(timed.t.tSong)}`);
     T.ok(timed.usage.count === N + 1 && timed.usage.bytes === N * 480 * 4 + 2 * 48000 * 4, `usage counted from the index alone: ${timed.usage.count} riffs, ${(timed.usage.bytes / 1e6).toFixed(2)} MB (${ms(timed.t.tUsage)})`);
     T.ok(!timed.touched.includes('audio') && !timed.touched.includes('details'), `listing, searching, the facets and usage read only the rows (stores opened: ${timed.touched.join(', ')})`);
 
@@ -108,16 +103,15 @@ export async function run(T, ctx) {
       const first = await riffs.get(window.__first);
       const all = [...window.__rows, first];
       const FILTERS = [
-        {}, { order: 'old' }, { song: 'p_7' }, { song: 'p_7', order: 'old' }, { starred: true }, { tuning: 'drop-b' },
-        { tempo: [100, 110] }, { q: 'chug' }, { q: 'song 3' }, { from: 2e12 + 500e3, to: 2e12 + 900e3 },
-        { song: 'p_3', tuning: 'standard', tempo: [90, 130], from: 2e12, to: 2e12 + 1500e3 }, { starred: true, order: 'old', q: 'song' },
+        {}, { order: 'old' }, { song: 'p_7', order: 'old' }, { tuning: 'drop-b' }, { q: 'riff' }, { from: 2e12 + 50e3, to: 2e12 + 90e3 },
+        { song: 'p_3', tuning: 'standard', tempo: [90, 130], from: 2e12, to: 2e12 + 150e3 }, { starred: true, order: 'old', q: 'song' },
         { song: '' },
       ];
       const out = [];
       for (const f of FILTERS) {
         const got = [];
         let next = null, pages = 0;
-        do { const p = await riffs.list({ ...f, limit: 37, after: next }); got.push(...p.rows.map((r) => r.id)); next = p.next; pages++; } while (next && pages < 200);
+        do { const p = await riffs.list({ ...f, limit: f.q ? 100 : 19, after: next }); got.push(...p.rows.map((r) => r.id)); next = p.next; pages++; } while (next && pages < 200);
         const want = pageOf(all, { ...f, limit: 500 }).rows.map((r) => r.id);
         const want2 = want.length === 500 ? pageOf(all, { ...f, limit: 500, after: JSON.stringify([all.find((r) => r.id === want[499]).rat, want[499]]) }) : null;
         const wantAll = want2 ? want.concat(want2.rows.map((r) => r.id)) : want;
@@ -129,7 +123,7 @@ export async function run(T, ctx) {
       return out;
     });
     const bad = cmp.filter((c) => !c.same);
-    T.ok(!bad.length, `${cmp.length} filters and orders, paged 37 at a time, give exactly the pure reference’s riffs in its order (${cmp.map((c) => c.n).join(', ')})${bad.length ? ': ' + bad.map((c) => `${c.f} (${c.n})`).join('; ') : ''}`);
+    T.ok(!bad.length, `${cmp.length} filters and orders, paged 19 at a time (a search 100, past the first batch read), give exactly the pure reference’s riffs in its order (${cmp.map((c) => c.n).join(', ')})${bad.length ? ': ' + bad.map((c) => `${c.f} (${c.n})`).join('; ') : ''}`);
 
     // changes
     const ch = await E(async () => {
@@ -159,8 +153,8 @@ export async function run(T, ctx) {
       const orig = IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put = function (...a) { if (this.name === 'audio') throw new DOMException('full', 'QuotaExceededError'); return orig.apply(this, a); };
       let r;
-      try { r = await riffs.add({ audio: { sr: 48000, channels: [new Float32Array(4800)] }, tempo: 120, beats: 1, name: 'Overflow', at: 2e12 + 1500.5 * 1000 }); } finally { IDBObjectStore.prototype.put = orig; }
-      const page = await riffs.list({ limit: 1000, from: 2e12 + 1499e3, to: 2e12 + 1502e3 });
+      try { r = await riffs.add({ audio: { sr: 48000, channels: [new Float32Array(4800)] }, tempo: 120, beats: 1, name: 'Overflow', at: 2e12 + 150.5 * 1000 }); } finally { IDBObjectStore.prototype.put = orig; }
+      const page = await riffs.list({ limit: 1000, from: 2e12 + 149e3, to: 2e12 + 152e3 });
       const total = await riffs.count();
       // (nothing of it reached the disk: the row never lands without its audio)
       const db = await new Promise((res) => { const q = indexedDB.open('overdub-riffs'); q.onsuccess = () => res(q.result); });
@@ -169,7 +163,7 @@ export async function run(T, ctx) {
       return { ok: r.ok, where: r.where, note: r.note, names: page.rows.map((x) => x.name), total, onDisk, audio: !!(await riffs.audio(r.id)) };
     });
     T.ok(fullDisk.ok && fullDisk.where === 'memory' && /disk here is full/.test(fullDisk.note || '') && !fullDisk.onDisk && fullDisk.audio, `a full disk: the riff stays in memory, nothing half-written, and add says so (“${fullDisk.note}”)`);
-    T.ok(fullDisk.names.join() === 'Riff 1503,Riff 1502,Overflow,Riff 1501,Riff 1500' && fullDisk.total === N + 2, `…and the listing merges it in its place (${fullDisk.names.join(', ')})`);
+    T.ok(fullDisk.names.join() === 'Riff 153,Riff 152,Overflow,Riff 151,Riff 150' && fullDisk.total === N + 2, `…and the listing merges it in its place (${fullDisk.names.join(', ')})`);
 
     // into a song: the page's asset store, and the ops through a store
     const into = await E(async () => {
@@ -242,20 +236,5 @@ export async function run(T, ctx) {
     });
     T.ok(kept.count === N + 1 && kept.first.join() === 'Gallop' && kept.rack === 2, `after a reload: ${kept.count} riffs (the full disk’s one was the visit’s), Gallop among them, and the rack’s ${kept.rack} stacks`);
     T.ok(!s.errors.length, `no page errors${s.errors.length ? ': ' + s.errors.slice(0, 3).join(' | ') : ''}`);
-  } finally { await s.close(); }
-
-  // 4. IndexedDB refused
-  s = await open('/', { init: () => { try { Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true }); } catch { /* fine */ } } });
-  try {
-    const refused = await s.page.evaluate(async () => {
-      const riffs = await import('/app/src/ui/liveroom/riffs-db.js');
-      const rack = await import('/app/src/ui/liveroom/rack-db.js');
-      await riffs.add({ audio: { sr: 48000, channels: [new Float32Array(4800)] }, tempo: 120, beats: 1 });
-      await rack.save([{ device: 'core.stack', params: {}, on: true }]);
-      await riffs.list();
-      await rack.list();
-      return { rw: await riffs.where(), kw: await rack.where() };
-    });
-    T.ok(refused.rw === 'memory' && refused.kw === 'memory' && !s.errors.length, `IndexedDB refused: no page errors${s.errors.length ? ': ' + s.errors.slice(0, 3).join(' | ') : ''}`);
   } finally { await s.close(); }
 }

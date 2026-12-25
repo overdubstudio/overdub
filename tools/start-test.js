@@ -882,6 +882,23 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
       await page.click('.st-status button');
       const kind = await E(page, () => window.overdub.start.kind);
       t.ok(/^The mic is blocked\./.test(m.line || '') && m.hist === 0 && m.rec === 'idle' && kind === 'keys', `Hum with the mic blocked: "${m.line}", nothing in the song (${m.hist}), and the keys are a click away (${kind})`);
+      // the free hum says it too, and what the stage answers stays up over its running count; playing on answers Leave or Stay?
+      const line = () => E(page, () => document.querySelector('.st-status')?.textContent);
+      await E(page, () => window.overdub.start.open({ kind: 'hum', free: true }));
+      await page.waitForTimeout(600);
+      const free = await line();
+      await E(page, () => window.overdub.start.open({ kind: 'keys' }));
+      await page.keyboard.press('Space');
+      await page.waitForTimeout(600);
+      const none = await line();
+      await page.keyboard.press('a', { delay: 150 });
+      await page.waitForTimeout(200);
+      await page.keyboard.press('Escape');
+      const ask = await line();
+      await page.keyboard.press('d', { delay: 150 });
+      await page.waitForTimeout(300);
+      const on = await line();
+      t.ok(/^The mic is blocked\./.test(free) && /^Nothing played yet\./.test(none) && /^Leave without/.test(ask) && on === '2 notes.', `the stage's answers stay up: "${free}" · "${none}" · "${ask}", then playing on: "${on}"`);
     } catch (e) { t.ok(false, 'the blocked mic threw: ' + (e.stack || e)); }
     finally { await o.close(); }
   }

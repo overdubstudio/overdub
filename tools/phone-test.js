@@ -808,6 +808,13 @@ async function coachPhone(pw, srvUrl, run) {
     // Play keys over it: keys to tap before the take and during it, and what they play is what goes in
     await page.locator('.cs-more', { hasText: 'Play keys over it' }).tap();
     await page.waitForSelector('.st-keys .sk-tk-k');
+    // (the line over them turns each helper off and on, and says so)
+    const snapSays = () => E(() => [...document.querySelectorAll('.st-keys .ew-snap-p')].map((b) => b.dataset.on).join());
+    const snapWas = await snapSays();
+    for (const n of [0, 1]) await page.locator('.st-keys .ew-snap-p').nth(n).tap();
+    const snapOff = [await snapSays(), await E(() => document.querySelectorAll('.st-keys .sk-tk-k').length)].join();
+    for (const n of [0, 1]) await page.locator('.st-keys .ew-snap-p').nth(n).tap();
+    T.ok(snapWas === 'true,true' && snapOff === 'false,false,13' && (await snapSays()) === snapWas, `${label}: the stage's keys show snapping and scale as they are switched (${snapWas} → ${snapOff} keys)`);
     await page.tap('.st-stage .st-hum');
     await page.waitForFunction(() => window.overdub.input.recorder.state === 'rec' && document.querySelector('.st-stage .st-done'));
     const pianoKeys = await page.$$('.st-keys .sk-tk-k');

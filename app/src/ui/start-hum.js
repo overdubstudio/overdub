@@ -60,11 +60,15 @@ export function humStage(app, ctx) {
   const { S } = ctx;
   const inp = () => app.input || null;
   let win = null;
+  // a line that answers something you did (nothing played yet, the mic is blocked) stays up over the running count
+  // (sync, eight times a second): six seconds, or until a note comes in
+  let told = null;
+  const tell = (text) => { told = { until: performance.now() + 6000, k: S.hum?.k || 0 }; ctx.say(text); };
 
   /* ---------------------------------------------------------------- the free step's source: the mic, or the keys */
   // the keys as input/hum.js is to the mic: the notes as segs, since start()
   const keysIn = (() => {
-    let notes = [], held = new Map(), offs = [], phrases = [], dockWas, tk = null;
+    let notes = [], held = new Map(), offs = [], phrases = [], dockWas, tk = null, tkOff = null;
     // (when the key went down, not when the page got to it)
     const at = () => { const ts = globalThis.event?.timeStamp, now = performance.now(); return (ts > now - 1000 && ts <= now ? ts : now) / 1000; };
     function sound() {
@@ -99,7 +103,7 @@ export function humStage(app, ctx) {
       // the strip (or a touch screen's keys) into the stage's slot: again on each redraw
       dock(el) {
         const input = inp();
-        if (touchFirst()) { tk ||= touchKeys({ input, store }); el.replaceChildren(tk.el); return; }
+        if (touchFirst()) { if (!tk) { tk = touchKeys({ input, store }); tkOff = input.on('qwerty', () => tk?.keyed()); } el.replaceChildren(tk.el); return; }
         // (typing first: it brings Sketch round to Play it, which docks the strip there)
         lendTyping();
         const was = input.qwerty.dock(el);
@@ -107,7 +111,7 @@ export function humStage(app, ctx) {
       },
       cancel() {
         const input = inp();
-        tk?.destroy(); tk = null;
+        tk?.destroy(); tk = null; tkOff?.(); tkOff = null;
         giveTyping();
         if (dockWas !== undefined) { input.qwerty.dock(dockWas); dockWas = undefined; }
         // (what was played goes to Takes, as everything played does)
@@ -145,12 +149,12 @@ export function humStage(app, ctx) {
     const H = S.hum;
     try { if (!hum.active) await hum.start({ free: true }); } catch (e) {
       H.starting = false;
-      const blocked = /allow|NotAllowed|denied/i.test(String(e && e.message));
-      ctx.say(blocked ? 'The mic is blocked. Allow it from the address bar, then press H.' : `The mic didn’t open: ${e && e.message}`);
+      if (S.step !== 'hum' || S.hum !== H) return false;
+      ctx.sayMic(/allow|NotAllowed|denied/i.test(String(e && e.message)) ? 'The mic is blocked. Allow it from the address bar and press H again, or ' : 'No mic opened. Plug one in and press H again, or ');
       return false;
     }
     if (S.step !== 'hum' || S.hum !== H) { try { hum.cancel(); } catch { /* ok */ } return false; }
-    H.starting = false; H.on = true;
+    H.starting = false; H.on = true; told = null;
     sync();
     return true;
   }
@@ -171,14 +175,14 @@ export function humStage(app, ctx) {
   async function freeDone() {
     const H = S.hum, hum = source();
     if (!H || H.mode !== 'free' || H.busy) return false;
-    if (!hum?.active) { if (!H.starting) return freeStart(); ctx.say('The mic is opening.'); return false; }
-    if (!(hum.segs() || []).length) { ctx.say(H.keys ? 'Nothing played yet. Press any lit key.' : 'Nothing heard yet. Hum a little louder, or closer to the mic.'); return false; }
+    if (!hum?.active) { if (!H.starting) return freeStart(); tell('The mic is opening.'); return false; }
+    if (!(hum.segs() || []).length) { tell(H.keys ? 'Nothing played yet. Press any lit key.' : 'Nothing heard yet. Hum a little louder, or closer to the mic.'); return false; }
     H.busy = true;
     let tk = null;
     try { tk = await hum.stop(); } catch (e) { console.error('start: hum', e); }
     H.busy = false; H.on = false;
     if (S.step !== 'hum' || S.hum !== H) return false;
-    if (!tk || !tk.segs?.length) { ctx.say('Heard nothing. Hum a little louder, or closer to the mic.'); return freeStart(); }
+    if (!tk || !tk.segs?.length) { if (await freeStart()) tell('Heard nothing. Hum a little louder, or closer to the mic.'); return false; }
     return landFree(tk);
   }
   // a hum too short for a pulse (two notes) still lands: at 100 BPM, each note an eighth or more from the first
@@ -202,7 +206,7 @@ export function humStage(app, ctx) {
     const plan = planStart(song, { notes, bpm: rd.bpm, length: rd.length, kind: keys ? 'keys' : 'hum' });
     if (blank && key) { const ps = plan.ops.find((o) => o.type === 'project.set'); if (ps) ps.patch.key = { root: key.root, scale: key.scale }; }
     const res = store.dispatch(plan.ops, { by: 'you', label: keys ? plan.label : plan.label.replace(/^your part/, 'your tune') });
-    if (!res.ok) { ctx.say(`That didn’t go in: ${res.error}`); return freeStart(); }
+    if (!res.ok) { freeStart().then((ok) => { if (ok) tell(`That didn’t go in: ${res.error}`); }); return false; }
     const track = store.get().tracks.find((t) => t.clips.some((c) => c.id === res.created.c));
     const landed = { txn: res.txn.id, track: track?.id || null, clip: res.created.c };
     const fit = Number.isFinite(rd.fit) ? rd.fit : (tk.free?.fit ?? 0);
@@ -403,8 +407,7 @@ export function humStage(app, ctx) {
     if (!H || H.mode !== 'free' || H.busy) return false;
     if (hum?.active) { H.busy = true; try { if ((hum.segs() || []).length) await hum.stop(); else hum.cancel(); } catch { /* ok */ } H.busy = false; }
     if (S.step !== 'hum' || S.hum !== H) return false;
-    await freeStart();
-    if ((S.hum?.mode === 'free')) ctx.say(`Cleared. That ${H.keys ? 'take' : 'hum'} is in Takes if you want it back.`);
+    if (await freeStart()) tell(`Cleared. That ${H.keys ? 'take' : 'hum'} is in Takes if you want it back.`);
     return true;
   }
   // over a beat again (from a free hum's readings, or the free view): the guide at a speed
@@ -423,7 +426,7 @@ export function humStage(app, ctx) {
     if (!H) return;
     if (H.mode === 'free' && hum?.active && !hum.recording) { try { if ((hum.segs() || []).length && !quiet) hum.stop(); else hum.cancel(); } catch { /* ok */ } }
     if ((H.mode === 'beat' || H.mode === 'keys') && H.rec && rec) { try { if (rec.state === 'count') rec.cancel(); else if (rec.state === 'rec') rec.stop(); } catch { /* ok */ } }
-    H.rec = false; H.on = false;
+    H.rec = false; H.on = false; told = null;
     if (H.mode === 'keys') keysIn.cancel();
     giveTyping();
   }
@@ -442,7 +445,7 @@ export function humStage(app, ctx) {
     if (H.mode === 'free') {
       const midi = H.keys ? inp()?.midi : null, slot = H.keys ? h('div.st-keys') : null;
       if (!H.keys) alt.append(h('button.btn.btn-txt.st-view', { type: 'button', onclick: () => overBeat() }, 'Hum over a beat instead'));
-      else if (midi?.state.supported && !midi.state.connected) alt.append(h('button.btn.btn-txt.st-view', { type: 'button', onclick: async (e) => { const b = e.currentTarget; await midi.connect(); if (midi.state.connected) b.remove(); else ctx.say(midi.state.status); } }, 'Connect a MIDI keyboard'));
+      else if (midi?.state.supported && !midi.state.connected) alt.append(h('button.btn.btn-txt.st-view', { type: 'button', onclick: async (e) => { const b = e.currentTarget; await midi.connect(); if (midi.state.connected) b.remove(); else tell(midi.state.status); } }, 'Connect a MIDI keyboard'));
       win = canvas('st-hwin');
       body.replaceChildren(
         h('div.st-head', h('div', h('h2.st-title.disp', H.keys ? 'Play your part.' : 'Hum your tune.'), h('p.st-sub', H.keys ? `${touchFirst() ? 'Tap the keys below' : 'Your computer’s letter keys are the piano: press the ones drawn below'}, one at a time or together, at any speed. The studio finds the tempo from you.` : 'No beat and no click: hum it at your own speed, as many times round as you like. The studio finds the tempo from you.')),
@@ -507,13 +510,20 @@ export function humStage(app, ctx) {
       if (empty) empty.hidden = k > 0;
       const doneB = body.querySelector('.st-done');
       if (doneB) { doneB.classList.toggle('btn-go', k > 0); doneB.firstChild.textContent = k > 0 ? 'Done ' : H.keys ? 'Play something ' : 'Hum something '; doneB.setAttribute('aria-disabled', String(!k)); }
-      if (!S.asking && !H.busy) ctx.say(H.starting ? 'Opening the mic.' : !H.on ? '' : !k ? (H.keys ? '' : 'Listening. Hum your tune; go round as many times as you like.') : f ? `About ${Math.round(f.bpm)} BPM · ${plural(k, 'note')}` : `${plural(k, 'note')}.`, { tally: k > 0 });
+      // (playing on answers Leave or Stay?, as a tap does on the beat's stage)
+      if (S.asking && k > H.k) S.asking = false;
+      if (told && (k !== told.k || performance.now() > told.until)) told = null;
+      H.k = k;
+      // (not listening and not opening: whatever said why stays)
+      if (!S.asking && !H.busy && !told && (H.starting || H.on)) ctx.say(H.starting ? 'Opening the mic.' : !k ? (H.keys ? '' : 'Listening. Hum your tune; go round as many times as you like.') : f ? `About ${Math.round(f.bpm)} BPM · ${plural(k, 'note')}` : `${plural(k, 'note')}.`, { tally: k > 0 });
       return;
     }
     if (H.rec) {
       const rec = inp()?.recorder, lv = rec?.live?.() || null, counting = rec?.state === 'count';
       const n = lv ? (lv.pass || 0) + 1 : 1;
       if (rounds) rounds.textContent = counting ? '' : `round ${n}`;
+      if (S.asking && n > H.n) S.asking = false;   // (gone round again: that's Keep going)
+      H.n = n;
       const c = body.querySelector('.st-count');
       if (c) c.hidden = !counting;
       if (!S.asking && !H.busy) ctx.say(counting ? 'Come in on 1.' : `Round ${n}. ${H.mode === 'keys' ? 'Play it' : 'Hum it'} each time round; Done stops, and the steadiest round is kept.`, { tally: !counting && n > 1 });

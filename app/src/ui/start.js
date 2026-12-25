@@ -1064,9 +1064,13 @@ export default function (app) {
   // (the sound on trial, by name, for that line)
   ui.on?.('sounds', (d) => { const tr = d?.trying; if (tr && S.landed && tr.track === S.landed.track && tr.name) S.trying = tr.name; });
   // A blank song on a phone: the bottom sheet covered all but the door's first way in, so it starts tucked away (its tabs
-  // stay; whatever opens a panel there brings it up)
+  // stay; whatever opens a panel there brings it up), and comes back with a song that has something in it
   const isBlank = () => store.get().tracks.length === 0;
-  const tuck = () => { if (isBlank() && window.matchMedia('(max-width: 640px)').matches && ui.isOpen?.('bottom')) ui.setOpen?.('bottom', false, { save: false }); };
+  let tucked = false;
+  const tuck = () => {
+    if (isBlank() && window.matchMedia('(max-width: 640px)').matches && ui.isOpen?.('bottom')) { ui.setOpen?.('bottom', false, { save: false }); tucked = true; }
+    else if (!isBlank() && tucked) { tucked = false; if (!ui.isOpen?.('bottom')) ui.setOpen?.('bottom', true, { save: false }); }
+  };
   tuck();
   store.on('change', (e) => { if (e.kind === 'load') tuck(); });
   // Play on a song with nothing in it: the playhead runs and nothing sounds, so it says why, once

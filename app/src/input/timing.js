@@ -299,8 +299,10 @@ export function fitHits(hits, { bpb = 4, grid = 0.25, ...o } = {}) {
 
 // A hum's notes in free time: each note's start on the human's count, its end as long as it was sung (in the local
 // beat), tidied gently (an eighth when near one, else as sung) and run on to the next note when the gap is under a
-// sixteenth (sung legato). segs: [{ t0, t1 }] (seconds).
+// sixteenth (sung legato). One voice, unless notes overlap: a note still held well after the next begins (a bass note
+// under a melody, played on the keys) keeps its length. segs: [{ t0, t1 }] (seconds).
 //   -> { bpm, starts[], ends[], raws[], fit, drift } | null
+const HELD = 0.12;   // seconds of overlap: more is two voices, less is legato fingers
 export function fitSegs(segs, o = {}) {
   // (a hummed tune moves in eighths at the quickest, and a lone sixteenth is more often a sloppy eighth: no tatum under
   // 200 ms. A hum's onsets are soft, so 60 ms of slop is common, and on two eighths that can make a gap of 190 ms: the
@@ -330,8 +332,9 @@ export function fitSegs(segs, o = {}) {
     const e0 = starts[i] + (s.t1 - s.t0) / spbeat;
     let e = snapGentle(e0, { coarse: 0.5, fine: 0.25, tol: 0.4, fineTol: 0.5 });
     if (e - starts[i] < 0.25) e = starts[i] + 0.25;
-    const next = starts.slice(i + 1).find((x) => x > starts[i] + 1e-9);
-    if (next != null && (e > next || next - e < 0.25 + 1e-9)) e = next;
+    const j = starts.findIndex((x, q) => q > i && x > starts[i] + 1e-9), next = j < 0 ? null : starts[j];
+    const over = j >= 0 && s.t1 - segs[j].t0 > HELD;
+    if (next != null && !over && (e > next || next - e < 0.25 + 1e-9)) e = next;
     return r4(e);
   });
   return { bpm: pl.bpm, starts, ends, raws: segs.map((s) => pl.rawOf(s.t0)), fit: pl.fit, drift: pl.drift, sub: pl.sub };

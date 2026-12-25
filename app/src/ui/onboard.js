@@ -100,9 +100,10 @@ export default function (app) {
       if (!waitOff && app.liveRoom.on) waitOff = app.liveRoom.on('close', () => { const w = waiting; waiting = null; if (w) start(w); });
       return false;
     }
-    if (!force && !store.get().tracks.some((t) => t.clips.length)) return false;
-    paused = false;
     const was = ls.get();
+    // (left half-way, it waits for a song with something in it, as it does for one of yours below)
+    if (!force && !store.get().tracks.some((t) => t.clips.length)) { paused = was?.state === 'on'; return false; }
+    paused = false;
     if (!force && was && (was.state === 'done' || was.state === 'dismissed')) return false;
     let at = 0;
     if (!restart && was && was.state === 'on' && STEPS.includes(was.step)) {

@@ -40,8 +40,10 @@ const MODULES = [
   './ui/sounds.js', // the sound card (app.sounds: trying an instrument by ear, Keep and Back); after plugin.js and input/index.js
   './ui/grooves.js', // the Grooves tab (core/grooves.js) and the find_grooves, use_groove and drum_track tools; before the bridges too
   './ui/jam.js', // the Jam room beside Arrange, and its tools (get_jam, make_jam_track, set_tone, show_on_fretboard)
+  './ui/liveband/index.js', // the Band room beside Jam (app.liveBand): four players that follow what you play; #band opens it
   './ui/liveroom/index.js', // the live room in front of the glass (app.liveRoom), over the studio when the door says so (decideDoor, below)
   './ui/community.js', // the community shelf (From the community, in the Browser) and find_community_device; off unless on a local host
+  './agent/liveband-director.js', // direct_band (the live band, told what to do); before the panel and the bridges
   './agent/sounds-tool.js', // suggest_sounds (sounds on the card, app.sounds.suggest); before the panel and the bridges
   './agent/panel.js', './agent/history.js', './agent/presence.js', './agent/bridge.js',
   './agent/remote.js',

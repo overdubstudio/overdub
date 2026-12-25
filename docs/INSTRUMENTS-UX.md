@@ -798,7 +798,7 @@ Each package fixes the existing checks its own change breaks, in the test files 
 - **WP4:** `tools/mix-test.js:428-429` (the instrument row's title and click now try; add Keep, then the same
   assertions), `tools/phone-test.js:917` (the touch menu is the mismatch menu only; a tap on a melodic track tries).
   WP2's and WP3's phone changes have their checks in `pick-sound-test.js` 19, so `phone-test.js` has one owner.
-- **WP5:** `tools/agent-test.js` (the list has `suggest_sounds`, 40 tools).
+- **WP5:** `tools/agent-test.js` (the list has `suggest_sounds`, 41 tools).
 
 ### 6.3 Counts (CLAUDE.md: every public number is counted)
 

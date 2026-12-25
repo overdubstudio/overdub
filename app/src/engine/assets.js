@@ -6,7 +6,8 @@
 // live in memory for the session.
 //
 //   const assets = createAssets();
-//   await assets.put(id, audioBuffer | { sr, channels: [Float32Array, ...] })  -> { id, sr, channels, duration, length }
+//   await assets.put(id, audioBuffer | { sr, channels: [Float32Array, ...] })  -> { id, sr, channels, duration, length, stored }
+//                             (stored false: not on disk, so it is gone when the page closes)
 //   await assets.get(id)       -> AudioBuffer (or null if there is no such asset)
 //   assets.peek(id)            -> the AudioBuffer if it is already loaded, else null (synchronous; the scheduler uses it)
 //   await assets.has(id) / assets.remove(id) / assets.list() -> [{ id, sr, channels, duration }]
@@ -79,8 +80,9 @@ export function createAssets() {
       mem.set(id, buf);
       loading.delete(id);
       const d = await db();
-      if (d) { try { await tx(d, 'readwrite', (s) => s.put(rec)); } catch (e) { console.warn('overdub assets: could not store', id, e && e.message); } }
-      return info(id, buf);
+      let stored = false;   // (false: it plays until the page closes, and no longer)
+      if (d) { try { await tx(d, 'readwrite', (s) => s.put(rec)); stored = true; } catch (e) { console.warn('overdub assets: could not store', id, e && e.message); } }
+      return { ...info(id, buf), stored };
     },
 
     peek(id) { return mem.get(id) || null; },

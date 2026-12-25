@@ -602,7 +602,7 @@ try {
   await studio.close(); studio = null;
 
   // ---- the community shelf on the live site (R20): the fixture shelf as the studio's own copy (tools/community-live.js). Over the relay the tool answers from it,
-  // without `trusted`; the catalog doesn't move (no schema change), and it's still 40 tools.
+  // without `trusted`; the catalog doesn't move (no schema change), and it's still 41 tools.
   {
     const { liveRoutes } = await import('./community-live.js');
     const s = studio = await open('/app/', { query: 'new' });
@@ -625,7 +625,7 @@ try {
     t.ok(!f.res?.isError && f.data?.shelf?.vouched === true && f.data.results.length === inPage.results?.length && f.data.results.length >= 1
       && f.data.results.every((x) => !('trusted' in x)) && inPage.results.every((x) => 'trusted' in x),
       `shelf forced live: find_community_device through the relay answers from the studio's own copy (${f.data?.results?.length} results, vouched ${f.data?.shelf?.vouched}) with no \`trusted\`; the in-page agent gets it`);
-    t.ok(same(list, CATALOG) && list.length === 40 && shipped.length === 40 && chk.status === 0 && !lerrs.length && !realErrors(s.errors).length,
+    t.ok(same(list, CATALOG) && list.length === 41 && shipped.length === 41 && chk.status === 0 && !lerrs.length && !realErrors(s.errors).length,
       `shelf forced live: tools/list is still the catalog, server/relay-catalog.json is unchanged (relay-catalog.js --check: ${chk.status === 0 ? 'current' : 'stale'}), ${list.length} tools`);
     await s.close(); studio = null;
   }

@@ -20,6 +20,7 @@ import { library as grooveLibrary, PARTS as GROOVE_PARTS } from '../core/grooves
 import { JAM_STYLES, JAM_STYLE_IDS } from '../core/jam.js';
 import { RIFF_STYLES, RIFF_STYLE_IDS, DIFFICULTIES } from '../core/riff.js';
 import { TUNING_IDS } from '../core/fretboard.js';
+import { DIRECT_BAND_SCHEMA } from './liveband-director.js';
 const TUNING_LIST = TUNING_IDS.join(', ');
 
 export const TRANSFORM_SCHEMA = {
@@ -410,7 +411,7 @@ export const SUGGEST_SOUNDS_SCHEMA = {
 };
 
 // in the order main.js loads the modules that register them
-export const EXTRA_SCHEMAS = [TRANSFORM_SCHEMA, ARRANGE_SCHEMA, ARRANGE_SONG_SCHEMA, COMPARE_SCHEMA, SHOW_DEVICE_SCHEMA, FIND_GROOVES_SCHEMA, USE_GROOVE_SCHEMA, DRUM_TRACK_SCHEMA, JAM_SCHEMA, JAM_TRACK_SCHEMA, TONE_SCHEMA, FRETBOARD_SCHEMA, TAB_FOR_SCHEMA, WRITE_TAB_SCHEMA, SUGGEST_RIFF_SCHEMA, COMMUNITY_SCHEMA, SUGGEST_SOUNDS_SCHEMA, SHARE_SCHEMA, PROVENANCE_SCHEMA];
+export const EXTRA_SCHEMAS = [TRANSFORM_SCHEMA, ARRANGE_SCHEMA, ARRANGE_SONG_SCHEMA, COMPARE_SCHEMA, SHOW_DEVICE_SCHEMA, FIND_GROOVES_SCHEMA, USE_GROOVE_SCHEMA, DRUM_TRACK_SCHEMA, JAM_SCHEMA, JAM_TRACK_SCHEMA, TONE_SCHEMA, FRETBOARD_SCHEMA, TAB_FOR_SCHEMA, WRITE_TAB_SCHEMA, SUGGEST_RIFF_SCHEMA, DIRECT_BAND_SCHEMA, COMMUNITY_SCHEMA, SUGGEST_SOUNDS_SCHEMA, SHARE_SCHEMA, PROVENANCE_SCHEMA];
 
 // Free text that came with a song (a share link, a device file, a MIDI file: names, device requests and blurbs,
 // markers) goes back to agents trimmed, so a long paste can't crowd out the rest of a result. It is the song's content,

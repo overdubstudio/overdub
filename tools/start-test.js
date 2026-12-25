@@ -58,7 +58,7 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
     });
     t.ok(d.shown && d.title === 'Take 1 is yours.' && d.ways.join() === 'Tap a beat,Hum a tune,Play the keys,Flip a song', `a blank song's empty space is the door: "${d.title}", ${d.ways.join(' · ')}`);
     t.ok(d.go.join() === 'Tap a beat', `Tap a beat is the door's one primary (${d.go.join(', ')})`);
-    t.ok(d.notime.join() === 'Draw a beat,Pick a groove,Ask your agent' && /hear a finished one: Night Shift\./.test(d.foot), `no playing in time: ${d.notime.join(' · ')}; "${d.foot}"`);
+    t.ok(d.notime.join() === 'Draw a beat,Pick a groove,Play with a band,Ask your agent' && /hear a finished one: Night Shift\./.test(d.foot), `no playing in time: ${d.notime.join(' · ')}; "${d.foot}"`);
     t.ok(!d.playing && !d.stage && !d.welcome, `nothing sounds and nothing pops up until a key or a click (playing ${d.playing}, stage ${d.stage}, welcome ${d.welcome})`);
     await page.focus('.st-way-b[data-way="Tap a beat"]');
     await page.keyboard.press('ArrowDown');

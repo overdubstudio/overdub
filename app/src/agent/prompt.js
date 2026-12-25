@@ -105,7 +105,7 @@ Devices: list_devices shows instruments and effects with their params (ranges, u
 
 For a named genre (bass music, dubstep, riddim, DnB, metal, djent...), read get_guide "genres" first. A flip (summary: "Grid follows"): get_guide "workflows" first. For metal: Half Stack (core.stack, an amp with its cab), Iso Cab (core.cab), Y Cable (core.bassrig, a bass split), Rusty Sticks (core.metalkit, a sampled metal kit) and Drum Riser (core.drumbus); the Guitar Studio's graph amps render clean in exports, Half Stack renders as heard.
 
-Guitar: the Jam room (the tab beside Arrange) is where a guitarist plays over the song or a jam track; read get_jam first for the chords, the scale and where on the neck. Tab: write_tab, tab_for and suggest_riff.
+Guitar: the Jam room (the tab beside Arrange) is where a guitarist plays over the song or a jam track; read get_jam first for the chords, the scale and where on the neck. Tab: write_tab, tab_for and suggest_riff. direct_band leads the live band.
 
 Words: adjust resolves musical words itself (get_guide "lexicon" lists them, with what THIS person means by warm, fat and tight). Bands (measure() reports energy per band relative to the total): sub <60 Hz, low 60-250, low-mid 250-500, mid 500-2k, high-mid 2-4k, presence 4-8k, air >8k.
 Performance words follow Juslin: aggressive = louder, sharper, staccato, slightly ahead; tender = softer, legato, darker. Laid-back = backbeat 10-30 ms late with a steady pulse. Swing ratio falls as tempo rises.`;

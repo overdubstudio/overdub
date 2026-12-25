@@ -1089,7 +1089,8 @@ export default function (app) {
     // (the band turned down shows in the head, which stays at the top: a press puts it back)
     const bandFlag = h('button.jm-bandflag', { type: 'button', hidden: true, title: 'Practice only: every track but your guitar is turned down in the room. Press to put the band back to 0 dB.', onclick: () => setBand(0) });
     const head = h('header.jm-head', h('div.jm-over', h('span.jm-lab', 'Playing over'), songBtn), spec, bandFlag,
-      h('button.btn.jm-new', { type: 'button', onclick: (e) => openPicker(e.currentTarget, 'jam') }, 'Jam tracks'));
+      h('button.btn.jm-new', { type: 'button', onclick: (e) => openPicker(e.currentTarget, 'jam') }, 'Jam tracks'),
+      h('button.btn.jm-live', { type: 'button', title: 'Four players that follow what you play', onclick: () => ui.show('band') }, 'Live band'));
     /* ---- the stage: the chord now, the next one counting in, where you are */
     const nowName = h('div.jm-now-name.disp', { 'aria-live': 'off' });
     const nowRoman = h('div.jm-roman.mono');
@@ -2050,6 +2051,7 @@ const JAM_CSS = `
 .jm-spec .jm-specf { height: 20px; line-height: 20px; }
 .jm-specv { font: 600 13px/1.3 var(--font-ui); }
 .jm-new { flex: none; margin-left: auto; height: 28px; }
+.jm-live { flex: none; height: 28px; }
 /* the stage: the chord now, big, the next one counting in, where you are */
 .jm-stage { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 0.8fr); gap: 20px; align-items: start; padding: 12px 0 12px; border-bottom: var(--rule); }
 /* a chord name is sized from its column (and brought down further in the module when it's long), never clipped: the
@@ -2316,6 +2318,7 @@ const JAM_CSS = `
   .ew-shell .jm-head { position: relative; top: auto; padding: 6px 12px 8px; gap: 6px 12px; flex-wrap: wrap; }
   .ew-shell .jm-over { order: 0; flex: 1 1 auto; min-width: 0; }
   .ew-shell .jm-new { order: 1; margin-left: auto; height: 40px; }
+  .ew-shell .jm-live { order: 1; height: 40px; }
   .ew-shell .jm-spec { order: 2; flex: 1 1 100%; height: auto; }
   /* (a tip's tab scrolls in its own box: it never widens the room past the screen) */
   .ew-shell .jm-tips { --ledger-cols: minmax(0, 1fr) !important; }

@@ -330,11 +330,11 @@ test('13 the tool, catalog', async () => {
   const cat = await tools.catalogSchemas();
   const S = extra.SUGGEST_SOUNDS_SCHEMA;
   assert.ok(
-    cat.length === 40 &&
+    cat.length === 41 &&
       cat.some((x) => x.name === 'suggest_sounds') &&
       extra.EXTRA_SCHEMAS.includes(S) &&
       S.annotations?.readOnlyHint === false &&
       S.annotations?.destructiveHint === false,
-    `13: suggest_sounds is the catalog's 40th tool, from extra-schemas.js, neither read-only nor destructive (${cat.length} tools)`,
+    `13: suggest_sounds is in the catalog, from extra-schemas.js, neither read-only nor destructive (${cat.length} tools)`,
   );
 });

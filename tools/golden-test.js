@@ -130,6 +130,21 @@ function renderPool(size) {
     close: () => Promise.all(workers.map((w) => w.terminate())),
   };
 }
+// four minutes of one bass: a note every eight beats, in four long clips. The other
+// scenes are heard for a few bars from wherever they start; this one is where a song's far end is held
+const LONG = {
+  ...every.find((s) => s.name === 'inst:core.bass').project,
+  tracks: [{ ...every.find((s) => s.name === 'inst:core.bass').project.tracks[0], clips: [0, 1, 2, 3].map((k) => ({ id: `c_long${k}`, kind: 'notes', start: 120 * k, length: 120, by: 'you', notes: Array.from({ length: 15 }, (_, i) => ({ id: `n${k}_${i}`, p: 40, t: 8 * i, d: 1, v: 0.8 })) })) }],
+};
+const LONG_OPTS = { from: 0, to: 480, tail: 0.5 };
+// the level of each of its notes, dB
+const beatsOf = (channels, sr) => Array.from({ length: 60 }, (_, i) => {
+  const a = Math.round((i * 8 * 60 * sr) / LONG.tempo), n = Math.round((60 * sr) / LONG.tempo);
+  let e = 0;
+  for (let k = a; k < a + n; k++) e += channels[0][k] ** 2;
+  return 10 * Math.log10(e / n + 1e-30);
+});
+const evenly = (db) => Math.max(...db) - Math.min(...db) < 1 && db[0] > -60;
 const t0 = Date.now();
 const pool = renderPool(WORKERS);
 
@@ -280,6 +295,11 @@ if (!ONLY) {
   t.ok(!warned.length, `the kernel-only scenes render without a warning${warned.length ? `: ${warned[0].name} ${JSON.stringify(renders.get(warned[0].name).warnings)}` : ''}`);
 }
 
+if (!ONLY) {
+  const r = renderSong(LONG, LONG_OPTS), db = beatsOf(r.channels, r.sr);
+  t.ok(evenly(db), `a four-minute song plays to its end: 60 notes, one like another, ${Math.min(...db).toFixed(1)} to ${Math.max(...db).toFixed(1)} dB (the last ${db[59].toFixed(1)})`);
+}
+
 // a bypassed trails effect at load is the dry signal (it used to feed the kernel too: +6 dB)
 if (!ONLY) {
   const { project, assets } = all.find((x) => x.name === 'fx:core.verb');
@@ -415,6 +435,15 @@ async function browserParity() {
       }
       t.ok(same && dbfs(worst) <= PARITY_DB,
         `${s.name}: browser and Node differ by at most ${fmtDb(dbfs(worst))} dBFS (${diff ? diff + ' samples differ' : 'bit-identical'})${out.report.length ? ' REPORT ' + JSON.stringify(out.report) : ''}`);
+    }
+    if (!ONLY) {
+      const db = await page.evaluate(async ({ project, opts, n, tempo }) => {
+        const { renderProject } = await import('/app/src/engine/render.js');
+        const { cleanProject } = await import('/app/src/core/project.js');
+        const b = await renderProject(cleanProject(project), { ...opts, assets: { get: async () => null } }), x = b.getChannelData(0), len = Math.round((60 * b.sampleRate) / tempo);
+        return Array.from({ length: n }, (_, i) => { let e = 0; const a = Math.round((i * 8 * 60 * b.sampleRate) / tempo); for (let k = a; k < a + len; k++) e += x[k] ** 2; return 10 * Math.log10(e / len + 1e-30); });
+      }, { project: LONG, opts: LONG_OPTS, n: 60, tempo: LONG.tempo });
+      t.ok(evenly(db), `and in the browser: ${Math.min(...db).toFixed(1)} to ${Math.max(...db).toFixed(1)} dB (the last ${db[59].toFixed(1)})`);
     }
     // and every other device by itself: it runs in the worklet, whose scope has less in it than Node's, as it does here
     // (the sampled ones share a kernel: Grand's scene above stands for them, and tools/kits-test.js plays another)

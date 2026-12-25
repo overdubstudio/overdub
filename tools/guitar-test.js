@@ -142,7 +142,8 @@ looks.catch(() => {}); // (awaited below)
     const REC = `class GtRec4 extends AudioWorkletProcessor { constructor() { super(); this.on = true; this.port.onmessage = () => { this.on = false; }; }
       process(i) { const x = i[0] && i[0][0]; if (x && this.on) this.port.postMessage(x.slice(0)); return this.on; } } registerProcessor('gt-rec4', GtRec4);`;
     await c.audioWorklet.addModule('data:text/javascript,' + encodeURIComponent(REC));
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), ix = (id) => G.CAB_IDS.indexOf(id), res = [];
+    // (by the audio's own clock: a busy machine can hold the sound up while the page's timers run on)
+    const sleep = async (ms) => { const end = c.currentTime + ms / 1000; for (let k = 0; k < 1000 && c.currentTime < end; k++) await new Promise((r) => setTimeout(r, 10)); }, ix = (id) => G.CAB_IDS.indexOf(id), res = [];
     await Promise.all(KA.map(async (id) => {
       const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 196; g.gain.value = 0.25; o.connect(g);
       const inst = await R.instantiate(c, 'amp.' + id, { uid: 'k-live-' + id, on: true }); await inst.ready;
@@ -186,9 +187,10 @@ looks.catch(() => {}); // (awaited below)
       g.connect(inst.input); inst.output.connect(rec); rec.connect(c.destination); o.start();
       const marks = [];
       const t0 = c.currentTime;
-      await new Promise((r) => setTimeout(r, 300));
-      for (let k = 0; k < 6; k++) { const at = c.currentTime + 0.05; marks.push(at - t0); inst.setOn(k % 2 === 0, at); await new Promise((r) => setTimeout(r, 260)); }
-      rec.port.postMessage('stop'); o.stop(); await new Promise((r) => setTimeout(r, 60));
+      const sleep = async (ms) => { const end = c.currentTime + ms / 1000; for (let k = 0; k < 1000 && c.currentTime < end; k++) await new Promise((r) => setTimeout(r, 10)); };
+      await sleep(300);
+      for (let k = 0; k < 6; k++) { const at = c.currentTime + 0.05; marks.push(at - t0); inst.setOn(k % 2 === 0, at); await sleep(260); }
+      rec.port.postMessage('stop'); o.stop(); await sleep(60);
       inst.dispose(); g.disconnect(); rec.disconnect();
       const n = blocks.reduce((s, b) => s + b.length, 0), y = new Float32Array(n); let p = 0; for (const b of blocks) { y.set(b, p); p += b.length; }
       // the second difference: a click is a jump it can't hide; a crossfade between two tones stays within theirs

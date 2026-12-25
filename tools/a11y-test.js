@@ -24,7 +24,8 @@ const LANES = [[5], [0, 3, 1], [2, 6], [4]];   // desktop, coach, coach by keybo
 
 /* ======================================================================== desktop: keyboard */
 blocks.push(async (T) => {
-  const s = await open('/app/', { query: 'demo' });
+  // (the browser keeps 250 timings unless asked for more, and the studio is more files than that)
+  const s = await open('/app/', { query: 'demo', init: () => performance.setResourceTimingBufferSize(2000) });
   const { page, errors } = s;
   await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
   await sleep(400);

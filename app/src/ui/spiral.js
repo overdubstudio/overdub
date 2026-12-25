@@ -10,7 +10,8 @@
 //   sp.pulse(p)   a bead flashes (a note was caught)   sp.setKey(key)   sp.setTuner(on)   sp.setRange(lo, hi)   sp.destroy()
 //
 // Colours run low to high: the inner turns cool (var(--agent)), the middle grease pencil (var(--accent-2)), the outer
-// warm (var(--human)); the head is warm, because it is you. Drawn on one canvas, only in frame(now).
+// warm (var(--human)); the head is warm, because it is you. Drawn in frame(now), over a
+// still picture painted once (backdrop).
 
 import { canvas, tok, css } from './dom.js';
 import { scalePcs, parsePc, noteName, spellPc, spellNote } from '../core/music.js';
@@ -19,7 +20,14 @@ const TAU = Math.PI * 2;
 // note names are spelled for the key (C minor's Eb Ab Bb, as the piano roll writes them, never D# G# A#); with no key,
 // C major's (C# Eb F# Ab Bb)
 const NO_KEY = { root: 'C', scale: 'major' };
-const REDUCED = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+// (one query, kept: asking for it anew every frame cost more than the answer)
+/** @type {MediaQueryList | null | undefined} */
+let still;
+const REDUCED = () => { if (still === undefined) { try { still = matchMedia('(prefers-reduced-motion: reduce)'); } catch { still = null; } } return !!still?.matches; };
+// the page's faces arriving: the still part of the picture has their letters in it, so it is painted again
+let faces = 0;
+try { document.fonts?.addEventListener?.('loadingdone', () => { faces++; }); } catch { /* no font loading API */ }
+const IDLE_MS = 30;   // while only the comet moves, about 30 pictures a second are enough
 
 export function createSpiral({ lo = 36, hi = 96, key = null, tuner = false, labels = true, center = true } = {}) {
   css('spiral', `.ew-spiral { position: relative; width: 100%; height: 100%; min-width: 60px; min-height: 60px; }
@@ -47,12 +55,12 @@ export function createSpiral({ lo = 36, hi = 96, key = null, tuner = false, labe
   const ang = (m) => ((((m % 12) + 12) % 12) / 12) * TAU - Math.PI / 2;
   const rad = (m) => r0 + ((Math.max(st.lo - 1, Math.min(st.hi + 1, m)) - st.lo) / (st.hi - st.lo)) * (R - r0);
   const xy = (m) => { const a = ang(m), r = rad(m); return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
-  const mix = (a, b, t) => {
+  const mix = (a, b, t, al) => {
     const pa = hex(a), pb = hex(b);
-    return `rgb(${Math.round(pa[0] + (pb[0] - pa[0]) * t)},${Math.round(pa[1] + (pb[1] - pa[1]) * t)},${Math.round(pa[2] + (pb[2] - pa[2]) * t)})`;
+    return `rgba(${Math.round(pa[0] + (pb[0] - pa[0]) * t)},${Math.round(pa[1] + (pb[1] - pa[1]) * t)},${Math.round(pa[2] + (pb[2] - pa[2]) * t)},${Math.max(0, Math.min(1, al)).toFixed(3)})`;
   };
-  // the ramp: cool inside, grease pencil in the middle, warm outside
-  const ramp = (u) => { const c = colors(); return u < 0.5 ? mix(c.agent, c.accent2, u / 0.5) : mix(c.accent2, c.human, (u - 0.5) / 0.5); };
+  // the ramp, at an opacity: cool inside, grease pencil in the middle, warm outside
+  const ramp = (u, al) => { const c = colors(); return u < 0.5 ? mix(c.agent, c.accent2, u / 0.5, al) : mix(c.accent2, c.human, (u - 0.5) / 0.5, al); };
 
   const api = {
     el,
@@ -76,19 +84,18 @@ export function createSpiral({ lo = 36, hi = 96, key = null, tuner = false, labe
     destroy() { el.remove(); },
   };
 
-  function draw(now) {
-    C.fit();
-    const g = C.g, w = C.w, h = C.h, c = colors();
-    if (w < 10 || h < 10) return;
-    g.clearRect(0, 0, w, h);
-    cx = w / 2; cy = h / 2; R = Math.min(w, h) / 2 - (st.labels ? 16 : 6); r0 = R * 0.16;
-    // the head eases toward the heard pitch (smooth, but quick enough to follow a run)
-    if (st.target != null) st.shown = st.shown == null ? st.target : st.shown + (st.target - st.shown) * 0.38;
-    const live = st.target != null && now - st.lastHeard < 300;
-    if (live) st.trail.push({ m: st.shown, t: now, a: st.conf });
-    else if (st.trail.length && st.trail[st.trail.length - 1].m != null) st.trail.push({ m: null, t: now });
-    while (st.trail.length && now - st.trail[0].t > 1800) st.trail.shift();
-
+  // The still part (the lamp, the spokes and their names, the spiral, the octave marks): painted once for a size, a key
+  // and a range, and laid under every frame, which then draws only what moves.
+  const back = document.createElement('canvas'), bg2 = back.getContext('2d');
+  back.className = 'ew-spiral-back';   // never in the page (a check reads what is written on it)
+  let backSig = '';
+  function backdrop() {
+    const w = C.w, h = C.h, k = st.key, sig = [w, h, C.dpr, st.lo, st.hi, st.labels, k ? `${k.root} ${k.scale}` : '', faces].join('|');
+    if (sig === backSig || !bg2) return false;
+    backSig = sig;
+    const g = bg2, c = colors();
+    back.width = C.cv.width; back.height = C.cv.height;
+    g.setTransform(C.dpr, 0, 0, C.dpr, 0, 0);
     // a soft lamp behind it
     const bg = g.createRadialGradient(cx, cy, 0, cx, cy, R * 1.05);
     bg.addColorStop(0, withA(c.agent, 0.07)); bg.addColorStop(0.55, withA(c.accent2, 0.035)); bg.addColorStop(1, withA(c.human, 0));
@@ -118,27 +125,51 @@ export function createSpiral({ lo = 36, hi = 96, key = null, tuner = false, labe
     for (let k = 0; k < span; k++) {
       const u = (k + 0.5) / span;
       g.lineWidth = 0.8 + u * Math.max(1.5, R / 38);
-      g.strokeStyle = withA(ramp(u), 0.24 + 0.22 * u);
+      g.strokeStyle = ramp(u, 0.24 + 0.22 * u);
       g.beginPath();
       for (let j = 0; j <= 6; j++) { const [x, y] = xy(st.lo + k + j / 6); if (j) g.lineTo(x, y); else g.moveTo(x, y); }
       g.stroke();
     }
-    g.lineCap = 'round';
+    // octave marks on the C spoke
+    if (st.labels && R > 70) {
+      g.font = `600 8.5px ${c.mono}`; g.fillStyle = withA(c.text3, 0.65); g.textAlign = 'left';
+      for (let m = Math.ceil(st.lo / 12) * 12; m <= st.hi; m += 12) { const [x, y] = xy(m); g.fillText(noteName(m), x + 4, y + 1); }
+    }
+    return true;
+  }
+
+  let drawn = -1e9, wasBusy = true;
+  function draw(now) {
+    C.fit();
+    const g = C.g, w = C.w, h = C.h, c = colors();
+    if (w < 10 || h < 10) return;
+    cx = w / 2; cy = h / 2; R = Math.min(w, h) / 2 - (st.labels ? 16 : 6); r0 = R * 0.16;
+    // the head eases toward the heard pitch (smooth, but quick enough to follow a run)
+    if (st.target != null) st.shown = st.shown == null ? st.target : st.shown + (st.target - st.shown) * 0.38;
+    const live = st.target != null && now - st.lastHeard < 300;
+    if (live) st.trail.push({ m: st.shown, t: now, a: st.conf });
+    else if (st.trail.length && st.trail[st.trail.length - 1].m != null) st.trail.push({ m: null, t: now });
+    while (st.trail.length && now - st.trail[0].t > 1800) st.trail.shift();
     const idle = !live && !st.held.size && !REDUCED();
+
+    // nothing sounding: the comet alone moves (or nothing does), so most frames have nothing new to show
+    const busy = live || st.held.size > 0 || st.trail.length > 0 || st.pulses.length > 0;
+    const fresh = backdrop();
+    if (!fresh && !busy && !wasBusy && (!idle || now - drawn < IDLE_MS)) return;
+    wasBusy = busy; drawn = now;
+
+    g.clearRect(0, 0, w, h);
+    g.drawImage(back, 0, 0, w, h);
+    g.lineCap = 'round'; g.lineJoin = 'round';
     const period = 7000, u = ((now - st.idleT0) % period) / period;
     if (idle) {
       const mc = st.lo + u * (st.hi - st.lo);
       for (let k = 0; k < 26; k++) {
         const m = mc - k * 0.22; if (m < st.lo) break;
         const [x, y] = xy(m), a = (1 - k / 26) * 0.55 * Math.sin(Math.PI * u);
-        g.fillStyle = withA(ramp((m - st.lo) / (st.hi - st.lo)), a);
+        g.fillStyle = ramp((m - st.lo) / (st.hi - st.lo), a);
         g.beginPath(); g.arc(x, y, Math.max(1, (R / 70) * (1 - k / 30)), 0, TAU); g.fill();
       }
-    }
-    // octave marks on the C spoke
-    if (st.labels && R > 70) {
-      g.font = `600 8.5px ${c.mono}`; g.fillStyle = withA(c.text3, 0.65); g.textAlign = 'left';
-      for (let m = Math.ceil(st.lo / 12) * 12; m <= st.hi; m += 12) { const [x, y] = xy(m); g.fillText(noteName(m), x + 4, y + 1); }
     }
 
     // pulses: a note was caught

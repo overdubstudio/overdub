@@ -1133,6 +1133,11 @@ function mountTransport(el, app) {
     if (w !== mw || hh !== mh) { mw = w; mh = hh; mcv.width = w * dpr; mcv.height = hh * dpr; mg.setTransform(dpr, 0, 0, dpr, 0, 0); }
     const pal = palette();
     const x = (db) => clamp((db + 60) / 60, 0, 1) * w;
+    if (now - dbAt > 160) { dbAt = now; syncDb(); syncOver(); }
+    // (the same picture as last time, a stopped song's: nothing to draw)
+    const sig = `${w}|${hh}|${dpr}|${x(m.peak)}|${m.peak > 0}|${x(m.rms)}|${m.rms > 0}|${hold > -60 ? x(hold) : -1}|${hold > 0}|${pal.text}`;
+    if (sig === last.meter) return;
+    last.meter = sig;
     mg.clearRect(0, 0, w, hh);
     // two hairline bars on the room's line colour: the peak above, the RMS below; the held peak is a 2 px tick. Red is
     // over 0 dBFS, before the safety clip: clipping.
@@ -1143,7 +1148,6 @@ function mountTransport(el, app) {
     };
     bar(0, m.peak); bar(hh - bh, m.rms);
     if (hold > -60) { mg.fillStyle = hold > 0 ? bad() : (pal.text || '#f2ead8'); mg.fillRect(Math.min(w - 2, x(hold)), 0, 2, bh); }
-    if (now - dbAt > 160) { dbAt = now; syncDb(); syncOver(); }
   }
   // The ball, from engine.beat (the audible beat). Cell k is beat k of the bar; between beats the square travels
   // from cell k to the next on a parabola (ARC px high at the middle of the beat, on the cell exactly at the beat).

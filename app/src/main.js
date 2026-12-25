@@ -57,6 +57,10 @@ const MODULES = [
   './analytics.js', // last: anonymous counts on the live site only (see the file); nothing anywhere else
 ];
 
+// Modules only some addresses use: not fetched otherwise.
+const ON_ASK = ['./ui/round.js'];
+const asked = (path) => path !== './ui/round.js' || workspace.round;
+
 async function tryImport(path) {
   try { return await import(path); } catch (e) { console.warn(`overdub: ${path} did not load (${e.message})`); return null; }
 }
@@ -198,9 +202,10 @@ async function boot() {
     // stays there (the room writes its own side as it opens and closes; a share link's listener is someone else's song)
     else if (door.song !== 'shared' && !navigator.webdriver && room && room.side !== 'control') { try { roomPrefs.set({ side: 'control' }); } catch { /* storage */ } }
   }
-  // Fetch every graph at once (an import runs nothing until default(app)); they start below, in order. One after
+  // Fetch every graph at once (an import runs nothing until default(app)); they start below, in order. index.html asks
+  // for the same files before this runs (tools/preload.js), so most are already on their way. One after
   // another, the panels' fetches took ~250 ms each and the studio ~12 s to finish booting.
-  const loading = MODULES.map(tryImport);
+  const loading = MODULES.map((m) => (ON_ASK.includes(m) && !asked(m) ? null : tryImport(m)));
   const engineLoading = tryImport('./engine/engine.js');
   await stylesheetsLoaded();
   const root = document.getElementById('studio');
@@ -276,6 +281,7 @@ async function boot() {
   app.siteConfig = cfg && typeof cfg === 'object' ? cfg : null;
 
   window.overdub = app;
+  document.querySelector('.boot-note')?.remove(); // (the page's "Setting up the studio" line)
   app.ui = createShell(root, app);
   // the workspace (ui/workspace.js): which features are on screen, More, the view switch; before the panels register
   try { installWorkspace(app.ui, app, workspace); } catch (e) { console.error('overdub: the workspace failed to start', e); }

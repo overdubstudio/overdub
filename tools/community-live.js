@@ -41,7 +41,7 @@ export async function liveRoutes(page, { origin, local, bundled = null, siteConf
     if (u.pathname === '/app/site-config.json') {
       let base;
       if (siteConfig) base = typeof siteConfig === 'function' ? siteConfig() : siteConfig;
-      else { const res = await r.fetch({ url: local + u.pathname }); base = res.ok() ? await res.json().catch(() => ({})) : {}; }
+      else { const res = await r.fetch({ url: local + u.pathname, maxRetries: 2 }); base = res.ok() ? await res.json().catch(() => ({})) : {}; }
       const cfg = base && typeof base === 'object' && !Array.isArray(base) ? base : {};
       configs.push(cfg);
       return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'cache-control': 'no-store' }, body: JSON.stringify(cfg) });
@@ -56,8 +56,9 @@ export async function liveRoutes(page, { origin, local, bundled = null, siteConf
     }
     // on the real server's own origin, what isn't changed goes through untouched (an event stream among it)
     if (origin === local) return r.continue();
-    const res = await r.fetch({ url: local + u.pathname + u.search });
-    return r.fulfill({ response: res });
+    // The browser gets it itself: fetched from here, one of a boot's 250 modules now and then met a kept-alive socket the
+    // server was just closing (ECONNRESET), and the page never got ready.
+    return r.continue({ url: local + u.pathname + u.search });
   }
 }
 

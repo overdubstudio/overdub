@@ -16,12 +16,12 @@
 //      it go; Play waiting on the killswitch loses to the killswitch, Space and a cancelled count; a take and your own
 //      playback outlive an agent's play; a monitored guitar coming back in is never faded.
 //   6. In 7/8 the click starts every bar and a 1-bar count-in is one bar.
-//   node tools/stuck-test.js            STUCK_TRIALS=60 for a long fuzz (default 4), STUCK_SEED=n
+//   node tools/stuck-test.js            STUCK_TRIALS=60 for a long fuzz (default 3: each kind of act once), STUCK_SEED=n
 import { open, tally } from './pw.js';
 import { fast } from './fast-clock.js';
 
 const t = tally('stuck');
-const TRIALS = Math.max(2, +process.env.STUCK_TRIALS || 4), SEED = +process.env.STUCK_SEED || 20261001;
+const TRIALS = Math.max(2, +process.env.STUCK_TRIALS || 3), SEED = +process.env.STUCK_SEED || 20261001;
 const real = (errors) => errors.filter((e) => !/Failed to load resource|favicon/i.test(e));
 const s = await open('/app/', { query: 'new' });
 const { page } = s;

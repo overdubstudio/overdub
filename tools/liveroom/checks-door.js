@@ -190,7 +190,9 @@ async function frontDoor(T) {
     await s.E(() => { window.__lrPrev = []; window.overdub.ui.on('liveroom:preview', (e) => window.__lrPrev.push(e)); });
     await s.page.hover('.lrd-card[data-place="metal"]');
     await s.page.waitForTimeout(400);
-    T.ok((await s.E(() => window.__lrPrev.length)) === 0, 'before a gesture, hovering a card plays nothing');
+    // (a preview takes longer than this to render, so whether one is on its way is asked of the audio: still not started)
+    const pre = await s.E(() => ({ played: window.__lrPrev.length, audio: window.overdub.engine.ctx?.state || 'none' }));
+    T.ok(pre.played === 0 && pre.audio !== 'running', `before a gesture, hovering a card plays nothing and starts no audio (${pre.audio})`);
     await s.page.mouse.click(700, 830);
     await until(s, () => window.overdub.engine.ctx?.state === 'running');
     await s.page.mouse.move(700, 880);

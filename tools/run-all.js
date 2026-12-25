@@ -5,6 +5,11 @@
 //   node tools/run-all.js --changed [BASE]   only the suites a change can affect, since the merge base with BASE
 //                                           (default origin/main), the working tree included: tools/changed.js says
 //                                           which and why; a change to the studio or the harness still runs them all
+//   node tools/run-all.js --due      the working loop: only the suites whose last pass here isn't about this code any
+//                                    more, whatever changed since. Every run on a person's machine records what each
+//                                    suite that passed used, down to the functions that ran (tools/suite-map.js), so an
+//                                    edit is due only where it can matter, and a second --due after a green one runs
+//                                    nothing. The first one runs them all. NO_TRACE=1 records nothing
 //
 // These are the integration suites (browsers, servers, renders), and the unit tests as one more (tools/unit-test.js).
 // The suites workflow runs them on the Mac mini for every push to a branch, as the check "suites" main requires; that
@@ -17,16 +22,19 @@
 // runs, and the run stops if that fails.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { failureLines, mayRetry } from './suite-status.js';
 import { changedFiles, pick, toolsTexts } from './changed.js';
+import { mapStore } from './suite-map.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
 const args = process.argv.slice(2);
 const changed = args[0] === '--changed';
-const only = changed ? [] : args;
+const dueOnly = args[0] === '--due';
+const only = changed || dueOnly ? [] : args;
 const git = (...a) => spawnSync('git', a, { cwd: ROOT, encoding: 'utf8' });
 const every = fs.readdirSync(HERE).filter((f) => /-test\.js$/.test(f)).sort();
 let tests = every.filter((f) => !only.length || only.some((w) => (/-test\.js$/.test(w) ? f === w : f.includes(w))));
@@ -51,6 +59,23 @@ if (changed) {
     process.exit(0);
   }
 }
+const OUT = path.join(HERE, '.out');
+const map = mapStore(ROOT, path.join(OUT, 'suite-map'));
+// CI's runs are clean checkouts that keep no map, and time their suites with nothing extra in them
+const trace = !process.env.CI && process.env.NO_TRACE !== '1';
+if (dueOnly) {
+  const why = new Map(every.map((f) => [f, map.due(f)]));
+  tests = every.filter((f) => why.get(f));
+  console.log(`due: ${tests.length} of ${every.length} suites; the rest last passed on what they would run now`);
+  for (const f of tests) console.log(`  ${f.padEnd(24)} ${why.get(f)}`);
+  if (!tests.length) process.exit(0);
+}
+// The longest first, by how long each took here last time (one never timed counts as long), so the run doesn't end
+// waiting on one that started late
+const timesFile = path.join(process.env.SUITE_TIMES || OUT, 'suite-times.json');
+let times = {};
+try { times = JSON.parse(fs.readFileSync(timesFile, 'utf8')); } catch { /* the first run here */ }
+tests.sort((a, b) => (times[b] ?? 60) - (times[a] ?? 60) || a.localeCompare(b));
 const PAR = Number(process.env.PAR || 3);
 
 // the kits, before anything runs
@@ -70,15 +95,22 @@ const PAR = Number(process.env.PAR || 3);
 
 function run(file) {
   return new Promise((resolve) => {
-    const t0 = Date.now();
-    const p = spawn(process.execPath, [path.join(HERE, file)], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const t0 = Date.now(), started = map.stamp();
+    const traceDir = trace ? fs.mkdtempSync(path.join(os.tmpdir(), 'overdub-trace-')) : null;
+    const p = spawn(process.execPath, [...(traceDir ? ['--import', new URL('./suite-trace.js', import.meta.url).href] : []), path.join(HERE, file)], { stdio: ['ignore', 'pipe', 'pipe'], ...(traceDir ? { env: { ...process.env, SUITE_TRACE_DIR: traceDir } } : {}) });
     let out = '';
     p.stdout.on('data', (d) => (out += d));
     p.stderr.on('data', (d) => (out += d));
     p.on('close', (code, signal) => {
       const fails = (out.match(/^\s*FAIL /gm) || []).length, oks = (out.match(/^\s*ok /gm) || []).length;
       // its exit code alone isn't enough: a FAIL line is a failure, and a suite that checked nothing hasn't passed
-      resolve({ file, code: code === 0 && (fails || !oks) ? 1 : code, signal, oks, fails, secs: ((Date.now() - t0) / 1000).toFixed(1), out });
+      const passed = code === 0 && !fails && oks > 0;
+      if (traceDir) {
+        try { if (passed) map.record(file, traceDir, started); else map.forget(file); } catch (e) { map.forget(file); console.log(`      (${file}: what it used wasn't recorded: ${e.message})`); }
+        fs.rmSync(traceDir, { recursive: true, force: true });
+      }
+      if (passed) times[file] = Math.round((Date.now() - t0) / 100) / 10;
+      resolve({ file, code: code === 0 && !passed ? 1 : code, signal, oks, fails, secs: ((Date.now() - t0) / 1000).toFixed(1), out });
     });
   });
 }
@@ -110,6 +142,7 @@ for (const r of results.filter((x) => x.code !== 0 && mayRetry(x.file))) {
   results[results.indexOf(r)] = { ...again, retried: true };
 }
 const bad = results.filter((r) => r.code !== 0);
+try { fs.mkdirSync(path.dirname(timesFile), { recursive: true }); fs.writeFileSync(timesFile, JSON.stringify(times, null, 1) + '\n'); } catch { /* only an order */ }
 const retried = results.filter((r) => r.retried && r.code === 0);
 if (retried.length) console.log(`\nretried alone and passed: ${retried.map((r) => r.file).join(', ')}`);
 console.log(`\n${results.length - bad.length}/${results.length} checks passed`);

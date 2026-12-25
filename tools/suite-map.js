@@ -11,7 +11,7 @@
 // So the question is never "what changed since main" but "is the last pass still about this code", and an edit made
 // twice, or undone, costs nothing twice. The full suite on the Mac mini stays the gate: this is for the working loop.
 //
-//   mapStore(root, dir)  -> { due(suite) -> why | null, record(suite, traceDir, stamp), stamp() }
+//   mapStore(root, dir)  -> { due(suite) -> why | null, record(suite, traceDir, stamp), forget(suite), stamp() }
 //   touched(before, now, { ran, idle }, kernels?)  -> why | null    one script, by offsets into `before`
 //   tokens(text)  -> [{ t, a, b, tpl? }]    JavaScript's tokens, comments and spacing left out (null: it lost its place)
 import fs from 'node:fs';
@@ -101,7 +101,19 @@ export function tokens(src) {
 // Where `before` and `now` differ, token by token: [{ a, b, tok }] in `before`'s offsets (a === b: something was put in
 // there), or null when either can't be read. A greedy walk: after a difference it looks for the nearest place both agree
 // again for RUN tokens, so it can call more changed than a shortest diff would, never less.
-const RUN = 12, FAR = 4000;
+const RUN = 4, FAR = 4000;
+// whether these tokens close no bracket they didn't open and leave none open: what they stand in can't end inside them
+const level = (ts) => {
+  let n = 0;
+  for (const { t, tpl } of ts) {
+    if (tpl) continue;
+    const c = t.trim();
+    if (c === '(' || c === '[' || c === '{' || c === '${') n++;
+    else if (c === ')' || c === ']' || c === '}') { if (--n < 0) return false; }
+    else if (c === '`') return false;
+  }
+  return n === 0;
+};
 export function changes(before, now) {
   const A = tokens(before), B = tokens(now);
   if (!A || !B) return null;
@@ -117,13 +129,16 @@ export function changes(before, now) {
       for (let x = Math.max(0, d - (m - j)); x <= Math.min(d, n - i); x++) if (same(i + x, j + d - x)) { di = x; dj = d - x; break find; }
     }
     // a replaced or removed run is its tokens; one put in is the gap it went into
-    if (di) out.push({ a: A[i].a, b: A[i + di - 1].b, tok: di === 1 && dj === 1 ? A[i] : null });
-    else out.push({ a: i ? A[i - 1].b : 0, b: i < A.length ? A[i].a : before.length, gap: true, tok: null });
+    const inside = level(A.slice(i, i + di)) && level(B.slice(j, j + dj));
+    if (di) out.push({ a: A[i].a, b: A[i + di - 1].b, inside, tok: di === 1 && dj === 1 ? A[i] : null });
+    else out.push({ a: i ? A[i - 1].b : 0, b: i < A.length ? A[i].a : before.length, inside, gap: true, tok: null });
     i += di; j += dj;
   }
   return out;
 }
 
+// the first token at or after an offset
+const firstAt = (ts, at) => { let lo = 0, hi = ts.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ts[m].a < at) lo = m + 1; else hi = m; } return lo; };
 const parse = (rs) => (rs || []).map((r) => r.split('-').map(Number));
 // `ran` and `idle`: the functions of `before`, as 'start-end'. A script's own code is the range that begins at 0 and
 // holds everything, or no range at all. kernels: { any(text) -> did this suite compile a kernel with this text,
@@ -132,16 +147,37 @@ export function touched(before, now, { ran, idle }, kernels = null) {
   if (before === now) return null;
   const diff = changes(before, now);
   if (!diff) return 'changed (unreadable as JavaScript)';
-  const on = parse(ran), all = [...on.map((r) => [...r, true]), ...parse(idle).map((r) => [...r, false])];
+  // smallest first (the script's own range, which holds everything, left out); a range both ways ran
+  const around = [...parse(ran).map((r) => [...r, true]), ...parse(idle).map((r) => [...r, false])]
+    .filter((r) => !(r[0] === 0 && r[1] >= before.length)).sort((x, y) => (x[1] - x[0]) - (y[1] - y[0]) || y[2] - x[2]);
+  // where a function's body begins, and whether it is a block: after its parameters, at the { or past the =>
+  const toks = tokens(before), bodies = new Map();
+  const bodyOf = (r) => {
+    if (!bodies.has(r)) {
+      let depth = 0, found = null;
+      for (let i = firstAt(toks, r[0]); i < toks.length && toks[i].a < r[1] && !found; i++) {
+        const c = toks[i].t.trim();
+        if (depth === 0 && c === '{') found = { from: toks[i].b, block: true };
+        else if (depth === 0 && c === '=>') found = toks[i + 1]?.t.trim() === '{' ? { from: toks[i + 1].b, block: true } : { from: toks[i].b, block: false };
+        else if (c === '(' || c === '[' || c === '{') depth++;
+        else if (c === ')' || c === ']' || c === '}') depth--;
+      }
+      bodies.set(r, found);
+    }
+    return bodies.get(r);
+  };
   const line = (at) => before.slice(0, at).split('\n').length;
   for (const d of diff) {
-    // the innermost function around it; one put in at a function's very edge is outside it
-    let best = null;
-    for (const r of all) {
-      const holds = d.gap ? r[0] < d.a && d.b < r[1] : r[0] <= d.a && d.b <= r[1];
-      if (holds && !(r[0] === 0 && r[1] >= before.length) && (!best || r[1] - r[0] < best[1] - best[0] || (r[1] === best[1] && r[0] === best[0] && r[2]))) best = r;
+    // From the innermost function around it outward. One that ran makes it due; one that didn't ends it, when the change
+    // is in its body and can't reach out of it. (A function's name and parameters belong to the code around it.)
+    let best = null, idleIn = false;
+    for (const r of around) {
+      if (!(d.gap ? r[0] < d.a && d.b < r[1] : r[0] <= d.a && d.b <= r[1])) continue;
+      if (r[2]) { best = r; break; }
+      const body = bodyOf(r);
+      if (body && d.inside && d.a >= body.from && (d.b < r[1] || (d.tok && !body.block))) { idleIn = true; break; }
     }
-    if (best && !best[2]) continue;
+    if (idleIn) continue;
     // a kernel's text: due where it was compiled, when it is known to be one
     if (d.tok?.tpl && kernels) {
       const text = before.slice(d.tok.a, d.tok.b).trim();
@@ -254,5 +290,7 @@ export function mapStore(root, dir) {
     everyKernel = null;
     return true;
   }
-  return { due, record, stamp, load };
+  // a suite that failed has no pass to stand on
+  const forget = (suite) => fs.rmSync(path.join(entries, suite + '.json'), { force: true });
+  return { due, record, forget, stamp, load };
 }

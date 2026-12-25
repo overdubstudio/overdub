@@ -95,7 +95,7 @@ function traceNode() {
   const flush = () => {
     const r = post('Profiler.takePreciseCoverage');
     if (!r) return;
-    R.cover(r.result, (url) => (url.startsWith('file:') ? rel(url) : null));
+    R.cover(r.result, (url) => (url.startsWith('file:') && url !== import.meta.url ? rel(url) : null));
     const fresh = r.result.filter((s) => !s.url && !asked.has(s.scriptId));
     if (!fresh.length) return;
     post('Debugger.enable');
@@ -111,13 +111,17 @@ function traceNode() {
   // page's to account for
   const serving = () => /[\\/]server[\\/]serve\.js/.test(new Error().stack || '');
   // (Node's module loader reads through fs too: those are the scripts, which coverage accounts for)
-  const loading = () => /node:internal\/modules\//.test((new Error().stack || '').split('\n').slice(3, 6).join('\n'));
+  // and one fs call makes another (readFileSync opens the file): the outer one is the one that counts
+  const caller = () => (new Error().stack || '').split('\n')[4] || '';
   const wrap = (obj, name, note) => {
     const f = obj[name];
     if (typeof f !== 'function') return;
     obj[name] = Object.assign(function (p, ...rest) { note(p); return f.call(this, p, ...rest); }, f);
   };
-  const read = (p) => { const r = rel(p); if (r && !(/\.m?js$/.test(r) && loading())) R.note('read', r); };
+  const read = (p) => {
+    const r = rel(p), by = r ? caller() : '';
+    if (r && !/node:(internal\/)?fs/.test(by) && !(/\.m?js$/.test(r) && /node:internal\/modules\//.test(by))) R.note('read', r);
+  };
   const list = (p) => { const r = rel(p); if (r) R.note('list', r); };
   const look = (p) => { const r = rel(p); if (r && !existsSync(p)) R.note('gone', r); };
   for (const n of ['readFileSync', 'readFile', 'openSync', 'open', 'copyFileSync', 'copyFile']) wrap(fs, n, read);

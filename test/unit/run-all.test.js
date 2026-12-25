@@ -15,7 +15,7 @@ function runAll(suites) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-all-'));
   const tools = path.join(dir, 'tools');
   fs.mkdirSync(tools);
-  for (const f of ['run-all.js', 'suite-status.js', 'changed.js'])
+  for (const f of ['run-all.js', 'suite-status.js', 'changed.js', 'suite-map.js', 'suite-trace.js'])
     fs.copyFileSync(path.join(TOOLS, f), path.join(tools, f));
   fs.writeFileSync(path.join(tools, 'fetch-kits.js'), '');
   for (const [name, code] of Object.entries(suites)) fs.writeFileSync(path.join(tools, name), code);
@@ -89,7 +89,7 @@ function runChanged(change) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-all-changed-'));
   const tools = path.join(dir, 'tools');
   fs.mkdirSync(tools);
-  for (const f of ['run-all.js', 'suite-status.js', 'changed.js'])
+  for (const f of ['run-all.js', 'suite-status.js', 'changed.js', 'suite-map.js', 'suite-trace.js'])
     fs.copyFileSync(path.join(TOOLS, f), path.join(tools, f));
   fs.writeFileSync(path.join(tools, 'fetch-kits.js'), '');
   for (const n of ['a', 'b', 'c']) fs.writeFileSync(path.join(tools, `${n}-test.js`), "console.log('  ok ran');");

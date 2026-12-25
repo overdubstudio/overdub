@@ -71,6 +71,7 @@ jobs:
         shell: bash
         env:
           REQUIRE_ALL: '1'
+          SUITE_TIMES: ${{ github.workspace }}/../overdub-suite-times
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = push ]; then pick=(--changed origin/main); else pick=(); fi

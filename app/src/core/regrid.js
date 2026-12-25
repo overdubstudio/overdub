@@ -145,16 +145,18 @@ export function planOneTempo(p, tempo = p.tempo) {
   const m = mapOf(p);
   /** @type {any[]} */
   const ops = [{ type: 'tempo.map', map: null, tempo }];
-  for (const t of p.tracks) {
-    // (the pieces of a cut recording follow one another as they did: each starts where the one before it now ends)
-    const laid = [];
-    for (const c of t.clips.filter((x) => x.kind === 'audio' && !warpBpm(x)).sort((a, b) => a.start - b.start)) {
-      const secs = beatToSec(p, c.start + c.length) - beatToSec(p, c.start), length = Math.max(0.25, r6((secs * tempo) / 60)), from = +c.offset || 0;
-      const before = laid.find((x) => x.asset === c.asset && Math.abs(x.end - c.start) < 1e-3 && Math.abs(x.into - from) < 0.005);
-      const start = before ? before.to : c.start;
-      laid.push({ asset: c.asset, end: c.start + c.length, into: from + secs, to: r6(start + length) });
-      if (Math.abs(length - c.length) > EPS || Math.abs(start - c.start) > EPS) ops.push({ type: 'clip.set', track: t.id, clip: c.id, patch: { start, length, ...(c.tail ? { tail: r6((c.tail * length) / c.length) } : {}) } });
-    }
+  // the pieces of a cut recording, and its stems, stay in step: clips whose recordings began at the same moment keep
+  // their seconds apart, counted from the first of them, whatever was cut out between
+  const sec = (b) => beatToSec(p, b), all = p.tracks.flatMap((t) => t.clips.filter((x) => x.kind === 'audio' && !warpBpm(x)).map((c) => ({ t, c, from: sec(c.start), zero: sec(c.start) - (+c.offset || 0) })));
+  /** @type {typeof all} */
+  const firsts = [];
+  for (const x of all.sort((a, b) => a.from - b.from)) {
+    const { t, c } = x;
+    let first = firsts.find((f) => Math.abs(f.zero - x.zero) < 0.005);
+    if (!first) firsts.push((first = x));
+    const start = first === x ? c.start : r6(first.c.start + ((x.from - first.from) * tempo) / 60);
+    const length = Math.max(0.25, r6(((sec(c.start + c.length) - x.from) * tempo) / 60));
+    if (Math.abs(length - c.length) > EPS || Math.abs(start - c.start) > EPS) ops.push({ type: 'clip.set', track: t.id, clip: c.id, patch: { start, length, ...(c.tail ? { tail: r6((c.tail * length) / c.length) } : {}) } });
   }
   const A = m.anchors, away = A.length > 2 && A.some((_, i) => i && Math.abs(mapTempo(A, A[i - 1].beat) - tempo) > 0.5);
   return { ops, summary: `One tempo again, ${one1(tempo)} BPM.${away ? ' The recording drifts, so its bars won’t stay on the lines.' : ''}` };

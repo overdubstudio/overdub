@@ -56,17 +56,30 @@ export function trackBeats(env, fps, tg) {
 // how well the straight line must do against the free path: over the song, and in the worst quarter of its 16-beat parts
 export const STEADY = 0.7, STEADY_PART = 0.45;
 
-// Does the path leave the line for good, or for long? A song that changes speed, or stops for breath, near its end fits
-// one line nearly all the way through: what tells it is a stretch where the path keeps finding attacks and the line does
-// not. (Loud offbeats pull the path over too, but there the beats still sound on the line.) The last 16 beats, or any
-// 28 in a row.
-const LEAVES = 0.4;
-function leaves(frames, at, phase, lag) {
-  const on = (f) => at[Math.round(phase + Math.round((f - phase) / lag) * lag)] || 0;
-  const kept = (i) => { let line = 0, path = 0; for (const f of frames.slice(i, i + 16)) { line += on(f); path += at[f]; } return path > 0 ? line / path : 1; };
-  let low = 0;
-  for (let i = 0; i + 16 <= frames.length; i += 4) { low = kept(i) < LEAVES ? low + 1 : 0; if (low >= 4) return true; }
-  return kept(frames.length - 16) < LEAVES;
+// Does the path leave the line for good? A song that changes speed, or stops for breath, near one end fits one line
+// nearly all the way through: what tells it is that the path still finds attacks at that end and the line does not. The
+// first and last 16 beats say so (at the start only where the path's attacks are as strong as the song's: offbeat hats
+// before the band comes in are not another tempo). Between them the line may miss for as long as it likes, if it meets
+// the attacks again after: a breakdown on the offbeats, with the beat where it was. If the misses wander all round the
+// beat instead, that stretch ran at another speed.
+const LEAVES = 0.4, LOUD = 0.7;
+function leaves(frames, at, phase, lag, ref) {
+  const n = frames.length, on = (f) => at[Math.round(phase + Math.round((f - phase) / lag) * lag)] || 0;
+  const path = (i) => frames.slice(i, i + 16).reduce((s, f) => s + at[f], 0);
+  const low = (i) => path(i) > 0 && frames.slice(i, i + 16).reduce((s, f) => s + on(f), 0) < LEAVES * path(i);
+  if (low(n - 16) || (low(0) && path(0) > LOUD * 16 * ref)) return true;
+  // how far each beat of a long miss (28 or more) is from the line, as turns of a circle: one that stays put adds up.
+  // (Not its first and last six: the path slides over to the offbeat and back.)
+  for (let i = 0; i + 16 <= n; i += 4) {
+    const from = i;
+    while (i + 16 <= n && low(i)) i += 4;
+    if (i - from < 16) continue;
+    let x = 0, y = 0;
+    const part = frames.slice(from + 6, i + 6);
+    for (const f of part) { const a = (2 * Math.PI * (f - phase)) / lag; x += Math.cos(a); y += Math.sin(a); }
+    if (Math.hypot(x, y) < 0.5 * part.length) return true;
+  }
+  return false;
 }
 
 export function steadyBeats(frames, env, fps, tg) {
@@ -88,7 +101,7 @@ export function steadyBeats(frames, env, fps, tg) {
   const ref = frames.reduce((s, f) => s + at[f], 0) / n;
   if (best < STEADY * ref) return null;
   const parts = [];
-  if (leaves(frames, at, phase, lag)) return null;
+  if (leaves(frames, at, phase, lag, ref)) return null;
   for (let i = 0; i + 16 <= line.length; i += 16) {
     let s = 0, r = 0, k = 0;
     for (let j = i; j < i + 16; j++) s += at[Math.round(line[j])] || 0;

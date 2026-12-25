@@ -24,7 +24,8 @@
 import { downmix, resample } from './resample.js';
 import { onsetEnvelope } from './onset.js';
 import { tempogram } from './tempo.js';
-import { trackBeats, steadyBeats, refineBeats, smoothBeats, freeOf, thirdsOf } from './beats.js';
+import { pulseOf } from './pulse.js';
+import { steadyBeats, refineBeats, smoothBeats, freeOf, thirdsOf } from './beats.js';
 import { chromaOf } from './chroma.js';
 import { downbeatsOf } from './downbeats.js';
 import { readingsOf } from './map.js';
@@ -32,7 +33,7 @@ import { keyFromChroma, checkKey, tonicKey, sectionKey } from './key.js';
 import { chordsOf } from './chords.js';
 import { sectionsOf } from './sections.js';
 
-export const ANALYZER_VERSION = 3;
+export const ANALYZER_VERSION = 4;
 export const ANALYSIS_SR = 22050;
 // unsure of the tempo when the half or double tempo scores this close to the found one (tempo.js rival)
 export const RIVAL = 0.85;
@@ -78,15 +79,14 @@ export function analyze(input, { onProgress = null } = {}) {
   progress('beat');
   const xr = to22(pick.rhythm);
   const ons = onsetEnvelope(xr, ANALYSIS_SR);
-  const tg = tempogram(ons.env, ons.fps);
-  const raw = trackBeats(ons.env, ons.fps, tg);
+  const xh = pick.harmony === pick.rhythm ? xr : to22(pick.harmony);
+  const chroma = chromaOf(xh, ANALYSIS_SR);
+  const { tg, frames: raw } = pulseOf(ons.env, ons.fps, tempogram(ons.env, ons.fps), { bands: ons.bands, chroma });
   const steady = steadyBeats(raw, ons.env, ons.fps, tg);
   const refined = refineBeats(steady || raw, xr, ANALYSIS_SR, ons.fps, !!steady);
   const { keep, free } = freeOf(refined, ons.env, ons.fps, tg, duration);
   const kept = refined.filter((_, i) => keep[i]);
   const beats = steady ? kept : smoothBeats(kept);
-  const xh = pick.harmony === pick.rhythm ? xr : to22(pick.harmony);
-  const chroma = chromaOf(xh, ANALYSIS_SR);
   const db = downbeatsOf(beats, { bands: ons.bands, fps: ons.fps, chroma });
   // (beats in threes, both thirds sounded and nothing half way: 6/8, or 12/8 where a bar's two halves differ. A shuffle
   // leaves out the first third, and stays 4/4)

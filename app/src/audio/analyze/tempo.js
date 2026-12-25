@@ -7,7 +7,8 @@
 //   tempogram(env, fps) -> { windows: [{ t (s, the window's centre), lag (frames, refined), bpm, salience }], lagLo,
 //                            lagHi, strength(lagFrames) -> the song's prior-free autocorrelation at that period,
 //                            global: { lag, bpm }, octave: { half, double, triplet } (each the song's autocorrelation
-//                            at that period against the found one's) }
+//                            at that period against the found one's), at(k) -> the same with every period k times as
+//                            long (another tempo for the same song: pulse.js weighs them) }
 // Pure, Float64.
 
 export const WIN_S = 8, HOP_S = 1, BPM_LO = 50, BPM_HI = 220, PRIOR_BPM = 120, PRIOR_OCT = 1;
@@ -91,19 +92,23 @@ export function tempogram(env, fps) {
   const lags = (pulsed.length ? pulsed : windows).map((w) => w.lag).sort((a, b) => a - b);
   const gl = lags.length ? lags[lags.length >> 1] : (60 * fps) / PRIOR_BPM;
   const at = (lag) => { const i = Math.floor(lag), f = lag - i; return (song[i] || 0) * (1 - f) + (song[i + 1] || 0) * f; };
-  const base = Math.max(1e-9, at(gl));
-  return {
-    windows, lagLo, lagHi, fps,
-    strength: at,
-    global: { lag: gl, bpm: (60 * fps) / gl },
-    octave: { half: at(2 * gl) / base, double: at(gl / 2) / base, triplet: at(1.5 * gl) / base },
-    // the same, as the tempo was chosen (the prior and the bar's echo): how close the slower and faster readings came
-    rival: (() => {
-      const sc = (lag) => { const o = Math.log2((60 * fps) / lag / PRIOR_BPM) / PRIOR_OCT; return Math.exp(-0.5 * o * o) * (Math.max(0, at(lag)) + 0.5 * Math.max(0, at(2 * lag))); };
-      const me = Math.max(1e-9, sc(gl));
-      return { half: sc(2 * gl) / me, double: sc(gl / 2) / me };
-    })(),
+  const around = (windows, gl) => {
+    const base = Math.max(1e-9, at(gl));
+    return {
+      windows, lagLo, lagHi, fps,
+      strength: at,
+      global: { lag: gl, bpm: (60 * fps) / gl },
+      octave: { half: at(2 * gl) / base, double: at(gl / 2) / base, triplet: at(1.5 * gl) / base },
+      // the same, as the tempo was chosen (the prior and the bar's echo): how close the slower and faster readings came
+      rival: (() => {
+        const sc = (lag) => { const o = Math.log2((60 * fps) / lag / PRIOR_BPM) / PRIOR_OCT; return Math.exp(-0.5 * o * o) * (Math.max(0, at(lag)) + 0.5 * Math.max(0, at(2 * lag))); };
+        const me = Math.max(1e-9, sc(gl));
+        return { half: sc(2 * gl) / me, double: sc(gl / 2) / me };
+      })(),
+      at: (k) => around(windows.map((w) => ({ ...w, lag: w.lag * k, bpm: w.bpm / k })), gl * k),
+    };
   };
+  return around(windows, gl);
 }
 
 // The period (frames) at time t: the windows' periods, linearly between their centres.

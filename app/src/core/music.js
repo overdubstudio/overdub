@@ -526,7 +526,7 @@ export function parseGrid(grid) {
 // A grid played by hand: the hats and other time-keepers lean on the beat, repeated strokes differ, a run on the snare
 // and toms goes from hand to hand, and nothing lands quite on the grid (a few thousandths of a beat, drifting). Seeded
 // from the notes, so the same grid is the same performance on every computer. What was marked stays in order: a ghost
-// stays under a hit.
+// stays under a hit, and an accented hat (X) isn't leaned on.
 const TIMEKEEPERS = new Set([42, 44, 46, 51, 53, 54, 59, 69, 70, 82]);
 const RUN = new Set([37, 38, 40, 41, 43, 45, 47, 48, 50]);
 function playedGrid(notes) {
@@ -540,13 +540,14 @@ function playedGrid(notes) {
     if (n.t !== from) { drift = 0.8 * drift + 0.6 * z(); from = n.t; }
     const f = n.t - Math.floor(n.t + 1e-6);
     let k = 1 + 0.05 * z();
-    if (TIMEKEEPERS.has(n.p)) k = (f < 1e-6 ? 1 : Math.abs(f - 0.5) < 1e-6 ? 0.86 : 0.7) * (1 + 0.12 * z());
+    if (TIMEKEEPERS.has(n.p)) { if (n.v < 1) k = (f < 1e-6 ? 1 : Math.abs(f - 0.5) < 1e-6 ? 0.86 : 0.7) * (1 + 0.12 * z()); }
     else if (RUN.has(n.p)) {
       if (n.t > run) { left = n.t - run < 0.34 && !left; run = n.t; }
       if (left && n.v < 1) k *= 0.84;
     }
     const v = n.v * k;
-    return { ...n, t: r4(Math.max(0, n.t + 0.006 * drift + 0.004 * z())), v: r4(Math.max(0.05, Math.min(1, v > 0.94 ? 0.94 + (v - 0.94) * 0.4 : v))) };
+    const t = r4(Math.max(0, n.t + 0.006 * drift + 0.004 * z()));   // (a late hit ends where the grid's did: the bar stays a bar)
+    return { ...n, t, d: t > n.t ? Math.max(1 / 64, r4(n.t + n.d - t)) : n.d, v: r4(Math.max(0.05, Math.min(1, v > 0.94 ? 0.94 + (v - 0.94) * 0.4 : v))) };
   }).sort((a, b) => a.t - b.t || a.p - b.p);
 }
 export function formatGrid(notes, { steps = 16, step = 0.25 } = {}) {

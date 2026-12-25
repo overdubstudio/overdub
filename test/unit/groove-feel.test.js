@@ -103,3 +103,19 @@ test('a grid is exact unless it asks to be played', () => {
   assert.ok(sn[0].v > 0.85 && sn[1].v < 0.6 && sn[2].v < 0.6, 'a ghost stays a ghost');
   assert.throws(() => parseGrid({ ...grid, feel: 'groovy' }), /feel/);
 });
+
+test('a played bar stays one bar long, and its accented hats stay accents', () => {
+  let over = 0,
+    lost = 0,
+    pairs = 0;
+  for (let i = 0; i < 100; i++) {
+    const kick = `x${'.'.repeat(i % 12)}x`;
+    const grid = { steps: 16, step: 0.25, feel: 'played', rows: { hat: 'x.X.x.X.x.X.x.Xx', kick } };
+    const notes = parseGrid(grid);
+    if (Math.max(...notes.map((n) => n.t + n.d)) > 4 + 1e-9) over++;
+    const hats = notes.filter((n) => n.p === 42);
+    for (let j = 0; j < 8; j += 2, pairs++) if (hats[j + 1].v <= hats[j].v) lost++;
+  }
+  assert.equal(over, 0);
+  assert.ok(lost / pairs < 0.03, `${lost} of ${pairs} accents under the plain hit before them`);
+});

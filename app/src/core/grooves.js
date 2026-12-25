@@ -541,7 +541,7 @@ function hands(g, evs, total, { R, amt }) {
   for (let i = 0; i < evs.length; i++) {
     const { h, tg } = evs[i], fam = familyOf(h.p), z = gauss(R);
     let k = 1;
-    if (KEEPERS.has(h.p)) k = 1 + 0.15 * z;
+    if (KEEPERS.has(h.p)) k = 1 + (h.mark === 'X' ? 0.05 : 0.15) * z;   // (an accent stays one)
     else if (fam === 'snare' || fam === 'tom') {
       if (tg - runT > EPS) { left = tg - runT < 0.34 ? !left : false; runT = tg; }
       const accent = h.mark === 'X' || h.mark === 'F';

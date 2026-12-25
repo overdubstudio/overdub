@@ -259,26 +259,29 @@ function mountGrooves(el, app) {
 
   /* ======================================================= hearing a groove */
   let A = null;   // { handle, track, start, end, loops, gen, groove }
-  function passage(g, p, articulations = false) {
-    const bpb = beatsPerBar(p.meter), tempo = p.tempo, seed = G.seedFrom('hear', g.id);
+  // what Put would write (the same notes, planned by the same function): a main groove goes round to fill `len` beats
+  function passage(g, p, track, articulations = false, len = null) {
+    const bpb = beatsPerBar(p.meter), tempo = p.tempo;
+    const plan = G.planPut(p, { groove: g, track, bar: putBar(), bars: putBars(g), studioA: studioA(app), device: deviceOf(app), isDrum: (x) => isDrum(app, x) });
+    const own = plan.error ? { length: g.length, notes: [] } : plan.ops.find((o) => o.type === 'clip.add').clip;
     const verse = G.groovesFor(g.style, 'verse')[0];
     const notes = [];
-    const add = (gr, at, len, k, offset = 0) => { for (const n of G.realize(gr, { tempo, seed: seed + k, length: len, offset, articulations, rules: 'drummer' })) notes.push({ ...n, t: Math.round((n.t + at) * 10000) / 10000 }); };
-    let len;
+    const put = (list, at) => { for (const n of list) notes.push({ ...n, t: Math.round((n.t + at) * 10000) / 10000 }); };
+    const lead = (length) => { if (verse) put(G.realize(verse, { tempo, seed: G.seedFrom('hear', g.id), length, articulations, rules: 'drummer' }), 0); };
     if (g.part === 'fill') {
       // a bar and a half of the verse, the fill into the next downbeat, and the crash on it
       len = 2 * bpb + 1;
-      const lead = 2 * bpb - g.length;
-      if (verse) add(verse, 0, lead, 1);
-      add(g, lead, g.length, 2);
+      const at = 2 * bpb - g.length;
+      lead(at);
+      put(own.notes.filter((n) => n.t < g.length - 1e-6), at);
       notes.push({ p: 49, t: 2 * bpb, d: 0.5, v: 0.96 }, { p: 36, t: 2 * bpb, d: 0.25, v: 0.9 });
     } else if (g.part === 'ending') {
-      len = bpb + g.length;
-      if (verse) add(verse, 0, bpb, 1);
-      add(g, bpb, g.length, 2);
+      len = bpb + own.length;
+      lead(bpb);
+      put(own.notes, bpb);
     } else {
-      len = Math.max(g.part === 'intro' ? 2 * bpb : 4 * bpb, g.length * 2);
-      add(g, 0, len, 1);
+      len ??= Math.max(g.part === 'intro' ? 2 * bpb : 4 * bpb, g.length * 2);
+      for (let at = 0; at < len - 1e-6; at += own.length) put(own.notes.filter((n) => n.t + at < len - 1e-6), at);
     }
     return { notes: notes.sort((a, b) => a.t - b.t || a.p - b.p), len };
   }
@@ -298,11 +301,10 @@ function mountGrooves(el, app) {
     const kit = G.kitFor(g.style, { studioA: studioA(app), device: deviceOf(app) });
     const instrument = t && playable(t.instrument.device) ? { device: t.instrument.device, params: { ...t.instrument.params } } : { device: kit.device, params: kit.params };
     const articulations = instrument.device === G.STUDIO_A;
-    let { notes, len } = passage(g, p, articulations);
     // the loop, when it's on and the passage starts in it: the groove fills the loop and goes round until stopped
     const lp = p.loop;
     const inLoop = lp?.on && start >= lp.start - 1e-6 && start < lp.end - 1e-6 && G.MAIN_PARTS.includes(g.part);
-    if (inLoop) { len = Math.min(16 * bpb, lp.end - start); notes = G.realize(g, { tempo: p.tempo, seed: G.seedFrom('hear', g.id), length: len, articulations, rules: 'drummer' }); }
+    const { notes, len } = passage(g, p, instrument.device === t?.instrument.device ? t.id : null, articulations, inLoop ? Math.min(16 * bpb, lp.end - start) : null);
     const inserts = t && playable(t.instrument.device) ? (t.inserts || []).filter((fx) => fx.on && playable(fx.device)).map((fx) => ({ device: fx.device, params: { ...fx.params }, on: true })) : [];
     const ops = [{ type: 'track.add', ref: 'hear', track: { name: `Hearing ${g.name}`.slice(0, 100), kind: 'instrument', color: t?.color || 'var(--c-1)', instrument, inserts, gain: t ? t.gain : 0, pan: t ? t.pan : 0, solo: !!alone, clips: [{ kind: 'notes', start, length: len, name: `${g.styleName}, ${g.name}`, notes }] } }];
     const muted = [], soloed = [];

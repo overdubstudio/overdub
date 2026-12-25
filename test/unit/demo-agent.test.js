@@ -21,7 +21,9 @@ test('off the script it says so first, and half on it does that half', async () 
       /scripted demo/.test(off.text) &&
       /not a live model/.test(off.text) &&
       /add a sad melody/.test(off.text) &&
-      /closest I can do: make it darker[^.]*, or play a line over the \w+ in bars? [\d–]+, on its own track/.test(off.text) &&
+      /closest I can do: make it darker[^.]*, or play a line over the \w+ in bars? [\d–]+, on its own track/.test(
+        off.text,
+      ) &&
       /Use your own Claude/.test(off.text) &&
       app.mine().length === 0,
     `off the script it says so first, with the closest thing it can do, and how to get a live one: "${off.text}"`,
@@ -30,7 +32,10 @@ test('off the script it says so first, and half on it does that half', async () 
     !/API key|MCP/.test(off.text) && !/API key/.test(off.fine) && /Claude Code/.test(off.fine) && /MCP/.test(off.fine),
     `the jargon of getting a live model is on the quieter line, not in the reply, and it asks for no API key ("${off.fine}")`,
   );
-  t.ok(off.moves.length >= 3 && off.live, `and offers its real moves as chips: ${off.moves.join(' · ')} (+ Use a live agent)`);
+  t.ok(
+    off.moves.length >= 3 && off.live,
+    `and offers its real moves as chips: ${off.moves.join(' · ')} (+ Use a live agent)`,
+  );
   const half = await app.ask('make the whole thing sound brighter and add a sad melody');
   const cant = half.text.indexOf("I can't do “add a sad melody”");
   const did = half.text.search(/(is|are) (a little )?brighter|changed only a little/);
@@ -87,12 +92,18 @@ test('fades: a lane on the fader, named, measured bar by bar, and one undo step'
   const steps0 = app.mine().length;
   const un = await app.ask('undo that');
   t.ok(
-    app.mine().length === steps0 - 1 && steps0 > 1 && !app.track('Keys').auto?.gain && /Took back my last change/.test(un.text),
+    app.mine().length === steps0 - 1 &&
+      steps0 > 1 &&
+      !app.track('Keys').auto?.gain &&
+      /Took back my last change/.test(un.text),
     `"undo that" takes back only the last change (${steps0} → ${app.mine().length} of the demo's changes): "${un.text}"`,
   );
   // FRESH-EYES-3 producer #2: a fade in over a lane the person drew silent rises to the track's level, measured rising
   const ks = app.selectClip('Keys', (c) => c.notes?.length && !c.mute);
-  app.store.dispatch({ type: 'auto.write', track: ks.track.id, param: 'gain', points: '0:-96 16:-96' }, { by: 'you', label: 'drew it silent' });
+  app.store.dispatch(
+    { type: 'auto.write', track: ks.track.id, param: 'gain', points: '0:-96 16:-96' },
+    { by: 'you', label: 'drew it silent' },
+  );
   const fi = await app.ask('Fade it in over 4 bars');
   const fil = keysLane();
   t.ok(
@@ -106,7 +117,10 @@ test('fades: a lane on the fader, named, measured bar by bar, and one undo step'
   // a fade over bars where nothing plays measures silent: it says it didn't work and takes it back
   const bad = await app.ask('Fade the keys in over bars 40-41');
   t.ok(
-    /That one didn't work: [^.]*silent/.test(bad.text) && /I took it back/.test(bad.text) && !/now fades? in/.test(bad.text) && fmt(keysLane()) === fmt(fil),
+    /That one didn't work: [^.]*silent/.test(bad.text) &&
+      /I took it back/.test(bad.text) &&
+      !/now fades? in/.test(bad.text) &&
+      fmt(keysLane()) === fmt(fil),
     `a fade that measures silent is said to have failed and is taken back ("${bad.text}" / ${bad.fine}; lane ${fmt(keysLane())})`,
   );
   t.done();
@@ -128,7 +142,8 @@ test('sweeps and named tracks: a named track beats the selection, "the last bar"
     const ops = [];
     if (k.auto?.gain) ops.push({ type: 'auto.clear', track: k.id, param: 'gain' });
     if (b.auto?.gain) ops.push({ type: 'auto.clear', track: b.id, param: 'gain' });
-    if (b.instrument?.auto?.cutoff) ops.push({ type: 'auto.clear', track: b.id, insert: 'instrument', param: 'cutoff' });
+    if (b.instrument?.auto?.cutoff)
+      ops.push({ type: 'auto.clear', track: b.id, insert: 'instrument', param: 'cutoff' });
     if (ops.length) app.store.dispatch(ops, { by: 'you', label: 'clean slate' });
     app.selectNone();
   };
@@ -136,14 +151,21 @@ test('sweeps and named tracks: a named track beats the selection, "the last bar"
   // FRESH-EYES-3 producer #3: a named track beats the scope chip (Keys is selected); every clause is a move; "the last
   // bar" is one bar; the reply names every lane it wrote
   app.selectClip('Keys');
-  const fx = () => JSON.stringify([app.track('Keys').instrument?.auto || {}, app.track('Keys').inserts.map((x) => x.auto || {})]);
+  const fx = () =>
+    JSON.stringify([app.track('Keys').instrument?.auto || {}, app.track('Keys').inserts.map((x) => x.auto || {})]);
   const fx0 = fx();
   const both = await app.ask(BOTH);
   const p = app.store.get();
-  const songEnd = Math.max(...p.tracks.flatMap((x) => x.clips.map((c) => c.start + c.length)), ...p.sections.map((x) => x.start + x.length));
+  const songEnd = Math.max(
+    ...p.tracks.flatMap((x) => x.clips.map((c) => c.start + c.length)),
+    ...p.sections.map((x) => x.start + x.length),
+  );
   const kg = keysLane();
   t.ok(
-    /cutoff/.test(lanes('Bass')) && fx() === fx0 && /The bass now opens up over the chorus/.test(both.text) && /Capstan cutoff/.test(both.text),
+    /cutoff/.test(lanes('Bass')) &&
+      fx() === fx0 &&
+      /The bass now opens up over the chorus/.test(both.text) &&
+      /Capstan cutoff/.test(both.text),
     `"open the bass filter" with Keys selected writes the bass cutoff, not the keys ("${both.text}"; bass lanes ${lanes('Bass')})`,
   );
   t.ok(
@@ -158,7 +180,9 @@ test('sweeps and named tracks: a named track beats the selection, "the last bar"
   );
   const sw = await app.ask('Sweep the bass cutoff up over the chorus, like a build');
   t.ok(
-    /The bass now opens up over the chorus/.test(sw.text) && /Capstan cutoff/.test(sw.text) && !/past me|can't do/.test(sw.text),
+    /The bass now opens up over the chorus/.test(sw.text) &&
+      /Capstan cutoff/.test(sw.text) &&
+      !/past me|can't do/.test(sw.text),
     `"sweep the bass cutoff up over the chorus, like a build" is the bass, and "like a build" isn't refused ("${sw.text}")`,
   );
   // with nothing selected: the bass's last bars (Walk 2, bars 5–8), not its first clip's; the bars outside keep their level
@@ -179,7 +203,10 @@ test('sweeps and named tracks: a named track beats the selection, "the last bar"
     const k = app.track('Keys');
     const c = k.clips.find((x) => x.start < 16 && x.start + x.length > 16);
     if (c) app.store.dispatch({ type: 'clip.split', track: k.id, clip: c.id, at: 16 }, { by: 'you', label: 'split' });
-    app.store.dispatch({ type: 'auto.write', track: k.id, param: 'gain', points: '0:-60 16:-3' }, { by: 'you', label: 'my fade in' });
+    app.store.dispatch(
+      { type: 'auto.write', track: k.id, param: 'gain', points: '0:-60 16:-3' },
+      { by: 'you', label: 'my fade in' },
+    );
     app.selectClip('Keys', (x) => x.start === 0);
     app.engine.seek(12);
   }
@@ -238,7 +265,13 @@ test('sweeps and named tracks: a named track beats the selection, "the last bar"
   // the tool says it too, for a live agent: trend_mismatch, and a hint to offer a lower start
   app.store.undo();
   app.store.undo();
-  const rr = await app.run('adjust', { axis: 'brightness', amount: 'a_lot', target: { track: 'Bass', insert: 'instrument' }, over: { section: 'Chorus' }, shape: 'ramp' });
+  const rr = await app.run('adjust', {
+    axis: 'brightness',
+    amount: 'a_lot',
+    target: { track: 'Bass', insert: 'instrument' },
+    over: { section: 'Chorus' },
+    shape: 'ramp',
+  });
   t.ok(
     rr.ok && /not rising/.test(rr.trend_mismatch || '') && /start it lower/.test(rr.hint || '') && !rr.contradiction,
     `adjust flags a ramp whose bars don't rise: ${rr.trend_mismatch} / ${rr.hint}`,
@@ -266,7 +299,8 @@ test('on what was named: the part and the bars in the words, not the selection',
     { by: 'you', label: "the producer's bass" },
   );
   app.selectClip('Drums');
-  const song = () => JSON.stringify(app.store.get().tracks.map((x) => x.clips.map((c) => [c.id, c.start, c.length, c.notes?.length])));
+  const song = () =>
+    JSON.stringify(app.store.get().tracks.map((x) => x.clips.map((c) => [c.id, c.start, c.length, c.notes?.length])));
   const s0 = song();
   const h0 = app.store.history.length;
   const COUNTER = 'Write a counter-melody for the chorus (bars 5-8) that answers the bass line';
@@ -282,7 +316,8 @@ test('on what was named: the part and the bars in the words, not the selection',
   );
   const LINE = 'Play a line over Flatwound in the chorus';
   t.ok(
-    c1.moves[0] === LINE && /closest I can do: play a line over Flatwound in the chorus, on its own track/.test(c1.text),
+    c1.moves[0] === LINE &&
+      /closest I can do: play a line over Flatwound in the chorus, on its own track/.test(c1.text),
     `the nearest thing it offers names what was asked for: the bass (called Flatwound) and the chorus, not the selected drums (${c1.moves.join(' · ')})`,
   );
   // taking it: three lines, each a new track over bars 5-8 (beats 16-32), built from the bass's notes
@@ -296,7 +331,10 @@ test('on what was named: the part and the bars in the words, not the selection',
     c.ops[1].clip.length === 16 &&
     c.ops[1].clip.notes.split(' ').length >= 2;
   t.ok(
-    line.cards?.length === 3 && line.cards.every(own) && !JSON.stringify(line.cards).includes(bass.id) && !JSON.stringify(line.cards).includes(drums.id),
+    line.cards?.length === 3 &&
+      line.cards.every(own) &&
+      !JSON.stringify(line.cards).includes(bass.id) &&
+      !JSON.stringify(line.cards).includes(drums.id),
     `"${LINE}" offers three lines, each on its own new track over bars 5–8, built from the bass's notes (${line.cards?.map((c) => c.label).join(' · ')})`,
   );
   // the bass's one-bar chorus segment selected: the ask still names the chorus, and the takes aren't inside that bar
@@ -314,21 +352,33 @@ test('on what was named: the part and the bars in the words, not the selection',
     /^I can't do that one/.test(bl.text) &&
       bl.moves[0] === 'Build a bass around the drums' &&
       band?.length === 2 &&
-      band.every((c) => c.ops[0].type === 'track.add' && /bass/.test(c.ops[0].track?.instrument?.device || '') && !JSON.stringify(c.ops).includes(drums.id)),
+      band.every(
+        (c) =>
+          c.ops[0].type === 'track.add' &&
+          /bass/.test(c.ops[0].track?.instrument?.device || '') &&
+          !JSON.stringify(c.ops).includes(drums.id),
+      ),
     `"add a bassline that goes with my beat": past its script, and the nearest is Band's bass around the drums, as takes on a new track (${bl.moves[0]}; ${band?.map((c) => c.label).join(', ')})`,
   );
   // "double it an octave up" doubles it (two takes: up, down), not the take tour
   app.selectClip('Keys');
   const db = await app.ask('Double it an octave up');
   t.ok(
-    db.cards?.map((c) => c.label).sort().join() === 'double an octave down,double an octave up' && db.cards.every((c) => c.ops.every((o) => o.type === 'notes.add')),
+    db.cards
+      ?.map((c) => c.label)
+      .sort()
+      .join() === 'double an octave down,double an octave up' &&
+      db.cards.every((c) => c.ops.every((o) => o.type === 'notes.add')),
     `"Double it an octave up" offers the keys doubled up and down (${db.cards?.map((c) => c.label).join(', ')}: "${db.text}")`,
   );
   // a question is not a move: "What is this pedal doing?" builds nothing
   const h1 = app.store.history.length;
   const q = await app.ask('What is this pedal doing?');
   t.ok(
-    /^I can't do that one/.test(q.text) && app.store.history.length === h1 && !q.cards && !Object.keys(app.store.get().devices || {}).some((k) => /velvet|sputter/.test(k)),
+    /^I can't do that one/.test(q.text) &&
+      app.store.history.length === h1 &&
+      !q.cards &&
+      !Object.keys(app.store.get().devices || {}).some((k) => /velvet|sputter/.test(k)),
     `"What is this pedal doing?" gets an honest answer and builds no pedal ("${q.text}")`,
   );
   t.done();

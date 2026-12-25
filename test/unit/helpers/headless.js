@@ -49,7 +49,8 @@ function syncDevices(store) {
     if (cur?.source === 'project' && cur.version === src.version && cur.kernel === src.kernel) continue;
     devices.defineDevice({ ...src, source: 'project' }, { replace: true });
   }
-  for (const d of devices.listDevices()) if (d.source === 'project' && !Object.hasOwn(have, d.id)) devices.removeDevice(d.id);
+  for (const d of devices.listDevices())
+    if (d.source === 'project' && !Object.hasOwn(have, d.id)) devices.removeDevice(d.id);
 }
 
 // The canonical render gives the same samples for the same song every time (tools/golden-test.js), so one asked for
@@ -59,7 +60,9 @@ const KEEP = 24;
 const done = new Map();
 function rendered(p, opts) {
   const { meta: _meta, ...song } = p;
-  const key = createHash('sha256').update(JSON.stringify([song, opts])).digest('hex');
+  const key = createHash('sha256')
+    .update(JSON.stringify([song, opts]))
+    .digest('hex');
   let r = done.get(key);
   done.delete(key);
   r ||= renderSong(p, opts);
@@ -141,7 +144,14 @@ export async function headless({ project = null, mock = true, check = true, prop
   stand('localStorage', memoryStorage());
   stand('sessionStorage', memoryStorage());
   const search = mock ? '?agent=mock&fast' : '';
-  stand('location', { search, hostname: 'localhost', origin: 'http://localhost', pathname: '/app/', hash: '', href: `http://localhost/app/${search}` });
+  stand('location', {
+    search,
+    hostname: 'localhost',
+    origin: 'http://localhost',
+    pathname: '/app/',
+    hash: '',
+    href: `http://localhost/app/${search}`,
+  });
   const store = createStore(project, { getDevice: devices.getDevice });
   syncDevices(store);
   store.on('change', () => syncDevices(store));

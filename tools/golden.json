@@ -953,6 +953,16 @@
       "data": {
         "cabs": "sha256-7fd30c061e6b087e7694961ba78b953045f2ef0ac082a0fda6f21e370a8bc08e"
       }
+    },
+    "inst:core.shopkit#0fd0bfe23cf2": {
+      "sha256": "b6076247b15c02b66463f45973a0db92361e80590e161fcd1dd67d52ceda9952",
+      "frames": 672000,
+      "lufs": -17.12,
+      "truePeak": -1.57,
+      "peak": -1.63,
+      "data": {
+        "kit": "sha256-0fd0bfe23cf24f0012b427212155850eeae86aab24d7f6b63d403338961a746d"
+      }
     }
   }
 }

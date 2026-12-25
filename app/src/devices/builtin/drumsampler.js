@@ -25,6 +25,50 @@
 // the words for them). The output runs through Studio A's stereo-linked true-peak limiter (-1.5 dBTP, 1.5 ms ahead).
 import { kernel } from './lib.js';
 
+// The kits' output limiter as kernel text, for a kernel to interpolate (this one and stemkit.js): stereo-linked and
+// true-peak, -1.5 dBTP, 1.5 ms ahead. The setup goes in create() and the run in the loop over process()'s samples, with
+// the sample in l and r and `hsum` summed first; its latency is LA + TT samples.
+export const LIMITER_SETUP = String.raw`    const LA = Math.max(1, Math.round(0.0015 * sr)), TT = 8;
+    let LN = 1; while (LN < LA + TT + 2) LN <<= 1;
+    const LM = LN - 1, dlL = new Float64Array(LN), dlR = new Float64Array(LN), hb = new Float64Array(LN).fill(1);
+    const dqV = new Float64Array(LN), dqI = new Float64Array(LN);
+    let dqH = 0, dqT = 0, lw = 0, nAbs = 0, gLim = 1;
+    const besselI0 = (x) => { let s = 1, t = 1; for (let k = 1; k < 30; k++) { t *= (x / 2 / k) * (x / 2 / k); s += t; } return s; };
+    const TPR = [];
+    for (let ph = 1; ph < 4; ph++) {
+      const f = ph / 4, row = new Float64Array(2 * TT); let sum = 0;
+      for (let j = -TT + 1; j <= TT; j++) { const x = j - f, u = x / (TT + 0.5), w = Math.abs(u) >= 1 ? 0 : besselI0(8 * Math.sqrt(1 - u * u)) / besselI0(8), v = Math.sin(Math.PI * 0.94 * x) / (Math.PI * x); row[j + TT - 1] = v * w; sum += v * w; }
+      for (let k = 0; k < row.length; k++) row[k] /= sum;
+      TPR.push(row);
+    }
+    const ringL = new Float64Array(32), ringR = new Float64Array(32);
+    let ti = 0;
+    const THR = Math.pow(10, -1.5 / 20), limRel = Math.exp(-1 / (0.04 * sr)), boxN = LA + 1;`;
+export const LIMITER_RUN = String.raw`          ringL[ti] = l; ringR[ti] = r;
+          const cI = (ti - TT) & 31, cL = ringL[cI], cR = ringR[cI], nL = ringL[(cI + 1) & 31], nR = ringR[(cI + 1) & 31];
+          let pk = Math.max(cL < 0 ? -cL : cL, cR < 0 ? -cR : cR);
+          if (2 * Math.max(pk, nL < 0 ? -nL : nL, nR < 0 ? -nR : nR) > THR) {
+            for (let r3 = 0; r3 < 3; r3++) {
+              const row = TPR[r3]; let sl = 0, sr3 = 0;
+              for (let j = 0; j < 16; j++) { const k = (cI - TT + 1 + j) & 31; sl += ringL[k] * row[j]; sr3 += ringR[k] * row[j]; }
+              const a1 = sl < 0 ? -sl : sl, a2 = sr3 < 0 ? -sr3 : sr3; if (a1 > pk) pk = a1; if (a2 > pk) pk = a2;
+            }
+          }
+          ti = (ti + 1) & 31;
+          const gt = pk > THR ? THR / pk : 1;
+          while (dqT > dqH && dqV[(dqT - 1) & LM] >= gt) dqT--;
+          dqV[dqT & LM] = gt; dqI[dqT & LM] = nAbs; dqT++;
+          while (dqI[dqH & LM] <= nAbs - boxN) dqH++;
+          const h = dqV[dqH & LM];
+          lw = (lw + 1) & LM;
+          hsum += h - hb[(lw - boxN) & LM]; hb[lw] = h;
+          const gb = hsum / boxN;
+          gLim = gb < gLim ? gb : gLim + (gb - gLim) * (1 - limRel);
+          dlL[lw] = l; dlR[lw] = r;
+          const j2 = (lw - LA - TT) & LM;
+          L[i] = ceil(dlL[j2] * gLim); R[i] = ceil(dlR[j2] * gLim);
+          nAbs++;`;
+
 export function drumSamplerKernel({ pieces, levelOf, note, choke = {}, metal = {}, held = {}, makeup = 1, poly = 24, even = false, offset = null, rr = null, similar = 1, tight = null, trigger = null, room = null, onset = 0 }) {
   // (the options after `offset` are Rusty Sticks'; with none of them passed, the source is exactly what it was before
   // they existed, so every kit that doesn't ask keeps its sound and its golden hash: tools/metalkit-test.js checks it)
@@ -105,22 +149,7 @@ return {
     const PRE = Math.round(ONSET * sr);${trigger ? '\n    const CLK = clickTable(sr);' : ''}${room ? '\n    const ROOM = kitRoom(sr, seed), RIN = new Float64Array(1024), SENDERS = [];\n    let blk = 0, roomSize = -1;' : ''}` : ''}
     let lpL = 0, lpR = 0;
     const aLP = 1 - Math.exp(-2 * Math.PI * 900 / sr);
-    const LA = Math.max(1, Math.round(0.0015 * sr)), TT = 8;
-    let LN = 1; while (LN < LA + TT + 2) LN <<= 1;
-    const LM = LN - 1, dlL = new Float64Array(LN), dlR = new Float64Array(LN), hb = new Float64Array(LN).fill(1);
-    const dqV = new Float64Array(LN), dqI = new Float64Array(LN);
-    let dqH = 0, dqT = 0, lw = 0, nAbs = 0, gLim = 1;
-    const besselI0 = (x) => { let s = 1, t = 1; for (let k = 1; k < 30; k++) { t *= (x / 2 / k) * (x / 2 / k); s += t; } return s; };
-    const TPR = [];
-    for (let ph = 1; ph < 4; ph++) {
-      const f = ph / 4, row = new Float64Array(2 * TT); let sum = 0;
-      for (let j = -TT + 1; j <= TT; j++) { const x = j - f, u = x / (TT + 0.5), w = Math.abs(u) >= 1 ? 0 : besselI0(8 * Math.sqrt(1 - u * u)) / besselI0(8), v = Math.sin(Math.PI * 0.94 * x) / (Math.PI * x); row[j + TT - 1] = v * w; sum += v * w; }
-      for (let k = 0; k < row.length; k++) row[k] /= sum;
-      TPR.push(row);
-    }
-    const ringL = new Float64Array(32), ringR = new Float64Array(32);
-    let ti = 0;
-    const THR = Math.pow(10, -1.5 / 20), limRel = Math.exp(-1 / (0.04 * sr)), boxN = LA + 1;
+${LIMITER_SETUP}
 
     function voice() {
       const rd = [{ r: null, g: 0, pos: 0, fi: 0 }, { r: null, g: 0, pos: 0, fi: 0 }];
@@ -261,30 +290,7 @@ ${trigger ? `          if (trg.on && trg.render(Lo, Ro, n, g / KN)) alive = true
           let l = L[i], r = R[i];
           lpL += aLP * (l - lpL); lpR += aLP * (r - lpR);
           if (!flat) { l = lpL * gl + (l - lpL) * gh; r = lpR * gl + (r - lpR) * gh; }
-          ringL[ti] = l; ringR[ti] = r;
-          const cI = (ti - TT) & 31, cL = ringL[cI], cR = ringR[cI], nL = ringL[(cI + 1) & 31], nR = ringR[(cI + 1) & 31];
-          let pk = Math.max(cL < 0 ? -cL : cL, cR < 0 ? -cR : cR);
-          if (2 * Math.max(pk, nL < 0 ? -nL : nL, nR < 0 ? -nR : nR) > THR) {
-            for (let r3 = 0; r3 < 3; r3++) {
-              const row = TPR[r3]; let sl = 0, sr3 = 0;
-              for (let j = 0; j < 16; j++) { const k = (cI - TT + 1 + j) & 31; sl += ringL[k] * row[j]; sr3 += ringR[k] * row[j]; }
-              const a1 = sl < 0 ? -sl : sl, a2 = sr3 < 0 ? -sr3 : sr3; if (a1 > pk) pk = a1; if (a2 > pk) pk = a2;
-            }
-          }
-          ti = (ti + 1) & 31;
-          const gt = pk > THR ? THR / pk : 1;
-          while (dqT > dqH && dqV[(dqT - 1) & LM] >= gt) dqT--;
-          dqV[dqT & LM] = gt; dqI[dqT & LM] = nAbs; dqT++;
-          while (dqI[dqH & LM] <= nAbs - boxN) dqH++;
-          const h = dqV[dqH & LM];
-          lw = (lw + 1) & LM;
-          hsum += h - hb[(lw - boxN) & LM]; hb[lw] = h;
-          const gb = hsum / boxN;
-          gLim = gb < gLim ? gb : gLim + (gb - gLim) * (1 - limRel);
-          dlL[lw] = l; dlR[lw] = r;
-          const j2 = (lw - LA - TT) & LM;
-          L[i] = ceil(dlL[j2] * gLim); R[i] = ceil(dlR[j2] * gLim);
-          nAbs++;
+${LIMITER_RUN}
         }
       },
     };

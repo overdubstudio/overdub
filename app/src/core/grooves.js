@@ -691,7 +691,7 @@ export function kitFor(style, { studioA = null, device = null } = {}) {
   return { device: 'core.drums', params: newKitParams('core.drums', { kit: KITS[kit.kind] ?? 5, ...kit.params }), preset: null };
 }
 const kitName = (kit) => (kit.device === STUDIO_A ? `Studio A${kit.preset ? ` (${kit.preset})` : ''}` : KIT_NAMES[kit.device] || 'Gobo Kit');
-const isDrumTrack = (t, isDrum) => !!t && t.kind === 'instrument' && !!t.instrument && (isDrum ? isDrum(t) : /drum|studioa|clubkit|metalkit/i.test(t.instrument.device));
+const isDrumTrack = (t, isDrum) => !!t && t.kind === 'instrument' && !!t.instrument && (isDrum ? isDrum(t) : /drum|studioa|clubkit|metalkit|shopkit/i.test(t.instrument.device));
 function uniqueName(p, name) {
   const used = new Set(p.tracks.map((t) => t.name.toLowerCase()));
   let n = name, i = 2;

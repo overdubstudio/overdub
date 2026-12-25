@@ -482,6 +482,10 @@ yours to pick by ear:
 - **A metal kit.** Rusty Sticks, under Drums, is a recorded kit hit with sticks: a kick with a click and a sub you can turn up or off
   (CLICK, SUB), TIGHT for fast double kick, a room on the snare. Put **Drum Riser** after it for a produced sound: its **Modern** preset
   punches, squashes and adds a crushed room underneath. The Grooves tab's **Extreme metal** and **Modern metal** play on it.
+- **A kit you mix yourself.** Shop Kit, under Drums, is a recorded jazz kit with its microphones on faders: CLOSE on the
+  drums, OVERHEADS above them, ROOM further back. CRUSH squeezes the room alone, so it swells behind the beat, and DAMP
+  puts a blanket in the kick. Start from **Balanced**; **Close and dry** suits a full mix, **Overheads** suits jazz. It
+  downloads the first time you pick it (19 MB).
 - **A synth to dig into.** Light Table is a wavetable synth. Each of its two oscillators sweeps through a table of
   waves (vowels, bells, organ drawbars, eight-bit pulses and more) as you turn its **POS** knob. Twelve more tables
   are recorded single cycles from AKWF: voices, electric pianos, organs, guitars, basses, strings, winds and more,
@@ -816,7 +820,7 @@ underwater in a cathedral."* The agent writes it as a small piece of audio code.
   `.overdub-device.json` file. In another song, **Import a device…** in the Song menu (`⌘⇧I`) brings it in. It is
   checked again on the way in, and refused, with the report, if it fails.
 
-The [device library](/app/library.html) has 66 devices: the 53 built-in instruments and effects, and 13 Claude
+The [device library](/app/library.html) has 67 devices: the 54 built-in instruments and effects, and 13 Claude
 wrote, each from one request, and the request is on the card. Play any of them on the page. The Guitar Studio's 101
 pedals and 27 amps aren't on that shelf; find them in the studio's browser. To write one by hand, see
 [Writing devices](DEVICES.md).

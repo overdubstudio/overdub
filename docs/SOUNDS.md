@@ -27,6 +27,18 @@ redistribution and claims nothing of the songs made with it. Contributed sounds 
 | Kit | `sha256-e590dc685420513ebec06fc8ddaa233d8f2db7535f9c5245c38468dd18ef8eac` |
 | Verified | 2026-10-06 |
 
+## Virtuosity Drums: Shop Kit (`core.shopkit`)
+
+| | |
+|---|---|
+| Source | https://github.com/sfzinstruments/virtuosity_drums |
+| Pinned | commit `9f04cf9a734527edfbb0a4eee1f674e45bbf71bc` (the one Virtuosity Kit pins); LICENSE sha256 `a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499`; 311 FLAC files, each by sha256, in [`tools/kits/virtuosity-mics.js`](../tools/kits/virtuosity-mics.js) |
+| Licence | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) (the repository's LICENSE is the full CC0 1.0 Universal text; it covers every microphone position) |
+| Author | Versilian Studios and Karoryfer Samples; played by Austin McMahon on the house kit at Virtuosity Musical Instruments, Boston. Brought to SFZ by sfzinstruments. |
+| Modifications | A subset: the kick, snare, overhead and room microphones, and the front pair on the toms folded to mono; 13 articulations, 121 strokes. Every microphone of a stroke cut from the same moment, 1 ms before its attack, and each piece scaled by one factor so its loudest sample peaks at -1 dBFS. 24-bit to 16-bit by rounding. Each tail cut after the last 20 ms window at or above -66 dBFS RMS with a 10 ms linear fade, or earlier with a long one (the times are in the recipe). |
+| Kit | `sha256-0fd0bfe23cf24f0012b427212155850eeae86aab24d7f6b63d403338961a746d` |
+| Verified | 2026-12-24 (LICENSE fetched and its sha256 matched; every file matched its git blob at the pinned commit) |
+
 ## Big Rusty Drums: Rusty Brushes (`core.brushkit`)
 
 | | |

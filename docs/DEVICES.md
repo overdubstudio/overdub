@@ -721,7 +721,12 @@ too ([SOUNDS.md](SOUNDS.md)). One kernel plays both (`app/src/devices/builtin/mi
 - **Memory.** Unpacked, a kit is moved between the page and the audio thread, never copied: the live studio holds one, and
   each export borrows one and gives it back (`kernel/data.js`, any file over 64 MB, 16 on a phone). `heavy: true` on the device keeps the
   sound lists from fetching it before someone picks it.
-- **Presets.** Record (the defaults), Tight, Big room, Dead and dry, Natural, Overheads, Smashed, Bare microphones.
+- **Three knobs for the whole sound.** GATE shuts the room microphones a moment after each kick, snare or tom (a ghost note
+  doesn't open them). TONE tilts the kit, up to 8 dB at the top against 6 at the bottom. DRIVE is a lopsided saturation
+  before the bus compressor. At 0 each does nothing at all.
+- **Presets.** Eight finished mixes, the same on both kits: Record (the defaults), Dry and tight, Big rock room, Warm and
+  vintage, Gated, Crunch, Small club, Bare microphones. Each kit gives each its own LEVEL, so all are within 0.3 LU of
+  Record over a rock and a funk groove.
 
 **A kernel technique they use.** Strokes don't play into their voices. A voice lives for the one block its note starts
 in, counting the frames it is asked for, and `process` works out where in the block that was (as Studio A's probes do)

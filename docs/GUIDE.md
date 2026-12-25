@@ -485,8 +485,9 @@ yours to pick by ear:
 - **Drums that sound like a record.** Main Room and Red Light, under Drums, are real kits recorded through a whole set
   of microphones, up to forty different strokes a drum, and already mixed. Main Room is a big studio kit; Red Light is
   woodier and more open. Every microphone has a fader (**KICK**, **SNARE**, **OVERHEADS**, **ROOM** and more).
-  **FINISH** is how much of the mix is on: all the way down is the bare microphones, for mixing yourself. Start from
-  **Record**, **Tight** or **Big room**. Each is a 48 or 49 MB download, once; a phone
+  **FINISH** is how much of the mix is on: all the way down is the bare microphones, for mixing yourself. Its presets
+  are finished mixes at one loudness: **Record**, **Dry and tight**, **Big rock room**, **Warm and vintage**, **Gated**,
+  **Crunch** and **Small club**. Each kit is a 48 or 49 MB download, once; a phone
   gets a lighter version of about 14 MB, and the same song has the full kit when you open it on a computer. Their recordings are Creative Commons BY, so a song
   you release with one has to credit its makers: docs/SOUNDS.md has the line.
 - **A synth to dig into.** Light Table is a wavetable synth. Each of its two oscillators sweeps through a table of

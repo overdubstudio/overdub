@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mixKitKernel } from '../../app/src/devices/builtin/mixkit.js';
-import { mixParams, MIX_EQ, MIX_PRESETS } from '../../app/src/devices/builtin/mixkit-params.js';
+import { mixParams, MIX_EQ } from '../../app/src/devices/builtin/mixkit-params.js';
 import MAIN_KIT, { NOTE_MAP as MAIN, PIECES as MAIN_PIECES } from '../../app/src/devices/builtin/mainroom.js';
 import RED_KIT, { NOTE_MAP as RED, PIECES as RED_PIECES } from '../../app/src/devices/builtin/redlight.js';
 import { normParam, paramValues } from '../../app/src/devices/registry.js';
@@ -189,7 +189,7 @@ test('the note maps and presets name real pieces and knobs', () => {
       );
   }
   const keys = new Map(DEV.params.map((p) => [p.key, p]));
-  for (const pr of MIX_PRESETS)
+  for (const pr of [...MAIN_KIT.presets, ...RED_KIT.presets])
     for (const [k, v] of Object.entries(pr.params)) {
       const s = keys.get(k);
       assert.ok(s && v >= s.min && v <= s.max, `${pr.name}: ${k} ${v}`);
@@ -199,4 +199,33 @@ test('the note maps and presets name real pieces and knobs', () => {
 test('Arrange and the agents see both kits as drums', () => {
   for (const d of [MAIN_KIT, RED_KIT]) assert.ok(d.cat === 'drums' && isDrumDevice(d.id), d.id);
   assert.ok(!isDrumDevice('core.rooms') && !isDrumDevice('core.keys'));
+});
+
+test('GATE shuts the room after a drum, TONE tilts the kit, DRIVE thickens it; at 0 they do nothing', () => {
+  const N = [{ at: 0, p: 38, v: 1 }];
+  const room = { finish: 0, kick: -40, snare: -40, over: -40, smash: -40 };
+  const ringing = (gate, notes = N) => dB(rms(render(notes, { ...room, gate }, 0.4).L, 8600, 9400));
+  assert.ok(ringing(100) < ringing(0) - 20, 'shut 180 ms in');
+  assert.ok(ringing(100, [...N, { at: 5000, p: 38, v: 1 }]) > ringing(100) + 20, 'and open again for the next');
+  // two notes far apart in pitch: the snare's sine at 1 kHz up, the open hat's at 5 kHz up
+  const lean = (tone) => {
+    const at = (p) => dB(rms(render([{ at: 0, p, v: 0.5 }], { finish: 0, tone }, 0.2).L));
+    return at(46) - at(38);
+  };
+  assert.ok(lean(100) > lean(0) + 2 && lean(-100) < lean(0) - 2);
+  const crest = (drive) => {
+    const x = render(N, { finish: 0, drive }, 0.4).L;
+    return dB(peak(x)) - dB(rms(x));
+  };
+  assert.ok(crest(100) < crest(0) - 1);
+  for (const more of [
+    { tone: 100, drive: 100, gate: 100 },
+    { tone: -100, drive: 100 },
+  ])
+    assert.ok(peak(render(N, more, 0.4).L) <= 0.831);
+});
+
+test('both kits have the same mixes, each its own level', () => {
+  const bare = (kit) => kit.presets.map((x) => ({ ...x, params: { ...x.params, level: 0 } }));
+  assert.deepEqual(bare(MAIN_KIT), bare(RED_KIT));
 });

@@ -83,7 +83,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Devices: writing instruments and effects</a></h1>
-    <p class="doc-meta">From <code>docs/DEVICES.md</code> (<a href="/docs/DEVICES.md">the Markdown</a>), about 76 min to read</p>
+    <p class="doc-meta">From <code>docs/DEVICES.md</code> (<a href="/docs/DEVICES.md">the Markdown</a>), about 77 min to read</p>
     <article class="prose">
 <p>Overdub's instruments and effects are <strong>devices</strong>: a small definition (id, name, params, look) plus either a Web Audio
 graph (<code>build(c, kit)</code>, trusted built-ins like the ported pedals and amps) or a <strong>kernel</strong>: a few dozen lines of pure DSP
@@ -761,7 +761,12 @@ only names the device, so one made on a phone has the full kit on a computer. On
 <li><p><strong>Memory.</strong> Unpacked, a kit is moved between the page and the audio thread, never copied: the live studio holds one, and
 each export borrows one and gives it back (<code>kernel/data.js</code>, any file over 64 MB, 16 on a phone). <code>heavy: true</code> on the device keeps the
 sound lists from fetching it before someone picks it.</p></li>
-<li><p><strong>Presets.</strong> Record (the defaults), Tight, Big room, Dead and dry, Natural, Overheads, Smashed, Bare microphones.</p></li>
+<li><p><strong>Three knobs for the whole sound.</strong> GATE shuts the room microphones a moment after each kick, snare or tom (a ghost note
+doesn't open them). TONE tilts the kit, up to 8 dB at the top against 6 at the bottom. DRIVE is a lopsided saturation
+before the bus compressor. At 0 each does nothing at all.</p></li>
+<li><p><strong>Presets.</strong> Eight finished mixes, the same on both kits: Record (the defaults), Dry and tight, Big rock room, Warm and
+vintage, Gated, Crunch, Small club, Bare microphones. Each kit gives each its own LEVEL, so all are within 0.3 LU of
+Record over a rock and a funk groove.</p></li>
 </ul>
 <p><strong>A kernel technique they use.</strong> Strokes don't play into their voices. A voice lives for the one block its note starts
 in, counting the frames it is asked for, and <code>process</code> works out where in the block that was (as Studio A's probes do)

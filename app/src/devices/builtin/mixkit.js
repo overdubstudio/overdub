@@ -90,7 +90,7 @@ return {
 
     // ---- the strokes that are ringing
     const pool = [];
-    for (let i = 0; i < STROKES; i++) pool.push({ on: false, age: 0, piece: '', o: null, q: null, pos: 0, rate: 1, g: 0, t: 0, blk: -1, seen: 0, fade: 0, fadeN: 0, eh: 0, ek: 1, env: 1, gh: 0, gk: 1, gate: 1 });
+    for (let i = 0; i < STROKES; i++) pool.push({ on: false, age: 0, piece: '', o: null, q: null, pos: 0, rate: 1, g: 0, t: 0, blk: -1, seen: 0, fade: 0, fadeN: 0, eh: 0, ek: 1, env: 1, hard: false, gh: 0, gk: 1, gate: 1 });
     let age = 0, blk = 0;
     const choke = (s, ms) => { const n = Math.max(1, Math.round(ms * 0.001 * sr)); if (!s.fadeN || n < s.fade) { s.fade = n; s.fadeN = n; } };
     function hit(pitch, vel, p) {
@@ -110,6 +110,7 @@ return {
       const want = k.top + (20 * o.exp * Math.log10(x) * p.dynamics) / 100;
       let gain = want - q.lv + (o.db || 0) + 0.3 * (2 * draw() - 1);
       s.on = true; s.age = ++age; s.piece = piece; s.o = o; s.q = q; s.pos = 0; s.t = 0; s.blk = blk; s.seen = 0; s.fade = 0; s.fadeN = 0;
+      s.hard = x > 0.35 && (o.bus === 'kick' || o.bus === 'snare' || o.bus === 'toms');
       s.g = q.back * db(gain);
       s.rate = (kit.sr / sr) * Math.pow(2, p.tune / 12 + (3 * (2 * draw() - 1)) / 1200);
       // DAMP: the close microphones' gate. 0 leaves the drum ringing, 50 is the mix's, 100 a tea towel
@@ -207,6 +208,12 @@ return {
     const qi = new Float64Array(RL), qv = new Float64Array(RL);
     let head = 0, tail = 0, w = 0, bsum = LA, rel = 1;
     let quiet = 1e9;
+    // GATE: the room is open for a while after a drum is struck, then shuts. since: frames since the last such stroke
+    let since = 1e9, open = 0;
+    const KA = 1 - Math.exp(-1 / (0.0008 * sr)), KR = 1 - Math.exp(-1 / (0.028 * sr));
+    // TONE: a shelf below 300 Hz and one above 2.8 kHz, turned against each other
+    const TILT = band(2, 2);
+    let tilt = 0;
 
     return {
       latency: LA,
@@ -224,12 +231,14 @@ return {
         if (F !== fin) tuneEq(F);
         for (const b of BUS) { buf[b][0].fill(0, 0, n); buf[b][1].fill(0, 0, n); }
         const flip = p.view === 0, wires = O.second.snare * fad(p.wires), out = O.second.kick * fad(p.beater);
-        let live = false;
+        let live = false, struck = -1;
         for (let i = 0; i < STROKES; i++) {
           const s = pool[i];
           if (!s.on) continue;
           live = true;
           const a = s.blk === blk ? Math.max(0, n - s.seen) : 0, o = s.o, g = s.g * fad(p[o.level + '_level'] === undefined ? 0 : p[o.level + '_level']);
+          // (a ghost note doesn't open the gate)
+          if (s.blk === blk && s.hard && (struck < 0 || a < struck)) struck = a;
           const [c, ov, rm] = s.q.stem;
           let more = false;
           if (c && o.bus) {
@@ -262,6 +271,15 @@ return {
         const { kick, snare, toms, hat, ride, over, room } = buf;
         for (const b in EQ) equalize(b, buf[b], n);
         cKick(kick, n, F, 1); cSnare(snare, n, F, 1); cToms(toms, n, F, 1); cOver(over, n, F, 1); cRoom(room, n, F * p.crush / 100, 1);
+        if (p.gate > 0) {
+          const H = (0.1 + 0.45 * Math.pow(1 - p.gate / 100, 1.5)) * sr;
+          for (let i = 0; i < n; i++) {
+            since = i === struck ? 0 : since + 1;
+            const to = since < H ? 1 : 0;
+            open += (to - open) * (to ? KA : KR);
+            room[0][i] *= open; room[1][i] *= open;
+          }
+        } else { since = 1e9; open = 1; }
         const V = O.lev;
         const g = {}, from = {};
         for (const b of BUS) { g[b] = fad(p[b]) * db(V[b]); from[b] = glide(b, g[b]); }
@@ -281,6 +299,16 @@ return {
         cPar(P, n, 1, 1);
         for (let c = 0; c < 2; c++) { const x = P[c]; for (let i = 0; i < n; i++) x[i] = soft(x[i], 0.5); run(PAR[c], x, n); run(PAR[2 + c], x, n); }
         for (let i = 0; i < n; i++) { const u = from.smash + ((g.smash - from.smash) * (i + 1)) / n; L[i] += P[0][i] * u; R[i] += P[1][i] * u; }
+        if (p.tone !== tilt) {
+          tilt = p.tone;
+          for (let c = 0; c < 2; c++) { coef(TILT[c], 'ls', 300, -0.06 * tilt, 0.6); coef(TILT[2 + c], 'hs', 2800, 0.08 * tilt, 0.6); }
+        }
+        if (tilt) for (let c = 0; c < 2; c++) { run(TILT[c], c ? R : L, n); run(TILT[2 + c], c ? R : L, n); }
+        if (p.drive > 0) {
+          // (lopsided, so it adds the even harmonics a valve does; what the push adds in level is taken back)
+          const d = p.drive / 100, g = 1 + 7 * d, b = 0.25 * d, z = Math.tanh(b), k = 1 / Math.pow(g, 0.62), m = Math.min(1, 3 * d);
+          for (let c = 0; c < 2; c++) { const x = c ? R : L; for (let i = 0; i < n; i++) x[i] += ((Math.tanh(x[i] * g + b) - z) * k - x[i]) * m; }
+        }
         cBus([L, R], n, F, 1);
         const mk = db(O.makeup) * db(p.level), m0 = glide('level', mk), cm = O.clip.master;
         for (let i = 0; i < n; i++) {

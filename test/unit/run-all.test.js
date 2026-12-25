@@ -15,8 +15,9 @@ function runAll(suites, args = []) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-all-'));
   const tools = path.join(dir, 'tools');
   fs.mkdirSync(tools);
-  for (const f of ['run-all.js', 'suite-status.js', 'changed.js', 'suite-map.js', 'suite-trace.js'])
+  for (const f of ['run-all.js', 'suite-status.js', 'changed.js', 'suite-map.js', 'suite-trace.js', 'lab-map.js'])
     fs.copyFileSync(path.join(TOOLS, f), path.join(tools, f));
+  fs.mkdirSync(path.join(tools, 'lab'));
   fs.writeFileSync(path.join(tools, 'fetch-kits.js'), '');
   for (const [name, code] of Object.entries(suites)) fs.writeFileSync(path.join(tools, name), code);
   const r = spawnSync(process.execPath, [path.join(tools, 'run-all.js'), ...args], { cwd: dir, encoding: 'utf8' });
@@ -94,8 +95,9 @@ function runChanged(change) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-all-changed-'));
   const tools = path.join(dir, 'tools');
   fs.mkdirSync(tools);
-  for (const f of ['run-all.js', 'suite-status.js', 'changed.js', 'suite-map.js', 'suite-trace.js'])
+  for (const f of ['run-all.js', 'suite-status.js', 'changed.js', 'suite-map.js', 'suite-trace.js', 'lab-map.js'])
     fs.copyFileSync(path.join(TOOLS, f), path.join(tools, f));
+  fs.mkdirSync(path.join(tools, 'lab'));
   fs.writeFileSync(path.join(tools, 'fetch-kits.js'), '');
   for (const n of ['a', 'b', 'c']) fs.writeFileSync(path.join(tools, `${n}-test.js`), "console.log('  ok ran');");
   // the machine's own git config stays out: ghastly signs every commit with a key this throwaway repo can't use
@@ -104,6 +106,12 @@ function runChanged(change) {
     const r = spawnSync('git', a, { cwd: dir, encoding: 'utf8', env });
     assert.equal(r.status, 0, `git ${a.join(' ')}: ${r.stderr}`);
   };
+  fs.writeFileSync(
+    path.join(tools, 'lab', 'fx.js'),
+    "// Judges, by ONLY: app/fx/*.js\nconsole.log('  ok lab'); if (process.env.ONLY === 'bad') console.log('  FAIL bad');",
+  );
+  fs.mkdirSync(path.join(dir, 'app', 'fx'), { recursive: true });
+  for (const n of ['good', 'bad']) fs.writeFileSync(path.join(dir, 'app', 'fx', `${n}.js`), '');
   git('init', '-q', '-b', 'main');
   git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'base', '--allow-empty');
   git('add', '-A');
@@ -127,7 +135,6 @@ test('--changed runs the suite that changed and leaves the others out', () => {
 
 test('--changed runs every suite for a change outside the suites own code', () => {
   const r = runChanged((dir) => {
-    fs.mkdirSync(path.join(dir, 'app'));
     fs.writeFileSync(path.join(dir, 'app', 'x.js'), '');
   });
   assert.equal(r.status, 0, r.stdout);
@@ -145,4 +152,18 @@ test('--changed still fails the run when a picked suite fails', () => {
     fs.writeFileSync(path.join(dir, 'tools', 'c-test.js'), "console.log('FAIL c'); process.exit(1);"),
   );
   assert.equal(r.status, 1, r.stdout);
+});
+
+test('--changed runs the lab that judges a changed device, for that device, and a failure there fails the run', () => {
+  const edit = (n) => (dir) => fs.writeFileSync(path.join(dir, 'app', 'fx', `${n}.js`), '// edited');
+  const good = runChanged(edit('good'));
+  assert.equal(good.status, 0, good.stdout);
+  assert.match(good.stdout, /PASS {2}lab\/fx\.js/);
+  const bad = runChanged(edit('bad'));
+  assert.equal(bad.status, 1, bad.stdout);
+  assert.match(bad.stdout, /FAIL {2}lab\/fx\.js/);
+  // a lab's own edit runs that lab, and no suite but the unit tests
+  const own = runChanged((dir) => fs.appendFileSync(path.join(dir, 'tools', 'lab', 'fx.js'), '\n'));
+  assert.match(own.stdout, /PASS {2}lab\/fx\.js/);
+  assert.doesNotMatch(own.stdout, /PASS {2}[abc]-test\.js/);
 });

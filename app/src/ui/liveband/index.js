@@ -12,6 +12,7 @@
 //     tell(words | direction) -> { asked, reply, unsure }, hear(event | { type, p, v, name }),
 //     state(), session(), stats(), guitar: { open(), close(), monitor(on) }, replay(), makeSong(), keepRaw(), set(settings) }
 //   state().mode: 'idle' | 'loading' | 'count' | 'listen' | 'playing' | 'ringing' | 'done' | 'replay'
+import { css } from '../dom.js';
 import { createHost, createCountIn, createGrid, sessionToRaw, summarize, PARTS } from '../../core/liveband/host.js';
 import { createBrain } from '../../core/liveband/brain/index.js';
 import { createProject, newId } from '../../core/project.js';
@@ -474,6 +475,8 @@ export default function (app) {
 
   /* ------------------------------------------------------------------------------------------- the panel */
   const here = () => !!ui.visible?.('band') && !app.liveRoom?.isOpen?.();
+  // on a phone the arranger's tools need the width: the tab shows only while the room does (Jam and Start both lead here)
+  css('liveband-tab', '@media (max-width: 640px) { #ew-tab-band:not(.on) { display: none; } }');
   ui.panel({ id: 'band', region: 'center', title: 'Band', order: 20, mount(el) { view = mountRoom(el, app, api); return { frame: (now) => view.frame(now), update: () => {} }; } });
   ui.keys.add({ key: 'Space', first: true, when: here, run: () => { if (['idle', 'done'].includes(B.mode)) start(); else stop(); }, label: 'Start or stop the band', group: 'Band' });
   ui.keys.add({ key: 'Slash', first: true, when: here, run: (e) => { e?.preventDefault?.(); view?.say(); }, label: 'Tell the band', group: 'Band' });

@@ -49,6 +49,7 @@ const SPEC = [
   ['Make', 'beat', 'Beat grid', 'Click a drum pattern in, square by square.'],
   ['Make', 'grooves', 'Grooves', 'Drum patterns by style, ready to drop in.'],
   ['Make', 'jam', 'Guitar', 'The Jam room: play guitar over the song, with tab and amps.'],
+  ['Make', 'band', 'Band', 'A live band that follows you and takes direction, then a song from the jam.'],
   ['Sound', 'devices', 'Sound', 'The instrument and effects on a track, and their knobs.'],
   ['Sound', 'browser', 'Instruments and effects', 'Every instrument, effect and guitar rig, to try or add.'],
   ['Balance', 'mixer', 'Mixer', 'How loud each part is, and where it sits left to right.'],
@@ -68,7 +69,7 @@ const SPEC = [
   ['Files', 'files', 'Files and reports', 'Import MIDI, audio and devices; export stems, MIDI and DAWproject; who-made-what reports.'],
   ['Layout', 'panes', 'Pane buttons', 'Buttons to show and hide the side and bottom panes.'],
 ];
-const PANEL_OF = { notes: 'pianoroll', beat: 'drumgrid', grooves: 'grooves', jam: 'jam', devices: 'rack', browser: 'browser', mixer: 'mixer', compare: 'reference', history: 'history', details: 'inspector' };
+const PANEL_OF = { notes: 'pianoroll', beat: 'drumgrid', grooves: 'grooves', jam: 'jam', band: 'band', devices: 'rack', browser: 'browser', mixer: 'mixer', compare: 'reference', history: 'history', details: 'inspector' };
 
 /* ======================================================================== in the page */
 // the workspace's buttons, by their words, wherever they sit (the top bar, or the end of the agent pane's tab row)

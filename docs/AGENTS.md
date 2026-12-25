@@ -277,7 +277,7 @@ studio's parts, by what they're for:
 
 | group | parts |
 |---|---|
-| Make | Notes (the piano roll), the Beat grid, Grooves, Guitar (the Jam room) |
+| Make | Notes (the piano roll), the Beat grid, Grooves, Guitar (the Jam room), Band (a live band that follows you) |
 | Sound | Sound (the Devices tab: a track's instrument and effects), Instruments and effects (the Browser) |
 | Balance | the Mixer, Compare (the Reference tab), the Level meter and All off |
 | Song | Loop, Where you are (the counter and the beat lights), Song settings (meter, tap tempo, the click), Track tools, Redo |

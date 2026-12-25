@@ -155,6 +155,7 @@ export default defineDevice({
     { key: 'velocity', label: 'VEL', min: -1, max: 1, def: 0, role: 'sens', group: 'kit', desc: 'how velocity maps to force: below 0 a light touch (more ghosts), above 0 a heavy hand' },
     { key: 'cym_model', label: 'CYMBALS', opts: ['CLASSIC', 'FDN', 'MODAL'], def: 0, role: 'shape', group: 'kit', desc: "the crashes, ride (bow, bell, edge), china and splash: CLASSIC is the kit's own; FDN and MODAL are new models built against real cymbals" },
     ...pieceParams('kick', 'the kick', 'K'),
+    { key: 'kick_model', label: 'KICK', opts: ['ORIGINAL', 'NATURAL'], def: 0, role: 'shape', group: 'kick', desc: "the kick's model: the original, or the same drum with a beater that lands without the hiss" },
     ...pieceParams('snare', 'the snare', 'S'),
     { key: 'snare_wires', label: 'WIRES', min: 0, max: 1, def: 0.6, role: 'tone', group: 'snare', desc: 'the snare wires: 0 off (a tom-like snare), 1 loose and buzzy (more sympathetic buzz from the toms and kick)' },
     { key: 'snare_model', label: 'SNARE', opts: ['ORIGINAL', 'WARM'], def: 0, role: 'shape', group: 'snare', desc: "the snare's model: the original, or the same drum with its wires and crack rolled off where a real snare's are" },
@@ -368,6 +369,8 @@ function strokes(k) { const a = []; for (let i = 0; i < k; i++) a.push({ at: 0, 
 // each goes through a fourth-order low-pass: the wires' corner fw, the crack's fc (Hz), their levels gw and gc, and g,
 // the whole drum, matched to the ORIGINAL's loudness
 const SNW = { fw: 9500, fc: 5000, gw: 1, gc: 0.8, g: 1.1 };
+// kick_model 1 (NATURAL): the same for the beater's slap (which has no wires), against six recorded kicks
+const KKN = { fw: 9500, fc: 3200, gw: 1, gc: 0.6, g: 1.05 };
 // ------------------------------------------------------------------------------------------------ the drums
 // A membrane (kick 0, snare 1, tom 2): the head's modes, the other head's partner of (0,1), the shell; the snare adds
 // its hoop, the side stick, and the wires.
@@ -414,13 +417,14 @@ class Drum {
     this.tm = tm; this.dm = dm;
     if (this.type === 1) { this.wire = wires; this.wthr = 0.004 + 0.03 * (1 - wires); }
   }
-  // the snare's model (0 ORIGINAL, 1 WARM): WARM's filters start empty
+  // the snare's model (0 ORIGINAL, 1 WARM) or the kick's (1 NATURAL): the new one's filters start empty
   model(m) {
     const on = m === 1;
     if (on === this.warm) return;
     this.warm = on;
     for (const f of [this.rw, this.rw2, this.rc, this.rc2]) f.reset();
-    this.rw.set(SNW.fw, 0.54); this.rw2.set(SNW.fw, 1.31); this.rc.set(SNW.fc, 0.54); this.rc2.set(SNW.fc, 1.31);
+    const W = this.type === 0 ? KKN : SNW;
+    this.rw.set(W.fw, 0.54); this.rw2.set(W.fw, 1.31); this.rc.set(W.fc, 0.54); this.rc2.set(W.fc, 1.31);
   }
   strike(e) {
     const B = this.bank, s = this.spec, sr = this.sr, F = e.F, art = e.art;
@@ -464,7 +468,7 @@ class Drum {
       B.run(body, E, p, q, drive);
     }
     let ns = this.ns, nz = this.nz, kz = this.kz;
-    const nzK = this.nzK, nf = this.nf, nk = this.nk, kzK = this.kzK, kick = this.type === 0, warm = this.warm;
+    const nzK = this.nzK, nf = this.nf, nk = this.nk, kzK = this.kzK, kick = this.type === 0, warm = this.warm, W = kick ? KKN : SNW;
     if (this.type === 1 && (this.wire > 0 || symp)) {
       // the wires: noise gated by the head's motion, an envelope over a threshold plus the motion itself (the buzz)
       const wh = this.wh, wb = this.wb, wl = this.wl, sy = this.sy, wa = this.wa, wr = this.wr, thr = this.wthr, wg = this.wire * s.wires;
@@ -482,20 +486,20 @@ class Drum {
         wh.tick(v); wb.tick(wh.hp); wl.tick(v);
         let wires = sat((wb.bp * 1.25 + wl.bp * 0.35) * 5) * 0.36;   // (a rattle has no Gaussian spikes: bounded)
         nf.tick(w); let c = sat(nf.bp * 2.5) * 0.4 * nz; nz *= nzK;
-        if (warm) { this.rw.tick(wires); this.rw2.tick(this.rw.lp); wires = this.rw2.lp * SNW.gw; this.rc.tick(c); this.rc2.tick(this.rc.lp); c = this.rc2.lp * SNW.gc; }
+        if (warm) { this.rw.tick(wires); this.rw2.tick(this.rw.lp); wires = this.rw2.lp * W.gw; this.rc.tick(c); this.rc2.tick(this.rc.lp); c = this.rc2.lp * W.gc; }
         nk.tick(w); const kk = nk.bp * kz; kz *= kzK;
         near[i] = body[i] + wires + c + kk; far[i] = body[i] + wires * 0.8 + c * 0.35 + kk * 0.7;
-        if (warm) { near[i] *= SNW.g; far[i] *= SNW.g; }
+        if (warm) { near[i] *= W.g; far[i] *= W.g; }
       }
       this.we = we;
     } else {
       for (let i = a; i < e; i++) {
         ns = (Math.imul(ns, 1664525) + 1013904223) >>> 0; const w = ns * 4.656612873077393e-10 - 1;
         nf.tick(w); let c = sat(nf.bp * 2.5) * 0.4 * nz; nz *= nzK;
-        if (warm) { this.rc.tick(c); this.rc2.tick(this.rc.lp); c = this.rc2.lp * SNW.gc; }
+        if (warm) { this.rc.tick(c); this.rc2.tick(this.rc.lp); c = this.rc2.lp * W.gc; }
         nk.tick(w); const kk = nk.bp * kz; kz *= kzK;
         near[i] = body[i] + c + kk; far[i] = body[i] + c * (kick ? 0.2 : 0.35) + kk * 0.7;
-        if (warm) { near[i] *= SNW.g; far[i] *= SNW.g; }
+        if (warm) { near[i] *= W.g; far[i] *= W.g; }
       }
     }
     this.ns = ns; this.nz = nz < 1e-9 ? 0 : nz; this.kz = kz < 1e-9 ? 0 : kz;
@@ -1216,6 +1220,7 @@ return {
           const tm = tg * Math.pow(2, Pm[TKEY[p]] / 12), dm = dg * Pm[DKEY[p]];
           P[p].params(tm, dm, Pm.snare_wires);
           if (p === SNARE) P[p].model(Pm.snare_model | 0);
+          else if (p === KICK) P[p].model(Pm.kick_model | 0);
         }
         for (let p = TAMB; p <= CLAP; p++) if (P[p].tm !== tg) P[p].params(tg);
         // ---- the hits the probes started in this block

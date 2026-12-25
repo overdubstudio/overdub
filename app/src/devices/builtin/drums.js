@@ -45,6 +45,7 @@ export default defineDevice({
     // appended (candidates for AJ's ears): 0 is each kit's own snare and clap, exactly as before
     { key: 'snare_voice', label: 'SNARE', opts: ['KIT', 'MODAL', 'TWO HEADS', 'SNAPPY', 'AUTO'], def: 0, role: 'shape', desc: "the snare: the kit's own, a struck head whose wires follow it, two heads with wires that buzz on the bottom one, or a tight tone-and-noise snare; AUTO is TWO HEADS on the acoustic kits and the machines' own on the others" },
     { key: 'clap_voice', label: 'CLAP', opts: ['KIT', 'HANDS', 'CIRCUIT', 'ROOM'], def: 0, role: 'shape', desc: "the clap: the kit's own, a few people clapping close, the classic machine circuit, or hands in a small room" },
+    { key: 'kick_voice', label: 'KICK', opts: ['KIT', 'HEAD', 'AUTO'], def: 0, role: 'shape', desc: "the kick: the kit's own, or HEAD, a beater striking a drum with two heads; AUTO is HEAD on the acoustic kits and the machines' own on the others" },
   ],
   presets: [
     { name: 'Studio kit', params: { ...NEW } },
@@ -75,10 +76,10 @@ const KITMAP = [null, null, null,
   { [KICK]: K9, [SNARE]: S9, [CLAP]: CP9, [HAT]: H9, [TOM]: T9, [RIM]: RM9 },
   { [HAT]: HM }];
 Object.assign(LEVEL, { [K8]: 1.38, [S8]: 0.95, [CP8]: 0.9, [H8]: 0.6, [T8]: 0.67, [RM8]: 0.56, [CY8]: 0.55, [MA8]: 0.27, [K9]: 1.32, [S9]: 1.2, [CP9]: 0.83, [H9]: 0.6, [T9]: 0.67, [RM9]: 0.56, [HM]: 0.6 });
-// AUTO (the last option of hat_model, cym_model and snare_voice; what a new drum part is given, core/newkit.js): the
+// AUTO (the last option of hat_model, cym_model, snare_voice and kick_voice; what a new drum part is given, core/newkit.js): the
 // model that measured nearest recorded drums on the acoustic kits (FIELD, DUST, ACOUSTIC+), the machines' own circuits
 // on the machines (the 909's cymbals were samples of real ones, so they take the new model too)
-const AUTO_HAT = [1, 0, 1, 0, 0, 1], AUTO_CYM = [1, 0, 1, 0, 1, 1], AUTO_SNARE = [2, 0, 2, 0, 0, 2];
+const AUTO_HAT = [1, 0, 1, 0, 0, 1], AUTO_CYM = [1, 0, 1, 0, 1, 1], AUTO_SNARE = [2, 0, 2, 0, 0, 2], AUTO_KICK = [1, 0, 1, 0, 0, 1];
 const pick = (v, auto, by, kit) => ((v | 0) === auto ? by[kit] | 0 : v | 0);
 const HAT909 = [317.2, 436.4, 551.6, 697.1, 873.3, 1104.5];
 // The hat models (param hat_model; 0 keeps each kit's original hats, so no old song moves). Fitted to real one-shots by
@@ -133,6 +134,15 @@ const CL2 = {"n":4,"sp":0.005,"bt":0.00112,"bf":1930,"bq":2.44,"tf":2120,"tq":2.
 // ROOM: HANDS' hands, dry, into a small room (a damped loop with three allpasses in it)
 const CL3 = {"ap":[9,13,10],"apg":0.3,"cd":31.3,"rt":0.089,"damp":6160,"hp":672,"wet":1.22,"dry":0.793,"g":[35.47,35.88,45.19,30.2,35.07,35.47]};
 Object.assign(LEVEL, { [SNA]: 1, [SNB]: 1, [SNC]: 1, [CLA]: 1, [CLB]: 1, [CLC]: 1 });
+// The kick candidate (kick_voice HEAD), tuned against six real kicks (public domain and CC0: the Open Source Drum Kit,
+// Unruly Drums, Big Rusty Drums, Virtuosity Drums) with the same measurements. A felt beater pushes the batter head
+// for tc[0] (soft) to tc[1] (hard) seconds, so a harder stroke reaches higher modes; the front head sits just above it
+// and the two beat (r: the modes, over f0; the second is the front head, at level front); a hard hit bends the head by
+// gl for about gt s. kn: the knock, the head's dense middle (Hz, level, s). bt: the beater's contact, noise through a
+// fourth-order low-pass that opens with force (Hz, level, s). sh: the air left moving in the shell (Hz, level, t60).
+const KHD = 34;
+const KH = {"f0":[54,54,52,52,52,54],"r":[1,1.045,1.59,2.14,2.3,2.92,3.6],"t60":0.6,"damp":0.4,"amp":0.85,"front":0.7,"lag":0.003,"sg":[1,1,1,-1,1,-1,1],"gl":0.13,"gt":0.025,"tc":[0.007,0.004],"kn":[420,0.5,0.011],"bt":[5000,1.2,0.005],"sh":[1300,0.012,0.55],"g":[1.2,1.3,1.25,1.1,1.1,1.2]};
+LEVEL[KHD] = 1;
 // lib's svf() and onepole(), op for op, as classes: one shared tick() a call site can inline, where lib's closures are a
 // fresh function per voice (so every voice's filters would be a different callee to the same line)
 class SV {
@@ -370,6 +380,23 @@ return {
               wa = 1 - Math.exp(-1 / (S.sm * sr)); wk = Math.exp(-6.907755 / (S.wt60 * dec * sr));
               e1 = 0; e2 = 0; pv = 0;
               len = (Math.max(S.t60 * sd, S.wt60 * dec) * 1.4 + 0.03) * sr; g *= S.g[kit];
+              break;
+            }
+            case KHD: {
+              const S = KH, F = Math.pow(vel, 0.8);
+              f0 = S.f0[kit] * tn * (1 + 0.006 * r());
+              ntc = Math.max(2, Math.round((S.tc[0] + (S.tc[1] - S.tc[0]) * F) * (1 + 0.05 * r()) * sr));
+              for (let k = 0; k < 7; k++) {
+                const f = Math.min(f0 * S.r[k], top), rr = Math.exp(-6.907755 / (S.t60 * Math.pow(S.r[k], -S.damp) * dec * sr));
+                fr[k] = f; dk[k] = rr; c2[k] = rr * rr; c1[k] = 2 * rr * Math.cos(TAU * f / sr);
+                amp[k] = (k === 1 ? S.front : S.sg[k] * Math.pow(S.r[k], -S.amp)) * (0.95 + 0.05 * (r() + 1)) * Math.sin(TAU * f / sr) * 2 / ntc; y1[k] = 0; y2[k] = 0;
+              }
+              x2 = S.gl * vel * vel;
+              nb[0].set(S.kn[0] * tn, 0.7); e1 = S.kn[1] * (0.4 + 0.6 * vel); k1 = Math.exp(-1 / (S.kn[2] * sr));
+              const fc = S.bt[0] * (0.35 + 0.65 * vel) * Math.pow(2, 0.6 * tone);
+              nb[1].set(fc, 0.54); nb[2].set(fc, 1.31); e2 = S.bt[1] * Math.pow(vel, 1.2) * (1 + 0.08 * r()); k2 = Math.exp(-1 / (S.bt[2] * sr));
+              nb[3].set(S.sh[0], 0.5); e3 = S.sh[1]; k3 = Math.exp(-6.907755 / (S.sh[2] * dec * sr));
+              len = (Math.max(S.t60, S.sh[2]) * dec * 1.4 + 0.03) * sr; g *= S.g[kit];
               break;
             }
             case SNC: {
@@ -989,6 +1016,20 @@ return {
           }
           e1 = gate; e2 = ring; pv = prev;
         };
+        const gKHD = (Y, end, t) => {
+          const gs = KH.gt * sr, lag = Math.round(KH.lag * sr), rise = 2 / ntc, late = 0.25 * sr;
+          for (let i = 0; i < end; i++, t++) {
+            if ((t & 31) === 0 && t < late) { const b = 1 + x2 * Math.exp(-t / gs); for (let k = 0; k < 7; k++) c1[k] = 2 * dk[k] * Math.cos(TAU * fr[k] * b / sr); }
+            const x = t < ntc ? 0.5 - 0.5 * Math.cos(TAU * (t + 0.5) / ntc) : 0, q = t - lag, xf = q >= 0 && q < ntc ? 0.5 - 0.5 * Math.cos(TAU * (q + 0.5) / ntc) : 0;
+            let h = 0;
+            for (let k = 0; k < 7; k++) { const v = c1[k] * y1[k] - c2[k] * y2[k] + amp[k] * (k === 1 ? xf : x); y2[k] = y1[k]; y1[k] = v; h += v; }
+            // the noise comes in as the beater goes, so nothing starts on a step
+            const w = rnd(NS), at = t * rise < 1 ? t * rise : 1;
+            nb[0].tick(w); nb[1].tick(w); nb[2].tick(nb[1].lp); nb[3].tick(w);
+            Y[i] = h + at * (nb[0].bp * e1 + nb[2].lp * e2 + nb[3].bp * e3);
+            e1 *= k1; e2 *= k2; e3 *= k3;
+          }
+        };
         const gSNC = (Y, end, t) => {
           const S = SN3, f1 = f0 / sr, f2 = f0 * S.r2 / sr, bd = S.bend, a2 = S.a2, snap = S.snap, ng = S.ng * (0.5 + 0.5 * vel), tg = S.tg, ka = 1 / (0.0004 * sr);
           for (let i = 0; i < end; i++, t++) {
@@ -1081,6 +1122,7 @@ return {
             const sv = pick(P.snare_voice, 4, AUTO_SNARE, kit), cv = P.clap_voice | 0;
             if (sv > 0 && (type === SNARE || type === S8 || type === S9)) type = SNA + Math.min(sv, 3) - 1;
             else if (cv > 0 && (type === CLAP || type === CP8 || type === CP9)) type = CLA + Math.min(cv, 3) - 1;
+            else if ((type === KICK || type === K8 || type === K9) && pick(P.kick_voice, 2, AUTO_KICK, kit) === 1) type = KHD;
             tone = P.tone;
             const bright = kit === 2 ? 0.55 : 1;
             g = LEVEL[type] * Math.pow(vel, 1.4);
@@ -1196,6 +1238,7 @@ return {
               case SNA: gSNA(Y, end, t); break;
               case SNB: gSNB(Y, end, t); break;
               case SNC: gSNC(Y, end, t); break;
+              case KHD: gKHD(Y, end, t); break;
               case CLA: gCLA(Y, end, t); break;
               case CLB: gCLB(Y, end, t); break;
               case CLC: gCLC(Y, end, t); break;

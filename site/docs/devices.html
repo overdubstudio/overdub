@@ -495,9 +495,10 @@ a track with one gets the drum grid.</p>
 ACOUSTIC+. <code>hat_model</code> picks the hi-hats' model: ORIGINAL (each character's own, the default), PLATES (two
 plates of struck modes that chatter), BANDS (banded noise) or SQUARES (six squares with a body). On the last three
 a hat note's <code>mod</code> (0..1) sets how open the hats are, and moves them while the note plays.
+<code>kick_voice</code> HEAD is a beater striking a drum with two heads, tuned against the same six kicks.
 <code>snare_voice</code> and <code>clap_voice</code> swap in a candidate snare (MODAL, TWO HEADS, SNAPPY) or clap (HANDS, CIRCUIT, ROOM)
-on any character; 0 (KIT) is each character's own, as before. AUTO on <code>hat_model</code>, <code>cym_model</code> and <code>snare_voice</code>
-follows the character: PLATES, FDN and TWO HEADS on the acoustic ones (FIELD, DUST, ACOUSTIC+), the machines' own
+on any character; 0 (KIT) is each character's own, as before. AUTO on <code>hat_model</code>, <code>cym_model</code>, <code>snare_voice</code>
+and <code>kick_voice</code> follows the character: PLATES, FDN, TWO HEADS and HEAD on the acoustic ones (FIELD, DUST, ACOUSTIC+), the machines' own
 circuits on the machines (with FDN cymbals on the 909). A new Gobo Kit starts on AUTO (<a href="#new-kits">New kits</a>).</li>
 <li><strong>Studio A</strong> (<code>core.drumroom</code>): an acoustic kit in a big tracking room, miked like a recording. It has
 articulations, velocity that changes the sound, strokes that never repeat, and a mic mix you balance.
@@ -586,6 +587,8 @@ crash2, china and splash.</li>
 <li><code>hat_model</code>: ORIGINAL (the default) or PLATES (two plates of dense modes that chatter as they ring).</li>
 <li><code>snare_model</code>: ORIGINAL (the default) or WARM (the same drum, with the hiss its wires and crack made above 9.5 kHz and
 5 kHz rolled off).</li>
+<li><code>kick_model</code>: ORIGINAL (the default) or NATURAL (the same drum, with a quieter slap from the beater, rolled off above
+3.2 kHz: six recorded kicks have almost nothing up there).</li>
 <li>Every param carries a <code>group</code> (its piece, <code>mics</code>, <code>kit</code> or <code>perc</code>), so an editor can lay them out by piece.</li>
 </ul>
 <p><strong>A kernel technique it uses: probes.</strong> A voice renders into one stereo pair and doesn't know where in the block it

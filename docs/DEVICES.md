@@ -439,9 +439,10 @@ a track with one gets the drum grid.
   ACOUSTIC+. `hat_model` picks the hi-hats' model: ORIGINAL (each character's own, the default), PLATES (two
   plates of struck modes that chatter), BANDS (banded noise) or SQUARES (six squares with a body). On the last three
   a hat note's `mod` (0..1) sets how open the hats are, and moves them while the note plays.
+  `kick_voice` HEAD is a beater striking a drum with two heads, tuned against the same six kicks.
   `snare_voice` and `clap_voice` swap in a candidate snare (MODAL, TWO HEADS, SNAPPY) or clap (HANDS, CIRCUIT, ROOM)
-  on any character; 0 (KIT) is each character's own, as before. AUTO on `hat_model`, `cym_model` and `snare_voice`
-  follows the character: PLATES, FDN and TWO HEADS on the acoustic ones (FIELD, DUST, ACOUSTIC+), the machines' own
+  on any character; 0 (KIT) is each character's own, as before. AUTO on `hat_model`, `cym_model`, `snare_voice`
+  and `kick_voice` follows the character: PLATES, FDN, TWO HEADS and HEAD on the acoustic ones (FIELD, DUST, ACOUSTIC+), the machines' own
   circuits on the machines (with FDN cymbals on the 909). A new Gobo Kit starts on AUTO ([New kits](#new-kits)).
 - **Studio A** (`core.drumroom`): an acoustic kit in a big tracking room, miked like a recording. It has
   articulations, velocity that changes the sound, strokes that never repeat, and a mic mix you balance.
@@ -539,6 +540,8 @@ is the same layout `drumroom.js` builds the mics from, so the picture and the st
 - `hat_model`: ORIGINAL (the default) or PLATES (two plates of dense modes that chatter as they ring).
 - `snare_model`: ORIGINAL (the default) or WARM (the same drum, with the hiss its wires and crack made above 9.5 kHz and
   5 kHz rolled off).
+- `kick_model`: ORIGINAL (the default) or NATURAL (the same drum, with a quieter slap from the beater, rolled off above
+  3.2 kHz: six recorded kicks have almost nothing up there).
 - Every param carries a `group` (its piece, `mics`, `kit` or `perc`), so an editor can lay them out by piece.
 
 **A kernel technique it uses: probes.** A voice renders into one stereo pair and doesn't know where in the block it

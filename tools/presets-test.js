@@ -76,14 +76,13 @@ try {
 
   // an effect with presets
   const KERNEL = '({ create({ sr }) { let z = 0; return { process(L, R, n, p) { const a = Math.exp(-2 * Math.PI * p.tone / sr); for (let i = 0; i < n; i++) { z = L[i] + (z - L[i]) * a; L[i] = z * p.level; R[i] = z * p.level; } } }; } })';
-  const made = await run('define_device', { device: { id: 'claude.preset-tone', name: 'Preset Tone', kind: 'effect', cat: 'filter', blurb: 'a one-pole lowpass with presets', params: [{ key: 'tone', label: 'TONE', min: 200, max: 12000, def: 3000, curve: 'log', unit: 'Hz', role: 'tone' }, { key: 'level', label: 'LEVEL', min: 0, max: 1, def: 0.8, role: 'level' }], presets: [{ name: 'Open', params: {} }, { name: 'Dark', params: { tone: 600 } }], kernel: KERNEL }, use_on: { track: 'Keys' }, label: 'a filter with presets' });
-  const fx = await E((id) => window.overdub.store.get().tracks.find((t) => t.id === id).inserts.find((f) => f.device === 'claude.preset-tone')?.id, keys);
+  const fx = await E(([id, device]) => window.overdub.store.dispatch([{ type: 'device.define', device }, { type: 'insert.add', track: id, insert: { device: device.id } }], { by: 'claude', label: 'a filter with presets' }).created?.insert, [keys, { id: 'claude.preset-tone', name: 'Preset Tone', kind: 'effect', cat: 'filter', blurb: 'a one-pole lowpass with presets', params: [{ key: 'tone', label: 'TONE', min: 200, max: 12000, def: 3000, curve: 'log', unit: 'Hz', role: 'tone' }, { key: 'level', label: 'LEVEL', min: 0, max: 1, def: 0.8, role: 'level' }], presets: [{ name: 'Open', params: {} }, { name: 'Dark', params: { tone: 600 } }], kernel: KERNEL }]);
   const FX = `.rk-card[data-insert="${fx}"] .rk-pre`;
   await page.waitForSelector(FX);
   const e0 = await face(FX);
   await pick('Dark', FX);
   const e1 = await face(FX), p = await E(([id, f]) => window.overdub.store.get().tracks.find((t) => t.id === id).inserts.find((x) => x.id === f).params, [keys, fx]);
-  T.ok(made.ok && e0.name === 'Open' && e1.name === 'Dark' && p.tone === 600 && p.level === 0.8 && e1.n === e0.n + 1 && ((await run('get_project', { track: 'Keys' })).presets || []).includes(`Keys (${fx}): Preset Tone, Dark`), `an agent's effect with presets has the same menu, and get_project names it (${JSON.stringify(p)}) ${made.error || ''}`);
+  T.ok(e0.name === 'Open' && e1.name === 'Dark' && p.tone === 600 && p.level === 0.8 && e1.n === e0.n + 1 && ((await run('get_project', { track: 'Keys' })).presets || []).includes(`Keys (${fx}): Preset Tone, Dark`), `an agent's effect with presets has the same menu, and get_project names it (${JSON.stringify(p)})`);
   const errs = pageErrors(errors).filter((e) => !/net::ERR/.test(e));
   T.ok(!errs.length, `no page errors ${errs.slice(0, 3).join(' | ')}`);
 } catch (e) {

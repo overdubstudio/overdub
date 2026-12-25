@@ -4,8 +4,8 @@
 //   (the setups, the cards and the triplet grid: test/unit/guitar-places.test.js)
 //   Node: each room's pixels: brushes only, the same every time, not the club's, no red pixel
 //   LEVELS: the drums, in Node: the verse groove on Studio A reads as the room's old kit within a LU, every card within
-//     6 LU of the guide; the guitars, offline in muted Chromium: each stack at its fader reads as the old Half Stack at
-//     its own on the room's reference DI, within half a LU
+//     6 LU of that one (the fader is set on it; the blues bar's Ride, a ride and a cross-stick, is the quiet card);
+//     the guitars, offline in muted Chromium: each stack at its fader reads as the old Half Stack at its own on the room's reference DI, within half a LU
 //   muted Chromium: each room from its card at the door: the guitar room, one step by you, its amp on the stage, its name
 //     on the kick, its cards; a shuffle's card drawn in twelve; the drummer jams and stops with nothing in History; the
 //     shop's shelf and the talkback; a reload comes back to it; no page errors
@@ -31,7 +31,9 @@ const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : String(x));
 const PLACES = ['basement', 'bluesbar'];
 const KEY = { basement: 'Digit2', bluesbar: 'Digit3' };
 
-// the drums alone, the master out, eight bars of a beat; old: on the kit the old stage had
+// the drums alone, the master out, eight bars of a beat; old: on the kit the old stage had when the rooms' faders and
+// finishes were measured, its first cymbals, hats and snare (a newer model on it would move the mark, not the room)
+const MODELS = ['hat_model', 'cym_model', 'snare_model', 'snare_voice'];
 function drums(place, beat, old = false) {
   const st = createStore(createProject());
   st.dispatch(planRoom(st.get(), { place }).ops, { by: 'you' });
@@ -41,7 +43,8 @@ function drums(place, beat, old = false) {
   p.master.inserts = []; p.master.clip = 'clean';
   if (old) {
     const o = setupOf(place).tracks.find((x) => x.role === 'drums');
-    Object.assign(t, { instrument: o.instrument, inserts: o.inserts.map((x, i) => ({ id: `fx_old_${i}`, by: 'overdub', ...x })), gain: o.gain });
+    const params = Object.fromEntries(Object.entries(o.instrument.params).filter(([k]) => !MODELS.includes(k)));
+    Object.assign(t, { instrument: { ...o.instrument, params }, inserts: o.inserts.map((x, i) => ({ id: `fx_old_${i}`, by: 'overdub', ...x })), gain: o.gain });
   }
   return lufs(renderSong(p, { from: 0, to: 32, tracks: [id], tail: 0.5 }));
 }
@@ -62,7 +65,7 @@ export async function run(T, ctx) {
       const D = ROOMS[place], was = drums(place, D.pins[1].groove, true);
       const lv = D.pins.map((x) => ({ n: x.name, l: drums(place, x.groove) }));
       T.ok(Math.abs(lv[1].l - was) <= 1, `${place}: the drums' fader is measured: ${lv[1].n} at ${D.gain.drums} dB reads ${f1(lv[1].l)} LUFS, the old kit ${f1(was)}`);
-      T.ok(lv.every((x) => Math.abs(x.l - lv[0].l) <= 6), `${place}: every card within 6 LU of the guide (${lv.map((x) => `${x.n} ${f1(x.l)}`).join(', ')})`);
+      T.ok(lv.every((x) => Math.abs(x.l - lv[1].l) <= 6), `${place}: every card within 6 LU of ${lv[1].n}, the one the fader is set on (${lv.map((x) => `${x.n} ${f1(x.l)}`).join(', ')})`);
     }
   } else T.note('LEVELS=0: the rooms’ level renders skipped');
 

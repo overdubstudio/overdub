@@ -68,8 +68,11 @@ const fmtTime = (sec) => {
 };
 
 /* ------------------------------------------------------------------------------------------------ the parts and their takes */
-// Which sides a place records: the metal club and the basement double (L and R), the blues bar and the kitchen don't.
-const DOUBLES = new Set(['metal', 'basement']);
+// Which sides a place records: the metal club, the basement, the blues bar and the kitchen after hours double (L and R);
+// the kitchen table doesn't, nor does a blues bar song from the old stage (a Guitar and a Lead, no stack: guitar/rooms.js
+// isGuitarPlace).
+const DOUBLES = new Set(['metal', 'basement', 'bluesbar', 'latekitchen']);
+const doublesIn = (room) => DOUBLES.has(room?.place) && (room.place !== 'bluesbar' || !!room.stack);
 const audioClips = (t) => (t && Array.isArray(t.clips) ? t.clips.filter((c) => c && c.kind === 'audio') : []);
 const overlaps = (c, s) => Math.min(c.start + c.length, s.start + s.length) - Math.max(c.start, s.start) > OVER;
 
@@ -79,7 +82,7 @@ function partsOf(p) {
   const tracks = Array.isArray(p?.tracks) ? p.tracks : [];
   const byId = (id) => tracks.find((t) => t.id === id) || null;
   const single = ['guitar', 'lead'].map((r) => byId(view.roles[r])).filter(Boolean);
-  const doubles = DOUBLES.has(view.place);
+  const doubles = doublesIn(roomOf(p));
   // (the End is the band's: never a part of yours, nor empty)
   const out = view.cards.filter((c) => !c.end).map((c) => {
     const L = c.takes.L.length > 0, R = c.takes.R.length > 0;
@@ -105,7 +108,7 @@ function kitchenTakes(p, view) {
 function noteParts(p, { cap = true } = {}) {
   const C = cap ? capFirst : (x) => x;
   const { view, parts } = partsOf(p);
-  const room = roomOf(p);
+  const room = roomOf(p), doubles = doublesIn(room);
   if (room?.place === 'kitchen') {
     const takes = kitchenTakes(p, view);
     const tempo = Number(p?.tempo) || 120;
@@ -123,12 +126,12 @@ function noteParts(p, { cap = true } = {}) {
   const uniq = (xs) => { const seen = new Set(), out = []; for (const x of xs) { const k = x.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(x); } } return out; };
   const allDone = (x) => parts.filter((y) => stem(y.name).toLowerCase() === stem(x.name).toLowerCase()).every((y) => y.done);
   // (the intro on the left alone is in, by design: it isn't one of the doubled parts)
-  const done = uniq(parts.filter((x) => x.done && !(DOUBLES.has(view.place) && x.oneSide) && allDone(x)).map((x) => inSentence(stem(x.name))));
+  const done = uniq(parts.filter((x) => x.done && !(doubles && x.oneSide) && allDone(x)).map((x) => inSentence(stem(x.name))));
   const left = uniq(parts.filter((x) => x.wantsR && !x.done).map((x) => inSentence(stem(x.name))));
   const empty = uniq(parts.filter((x) => !x.any).map((x) => inSentence(stem(x.name))));
   if (!done.length && !left.length) return [line('note.empty')];
   const out = [];
-  if (done.length) out.push(line(DOUBLES.has(view.place) ? 'note.doubled' : 'note.in', { parts: C(listWords(done)) }));
+  if (done.length) out.push(line(doubles ? 'note.doubled' : 'note.in', { parts: C(listWords(done)) }));
   if (left.length) out.push(line('note.left', { parts: C(listWords(left)), n: left.length }));
   if (empty.length) out.push(line('note.still', { parts: listWords(empty), n: empty.length }));
   return out.slice(0, 3);

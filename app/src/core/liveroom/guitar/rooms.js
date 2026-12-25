@@ -143,8 +143,8 @@ export const GUITAR_PLACES = Object.freeze(['metal', 'basement', 'bluesbar', 'ac
 export function isGuitarPlace(room) {
   if (!room || !GUITAR_PLACES.includes(room.place)) return false;
   if (!Object.hasOwn(ROOMS, room.place)) return true;
-  // (the old stage never keeps a stack; the guitar room's setup always does)
-  return !!(room.stack && room.tracks?.guitarL);
+  // (the old stage never keeps a stack; the guitar room's setup always does. The stack alone: Guitar L can be deleted)
+  return !!room.stack;
 }
 
 export function houseStackOf(place) {

@@ -79,7 +79,7 @@ function nextPartName(place, parts) {
 // (the front room's third side, V: the voice, a voice take over the kept guitar on the room's Voice track, docs/research/
 // SINGING-SHEET.md §4.2; the split take's voice ('with') is there too, the part's first voice takes)
 // (the blues bar as a guitar room doubles like the others; its songs from the old stage have a Guitar and a Lead)
-const sidesOf = (place, roles = {}) => (place === 'bluesbar' && !roles.guitarL ? { L: 'guitar', R: null, lead: 'lead', V: null } : place === 'kitchen' ? { L: 'take', R: null, lead: null, V: null } : { L: 'guitarL', R: 'guitarR', lead: null, V: place === 'acoustic' ? 'voice' : null });
+const sidesOf = (place, stack = null) => (place === 'bluesbar' && !stack ? { L: 'guitar', R: null, lead: 'lead', V: null } : place === 'kitchen' ? { L: 'take', R: null, lead: null, V: null } : { L: 'guitarL', R: 'guitarR', lead: null, V: place === 'acoustic' ? 'voice' : null });
 
 // What the cards say on top of a song's own (readRoom) or the press counts' miniature one (press): the parts, the End,
 // whether the song has a form, its shape, the next part's name.
@@ -125,7 +125,7 @@ export function readRoom(p) {
   // (a section made behind the glass is a card too; a room.parts entry whose section went is skipped: time.remove and
   // section.remove leave them, and cleanRoom prunes them only on load)
   const sections = (Array.isArray(p?.sections) ? p.sections : []).slice().sort((a, b) => a.start - b.start || Number(named(a)) - Number(named(b)));
-  const side = sidesOf(room.place, roles);
+  const side = sidesOf(room.place, room.stack);
   const theEnd = endOf(sections);
   const cards = sections.map((s) => {
     const end = s === theEnd;

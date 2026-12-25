@@ -372,7 +372,8 @@ export function mount(R) {
     step(id, row, k) {
       const p = song(), g = grooveOfBeat(p, `pin:${id}`);
       if (!g) return fail('There’s no card there.');
-      const hits = stepped(g, row, k, { bpb: bpb() });
+      // (in the card's own meter, as the book draws it: a 4/4 card in a 3/4 song keeps its fourth beat)
+      const hits = stepped(g, row, k);
       const c = riser().find((x) => x.id === id);
       const r = setPins(pinsNow().map((x) => (x.id === id ? { ...x, hits } : x)), { coalesce: `room:pins:${id}`, beat: own(id) });
       if (r.ok && !said(`edited:${id}`)) line('drummer.edited', { name: c?.name || 'The card' });
@@ -405,9 +406,9 @@ export function mount(R) {
     const e = engine(), playing = jam.state.on;
     let step = null;
     const list = riser(), beat = jam.state.on ? jam.state.beat : roomBeat();
-    // (in the steps of the card that's playing: twelve for a shuffle)
-    const n = stepsOf(cardOf(beat, list)?.g, bpb());
-    if (playing && e?.playing) { const into = e.beat - jam.state.start; if (into >= 0) step = Math.floor(((into % bpb()) / bpb()) * n + EPS); }
+    // (in the steps of the card that's playing, in its own meter: twelve for a shuffle; in 3/4 a 4/4 card's first three beats)
+    const g = cardOf(beat, list)?.g, B = beatsPerBar(g?.meter || [4, 4]), n = stepsOf(g, B);
+    if (playing && e?.playing) { const into = e.beat - jam.state.start; if (into >= 0) step = Math.floor(((into % bpb()) / B) * n + EPS); }
     return { riser: list, beat, card: cardOf(beat, list)?.id ?? null, playing, audition: R.gr.jam.audition, step, countIn: R.gprefs.get().countIn, max: RISER_MAX, place: roomOf(song())?.place || 'metal' };
   };
   const book = createBook({ el: panel, act, look });

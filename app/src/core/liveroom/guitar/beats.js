@@ -47,7 +47,7 @@
 // on the 1), so the 1 is always the 1. The front room's cards in 3/4 and 6/8 ('front/<slug>', ./guides.js FRONT_BEATS)
 // are house beats in their own meter, played as the guide is (not the library's house rules) at the house's touch.
 
-import { isTriplet } from './steps.js';
+import { isTriplet, onThirds } from './steps.js';
 import { parseGrooves, getGroove, pieceOf, realize, MARKS } from '../../grooves.js';
 import { beatsPerBar } from '../../music.js';
 import { roomOf, partOf } from '../model.js';
@@ -101,7 +101,7 @@ export function grooveOfBeat(p, beat) {
     const bpb = beatsPerBar(base.meter || [4, 4]);
     const hits = pin.hits.map(hitOf).filter(Boolean).sort((a, b) => a.t - b.t || a.p - b.p);
     const length = bpb * Math.max(1, Math.ceil((Math.max(0, ...hits.map((x) => x.t)) + 1e-6) / bpb));
-    return { ...base, triplet: isTriplet(base), id: beat, name: pin.name || base.name, length, bars: length / bpb, hits, rows: rowsOfHits(hits) };
+    return { ...base, triplet: isTriplet(base) && onThirds(hits), id: beat, name: pin.name || base.name, length, bars: length / bpb, hits, rows: rowsOfHits(hits) };
   }
   // (the front room's cards in 3/4 and 6/8, house beats beside the guide: ./guides.js FRONT_BEATS)
   const front = frontBeat(beat);

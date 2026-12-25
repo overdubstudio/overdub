@@ -79,7 +79,8 @@ export function leadTo(next, from, X) {
   const goal = bassPitch('R', next, X), up = from <= goal, chrom = ['jazz', 'blues', 'funk', 'neosoul'].includes(X.style), d = chrom && X.R() < 0.55 ? 1 : X.K.set.has(mod(goal + (up ? -2 : 2), 12)) ? 2 : 1;
   let p = goal + (up ? -d : d); if (p < 24) p = goal + d; return p;
 }
-// The same bar for the same chord twice in eight is a loop: keep the front of it, find another way out of the end.
+// The same bar for the same chord twice in eight is a loop: keep the front of it, find another way out of the end. (Not in
+// reggae, where the line that comes round the same is the tune.)
 function freshTail(X, out) {
   const log = (X.mem.bass ||= []), id = X.chord.root + '|' + X.chord.third, sig = () => out.map((n) => Math.round(n.t * 12) + n.deg).join(' '), old = new Set(log.filter((x) => x.id === id && X.bar - x.bar < 8 && x.bar !== X.bar).map((x) => x.sig));
   const tri = X.S.swing[1] > 0.6 && X.S.bass === 'boogie', up = tri ? 3 + 2 / 3 : X.S.swing[0] === 16 ? 3.75 : 3.5, soft = X.style === 'lofi' || X.role === 'space';
@@ -106,7 +107,7 @@ export function bassBar(X) {
   const { S, R, tier } = X, out = [], put = (t, deg, d, v, tri) => out.push(at(t, tri, { deg, d, v: v * (0.68 + 0.34 * X.level), voice: 'bass' }));
   const foot = X.foot.filter((n) => n.v > 0).map((n) => ({ t: n.t, tri: n.tri })), H = X.hook, sparse = X.busyBass < -0.3 || X.role === 'space', change = X.next && X.next.beat - X.t0 <= 4 && X.next.beat > X.t0 ? X.next : null, lead = change && change.beat === X.t0 + 4 && change.conf >= 0.5;
   const tidyBass = () => {
-    if (S.bass !== 'walk' && !X.pedal) freshTail(X, out); out.sort((a, b) => a.t - b.t || (b.deg === 'lead') - (a.deg === 'lead')); for (let i = out.length - 1; i > 0; i--) if (out[i].t - out[i - 1].t < 0.1) out.splice(i, 1); return out; };
+    if (S.bass !== 'walk' && S.bass !== 'dub' && !X.pedal) freshTail(X, out); out.sort((a, b) => a.t - b.t || (b.deg === 'lead') - (a.deg === 'lead')); for (let i = out.length - 1; i > 0; i--) if (out[i].t - out[i - 1].t < 0.1) out.splice(i, 1); return out; };
   if (X.feel === 'half' || sparse || X.pedal) { put(0, 'R', X.feel === 'half' ? 2.2 : 1.7, 0.85); for (const f of foot) if (f.t > 0.4 && !sparse) put(f.t, f.t < 2 ? 'R' : '5', 0.5, 0.7, f.tri); if (sparse && !X.pedal) put(2.5, X.bar % 2 ? '5' : 'R', 1.2, 0.68); if (lead && !X.pedal) put(3.5, 'lead', 0.45, 0.7); return tidyBass(); }
   switch (S.bass) {
     case 'walk': {
@@ -191,7 +192,8 @@ export function guitarBar(X) {
   switch (S.gtr) {
     case 'chank': { const H = [[0.5, 1.25, 2.25, 3.5], [0.25, 1.5, 2.25, 3.25], [1.25, 1.5, 3.25]][X.gtrPat % 3].filter((t) => X.mode !== 'chords' || X.habit[Math.round(t * 4)] < 0.6); (H.length ? H : [1.25, 3.25]).forEach((t, i) => put(t, 0.12, i % 2 ? 0.48 : 0.62, 3, 'chank')); break; }
     case 'skank': {
-      // the player is the skank already: pick a muted line between their chops instead of doubling them
+      // the player is the skank already: mute the strings and double the bass line an octave up, clear of their chops
+      if (picking(X) && X.line?.length) { for (const n of X.line) if (n.deg && n.deg !== 'lead' && n.t % 2 !== 1) put(n.t, Math.min(n.d, 0.28), n.t === 2 ? 0.5 : 0.44, 1, 'arp', { deg: n.deg }); if (out.length) break; }
       if (picking(X)) { (X.bar % 2 ? [[0.5, 0], [1.5, 2], [2, 1], [3.5, 0]] : [[0.5, 0], [1.5, 1], [2, 2]]).forEach(([t, i]) => put(t, 0.28, t === 2 ? 0.5 : 0.44, 1, 'arp', { idx: i })); break; }
       const L = tier === 2 && X.gtrPat % 2 ? [0.5, 1.5, 2.5, 3.5] : [1, 3]; L.forEach((t) => put(t, 0.18, 0.62, 3, 'skank')); break; }
     case 'power': { if (tier < 2) { put(0, 3.6, 0.52, 3, 'power'); if (X.bar % 2) put(3.5, 0.4, 0.44, 3, 'power'); } else for (const [t, d, v] of X.gtrPat % 2 ? [[0, 1.4, 0.78], [1.5, 1.4, 0.7], [3, 0.45, 0.72], [3.5, 0.4, 0.62]] : [[0, 0.9, 0.78], [1, 0.45, 0.6], [1.5, 0.95, 0.72], [2.5, 0.45, 0.6], [3, 0.9, 0.7]]) put(t, d, v, 3, 'power'); break; }

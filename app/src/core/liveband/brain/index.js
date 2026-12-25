@@ -142,7 +142,7 @@ export function createBrain({ seed = 1, meter = [4, 4], tempo = 100, style = 'po
     X.riff = !drop && !ending && !build && feel === 'normal' && tier > 0 && bar > 3 && mode === 'line' && St !== 'jazz' && St !== 'reggae' && (X.register ?? 99) < 54 && (Math.floor(b / 4) % 4 !== 2) ? L.riff(bar, (x) => H.rootAt(x)) : null;
     X.foot = foot = q.drums.filter((n) => n.voice === 'kick' && (St !== 'jazz')).map((n) => ({ t: n.t, tri: n.tri, v: n.v }));
     if (St === 'reggae') X.foot = foot;
-    if (drop && St === 'reggae') { const Y = { ...X, pedal: false, role: 'groove', level: 0.5 }; q.bass = bassBar(Y); } else q.bass = bassBar(X); q.keys = keysBar(X); q.guitar = guitarBar(X);
+    if (drop && St === 'reggae') { const Y = { ...X, pedal: false, role: 'groove', level: 0.5 }; q.bass = bassBar(Y); } else q.bass = bassBar(X); q.keys = keysBar(X); q.guitar = guitarBar({ ...X, line: q.bass });
     if (drop && St === 'reggae') q.keys = bar % 2 ? [] : [{ t: 1.5, d: 0.3, v: 0.5, n: 3, kind: 'chord', voice: 'keys' }];   // a dub: bass and one drop, and a chord thrown in now and then
     if (still) { q.drums = []; q.bass = [{ t: 0, deg: 'R', d: 3.8, v: 0.5, voice: 'bass' }]; q.keys = [{ t: 0, d: 3.8, v: 0.36, n: 3, kind: 'chord', voice: 'keys' }]; q.guitar = []; }
     if (build && t0 >= build.from && t0 < build.to && St !== 'jazz') { q.bass = Array.from({ length: 8 }, (_, i) => ({ t: i / 2, deg: 'R', d: 0.4, v: 0.55 + 0.3 * level + 0.02 * i, voice: 'bass' })); }
@@ -341,6 +341,7 @@ export function createBrain({ seed = 1, meter = [4, 4], tempo = 100, style = 'po
       if (avoid(mod(q, 12), ch)) q = snap(q, new Set(ch.pcs)); prevGtr = [q]; return add(q, d);
     }
     const vs = guitarHit(ch, { ...bx(), S }, n.n || 3, prevGtr && prevGtr.length > 1 ? prevGtr : null, n.kind); prevGtr = vs;
+    if (n.deg) return add(bassPitch(n.deg, ch, bx()) + 12, d);   // the bass player's line, an octave up
     if (n.kind === 'arp') { const f = vs.length < 4 ? [...vs, vs[0] + 12] : vs; return add(f[n.idx % f.length], d); }
     vs.forEach((q, i) => add(q, d, v * (i ? 0.92 : 1), i * 0.012));
   }

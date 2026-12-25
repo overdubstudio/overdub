@@ -131,5 +131,19 @@ describe('the pulse in free playing', () => {
     assert.ok(r);
     assert.equal(r.ends[0], r.starts[5]);
     assert.deepEqual(r.ends.slice(1, 5), r.starts.slice(2));
+    // a two-beat note into a longer one, let go a beat into it: held, though it's under half of the next
+    const b = 0.6,
+      seg = (t, d) => ({ t0: t * b, t1: (t + d) * b });
+    const long = fitSegs([
+      seg(0, 2),
+      seg(1, 2.95),
+      seg(4, 2),
+      seg(5, 2.95),
+      seg(8, 0.9),
+      seg(9, 0.9),
+      seg(10, 0.9),
+      seg(11, 0.9),
+    ]);
+    assert.ok(long.ends[0] > long.starts[1] && long.ends[2] > long.starts[3]);
   });
 });

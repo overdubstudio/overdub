@@ -717,6 +717,7 @@ export default function (app) {
     const hs = S.step === 'hum' ? hum.state() : null;
     if (hs && !S.asking && ((hs.mode === 'free' && hs.notes) || (hs.mode === 'beat' && hs.rec))) {
       S.asking = true;
+      if (hs.mode === 'free') S.hum.k = hs.notes;   // (a note the readout hasn't counted yet isn't playing on)
       const rec = hs.mode === 'beat';
       statusEl.replaceChildren(rec ? 'Stop here? What you hummed goes in as it is. ' : `Leave without keeping this ${hs.keys ? 'take' : 'hum'}? It stays in Takes. `,
         h('button.btn.btn-txt', { type: 'button', onclick: () => { S.asking = false; if (rec) hum.beatDone(); else close({ to: 'studio' }); } }, rec ? 'Stop' : 'Leave'), ' ',

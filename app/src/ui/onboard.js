@@ -497,6 +497,9 @@ export default function (app) {
   async function ownSong() {
     const ex = app.exporter;
     if (!ex?.newSong) { ui.toast('The Song menu is still loading.'); return false; }
+    // (the door is the song's one way in: a tour still running would talk over it. It stops first, because on a phone its
+    // card shows the toasts, and would take "Undo brings it back" with it)
+    if (app.start && idx >= 0) stop('dismissed');
     await ex.newSong();
     if (store.get().tracks.length) return false;   // (it didn't go: the song on screen stays)
     // a fresh start: nothing from a tour on the last song carries over (its take, the agent's, the loop it lent)
@@ -504,8 +507,6 @@ export default function (app) {
     Object.assign(two, { by: null, label: null });
     lent = null;
     if (!app.start) return firstMinute('tap');
-    // (the door is the song's one way in: a tour still running would talk over it)
-    if (idx >= 0) stop('dismissed');
     requestAnimationFrame(() => [...document.querySelectorAll('.st-way-b')].find((b) => b.getClientRects().length)?.focus({ preventScroll: true }));
     return true;
   }

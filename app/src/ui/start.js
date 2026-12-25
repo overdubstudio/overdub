@@ -746,7 +746,16 @@ export default function (app) {
       onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); tap(id, e.timeStamp || performance.now()); } } },
     h('span.st-pad-l', r.short || r.label), h('kbd', r.hint));
   }));
+  // Drawing replaces the control that has focus (Hum becomes Done), and focus would fall to the page: it goes to the same
+  // choice when one was being made, or the step's first control.
   function draw() {
+    const on = document.activeElement, had = !!body?.contains(on), group = on?.closest?.('[role="radiogroup"]')?.getAttribute('aria-label');
+    drawStep();
+    if (!had || stage?.contains(document.activeElement)) return;
+    const to = (group && body.querySelector(`[role="radiogroup"][aria-label="${group}"] [aria-checked="true"]`)) || stage?.querySelector('.st-first');
+    try { to?.focus({ preventScroll: true }); } catch { /* ok */ }
+  }
+  function drawStep() {
     if (!body) return;
     win = null; grid = null; bw = null;
     const alt = stage.querySelector('.st-alt');
@@ -759,7 +768,7 @@ export default function (app) {
       body.replaceChildren(
         h('div.st-head', h('div', h('h2.st-title.disp', 'Tap your beat with the click.')),
           h('div.st-read', { 'aria-hidden': 'true' }, h('span.num.st-bpm', ''), h('span.st-unit', ''), h('span.st-rounds', ''))),
-        S.over ? null : h('div.st-speed', h('div.st-choice', { role: 'radiogroup', 'aria-label': 'Speed' }, h('span.st-choice-l.t3', 'Speed'),
+        S.over ? '' : h('div.st-speed', h('div.st-choice', { role: 'radiogroup', 'aria-label': 'Speed' }, h('span.st-choice-l.t3', 'Speed'),
           SPEEDS.map(([word, val]) => h('button.st-word', { type: 'button', role: 'radio', 'aria-checked': String(val === ck.bpm), onclick: () => setSpeed(val) }, `${word} ${val}`))),
         h('button.st-word.st-tapit', { type: 'button', title: 'Tap T in time, four times or more', onpointerdown: (e) => { e.preventDefault(); tapTempo(e.timeStamp || performance.now()); } }, 'Tap it (T, four times)')),
         bwEl,

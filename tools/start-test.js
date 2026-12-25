@@ -764,14 +764,16 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
     // Hum over it: the stage over the song; Hum: the song made 4 bars, the take over it; Done: the steadiest round
     await press('.st-next');
     await holds(page, () => window.overdub.start.step === 'hum' && !!window.overdub.start.hum()?.over && !!document.querySelector('.st-stage .st-hum'));
-    const ov = await E(page, () => { const o = window.overdub, p = o.store.get(); return { step: o.start.step, hum: o.start.hum(), loop: p.loop, tempo: p.tempo, speed: !!document.querySelector('.st-stage .st-choice'), hist: o.store.history.length, go: [...document.querySelectorAll('.st-stage .btn-go')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()) }; });
+    const ov = await E(page, () => { const o = window.overdub, p = o.store.get(); return { step: o.start.step, hum: o.start.hum(), loop: p.loop, tempo: p.tempo, speed: !!document.querySelector('.st-stage .st-choice'), words: document.querySelector('.st-stage').textContent, hist: o.store.history.length, go: [...document.querySelectorAll('.st-stage .btn-go')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()) }; });
     t.ok(ov.step === 'hum' && ov.hum?.over && !ov.speed && ov.tempo === tempo0 && ov.hist === 1 && ov.loop.end === 4 && /^Hum H$/.test(ov.go.join()), `Hum over it: the stage over the song, its 1-bar loop going round, no Speed or Beat, nothing in History yet (${JSON.stringify({ loop: ov.loop, tempo: ov.tempo })})`);
+    t.ok(!/null|undefined/.test(ov.words), `every word on the stage is meant for the player (${ov.words.slice(0, 60)}…)`);
     await page.screenshot({ path: path.join(OUTDIR, 'start-run-over.png') });
     await press('.st-hum');
     // (the take, and the fake mic's file, start here: Done comes 13.2 s in, as it always did)
     const heard = Date.now();
     await holds(page, () => { const o = window.overdub, st = o.start.hum()?.state; return (st === 'count' || st === 'rec') && o.store.get().loop.end === 16 && o.store.get().tracks[0].clips.length === 4; });
-    const rec = await E(page, () => { const o = window.overdub, p = o.store.get(); return { hum: o.start.hum(), loop: p.loop, clips: p.tracks[0].clips.length, tempo: p.tempo }; });
+    const rec = await E(page, () => { const o = window.overdub, p = o.store.get(); return { hum: o.start.hum(), loop: p.loop, clips: p.tracks[0].clips.length, tempo: p.tempo, focus: document.activeElement?.className || '' }; });
+    t.ok(/st-done/.test(rec.focus), `focus follows Hum to Done, so Enter stops it too (${rec.focus})`);
     t.ok((rec.hum?.state === 'count' || rec.hum?.state === 'rec') && rec.loop.end === 16 && rec.clips === 4 && rec.tempo === tempo0, `Hum: the beat runs 4 bars now (Make it longer: ${rec.clips} clips, the loop to ${rec.loop.end}), the take counts in over it, the tempo unchanged`);
     await rest(page, heard, 1200 + 12000);
     await press('.st-done');

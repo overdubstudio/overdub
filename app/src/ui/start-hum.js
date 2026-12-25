@@ -451,7 +451,7 @@ export function humStage(app, ctx) {
         h('div.st-head', h('div', h('h2.st-title.disp', H.keys ? 'Play your part.' : 'Hum your tune.'), h('p.st-sub', H.keys ? `${touchFirst() ? 'Tap the keys below' : 'Your computer’s letter keys are the piano: press the ones drawn below'}, one at a time or together, at any speed. The studio finds the tempo from you.` : 'No beat and no click: hum it at your own speed, as many times round as you like. The studio finds the tempo from you.')),
           h('div.st-read', { 'aria-hidden': 'true' }, h('span.num.st-bpm', ''), h('span.st-unit', ''), h('span.st-rounds', ''))),
         h('div.st-winwrap', win.cv, h('p.st-empty.t3', 'Your first note starts the clock.')),
-        slot,
+        slot || '',
         h('footer.st-foot', ctx.statusEl(),
           h('button.btn.btn-txt.st-again', { type: 'button', onclick: () => again() }, 'Start again'),
           h('button.btn.st-done.st-first', { type: 'button', onclick: () => freeDone() }, 'Done ', h('kbd', 'Space'))));
@@ -467,7 +467,7 @@ export function humStage(app, ctx) {
         h('div.st-head', h('div', h('h2.st-title.disp', keys ? 'Play your part.' : 'Hum over this beat.'), h('p.st-sub', `${tempo} BPM. ${keys ? 'Play it' : 'Hum it'} each time round the loop, as many times as you like; every round is kept as a take, and the steadiest one plays.`)),
           h('div.st-read', { 'aria-hidden': 'true' }, h('span.num.st-bpm', String(tempo)), h('span.st-unit', 'BPM'), h('span.st-rounds', ''))),
         h('div.st-winwrap', win.cv, h('p.st-empty.t3.st-count', 'Come in on 1.')),
-        slot,
+        slot || '',
         h('footer.st-foot', ctx.statusEl(), keys ? null : h('span.t3.st-phones', 'Headphones keep the beat out of your hum.'),
           h('button.btn.btn-go.st-done.st-first', { type: 'button', onclick: () => beatDone() }, 'Done ', h('kbd', 'Space'))));
       if (slot) keysIn.dock(slot);
@@ -479,7 +479,7 @@ export function humStage(app, ctx) {
       body.replaceChildren(
         h('div.st-head', h('div', h('h2.st-title.disp', keys ? 'Play your part.' : 'Hum over this beat.'), h('p.st-sub', keys ? `${touchFirst() ? 'Tap the keys below' : 'Press the keys drawn below'} to find a part over ${S.over.name}; nothing is kept yet. Then press Play: a bar counts you in, and you go round as many times as you like.` : 'Press Hum and the beat counts you in for a bar. Hum anything, as many times round as you like. Done stops.')),
           h('div.st-read', { 'aria-hidden': 'true' }, h('span.num.st-bpm', String(tempo)), h('span.st-unit', 'BPM'), h('span.st-rounds', ''))),
-        slot,
+        slot || '',
         h('div.st-humwrap' + (keys ? '.st-ready' : ''), h('button.btn.btn-go.st-hum.st-first', { type: 'button', onclick: () => beatStart() }, h('span.st-dot', { 'aria-hidden': 'true' }), keys ? 'Play ' : 'Hum ', h('kbd', keys ? 'Space' : 'H'))),
         h('footer.st-foot', ctx.statusEl(), keys ? null : h('span.t3.st-phones', 'Headphones keep the beat out of your hum.')));
       // (the keys sound before Play, so a part can be found over the loop first)

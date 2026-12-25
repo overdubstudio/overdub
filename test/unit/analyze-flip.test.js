@@ -67,6 +67,26 @@ test('a song that slows down near its end is followed there', () => {
   const worst = Math.max(...late.map((t) => Math.min(...r.beats.map((b) => Math.abs(b - t)))));
   ok(!r.steady && worst < 0.03, `the last beats are within ${Math.round(worst * 1000)} ms`);
 });
+test('a breakdown on the offbeats keeps the beat; another speed at the start is followed', () => {
+  const band = [0, 1, 2, 3].map((b) => [b, b % 2 ? 's' : 'k', b ? 0.7 : 0.9]);
+  const offs = [0.5, 1.5, 2.5, 3.5].map((b) => [b, 'h', 0.4]);
+  const gone = analyze(machine({ bpm: 120, bars: 40, hits: (bar) => (bar >= 16 && bar < 24 ? offs : band) }));
+  const A = gone.readings[0].anchors.slice(1);
+  const off = Math.max(...A.map((x) => Math.abs(x.beat - A[0].beat - (x.sec - A[0].sec) * 2)));
+  ok(gone.steady && A.length > 30 && off < 0.04, `the bars after it are where they were (${off.toFixed(3)} beats off)`);
+  // 16 beats at 112, then 120
+  const at = (b) => (b < 16 ? (b * 120) / 112 : 16 * (120 / 112) + b - 16);
+  const early = analyze(
+    machine({
+      bpm: 120,
+      bars: 40,
+      hits: (bar) => [0, 1, 2, 3].map((b) => [at(bar * 4 + b) - bar * 4, b % 2 ? 's' : 'k', 0.8]),
+    }),
+  );
+  const first = [...Array(12)].map((_, i) => 0.5 + at(i) / 2);
+  const worst = Math.max(...first.map((t) => Math.min(...early.beats.map((b) => Math.abs(b - t)))));
+  ok(!early.steady && worst < 0.03, `the first beats are within ${Math.round(worst * 1000)} ms`);
+});
 test('a slow song whose beats fall in threes reads in 6/8, with four offered', () => {
   const beats = [0, 1, 2, 3].map((b) => (b % 2 ? [b, 's', 0.7] : [b, 'k', 0.8]));
   const eighths = Array.from({ length: 12 }, (_, i) => [i / 3, 'h', 0.3]);
@@ -376,6 +396,78 @@ test('the ops (R17)', () => {
       Math.abs(moved[2] - es[2]) <= barSec / 2 + 1e-6,
       `a section the person moved keeps its point in the recording too (${es[2].toFixed(2)} s -> ${moved[2].toFixed(2)} s)`,
     );
+  }
+  // what was played to the recording stays with it, its authors too: notes, a take, a lane, a loop that follows
+  {
+    const s = flipProject();
+    const clips = [{ track: s.get().tracks[0].id, clip: 'c_orig' }];
+    s.dispatch(resultToOps(s.get(), res, 'found', { clips }), { by: 'overdub' });
+    const asset = s.findClip('c_orig').clip.asset;
+    const note = (p, t) => ({ p, t, d: 0.5, v: 0.8 });
+    const made = s.dispatch(
+      [
+        { type: 'track.add', track: { id: 't_keys', name: 'Keys', kind: 'instrument' } },
+        {
+          type: 'clip.add',
+          track: 't_keys',
+          clip: { id: 'c_keys', kind: 'notes', start: 16, length: 8, notes: [note(60, 0), note(64, 5.5)] },
+        },
+        { type: 'track.add', track: { id: 't_take', name: 'Take', kind: 'audio' } },
+        {
+          type: 'clip.add',
+          track: 't_take',
+          clip: { id: 'c_take', kind: 'audio', asset, start: 24, length: 8, offset: 2 },
+        },
+        {
+          type: 'clip.add',
+          track: 't_take',
+          clip: { id: 'c_loop', kind: 'audio', asset, start: 40, length: 8, offset: 0, warp: { bpm: 100 } },
+        },
+        {
+          type: 'auto.write',
+          track: 't_keys',
+          param: 'gain',
+          points: [
+            { t: 16, v: -6 },
+            { t: 24, v: 0 },
+          ],
+        },
+      ],
+      { by: 'claude' },
+    );
+    ok(made.ok, made.error);
+    const heard = (q) => {
+      const s0 = beatToSec(q, s.findClip('c_orig').clip.start);
+      const [k, a, l] = ['c_keys', 'c_take', 'c_loop'].map((id) => s.findClip(id).clip);
+      const lane = q.tracks.find((t) => t.id === 't_keys').auto.gain.points;
+      const beats = [
+        ...k.notes.flatMap((n) => [k.start + n.t, k.start + n.t + n.d]),
+        a.start,
+        a.start + a.length,
+        l.start,
+      ];
+      return [...beats, l.start + l.length, ...lane.map((x) => x.t)].map((b) => beatToSec(q, b) - s0);
+    };
+    const was = heard(s.get());
+    const loopSecs = (c) => (c.length * 60) / c.warp.bpm;
+    const loop0 = loopSecs(s.findClip('c_loop').clip);
+    const undo = noMeta(s.get());
+    for (const R of res.readings.slice(1)) {
+      const r = s.dispatch(readingOps(s.get(), res, R, { clips }), { by: 'you' });
+      const now = r.ok ? heard(s.get()) : [];
+      const off = Math.max(...was.map((x, i) => Math.abs(x - now[i])));
+      ok(
+        r.ok && off < 0.001,
+        `${R.id}: all of it within ${(off * 1000).toFixed(2)} ms of where it was ${r.error || ''}`,
+      );
+      ok(near(loopSecs(s.findClip('c_loop').clip) / loop0, 1, 0.03), `${R.id}: the loop plays as much of itself`);
+      ok(
+        s.findClip('c_keys').clip.notes.every((n) => n.by === 'claude'),
+        'the notes keep their author',
+      );
+      s.undo();
+      ok(noMeta(s.get()) === undo, `${R.id}: one undo puts it all back`);
+    }
   }
   // a reading's own sections: on another grid the times go to that grid's bar lines
   const store2 = flipProject();

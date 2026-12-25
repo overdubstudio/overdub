@@ -16,6 +16,7 @@ import {
 } from '../../app/src/core/regrid.js';
 import { readLoop, planFollow, tempoInName } from '../../app/src/core/loops.js';
 import { stretch } from '../../app/src/audio/stretch.js';
+import { createAssets } from '../../app/src/engine/assets.js';
 import { stretcherOf } from '../../app/src/engine/stretcher.js';
 import { T } from './_t.js';
 
@@ -148,6 +149,25 @@ test('a recording stays where it was in time, cut or whole, whatever its marks d
   ok(near(a.start + a.length, b.start, 1e-4), 'one tempo again: the second piece starts where the first ends');
 });
 
+test('one tempo again: a stem with a hole in it stays in step with the rest', () => {
+  const s = waltz();
+  const clip = { id: 'c_vox', kind: 'audio', asset: 'a_vox', start: 2, length: 66, offset: 0 };
+  ops(s, [
+    { type: 'asset.add', asset: { id: 'a_vox', name: 'Vocals.wav', duration: 45, sampleRate: 44100, channels: 1 } },
+    { type: 'track.add', track: { id: 't_vox', name: 'Vocals', kind: 'audio' } },
+    { type: 'clip.add', track: 't_vox', clip },
+  ]);
+  const vox = () => s.get().tracks.find((t) => t.id === 't_vox').clips;
+  ops(s, { type: 'clip.split', track: 't_vox', clip: 'c_vox', at: 20 });
+  ops(s, { type: 'clip.split', track: 't_vox', clip: vox()[1].id, at: 40 });
+  ops(s, { type: 'clip.remove', track: 't_vox', clip: vox()[1].id });
+  ops(s, planOneTempo(s.get()).ops);
+  const p = s.get();
+  const zero = (c) => beatToSec(p, c.start) - (c.offset || 0);
+  const apart = vox().map((c) => Math.abs(zero(c) - zero(s.findClip('c_rec').clip)));
+  ok(vox().length === 2 && Math.max(...apart) < 1e-3, `both pieces with the recording (${apart} s apart)`);
+});
+
 test('every bar line of 7/8 can be pointed at', () => {
   ok(
     [3.4, 7.1, 10.6].every((x, i) => beatAt(x, 3.5) === (i + 1) * 3.5) && beatAt(4.6, 3.5) === 4.5,
@@ -188,6 +208,15 @@ test('a stretch is asked for again when its recording comes late, and a trimmed 
     ok(got && near(got.at, 0.5, 1e-3), `a trimmed clip starts ${got?.at} s into the copy there is`);
     const other = { ...cut, warp: { bpm: 90 } };
     ok(!st.peek(other, warpPlan(p, other)), 'another speed does not');
+    // a recording that comes in after its clip (a guest's take): stretched when it comes, before anyone presses Play
+    const assets = createAssets();
+    const late = stretcherOf(assets);
+    p.tracks = [{ clips: [clip] }];
+    late.want(p);
+    await new Promise((r) => setTimeout(r, 20));
+    await assets.put('a', buf);
+    for (let i = 0; i < 100 && !late.peek(clip, plan); i++) await new Promise((r) => setTimeout(r, 20));
+    ok(late.peek(clip, plan)?.at === 0, 'ready without an edit or a Play');
   } finally {
     globalThis.AudioBuffer = had;
   }

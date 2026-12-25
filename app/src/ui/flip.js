@@ -205,13 +205,25 @@ export default function (app) {
     if (!clips().length) return false;
     const before = me.reading, click = engine.metronome;
     const hasVocal = me.clips.some((c) => c.role === 'vocals');
+    // the reading heard last, taken back out while nothing else has been done since
+    const unpick = () => {
+      const h = store.history;
+      if (!me.pickTxn || h[h.length - 1]?.id !== me.pickTxn) return false;
+      me.pickTxn = null;
+      return store.undo({ redo: false }).ok;
+    };
     const hear = (i) => {
       const R = rs[i];
       const playFrom = () => { try { engine.metronome = true; const bpb = beatsPerBar(P().meter); const b = R.anchors[1] ? R.anchors[1].beat : 0; engine.play(Math.max(0, b - bpb)); } catch { /* silent engine */ } };
       if (i === me.reading) { playFrom(); return true; }
-      const r = store.dispatch(readingOps(P(), me.result, R, { clips: clips() }), { by: 'you', label: `another reading: ${R.tempo} BPM`, ...(me.pickTxn ? { join: me.pickTxn } : {}) });
-      if (!r.ok) { toast(r.error, { kind: 'bad' }); return false; }
-      me.pickTxn = r.txn?.id || me.pickTxn;
+      // (each is worked out from the song as it was before this step, not from the last one heard: nothing rounds twice,
+      // and what one reading held at the song's start is where it was on the next)
+      if (unpick()) me.reading = before;
+      if (i !== me.reading) {
+        const r = store.dispatch(readingOps(P(), me.result, R, { clips: clips() }), { by: 'you', label: `another reading: ${R.tempo} BPM` });
+        if (!r.ok) { toast(r.error, { kind: 'bad' }); return false; }
+        me.pickTxn = r.txn?.id || null;
+      }
       me.reading = i;
       playFrom();
       return true;
@@ -230,9 +242,7 @@ export default function (app) {
         restore();
         try { engine.stop(); } catch { /* ok */ }
         if (me.reading === before) return;
-        const h = store.history, top = h[h.length - 1];
-        if (me.pickTxn && top && top.id === me.pickTxn) store.undo();
-        else store.dispatch(readingOps(P(), me.result, rs[before], { clips: clips() }), { by: 'you', label: 'the grid as it was' });
+        if (!unpick()) store.dispatch(readingOps(P(), me.result, rs[before], { clips: clips() }), { by: 'you', label: 'the grid as it was' });
         me.reading = before;
       },
     });

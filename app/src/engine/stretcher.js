@@ -4,7 +4,8 @@
 // so the studio stays free; kept in memory by plan (the same loop repeated is stretched once), never in the song.
 //
 //   const s = stretcherOf(assets)  the one for this asset store (the engine and every render share it)
-//   s.want(project)               the plans the song has now are made ahead; ones it no longer has leave the queue
+//   s.want(project)               the plans the song has now are made ahead; ones it no longer has leave the queue. One
+//                                 whose recording isn't here yet is made when it comes (assets.came)
 //   s.peek(clip, plan)            { buffer, at } if it is ready (it starts `at` seconds in), else null (synchronous: the
 //                                 scheduler's). A longer copy that holds this one serves too, so a trim plays on
 //   s.ensure(clip, plan)          a clip is waiting for it: made unless it is on its way, or has failed three times
@@ -26,6 +27,7 @@ function createStretcher(assets) {
   const ready = new Map();     // plan key -> AudioBuffer (oldest first)
   const plans = new Map();     // plan key -> { asset, points } of what is ready
   const failed = new Map();    // plan key -> how many times it failed
+  const missing = new Map();   // plan key -> its job: the recording isn't here (it may be on its way)
   const jobs = new Map();      // plan key -> { asset, plan, promise, resolve, asked }
   /** @type {Set<string>} */
   let wanted = new Set();
@@ -75,8 +77,8 @@ function createStretcher(assets) {
     busy = key;
     let b = null;
     try {
-      const buf = await assets.get(job.asset);
-      if (buf) b = await make(job.plan, buf);
+      const buf = (await assets.get(job.asset)) || assets.peek?.(job.asset);
+      if (buf) b = await make(job.plan, buf); else missing.set(key, job);
     } catch (e) { failed.set(key, (failed.get(key) || 0) + 1); api.report?.({ kind: 'stretch', asset: job.asset, message: `a clip couldn't be stretched to the tempo: ${e instanceof Error ? e.message : e}` }); }
     jobs.delete(key);
     if (b) { ready.set(key, b); plans.set(key, { asset: job.asset, points: job.plan.points }); failed.delete(key); trim(); }
@@ -97,11 +99,22 @@ function createStretcher(assets) {
     return j;
   }
 
+  // a recording that comes in after its clip did (a guest's take in a live session) is stretched then, not at first Play
+  assets.came?.add((id) => {
+    for (const [key, job] of missing) {
+      if (job.asset !== id) continue;
+      missing.delete(key);
+      if (wanted.has(key)) add(job, job.plan, false);
+    }
+    pump();
+  });
+
   const api = {
     /** @type {((e: any) => void) | null} */
     report: null,
     want(p) {
       wanted = new Set();
+      missing.clear();
       for (const t of p.tracks || []) for (const c of t.clips || []) {
         const plan = c.asset ? warpPlan(p, c) : null;
         if (!plan) continue;

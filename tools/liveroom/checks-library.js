@@ -103,7 +103,7 @@ export async function run(T, ctx) {
       const first = await riffs.get(window.__first);
       const all = [...window.__rows, first];
       const FILTERS = [
-        {}, { order: 'old' }, { song: 'p_7', order: 'old' }, { tuning: 'drop-b' }, { q: 'chug' }, { from: 2e12 + 50e3, to: 2e12 + 90e3 },
+        {}, { order: 'old' }, { song: 'p_7', order: 'old' }, { tuning: 'drop-b' }, { q: 'riff' }, { from: 2e12 + 50e3, to: 2e12 + 90e3 },
         { song: 'p_3', tuning: 'standard', tempo: [90, 130], from: 2e12, to: 2e12 + 150e3 }, { starred: true, order: 'old', q: 'song' },
         { song: '' },
       ];
@@ -111,7 +111,7 @@ export async function run(T, ctx) {
       for (const f of FILTERS) {
         const got = [];
         let next = null, pages = 0;
-        do { const p = await riffs.list({ ...f, limit: 19, after: next }); got.push(...p.rows.map((r) => r.id)); next = p.next; pages++; } while (next && pages < 200);
+        do { const p = await riffs.list({ ...f, limit: f.q ? 100 : 19, after: next }); got.push(...p.rows.map((r) => r.id)); next = p.next; pages++; } while (next && pages < 200);
         const want = pageOf(all, { ...f, limit: 500 }).rows.map((r) => r.id);
         const want2 = want.length === 500 ? pageOf(all, { ...f, limit: 500, after: JSON.stringify([all.find((r) => r.id === want[499]).rat, want[499]]) }) : null;
         const wantAll = want2 ? want.concat(want2.rows.map((r) => r.id)) : want;
@@ -123,7 +123,7 @@ export async function run(T, ctx) {
       return out;
     });
     const bad = cmp.filter((c) => !c.same);
-    T.ok(!bad.length, `${cmp.length} filters and orders, paged 19 at a time, give exactly the pure reference’s riffs in its order (${cmp.map((c) => c.n).join(', ')})${bad.length ? ': ' + bad.map((c) => `${c.f} (${c.n})`).join('; ') : ''}`);
+    T.ok(!bad.length, `${cmp.length} filters and orders, paged 19 at a time (a search 100, past the first batch read), give exactly the pure reference’s riffs in its order (${cmp.map((c) => c.n).join(', ')})${bad.length ? ': ' + bad.map((c) => `${c.f} (${c.n})`).join('; ') : ''}`);
 
     // changes
     const ch = await E(async () => {

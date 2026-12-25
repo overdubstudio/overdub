@@ -63,7 +63,7 @@ export default defineDevice({
       snare: [['hp', 85], ['pk', 200, -2.5, 1.1], ['pk', 520, -3, 1.2], ['pk', 4800, 3, 0.8], ['hs', 9000, 3]],
       over: [['hp', 150], ['pk', 420, -2.5, 0.8], ['hs', 7000, 5]],
     },
-    clip: { kick: 0.42, snare: 0.5, master: 0.55 },
+    clip: { kick: 0.42, snare: 0.5, master: 0.6 },
     lev: { kick: -2.5, snare: -2.5, toms: -1.5, hat: -3, ride: 0, over: -0.5, room: -2.5, smash: -11 },
     makeup: 2.1,   // the drum phrase at -17 LUFS
   }),

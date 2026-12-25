@@ -152,7 +152,7 @@ test('the limiter holds, however hard it is pushed, and everything ends', () => 
   const N = Array.from({ length: 40 }, (_, i) => ({ at: i * 1200, p: [38, 42, 46][i % 3], v: 1 }));
   const r = render(N, { level: 6, snare: 12, over: 12, room: 12, smash: 12, finish: 100 }, 7);
   assert.ok(r.L.every(Number.isFinite));
-  assert.ok(peak(r.L) <= 0.8201);
+  assert.ok(peak(r.L) <= 0.8401);
   assert.equal(rms(r.L, r.L.length - 4800), 0);
 });
 

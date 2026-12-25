@@ -16,14 +16,14 @@
 //   instReady(engine, track, ms)  a Promise of true once the track's live instrument has its samples (at once if it
 //                         names none, or has them), false after ms: what a trial waits on before it plays
 import { h, css } from './dom.js';
-import { loadData, dataState, dataProgress, onData, peekData } from '../kernel/data.js';
+import { loadData, dataState, dataProgress, onData } from '../kernel/data.js';
 
 export const kitHashes = (def) => (def && def.data ? Object.values(def.data).filter((x) => typeof x === 'string' && x.startsWith('sha256-')) : []);
 
 export function kitState(def) {
   const hs = kitHashes(def);
   if (!hs.length) return null;
-  const st = hs.map((x) => (peekData(x) ? 'ready' : dataState(x) || null));
+  const st = hs.map((x) => (dataState(x) || null));
   if (st.includes('missing')) return 'missing';
   if (st.includes('loading')) return 'loading';
   if (st.every((x) => x === 'ready')) return 'ready';
@@ -60,7 +60,7 @@ const mb = (b) => (b / 1e6).toFixed(1);
 function progressOf(def) {
   let got = 0, total = 0, known = true;
   for (const x of kitHashes(def)) {
-    if (peekData(x)) continue;
+    if (dataState(x) === 'ready') continue;
     const p = dataProgress(x);
     if (!p) { known = false; continue; }
     got += p.got;

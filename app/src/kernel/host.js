@@ -44,7 +44,7 @@
 import { kernelCompiler } from './worklet.js';
 import { normParam, paramValues, seedOf } from '../devices/registry.js';
 import { chanExpr } from './expr.js';
-import { loadData, peekData } from './data.js';
+import { loadData, peekData, giveData, isBig } from './data.js';
 import { normData } from './odk.js';
 import { cosineRamp, LEAD } from '../devices/kit.js';
 
@@ -82,16 +82,19 @@ const isOffline = (c) => typeof c.startRendering === 'function';
 // Which data files each context's worklet has been sent (the first node to need one carries the bytes; the worklet
 // keeps them for every node after, so 30 MB isn't copied per track).
 const sent = new WeakMap();
-// processorOptions.data for these files: { [name]: { hash, bytes? } | null }
-function dataOptions(c, files, have) {
+// processorOptions.data for these files: { [name]: { hash, bytes? } | null }. move: an array that collects the buffers of
+// big files, to be moved to the worklet instead of copied (a live context's 'data' message; the page then forgets them)
+function dataOptions(c, files, have, move = null) {
   let s = sent.get(c);
   if (!s) { s = new Set(); sent.set(c, s); }
   const out = {};
   for (const [k, hash] of Object.entries(files)) {
     const bytes = have[k];
-    if (!bytes) { out[k] = null; continue; }
-    if (s.has(hash)) out[k] = { hash };
-    else { out[k] = { hash, bytes }; s.add(hash); }
+    if (s.has(hash)) { out[k] = { hash }; continue; }
+    if (!bytes || !bytes.byteLength) { out[k] = null; continue; }
+    out[k] = { hash, bytes };
+    s.add(hash);
+    if (move && isBig(bytes)) { move.push(bytes.buffer); giveData(hash); }
   }
   return out;
 }
@@ -154,11 +157,17 @@ export async function kernelInstance(c, def, opts = {}) {
   const have = {};
   let waiting = null;
   if (files) {
-    for (const [k, hash] of Object.entries(files)) have[k] = peekData(hash);
+    // (a live context that has a file needs only its name; a big one it hasn't goes by message, so it can be moved there)
+    const there = (hash) => !offline && !!sent.get(c)?.has(hash);
+    for (const [k, hash] of Object.entries(files)) { const b = there(hash) ? null : peekData(hash); have[k] = there(hash) || (b && (offline || !isBig(b)) ? b : null); }
     const missing = Object.entries(files).filter(([k]) => !have[k]);
     if (missing.length) {
       const all = Promise.all(missing.map(([k, hash]) => loadData(hash).then((b) => { have[k] = b; })));
-      if (offline) await all; else waiting = all;
+      if (offline) {
+        await all;
+        // (its bytes went to the live studio between the promise and here: read them again)
+        for (const [k, hash] of missing) while (have[k] && !have[k].byteLength) have[k] = await loadData(hash);
+      } else waiting = all;
     }
   }
   const dataNow = () => {
@@ -442,7 +451,12 @@ export async function kernelInstance(c, def, opts = {}) {
       if (!node.port.onmessage) return; // disposed while it loaded
       waiting = null;
       inst.data = dataNow();
-      if (inst.data.state === 'ready') post({ type: 'data', data: dataOptions(c, files, have) });
+      if (inst.data.state === 'ready') {
+        const move = [];
+        const m = { type: 'data', data: dataOptions(c, files, have, move) };
+        try { node.port.postMessage(m, move); } catch { /* closed */ }
+        for (const k in have) have[k] = have[k] ? true : null;   // (nothing here keeps the bytes)
+      }
       emit('data', inst.data);
     });
   }

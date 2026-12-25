@@ -67,8 +67,8 @@ export default defineDevice({
       snare: [['hp', 85], ['pk', 264, -6, 7], ['pk', 200, 3, 1.1], ['pk', 520, -3, 1.2], ['pk', 4800, 3, 0.8], ['hs', 9000, 3]],
       over: [['pk', 264, -4, 7], ['hp', 150], ['pk', 420, -2.5, 0.8], ['hs', 7000, 2.5]],
     },
-    clip: { kick: 0.42, snare: 0.55, master: 0.68 },
+    clip: { kick: 0.42, snare: 0.55, master: 0.78 },
     lev: { kick: -2.5, snare: -0.5, toms: -1.5, hat: -3, ride: 0, over: -0.5, room: -0.5, smash: -11 },
-    makeup: 1.6,   // the drum phrase at -17 LUFS
+    makeup: 1,   // (0.6 dB under Red Light: this kit is the punchier, and its peaks want the room)
   }),
 });

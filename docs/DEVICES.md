@@ -709,8 +709,11 @@ too ([SOUNDS.md](SOUNDS.md)). One kernel plays both (`app/src/devices/builtin/mi
   parallel compressor (SMASH) under the kit; then a bus compressor, a soft clip and a limiter. FINISH scales all of it: 100
   is the finished mix, 0 the bare microphones at the same balance. CRUSH is the room's compressor. DAMP is how soon
   the close microphones let go of a drum.
-- **Levels.** The drum phrase measures -16.9 LUFS on Main Room and -17.0 on Red Light, under -0.9 dBTP. The limiter's
+- **Levels.** The drum phrase measures -17.5 LUFS on Main Room and -16.9 on Red Light, under -1 dBTP. The limiter's
   1.5 ms look-ahead is declared as latency.
+- **Memory.** Unpacked, a kit is moved between the page and the audio thread, never copied: the live studio holds one, and
+  each export borrows one and gives it back (`kernel/data.js`, any file over 64 MB). `heavy: true` on the device keeps the
+  sound lists from fetching it before someone picks it.
 - **Presets.** Record (the defaults), Tight, Big room, Dead and dry, Natural, Overheads, Smashed, Bare microphones.
 
 **A kernel technique they use.** Strokes don't play into their voices. A voice lives for the one block its note starts

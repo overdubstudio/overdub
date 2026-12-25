@@ -8,6 +8,7 @@ import MAIN_KIT, { NOTE_MAP as MAIN, PIECES as MAIN_PIECES } from '../../app/src
 import RED_KIT, { NOTE_MAP as RED, PIECES as RED_PIECES } from '../../app/src/devices/builtin/redlight.js';
 import { normParam, paramValues } from '../../app/src/devices/registry.js';
 import { kernelSpecs } from '../../app/src/kernel/host.js';
+import { isDrumDevice } from '../../app/src/core/transforms.js';
 import { soundCredits } from '../../app/src/ui/provenance.js';
 import { createCompiler } from './_mixkit-host.js';
 
@@ -152,7 +153,7 @@ test('the limiter holds, however hard it is pushed, and everything ends', () => 
   const N = Array.from({ length: 40 }, (_, i) => ({ at: i * 1200, p: [38, 42, 46][i % 3], v: 1 }));
   const r = render(N, { level: 6, snare: 12, over: 12, room: 12, smash: 12, finish: 100 }, 7);
   assert.ok(r.L.every(Number.isFinite));
-  assert.ok(peak(r.L) <= 0.8401);
+  assert.ok(peak(r.L) <= 0.8301);
   assert.equal(rms(r.L, r.L.length - 4800), 0);
 });
 
@@ -193,4 +194,9 @@ test('the note maps and presets name real pieces and knobs', () => {
       const s = keys.get(k);
       assert.ok(s && v >= s.min && v <= s.max, `${pr.name}: ${k} ${v}`);
     }
+});
+
+test('Arrange and the agents see both kits as drums', () => {
+  for (const d of [MAIN_KIT, RED_KIT]) assert.ok(d.cat === 'drums' && isDrumDevice(d.id), d.id);
+  assert.ok(!isDrumDevice('core.rooms') && !isDrumDevice('core.keys'));
 });

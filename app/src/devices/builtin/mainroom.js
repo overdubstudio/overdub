@@ -49,6 +49,7 @@ export default defineDevice({
   blurb: 'A big studio kit, multi-miked and already mixed, with every microphone on a fader',
   nod: 'Naked Drums by Wilkinson Audio (CC BY 4.0): up to thirty-six strokes a drum, in a studio live room',
   credit: 'Drums: Naked Drums by Wilkinson Audio, CC BY 4.0', // its licence asks this of the songs too (docs/SOUNDS.md)
+  heavy: true, // 48 to 49 MB: a list never fetches it for being looked at (ui/kitload.js)
   notes: Object.fromEntries([...NOTE_MAP.map(([n, , name]) => [n, name]), ['other', 'Not in this kit']]),
   data: { kit: MAINROOM_HASH },
   params: mixParams({ kick: 'the microphone in the kick', beater: 'the kick\'s second microphone', room: 'the live room: a far pair and a closer microphone, arriving about 8 ms later' }),

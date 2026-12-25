@@ -54,7 +54,7 @@ return {
   poly: 32,
   create({ sr, seed, data }) {
     const kit = data && data.kit;
-    if (!kit || !kit.samples || !kit.samples.length) return { voice() { return { start() {}, release() {}, render() { return false; } }; } };
+    if (!kit || !kit.samples || !kit.samples.length) return { latency: Math.round(0.0015 * sr), voice() { return { start() {}, release() {}, render() { return false; } }; } };
     // piece -> { st: strokes soft to hard { v, lv, back, stem: [close, over, room] }, top: the hardest level, dB }
     const K = {}, ST = ['close', 'over', 'room'];
     for (const s of kit.samples) {
@@ -202,7 +202,7 @@ return {
     const glide = (k, to) => { const from = k in M ? M[k] : to; M[k] = to; return from; };
     // the limiter: the least gain any of the next LA frames needs, held by a sliding minimum, averaged over LA, so it is
     // down by the time the peak arrives; it lets go over 60 ms
-    const LA = Math.round(0.0015 * sr), CEIL = 0.84, HR = 1 - Math.exp(-1 / (0.06 * sr)), RL = 256;
+    const LA = Math.round(0.0015 * sr), CEIL = 0.83, HR = 1 - Math.exp(-1 / (0.06 * sr)), RL = 256;
     const dl = new Float64Array(RL), dr = new Float64Array(RL), box = new Float64Array(LA).fill(1);
     const qi = new Float64Array(RL), qv = new Float64Array(RL);
     let head = 0, tail = 0, w = 0, bsum = LA, rel = 1;

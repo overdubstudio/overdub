@@ -21,7 +21,7 @@
 // preset tagged with it as a row of its own ("Fixer", Light Table, its blurb). An instrument's tries on the selected
 // track (with that preset), an effect's goes on the end of the chain with it. The choice lasts the session.
 
-import { kitHashes, kitState, kitLine, prefetchKit } from './kitload.js';
+import { kitHashes, kitState, kitLine, lookAhead } from './kitload.js';
 import { h, css, icon, byline } from './dom.js';
 import { DEVICE_CATS, presetParams } from '../devices/registry.js';
 import { addDevice, applyRig, guitar, swatchOf, authorKind, authorName, currentTrack, rankDevices, isMismatch } from './rack.js';
@@ -144,7 +144,7 @@ export default async function (app) {
         // a sampled instrument's samples start coming when the pointer or focus rests on it, so a click hears it
         // (ui/kitload.js); the row says how far along they are until they're in
         if (d.kind === 'instrument' && kitHashes(d).length) {
-          const early = () => { if (kitState(d) == null) prefetchKit(d); };
+          const early = () => { lookAhead(d); };
           r.addEventListener('pointerenter', early);
           r.addEventListener('focus', early);
           if (kitState(d) !== 'ready') r.append(kitLine(d, { short: true }));
@@ -316,7 +316,7 @@ export default async function (app) {
         if (scroll && rows[at]) rows[at].el.scrollIntoView({ block: 'nearest' });
         // (the keys resting on a sampled instrument start its samples coming, as the pointer does)
         const it = scroll && rows[at]?.kind === 'device' ? rows[at].item : null;
-        if (it && it.kind === 'instrument' && kitHashes(it).length && kitState(it) == null) prefetchKit(it);
+        if (it && it.kind === 'instrument') lookAhead(it);
       }
 
       function newTrackWith(d) {

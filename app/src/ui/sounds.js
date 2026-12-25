@@ -50,7 +50,7 @@ import { swatchOf, presetNow } from './rack.js';
 import { isDrumTrack } from './arrange-kit.js';
 import { presetParams } from '../devices/registry.js';
 import { beatsPerBar } from '../core/music.js';
-import { kitHashes, kitState, kitLine, kitAmount, prefetchKit, whenKitReady, instReady } from './kitload.js';
+import { kitHashes, kitState, kitLine, kitAmount, whenKitReady, instReady, lookAhead } from './kitload.js';
 
 export const TRYING_KEY = 'overdub:sound-trying';
 const REST_MS = 150;          // an arrow key rests this long on a row before it is tried
@@ -544,7 +544,7 @@ function installSounds(app, S) {
       const ag = !r.now && r.by ? r : null;
       // a sampled sound's samples start coming as soon as its row is shown, and the row says so until they're in
       const kit = r.def && kitHashes(r.def).length ? r.def : null;
-      if (kit && kitState(kit) == null) prefetchKit(kit);
+      lookAhead(kit);
       const kl = kit && kitState(kit) !== 'ready' ? kitLine(kit, { short: phone() }) : null;
       const state = hearing ? h('span.snd-st', h('i.snd-lamp', { 'aria-hidden': 'true' }), 'hearing', kl)
         : ag ? h('span.snd-st', 'suggested by ', byline(ag.by, { app }), kl)

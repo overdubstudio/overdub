@@ -46,6 +46,7 @@ export default defineDevice({
   blurb: 'A handmade kit with a woody, open sound, multi-miked and already mixed',
   nod: 'DRSKit by the DrumGizmo team and DRSDrums (CC BY 4.0): up to forty strokes a drum, thirteen microphones on each',
   credit: 'Drums: DRSKit by the DrumGizmo team, CC BY 4.0', // its licence asks this of the songs too (docs/SOUNDS.md)
+  heavy: true, // 48 to 49 MB: a list never fetches it for being looked at (ui/kitload.js)
   notes: Object.fromEntries([...NOTE_MAP.map(([n, , name]) => [n, name]), ['other', 'Not in this kit']]),
   data: { kit: REDLIGHT_HASH },
   params: mixParams({ kick: 'the microphone behind the kick', beater: 'the microphone in front of the kick', room: 'the pair further back in the room, arriving about 8 ms later' }),

@@ -639,7 +639,7 @@ export default function (app) {
     const seconds = cut.channels[0].length / cut.sampleRate;
     if (!seconds) return { error: 'silent' };
     const wav = encodeWav(cut, { bits });
-    return { wav, seconds, lufs: lufs(cut), peak: truePeak(cut), bytes: wav.length, sampleRate: cut.sampleRate, name: safeName(p.title), out: leftOut() };
+    return { wav, seconds, lufs: lufs(cut), peak: truePeak(cut), bytes: wav.length, sampleRate: cut.sampleRate, name: safeName(p.title), out: leftOut(), owed: toCredit() };
   }
   // The song and its recordings as one zip (SONG_ZIP): the project's JSON and every recording it names, each a 32-bit
   // float WAV, the way the asset store keeps it. -> { zip, name, recordings, missing, bytes }
@@ -698,8 +698,8 @@ export default function (app) {
       }
       const zip = zipStore(files);
       download(`${safeName(p.title)} stems.zip`, zip, 'application/zip');
-      const out = leftOut(tracks.map((t) => t.id));
-      ui.toast(`Exported ${files.length} stems (24-bit WAV) in “${safeName(p.title)} stems.zip”${out ? `.${out}` : ''}`, { kind: out ? 'info' : 'ok', ms: out ? 7000 : 3200 });
+      const out = leftOut(tracks.map((t) => t.id)), owed = toCredit();
+      ui.toast(`Exported ${files.length} stems (24-bit WAV) in “${safeName(p.title)} stems.zip”${out || owed ? `.${out}${owed}` : ''}`, { kind: out ? 'info' : 'ok', ms: owed ? 12000 : out ? 7000 : 3200 });
       return zip;
     } catch (e) { console.error(e); ui.toast('Could not export the stems: ' + e.message, { kind: 'bad' }); return null; } finally { setBusy(null); }
   }

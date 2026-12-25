@@ -197,4 +197,42 @@ const T = tally('provenance');
   }
 }
 
+/* ================================================================== 3. the drum kits' credit */
+// Main Room and Red Light ask a credit of the songs made with them (docs/SOUNDS.md): every way out that carries their
+// sound says the line. (The kit itself needn't be here: the song says it by naming the device.) A list that shows one
+// doesn't fetch it.
+{
+  const { page, close } = await open('/app/', { width: 1440, height: 900, query: 'new' });
+  try {
+    await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
+    const asked = [];
+    await page.route('**/*.{odk,odkz}', (route) => { asked.push(route.request().url()); return route.fulfill({ status: 404, body: '' }); });
+    const looked = await page.evaluate(async () => {
+      const app = window.overdub, K = await import('/app/src/ui/kitload.js');
+      for (const id of ['core.mainroom', 'core.redlight']) K.lookAhead(app.devices.getDevice(id));
+      await new Promise((r) => setTimeout(r, 300));
+      return ['core.mainroom', 'core.redlight'].map((id) => K.kitState(app.devices.getDevice(id)));
+    });
+    T.ok(looked.every((x) => x === null) && !asked.length, `looking at Main Room and Red Light in a list fetches neither (${asked.length} requests)`);
+    const said = await page.evaluate(async () => {
+      const app = window.overdub, says = [], was = app.ui.toast;
+      app.ui.toast = (t, ...a) => { says.push(String(t)); return was.call(app.ui, t, ...a); };
+      app.store.dispatch([{ type: 'track.add', ref: 'k', track: { name: 'Keys', instrument: { device: 'core.keys' } } }, { type: 'clip.add', track: '$k', clip: { start: 0, length: 1, notes: 'C4@0:1' } }], { by: 'you' });
+      const { sendMix } = await import('/app/src/ui/liveroom/send.js');
+      const run = async () => { const n = says.length; const o = {}; for (const [k, f] of [['mix', () => app.exporter.exportMix()], ['release', () => app.exporter.exportRelease()], ['stems', () => app.exporter.exportStems()], ['send', () => sendMix(app)]]) { const at = says.length; await f(); o[k] = says.slice(at).join(' '); } return n >= 0 && o; };
+      const plain = await run();
+      app.store.dispatch({ type: 'track.add', track: { name: 'Drums', instrument: { device: 'core.redlight' } } }, { by: 'you' });
+      const owed = await run();
+      return { plain, owed, log: app.exporter.provenance().soundCredits };
+    });
+    const LINE = 'Drums: DRSKit by the DrumGizmo team, CC BY 4.0';
+    for (const k of ['mix', 'release', 'stems', 'send']) T.ok(said.owed[k].includes(`credit: ${LINE}.`) && said.plain[k] && !/credit/i.test(said.plain[k]), `${k}: a song with Red Light says its credit, one without says none ("${said.owed[k].slice(-110)}")`);
+    T.ok(said.log?.join() === LINE, 'the attribution log carries it');
+  } catch (e) {
+    T.ok(false, 'credit checks threw: ' + (e && e.stack || e));
+  } finally {
+    await close();
+  }
+}
+
 T.done();

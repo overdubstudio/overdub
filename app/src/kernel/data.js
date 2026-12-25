@@ -39,6 +39,8 @@ export const dataState = (hash) => state.get(hash);
 export const peekData = (hash) => mem.get(hash) || null;
 export const isBig = (bytes) => !!bytes && bytes.byteLength > BIG;
 export function giveData(hash) { clearTimeout(timers.get(hash)); timers.delete(hash); mem.delete(hash); }
+// (a render gives a big file back when it is done with it)
+export function returnData(hash, bytes) { if (!mem.has(hash)) hold(hash, bytes); }
 function hold(hash, bytes) {
   mem.set(hash, bytes);
   if (!isBig(bytes)) return;

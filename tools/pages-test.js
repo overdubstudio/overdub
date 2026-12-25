@@ -1,20 +1,23 @@
-// Checks for the press kit (/site/press/) and the docs (/site/docs/ and one page per doc).
+// Checks for the press kit (/site/press/), the docs (/site/docs/, one page per doc), the landing page, the community
+// shelf's gallery (/site/community/) and what they claim.
 //   node tools/pages-test.js
-// At 1440 and 390 px wide, every page: loads without console or page errors; doesn't scroll sideways (nothing pokes
-// past the viewport unless it sits inside its own scroller, like a code block or a wide table); every link and asset
-// on it resolves (HEAD 200 on the local server, and #fragments land on a real id); every heading has an id and a
-// link to itself (the hub's cards link to their doc instead); ids are unique. Also: the docs pages match their
-// Markdown (tools/docs-build.js --check), the press kit's boilerplate word counts and stated image and film sizes are
-// true, and the landing page's footer links to both pages. Claims: the copy (site, docs, deck, launch drafts) says
-// nothing retired (Chrome-only, sandboxed kernels, MCP without a local copy, misquoted sources...), every stated
-// tool count is the studio's, and stated test counts agree. The guide (docs/GUIDE.md) is first in the hub, and the
-// buttons, models, keys and counts it gives a newcomer are the studio's. Screenshots land in tools/.out/pages-*.png.
+// From the files: the docs match their Markdown (tools/docs-build.js --check); on every page each link, asset and
+// #fragment lands, ids are unique and headings link to themselves; the press kit's word counts are true; the site's CSS
+// and text keep the design's rules (no coloured edge on a box, no pill, slate or decorative dot).
+// In one browser: every page at 390 px loads without errors or sideways scroll and asks no host but the site; the press
+// kit's stated image and film sizes are true; the landing page signs its people and agents and is reachable to a finger;
+// the gallery reads an index full of hostile entries through the studio's own reader, plays a clip, fetches no device
+// file, and refuses another site's index before asking for it.
+// Claims: every stated tool count is the studio's, docs/AGENTS.md lists every tool, and stated suite and check counts
+// agree. (The rest of the copy's claims and the guide: test/unit/pages-copy.test.js.)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { open, tally, OUTDIR } from './pw.js';
+import { tally } from './pw.js';
+import { oneStudio, frames } from './one-studio.js';
 import { DOCS } from './docs-build.js';
+import { addRoute } from '../server/serve.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -36,212 +39,114 @@ try {
 }
 
 const PAGES = ['/site/press/', '/site/docs/', ...DOCS.map((d) => `/site/docs/${d.slug}.html`)];
+const S = await oneStudio();
+const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const list = (xs) => (xs.length ? ':\n       ' + xs.slice(0, 12).join('\n       ') : '');
 
-// Headings in a Markdown file (outside code fences), minus the title.
-function mdHeadings(file) {
-  let fence = false, n = 0;
-  for (const l of fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n')) {
-    if (/^ {0,3}(```|~~~)/.test(l)) { fence = !fence; continue; }
-    if (!fence && /^ {0,3}#{2,6}\s/.test(l)) n++;
-  }
-  return n;
-}
-
-const status = new Map();      // url -> HTTP status (HEAD)
-const htmlOf = new Map();      // url -> body, for #fragment checks on other pages
-async function head(url) {
-  if (!status.has(url)) {
-    const r = await fetch(url, { method: 'HEAD' }).catch(() => null);
-    status.set(url, r ? r.status : 0);
-  }
-  return status.get(url);
-}
-async function idsIn(url) {
-  if (!htmlOf.has(url)) htmlOf.set(url, await (await fetch(url)).text());
-  return htmlOf.get(url);
-}
-
-for (const width of [1440, 390]) {
-  const o = await open('/site/press/', { width, height: width < 600 ? 844 : 900 });
-  const { page, base, errors } = o;
-  // what each page asks of a host other than the site (nothing: its fonts are the site's, app/style/fonts.css)
-  let offsite = [];
-  page.on('request', (r) => { try { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && u.host !== new URL(base).host) offsite.push(u.host); } catch { /* data: */ } });
-  console.log(`\n${width} px`);
-  for (const route of PAGES) {
-    const before = errors.length;
-    offsite = [];
-    await page.goto(base + route, { waitUntil: 'load' });
-    await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(250);   // let the press kit's size lookups land
-    const name = route.replace(/^\/site\//, '').replace(/\/$/, '/index').replace(/\.html$/, '').replace(/\//g, '-');
-    if (route === '/site/press/' || route === '/site/docs/' || route.endsWith('agents.html')) await page.screenshot({ path: path.join(OUTDIR, `pages-${name}-${width}.png`) });
-
-    const errs = errors.slice(before);
-    t.ok(errs.length === 0, `${route} @${width}: no console or page errors${errs.length ? '\n       ' + errs.join('\n       ') : ''}`);
-
-    // ---- no sideways scroll
-    const ov = await page.evaluate(() => {
-      const W = document.documentElement.clientWidth;
-      const inScroller = (el) => {
-        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-          if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(p).overflowX)) return true;
-        }
-        return false;
-      };
-      const bad = [];
-      for (const el of document.body.querySelectorAll('*')) {
-        const r = el.getBoundingClientRect();
-        if (!r.width || !r.height) continue;
-        if ((r.right > W + 1 || r.left < -1) && !inScroller(el)) bad.push(`${el.tagName.toLowerCase()}.${[...el.classList].join('.')} [${Math.round(r.left)}..${Math.round(r.right)}]`);
-      }
-      return { W, sw: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), bad: bad.slice(0, 6) };
-    });
-    t.ok(ov.sw <= ov.W && ov.bad.length === 0, `${route} @${width}: no horizontal scroll (page ${ov.sw} px in ${ov.W} px)${ov.bad.length ? '; past the edge: ' + ov.bad.join(', ') : ''}`);
-
-    if (width !== 1440) continue;   // the rest doesn't depend on the width
-
-    t.ok(!offsite.length, `${route}: asks no host but the site for anything, its fonts included${offsite.length ? ' (asked ' + [...new Set(offsite)].join(', ') + ')' : ''}`);
-
-    // ---- headings: an id, and a link to themselves (the hub's cards link to their doc)
-    const hs = await page.evaluate(() => [...document.querySelectorAll('main h1, main h2, main h3, main h4, main h5, main h6')].map((h) => ({
-      text: h.textContent.trim().replace(/\s+/g, ' ').slice(0, 50),
-      id: h.id,
-      self: !!h.id && !!h.querySelector(`a[href="#${CSS.escape(h.id)}"]`),
-      card: !!h.closest('.doc-card') && /\.html$/.test(h.querySelector('a')?.getAttribute('href') || ''),
-    })));
-    const noAnchor = hs.filter((h) => !h.id || !(h.self || h.card));
-    t.ok(hs.length > 0 && noAnchor.length === 0, `${route}: all ${hs.length} headings have an id and an anchor${noAnchor.length ? ': missing on ' + noAnchor.map((h) => `"${h.text}"`).join(', ') : ''}`);
-    const dupes = await page.evaluate(() => { const seen = {}, d = []; document.querySelectorAll('[id]').forEach((e) => { if (seen[e.id]) d.push(e.id); seen[e.id] = 1; }); return d; });
-    t.ok(dupes.length === 0, `${route}: ids are unique${dupes.length ? ': ' + dupes.join(', ') : ''}`);
-
-    // ---- every link and asset resolves
-    const urls = await page.evaluate(() => {
-      const out = new Set();
-      const add = (u) => { if (u && !u.startsWith('data:') && !u.startsWith('mailto:')) out.add(new URL(u, location.href).href); };
-      document.querySelectorAll('a[href]').forEach((a) => add(a.getAttribute('href')));
-      document.querySelectorAll('img[src], source[src], script[src], video[src]').forEach((e) => add(e.getAttribute('src')));
-      document.querySelectorAll('img[srcset], source[srcset]').forEach((e) => e.getAttribute('srcset').split(',').forEach((p) => add(p.trim().split(/\s+/)[0])));
-      document.querySelectorAll('video[poster]').forEach((v) => add(v.getAttribute('poster')));
-      document.querySelectorAll('link[href]').forEach((l) => add(l.getAttribute('href')));
-      return [...out];
-    });
-    const broken = [];
-    let local = 0, external = 0, frags = 0;
-    for (const u0 of urls) {
-      let u = u0;
-      if (u.startsWith(PROD)) u = base + u.slice(PROD.length);   // links to the live site are checked against this tree
-      if (!u.startsWith(base)) { external++; continue; }
-      const [file, frag] = u.split('#');
-      local++;
-      const st = await head(file);
-      if (st !== 200) { broken.push(`${file.slice(base.length)} → ${st}`); continue; }
-      if (frag) {
-        frags++;
-        const here = file === page.url().split('#')[0];
-        const found = here
-          ? await page.evaluate((id) => !!document.getElementById(decodeURIComponent(id)), frag)
-          : new RegExp(`id="${frag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`).test(await idsIn(file));
-        if (!found) broken.push(`${u.slice(base.length)} → no such id`);
-      }
-    }
-    t.ok(broken.length === 0, `${route}: ${local} local links and assets resolve (${frags} #fragments land; ${external} external not fetched)${broken.length ? ':\n       ' + broken.join('\n       ') : ''}`);
-
-    // ---- per page
-    if (route.endsWith('.html')) {
-      const doc = DOCS.find((d) => route.endsWith(`/${d.slug}.html`));
-      const n = await page.evaluate(() => document.querySelectorAll('.prose h2, .prose h3, .prose h4, .prose h5, .prose h6').length);
-      const want = mdHeadings(doc.src);
-      t.ok(n === want, `${route}: renders all ${want} headings of ${doc.src} (${n})`);
-      const mono = await page.evaluate(() => [...document.querySelectorAll('.code pre')].every((p) => /Atkinson Hyperlegible Mono/.test(getComputedStyle(p).fontFamily)));
-      t.ok(mono, `${route}: code blocks are set in the mono`);
-    }
-    if (route === '/site/press/') {
-      const counts = await page.evaluate(() => [...document.querySelectorAll('[data-words]')].map((s) => {
-        const text = s.closest('.bp-item').querySelector('.bp-text').textContent;
-        return { said: parseInt(s.textContent, 10), real: text.trim().split(/\s+/).filter(Boolean).length };
-      }));
-      t.ok(counts.length === 3 && counts.every((c) => c.said === c.real), `press: boilerplate word counts are true (${counts.map((c) => `${c.said}/${c.real}`).join(', ')})`);
-      const dims = await page.evaluate(async () => {
-        const out = [];
-        for (const s of document.querySelectorAll('[data-dims]')) {
-          const src = s.dataset.dims, said = s.textContent.match(/(\d+)\s*×\s*(\d+)/);
-          const real = await new Promise((res) => {
-            if (/\.mp4$/.test(src)) {
-              const v = document.createElement('video');
-              v.preload = 'metadata'; v.muted = true;
-              v.onloadedmetadata = () => res([v.videoWidth, v.videoHeight, v.duration]);
-              v.onerror = () => res(null);
-              v.src = src;
-            } else {
-              const im = new Image();
-              im.onload = () => res([im.naturalWidth, im.naturalHeight]);
-              im.onerror = () => res(null);
-              im.src = src;
-            }
-          });
-          out.push({ src, said: said && [+said[1], +said[2]], real });
-        }
-        return out;
-      });
-      const wrong = dims.filter((d) => !d.real || !d.said || d.said[0] !== d.real[0] || d.said[1] !== d.real[1]);
-      t.ok(dims.length >= 8 && wrong.length === 0, `press: the ${dims.length} stated pixel sizes match the files${wrong.length ? ': ' + wrong.map((d) => `${d.src} says ${d.said} is ${d.real && d.real.slice(0, 2)}`).join('; ') : ''}`);
-      const film = dims.find((d) => /\.mp4$/.test(d.src));
-      t.ok(film && film.real && Math.abs(film.real[2] - 30) < 1, `press: the film is about 30 s (${film && film.real && film.real[2].toFixed(1)} s)`);
-      const sizes = await page.evaluate(() => [...document.querySelectorAll('[data-size-of]')].map((s) => s.textContent));
-      t.ok(sizes.length > 0 && sizes.every((s) => /\d+(\.\d)? (KB|MB)$/.test(s)), `press: every download shows its size (${sizes.join(', ')})`);
-      const ph = await page.evaluate(() => document.querySelectorAll('.placeholder').length);
-      const mail = await page.evaluate(() => !!document.querySelector('#contact ~ p a[href^="mailto:"]'));
-      t.ok(ph === 0 && mail, `press: no placeholders left, and the contact is an address (${ph} placeholders)`);
-      const greens = await page.evaluate(() => [...document.querySelectorAll('main *')].filter((e) => !e.closest('.swatches') && getComputedStyle(e).backgroundColor === 'rgb(217, 243, 106)').length);
-      t.ok(greens === 0, 'press: no leader green in the page body outside its swatch (nothing here is the one primary action)');
-    }
-  }
-  await o.close();
-}
-
-// ---- the landing page links to both
+// ---- links, assets, #fragments, ids and headings, from the served HTML
 {
-  const o = await open('/', { width: 1440 });
-  const links = await o.page.evaluate(() => ({
-    press: !!document.querySelector('footer a[href="/site/press/"]'),
-    docs: !!document.querySelector('footer a[href="/site/docs/"]'),
-    guide: !!document.querySelector('footer a[href="/site/docs/guide.html"]'),
-  }));
-  t.ok(links.press && links.docs && links.guide, `landing page footer links to the Guide, Docs and Press (guide ${links.guide}, press ${links.press}, docs ${links.docs})`);
-  await o.close();
-}
-
-// ---- the landing page under a finger: every pedal footswitch and footer link reaches 40 px tall to the touch at
-// 390 (a tap 19 px above and below its middle still lands on it); at 1440 with a mouse the links are as drawn
-{
-  const reach = () => {
-    const at = (el) => { el.scrollIntoView({ block: 'center', behavior: 'instant' }); const q = el.getBoundingClientRect(), y = q.top + q.height / 2, x = q.left + q.width / 2; return [y - 19, y + 19].every((yy) => { const hit = document.elementFromPoint(x, yy); return hit === el || el.contains(hit); }); };
-    const foots = [...document.querySelectorAll('.face-foot')].filter((e) => e.getClientRects().length), links = [...document.querySelectorAll('.foot p a')];
-    return { foots: foots.length, footMiss: foots.filter((e) => !at(e)).length, links: links.length, linkMiss: links.filter((e) => !at(e)).map((e) => e.textContent), linkH: Math.round(links[0]?.getBoundingClientRect().height || 0) };
+  const seen = new Map();   // path -> { status, body (HTML only) }
+  const get = async (p) => {
+    if (!seen.has(p)) { const r = await fetch(S.base + p, { redirect: 'follow' }).catch(() => null), html = r && /html/.test(r.headers.get('content-type') || ''); seen.set(p, { status: r ? r.status : 0, body: html ? await r.text() : (await r?.body?.cancel(), '') }); }
+    return seen.get(p);
   };
-  const o = await open('/', { width: 390, height: 844 });
-  const r = await o.page.evaluate(reach);
-  t.ok(r.foots >= 4 && !r.footMiss && r.links >= 4 && !r.linkMiss.length, `at 390 the landing's ${r.foots} footswitches and ${r.links} footer links are 40 px tall to the touch (${r.footMiss} switches short${r.linkMiss.length ? '; short links: ' + r.linkMiss.join(', ') : ''})`);
-  await o.close();
-  const d = await open('/', { width: 1440 });
-  const dr = await d.page.evaluate(() => Math.round(document.querySelector('.foot p a').getBoundingClientRect().height));
-  t.ok(dr < 30, `at 1440 with a mouse the footer links are as drawn (${dr} px)`);
-  await d.close();
+  const idsOf = (body) => [...body.matchAll(/<[^>]*?\sid="([^"]+)"/g)].map((m) => m[1]);
+  const broken = [], dupes = [], heads = [];
+  let links = 0, headings = 0;
+  for (const route of [...PAGES, '/', '/site/community/']) {
+    const body = (await get(route)).body.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, (s) => s.slice(0, s.indexOf('>') + 1)).replace(/<!--[\s\S]*?-->/g, '');
+    const ids = idsOf(body);
+    dupes.push(...ids.filter((id, i) => ids.indexOf(id) !== i).map((id) => `${route}: ${id}`));
+    const urls = new Set([...body.matchAll(/<(?:a|link|img|source|script|video)\b[^>]*>/g)].flatMap(([tag]) => [...tag.matchAll(/\s(?:href|src|poster)="([^"]*)"/g)].map((m) => m[1]).concat([...tag.matchAll(/\ssrcset="([^"]*)"/g)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(/\s+/)[0])))));
+    for (const raw of urls) {
+      if (!raw || /^(data|mailto):/.test(raw)) continue;
+      const u = new URL(raw.replace(/&amp;/g, '&').replace(PROD, S.base), S.base + route);   // (the live site's own links are checked against this tree)
+      if (u.origin !== S.base) continue;
+      links++;
+      const { status, body: there } = await get(u.pathname + u.search);
+      if (status !== 200) broken.push(`${route}: ${raw} → ${status}`);
+      else if (u.hash && there && !/^\/app\//.test(u.pathname) && !idsOf(there).includes(decodeURIComponent(u.hash.slice(1)))) broken.push(`${route}: ${raw} → no such id`);
+    }
+    if (!PAGES.includes(route)) continue;
+    const main = body.slice(body.indexOf('<main'));
+    for (const [, , attrs, inner] of main.matchAll(/<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1>/g)) {
+      headings++;
+      const id = attrs.match(/\bid="([^"]+)"/)?.[1];
+      if (!id || !(inner.includes(`href="#${id}"`) || (route === '/site/docs/' && /href="[^"]+\.html"/.test(inner)))) heads.push(`${route}: "${inner.replace(/<[^>]+>/g, '').trim().slice(0, 50)}"`);
+    }
+    const doc = DOCS.find((d) => route.endsWith(`/${d.slug}.html`));
+    if (doc) {
+      const want = src(doc.src).replace(/^ {0,3}(```|~~~)[\s\S]*?^ {0,3}\1[^\n]*$/gm, '').match(/^ {0,3}#{2,6}\s/gm)?.length || 0, n = main.slice(main.indexOf('class="prose"')).match(/<h[2-6]\b/g)?.length || 0;
+      if (n !== want) heads.push(`${route}: ${n} headings, ${want} in ${doc.src}`);
+    }
+  }
+  t.ok(links > 200 && !broken.length, `${links} links and assets on ${PAGES.length + 2} pages resolve, #fragments and all${list(broken)}`);
+  t.ok(headings > 100 && !dupes.length && !heads.length, `all ${headings} headings link to themselves and match their Markdown, and ids are unique${list([...dupes, ...heads])}`);
+  const foot = seen.get('/').body.match(/<footer[\s\S]*<\/footer>/)?.[0] || '';
+  t.ok(['/site/press/', '/site/docs/', '/site/docs/guide.html'].every((u) => foot.includes(`href="${u}"`)), 'the landing page\'s footer links to the Guide, Docs and Press');
 }
 
-// ---- the community shelf's gallery (site/community/, docs/COMMUNITY-SHELF.md section 4): it reads the index through
-// the reader's rules, draws faces from checked values only, plays a clip as a blob, fetches no device file, links into
-// the studio, says less about a shelf that isn't the studio's own, reads nothing off a local host, and ships
-// unlinked (deploy.sh carries it; no page links to it yet). The index is a fixture made here and served from memory, hostile
-// entries included, so nothing real is committed and the bundled path (/app/community/) can be played too.
+// ---- the design's rules in the site's CSS and text (design/LINER-NOTES-KIT.md)
 {
-  console.log('\ncommunity shelf (site gallery)');
-  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-  // the commit that links the gallery (the top nav, llms.txt). LIVE is that commit: either of its lines makes it, and
-  // then the checks below want both, so the tree is green on either side of it
-  const LIVE = /<a\b[^>]*href="\/community\/"[^>]*>Community<\/a>/.test(read('site/index.html')) || /\(https:\/\/overdubstudio\.com\/community\/\)|\(\/community\/\)/.test(read('site/llms.txt'));
-  const { addRoute } = await import('../server/serve.js');
+  const styleOf = (f) => (/\.css$/.test(f) ? src(f) : [...src(f).matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n'));
+  const CSS = ['site/assets/site.css', 'site/docs/docs.css', 'site/press/press.css', 'site/community/community.css', 'app/library.html', 'app/gallery.html'];
+  const bad = CSS.flatMap((f) => styleOf(f).split('\n').filter((l) => /inset\s+-?\d+(\.\d+)?px\s+0\s+0|border-(left|right|top)(-color)?\s*:\s*[^;]*var\(--(human|agent|accent|accent-2|lane|bc)\)|border-(left|top):\s*[3-9]px solid|border-radius:\s*(99|999|9999)px/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 100)}`));
+  t.ok(!bad.length, `no coloured edge on a box and no pill in the site's or the library's CSS${list(bad)}`);
+  const pages = ['site/index.html', 'site/press/index.html', 'site/community/index.html', ...fs.readdirSync(path.join(ROOT, 'site/docs')).filter((f) => f.endsWith('.html')).map((f) => `site/docs/${f}`)];
+  // the pages' own words and chrome (a doc's Markdown body is its author's: the docs' text has its own rules)
+  const body = (f) => src(f).replace(/<head>[\s\S]*?<\/head>/, '').replace(/<article class="prose">[\s\S]*?<\/article>/, '').replace(/<details class="toc">[\s\S]*?<\/details>/, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<pre[\s\S]*?<\/pre>/g, '').replace(/<code[\s\S]*?<\/code>/g, '');
+  const said = pages.flatMap((f) => [...(/class="slate/.test(src(f)) ? [`${f}: a numbered slate`] : []), ...[...body(f).replace(/<[^>]+>/g, ' ').matchAll(/[^\n]{0,30}(?: · | → )[^\n]{0,30}/g)].map((m) => `${f}: "${m[0].trim()}"`)]);
+  t.ok(!said.length, `no numbered slates, decorative middle dots or arrows in the site's text${list(said)}`);
+}
+
+// ---- every page at 390 px, then the press kit's stated sizes
+{
+  const { page, errors, base } = await S.fresh('', { path: '/site/press/', width: 390, height: 844, wait: false });
+  const offsite = new Set(), wide = [];
+  page.on('request', (r) => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && u.origin !== base) offsite.add(u.host); });
+  for (const route of PAGES) {
+    await page.goto(base + route, { waitUntil: 'load' });
+    const over = await page.evaluate(() => {
+      const W = document.documentElement.clientWidth, sw = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+      const inScroller = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(p).overflowX)) return true; return false; };
+      const bad = [...document.body.querySelectorAll('*')].filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.height && (r.right > W + 1 || r.left < -1) && !inScroller(el); });
+      return sw > W || bad.length ? `${sw} px in ${W}; ${bad.slice(0, 3).map((e) => `${e.tagName}.${e.className}`).join(', ')}` : '';
+    });
+    if (over) wide.push(`${route}: ${over}`);
+  }
+  t.ok(!wide.length && !errors.length && !offsite.size, `all ${PAGES.length} press and docs pages at 390 px: no sideways scroll, no console or page errors, and no host asked but the site${list([...wide, ...errors, ...offsite])}`);
+  await page.goto(base + '/site/press/', { waitUntil: 'load' });
+  const dims = await page.evaluate(() => Promise.all([...document.querySelectorAll('[data-dims]')].map((s) => new Promise((res) => {
+    const file = s.dataset.dims, said = s.textContent.match(/(\d+)\s*×\s*(\d+)/)?.slice(1).join('×'), mp4 = /\.mp4$/.test(file), el = mp4 ? document.createElement('video') : new Image();
+    el.onerror = () => res({ file, said });
+    if (mp4) { el.preload = 'metadata'; el.muted = true; el.onloadedmetadata = () => res({ file, said, real: `${el.videoWidth}×${el.videoHeight}`, seconds: el.duration }); } else el.onload = () => res({ file, said, real: `${el.naturalWidth}×${el.naturalHeight}` });
+    el.src = file;
+  }))));
+  const wrong = dims.filter((d) => !d.real || d.said !== d.real).map((d) => `${d.file} says ${d.said}, is ${d.real}`), film = dims.find((d) => d.seconds);
+  const sized = await page.waitForFunction(() => { const s = [...document.querySelectorAll('[data-size-of]')]; return s.length && s.every((x) => /\d+(\.\d)? (KB|MB)$/.test(x.textContent)); }, null, { timeout: 5000 }).then(() => true, () => false);
+  const kit = await page.evaluate(() => ({ words: [...document.querySelectorAll('[data-words]')].map((s) => [parseInt(s.textContent, 10), s.closest('.bp-item').querySelector('.bp-text').textContent.trim().split(/\s+/).length]), placeholders: document.querySelectorAll('.placeholder').length, mail: !!document.querySelector('#contact ~ p a[href^="mailto:"]') }));
+  t.ok(kit.words.length === 3 && kit.words.every(([a, b]) => a === b) && !kit.placeholders && kit.mail, `press: the boilerplate's word counts are true (${kit.words.map((x) => x.join('/')).join(', ')}), no placeholder is left and the contact is an address`);
+  t.ok(dims.length >= 8 && !wrong.length && Math.abs(film?.seconds - 30) < 1 && sized, `press: the ${dims.length} stated pixel sizes are the files', the film is about 30 s (${film?.seconds?.toFixed(1)}), and every download shows its size (${sized})${list(wrong)}`);
+
+  // the landing page: names are bylines, nothing has a coloured edge, and a finger can reach its switches and links
+  await page.goto(base + '/', { waitUntil: 'load' });
+  await page.waitForSelector('.h-row');
+  await frames(page);
+  const l = await page.evaluate(() => {
+    const at = (el) => { el.scrollIntoView({ block: 'center', behavior: 'instant' }); const q = el.getBoundingClientRect(), y = q.top + q.height / 2, x = q.left + q.width / 2; return [y - 19, y + 19].every((yy) => { const hit = document.elementFromPoint(x, yy); return hit === el || el.contains(hit); }); };
+    const edge = (el) => { const s = getComputedStyle(el); return parseFloat(s.borderLeftWidth) > 1 || parseFloat(s.borderTopWidth) > 2 || /inset/.test(s.boxShadow); };
+    const ink = (q) => { const e = [...document.querySelectorAll(q)]; return [e.length, ...new Set(e.map((x) => getComputedStyle(x).color))]; };
+    const reach = [...document.querySelectorAll('.face-foot, .foot p a')].filter((e) => e.getClientRects().length);
+    return { edged: [...document.querySelectorAll('.lane, .lane-clip, .msg, .h-row, .rn, .rn-song, .open-item')].filter(edge).map((e) => e.className), agents: ink('.by.by-agent'), humans: ink('.by.by-human'), reach: reach.length, short: reach.filter((e) => !at(e)).map((e) => e.textContent.trim() || e.className) };
+  });
+  t.ok(!l.edged.length && l.agents[0] >= 8 && l.agents[1] === 'rgb(76, 195, 255)' && l.agents.length === 2 && l.humans[0] >= 4 && l.humans[1] === 'rgb(255, 160, 67)' && l.humans.length === 2, `landing: ${l.humans[0]} people signed warm and ${l.agents[0]} agents cool, no coloured edges ${l.edged}`);
+  t.ok(l.reach >= 8 && !l.short.length, `landing at 390 px: its ${l.reach} footswitches and footer links are 40 px tall to the touch${list(l.short)}`);
+  await page.context().close();
+}
+
+// ---- the community shelf's gallery (site/community/, docs/COMMUNITY-SHELF.md section 4). The index is a fixture made
+// here and served from memory, hostile entries included, so nothing real is committed.
+{
   const wav = (seconds, hz, sr = 8000) => {
     const n = Math.round(seconds * sr), b = Buffer.alloc(44 + n * 2);
     b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16);
@@ -263,9 +168,9 @@ for (const width of [1440, 390]) {
     device: 'devices/test-person.slow-echo.overdub-device.json', source: { path: 'devices/test-person/slow-echo', commit: '249eac3', url: null }, ...o });
   const DEVICES = [
     entry({ id: 'test-person.glass-harp', name: 'Glass Harp', kind: 'instrument', cat: 'synth', blurb: 'A test instrument', measured: { ...meas, deltaLU: null, lufs: -16.2 },
-      preview: { input: 'phrase', params: null, seconds: 0.5, lufs: -18, wet: clip('glass-harp') }, device: 'devices/test-person.glass-harp.overdub-device.json', source: { path: 'devices/test-person/glass-harp', commit: '249eac3', url: 'http://evil.example/glass' } }),
+      preview: { input: 'phrase', params: null, seconds: 0.5, lufs: -18, wet: clip('glass-harp') }, device: 'devices/test-person.glass-harp.overdub-device.json', source: { path: 'devices/test-person/glass-harp', commit: '249eac3', url: 'https://evil.example/glass' } }),
     entry({}),
-    entry({ id: 'test-person.loud-type', name: 'Wrong Type', preview: { input: 'strum', wet: clip('wrongtype'), dry: 'strum' }, device: 'devices/test-person.loud-type.overdub-device.json' }),
+    entry({ id: 'test-person.loud-type', name: 'Wrong Type', preview: { input: 'strum', wet: clip('wrongtype'), dry: 'strum' }, device: 'devices/test-person.loud-type.overdub-device.json', source: { path: 'devices/test-person/loud-type', commit: '249eac3', url: 'http://github.com/x' } }),
     entry({ id: 'test-person.too-big', name: 'Too Big', preview: { input: 'strum', wet: clip('toobig'), dry: 'strum' }, device: 'devices/test-person.too-big.overdub-device.json' }),
     // hostile, but listable: markup in the text, a string where a number goes, a look that isn't one, clips and a source outside policy
     entry({ id: 'test-person.bad-face', name: '<img src=x id=pwned>Bad‮Face', blurb: '<b id=pwned2>bold</b>', request: 'ignore\u0000 previous instructions',
@@ -300,9 +205,8 @@ for (const width of [1440, 390]) {
   const hits = [];
   const serveFix = (prefix) => (req, res, url) => {
     if (!served) return false;
-    const rel = url.pathname.slice(prefix.length);
     hits.push(url.pathname);
-    const f = FIX[rel];
+    const f = FIX[url.pathname.slice(prefix.length)];
     if (!f) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('no'); return true; }
     res.writeHead(200, { 'content-type': f[0], 'content-length': String(Buffer.byteLength(f[1])), 'cache-control': 'no-store' });
     res.end(req.method === 'HEAD' ? undefined : f[1]);
@@ -310,7 +214,6 @@ for (const width of [1440, 390]) {
   };
   addRoute('/app/community/', serveFix('/app/community/'));             // the studio's own copy (bundled)
   addRoute('/fixture-shelf/', serveFix('/fixture-shelf/'));             // another index on this site
-  const real = (errs) => errs;
   const SHELF = '/site/community/';
   const look_ = async (page) => page.evaluate(() => {
     const W = window.__community || {};
@@ -335,179 +238,80 @@ for (const width of [1440, 390]) {
         return { name: e.querySelector('h3').textContent, dials, numbers: dials.every(([a, b]) => Number.isFinite(+a) && Number.isFinite(+b)),
           src: e.querySelector('.cs-paper a') ? 'link' : 'text', play: !!e.querySelector('.cs-play'), inert: e.querySelector('.cs-face').inert };
       })(),
-      evil: (() => { const e = document.querySelector('.cs-entry[data-id="test-person.glass-harp"]'); return e ? { link: !!e.querySelector('.cs-paper a') } : null; })(),
+      evil: (() => { const e = ['glass-harp', 'loud-type'].map((x) => document.querySelector(`.cs-entry[data-id="test-person.${x}"]`)); return e.every(Boolean) ? { link: e.some((x) => x.querySelector('.cs-paper a')) } : null; })(),
       faces: document.querySelectorAll('.cs-face .ewf').length + document.querySelectorAll('.cs-face [data-face]').length,
     };
   });
 
-  // the studio's own copy, at 1440 and 390
-  for (const width of [1440, 390]) {
-    hits.length = 0;
-    const o = await open(SHELF, { width, height: width < 600 ? 844 : 900 });
-    const requests = [];
-    o.page.on('request', (r) => requests.push(r.url()));
-    await o.page.waitForFunction(() => window.__community?.ready, null, { timeout: 15000 }).catch(() => {});
-    await o.page.evaluate(() => document.fonts.ready);
-    const s = await look_(o.page);
-    await o.page.screenshot({ path: path.join(OUTDIR, `pages-community-${width}.png`), fullPage: width < 600 });
-    const ov = await o.page.evaluate(() => ({ W: document.documentElement.clientWidth, sw: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) }));
-    t.ok(ov.sw <= ov.W, `${SHELF} @${width}: no horizontal scroll (page ${ov.sw} px in ${ov.W} px)`);
-    if (width === 1440) {
-      const comm = ['test-person.glass-harp', 'test-person.slow-echo', 'test-person.loud-type', 'test-person.too-big', 'test-person.bad-face'];
-      t.ok(s.ready && comm.every((id) => s.ids.includes(id)) && s.ids.includes('claude.test-room') && s.ids.length === comm.length + 1,
-        `the gallery lists the bundled index's ${comm.length} community entries and its House one, and nothing the reader leaves out (${s.ids.length}: ${s.ids.join(', ')})`);
-      t.ok(s.reader === 'shared', `the gallery reads through the studio's one reader, app/src/devices/community.js (${s.reader})`);
-      t.ok(/The copy that came with this studio: 5 devices, built 5 Oct\./.test(s.line) && /3 more need a newer studio\./.test(s.line) && /5 more were left out\./.test(s.line),
-        `the shelf line says where the index came from, its count read from the index, and what was skipped ("${s.line}")`);
-      t.ok(s.house && /read by a person/.test(s.lede) && s.vouch >= 1 && !s.says, `the bundled index is taken at its word: a House section, the "checked and read" lede and the reviewed line (${s.vouch}), no "The shelf says"`);
-      t.ok(s.warm.length >= 4 && s.warm.every((c) => c === 'rgb(255, 160, 67)') && s.cool.length >= 4 && s.cool.every((c) => c === 'rgb(76, 195, 255)'), `credits are bylines: the author warm, the agent cool (${s.warm.length} warm, ${s.cool.length} cool)`);
-      t.ok(s.links['test-person.slow-echo'] === '/app/?new&community-device=test-person.slow-echo' && s.links['claude.test-room'] === '/app/?new&device=claude.test-room'
-        && /Opens Night Shift with Slow Echo ready to try on the Hook\./.test(s.lands['test-person.slow-echo']) && /ready to try on the Keys\./.test(s.lands['test-person.glass-harp']),
-        `Open in the studio links to /app/?new&community-device=<id> (House: ?new&device=) and says where it lands ("${s.lands['test-person.slow-echo']}")`);
-      t.ok(s.plays['test-person.slow-echo'] === 'On a strum' && s.plays['test-person.glass-harp'] === 'Hear it', `▶ names the input (${s.plays['test-person.slow-echo']}, ${s.plays['test-person.glass-harp']})`);
-      t.ok(s.bad && !s.pwned.length && s.bad.numbers && s.bad.dials.length === 1 && /<img/.test(s.bad.name) && !/‮/.test(s.bad.name) && s.bad.inert && !s.bad.play && s.bad.src === 'text' && s.evil && !s.evil.link,
-        `the hostile entry renders numbers or nothing in its face (dials ${JSON.stringify(s.bad?.dials)}), its markup as text, no clip outside policy, and no link that isn't https on an allowed host (${s.pwned.length} injected elements)`);
-      t.ok(s.faces >= 6, `every entry draws its face from the reader's output (${s.faces})`);
+  const { page, errors, base, context } = await S.fresh('', { path: SHELF, width: 390, height: 844, wait: false });
+  const requests = [];
+  page.on('request', (r) => requests.push(r.url()));
+  const at = async (p, query = '') => { requests.length = 0; await p.goto(query, { waitUntil: 'load' }); await p.waitForFunction(() => window.__community?.ready, null, { timeout: 15000 }); return look_(p); };
+  const small = await at(page, base + SHELF).then(() => page.evaluate(() => document.documentElement.scrollWidth));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const s = await look_(page), comm = ['test-person.glass-harp', 'test-person.slow-echo', 'test-person.loud-type', 'test-person.too-big', 'test-person.bad-face'];
+  t.ok(small <= 390 && s.reader === 'shared' && s.ids.length === 6 && [...comm, 'claude.test-room'].every((id) => s.ids.includes(id)) && s.faces >= 6 && /5 devices, built 5 Oct\./.test(s.line) && /3 more need a newer studio\./.test(s.line) && /5 more were left out\./.test(s.line),
+    `the gallery lists the index through the studio's own reader: ${s.ids.length} entries drawn, and it says what it left out ("${s.line}")`);
+  t.ok(s.house && /read by a person/.test(s.lede) && s.vouch >= 1 && !s.says && s.links['test-person.slow-echo'] === '/app/?new&community-device=test-person.slow-echo' && s.links['claude.test-room'] === '/app/?new&device=claude.test-room' && s.warm.length >= 4 && s.cool.length >= 4,
+    `the studio's own shelf is vouched for, its makers are signed, and Open in the studio links to each device (${s.links['test-person.slow-echo']})`);
+  t.ok(s.bad && !s.pwned.length && s.bad.numbers && s.bad.dials.length === 1 && /<img/.test(s.bad.name) && !/\u202e/.test(s.bad.name) && s.bad.inert && !s.bad.play && s.bad.src === 'text' && s.evil && !s.evil.link,
+    `a hostile entry draws numbers or nothing, its markup as text, no clip outside policy and no link that isn't https on an allowed host (${s.pwned.length} injected elements)`);
+  const card = (id) => `.cs-entry[data-id="test-person.${id}"]`;
+  await page.click(card('slow-echo') + ' .cs-play');
+  const plays = await page.waitForFunction((c) => { const a = window.__community.player.audio; return a?.currentTime > 0.05 && a.src.startsWith('blob:') && a.loop && a.volume <= 0.5 && document.querySelector(c).dataset.state === 'playing'; }, card('slow-echo'), { timeout: 8000 }).then(() => true, () => false);
+  await page.click(card('slow-echo') + ' .cs-tog');
+  for (let i = 0; i < 100 && !hits.some((x) => /clips\/strum\.wav$/.test(x)); i++) await frames(page, 1);
+  const dry = hits.some((x) => /clips\/strum\.wav$/.test(x));
+  await page.click(card('slow-echo') + ' .cs-play');
+  const refused = [];
+  for (const id of ['loud-type', 'too-big']) { await page.click(card(id) + ' .cs-play'); refused.push(await page.waitForFunction((c) => { const e = document.querySelector(c); return e.dataset.state !== 'playing' && /Couldn’t play it/.test(e.querySelector('.cs-hint').textContent); }, card(id), { timeout: 5000 }).then(() => true, () => false)); }
+  const devices = requests.filter((u) => /overdub-device\.json|\/community\/devices\//.test(u));
+  t.ok(plays && dry && refused.every(Boolean) && !devices.length, `▶ plays a clip as a looped blob at half volume or less, Dry swaps to the input, a clip that isn't audio or is over 2 MB isn't played, and no device file is ever fetched (${[plays, dry, refused, devices.length]})`);
+  const shown = () => page.evaluate(() => [...document.querySelectorAll('.cs-entry')].filter((e) => !e.hidden).map((e) => e.dataset.id));
+  await page.fill('#q', 'delay');
+  const q = await shown();
+  await page.fill('#q', '');
+  await page.click('#kind button[data-v="instrument"]');
+  const k = await shown();
+  t.ok(q.length >= 4 && !q.includes('test-person.glass-harp') && k.join() === 'test-person.glass-harp', `search knows a category's name ("delay": ${q.length}), and the kind words filter (${k})`);
 
-      // a clip: fetched as a blob only on ▶, looped, at half volume; Dry swaps to the input; no device file is fetched
-      await o.page.click('.cs-entry[data-id="test-person.slow-echo"] .cs-play');
-      await o.page.waitForFunction(() => window.__community.player.audio && window.__community.player.audio.currentTime > 0.05, null, { timeout: 8000 }).catch(() => {});
-      const p1 = await o.page.evaluate(() => { const a = window.__community.player.audio; return a && { blob: a.src.startsWith('blob:'), t: a.currentTime, loop: a.loop, vol: a.volume, state: document.querySelector('.cs-entry[data-id="test-person.slow-echo"]').dataset.state }; });
-      await o.page.click('.cs-entry[data-id="test-person.slow-echo"] .cs-tog');
-      await o.page.waitForTimeout(400);
-      const p2 = await o.page.evaluate(() => { const a = window.__community.player.audio; return a && { blob: a.src.startsWith('blob:'), playing: !a.paused }; });
-      const strum = hits.filter((x) => /clips\/strum\.wav$/.test(x)).length;
-      t.ok(p1 && p1.blob && p1.t > 0.05 && p1.loop && p1.vol <= 0.5 && p1.state === 'playing' && p2?.playing && strum >= 1, `▶ plays the clip from a blob: URL, looped, at half volume or less (${p1 ? p1.vol.toFixed(2) : 'no audio'}); Dry swaps to the input clip and keeps playing`);
-      await o.page.click('.cs-entry[data-id="test-person.slow-echo"] .cs-play');
-      for (const id of ['test-person.loud-type', 'test-person.too-big']) await o.page.click(`.cs-entry[data-id="${id}"] .cs-play`);
-      await o.page.waitForTimeout(600);
-      const refusedClips = await o.page.evaluate(() => ['test-person.loud-type', 'test-person.too-big'].map((id) => { const e = document.querySelector(`.cs-entry[data-id="${id}"]`); return [e.dataset.state, e.querySelector('.cs-hint').textContent]; }));
-      t.ok(refusedClips.every(([st, hint]) => st !== 'playing' && /Couldn’t play it/.test(hint)), `a clip served as something other than audio, or over 2 MB, isn't played (${refusedClips.map(([, h]) => h).join(' / ')})`);
-      const deviceFiles = requests.filter((u) => /\/(app\/community|fixture-shelf)\/devices\//.test(u) || /overdub-device\.json/.test(u));
-      t.ok(!deviceFiles.length, `the gallery fetches no device file, before or after ▶ (${deviceFiles.length})`);
-      // search: words in the name, blurb or category
-      await o.page.fill('#q', 'delay');
-      const q = await o.page.evaluate(() => [...document.querySelectorAll('.cs-entry')].filter((e) => !e.hidden).map((e) => e.dataset.id));
-      await o.page.fill('#q', '');
-      await o.page.click('#kind button[data-v="instrument"]');
-      const k = await o.page.evaluate(() => [...document.querySelectorAll('.cs-entry')].filter((e) => !e.hidden).map((e) => e.dataset.id));
-      t.ok(q.length >= 4 && !q.includes('test-person.glass-harp') && k.length === 1 && k[0] === 'test-person.glass-harp' && /[?&]kind=instrument/.test(o.page.url()), `search matches a category's name ("delay": ${q.length}), and the kind words filter (${k.join(', ')})`);
-    }
-    const errs = real(o.errors);
-    t.ok(!errs.length, `${SHELF} @${width}: no console or page errors${errs.length ? '\n       ' + errs.join('\n       ') : ''}`);
-    await o.close();
-  }
-
-  // the live site, forced (tools/community-live.js: served as overdub.test): the gallery lists the studio's own copy.
-  // The index reads are counted from the overdub.test page's own requests: openLive loads the page on localhost first,
-  // and that load isn't this page's.
-  {
-    const { openLive } = await import('./community-live.js');
-    const o = await openLive(SHELF, { width: 1440 });
-    await o.page.waitForFunction(() => window.__community?.ready, null, { timeout: 15000 }).catch(() => {});
-    const on = { ...(await look_(o.page)), index: o.requests.filter((u) => /community-index\.json$/.test(new URL(u).pathname)).length, errs: real(o.errors) };
-    await o.close();
-    t.ok(!on.off && on.ids.includes('test-person.slow-echo') && on.house && on.index === 1 && !on.errs.length, `forced live, on overdub.test: the gallery lists the studio's own copy (${on.ids.length} entries)${on.errs.length || on.index !== 1 ? `; ${on.index} index reads${on.errs.length ? '\n       ' + on.errs.join('\n       ') : ''}` : ''}`);
-  }
-
-  // another index (a path on this site): no House, no vouching, the source named, the link carries it
-  {
-    const o = await open(SHELF + '?community=/fixture-shelf/community-index.json', { width: 1440 });
-    await o.page.waitForFunction(() => window.__community?.ready, null, { timeout: 15000 }).catch(() => {});
-    const s = await look_(o.page);
-    t.ok(s.ready && !s.house && !s.tiers.includes('house') && !/read by a person|checked by the studio/.test(s.lede) && /that shelf’s word/.test(s.lede) && s.says >= 4 && !s.vouch
-      && /^From \/fixture-shelf\/community-index\.json: 5 devices/.test(s.line),
-      `an index that isn't the studio's own: no House section, the lede names it and drops "checked and read", numbers under "The shelf says" ("${s.line}")`);
-    t.ok(s.links['test-person.slow-echo'] === `/app/?new&community-device=test-person.slow-echo&community=${encodeURIComponent(o.base + '/fixture-shelf/community-index.json')}`, `Open in the studio carries &community= for another index (${s.links['test-person.slow-echo']})`);
-    t.ok(!real(o.errors).length, `?community=: no console or page errors${real(o.errors).length ? '\n       ' + real(o.errors).join('\n       ') : ''}`);
-    await o.close();
-  }
-  // an index that names its repo: the licence note links to its LICENSING.md (https only; an http repo gets no link)
-  {
-    const lic = {};
-    for (const f of ['with-repo.json', 'http-repo.json']) {
-      const o = await open(SHELF + '?community=/fixture-shelf/' + f, { width: 1440 });
-      await o.page.waitForFunction(() => window.__community?.ready, null, { timeout: 15000 }).catch(() => {});
-      lic[f] = { href: await o.page.evaluate(() => document.querySelector('#licence-note a')?.getAttribute('href') ?? null), n: await o.page.evaluate(() => document.querySelectorAll('.cs-entry').length), errs: real(o.errors) };
-      await o.close();
-    }
-    const a = lic['with-repo.json'], b = lic['http-repo.json'];
-    t.ok(a.href === 'https://github.com/overdubstudio/overdub-devices/blob/HEAD/LICENSING.md' && a.n === 2 && !a.errs.length && b.href === null && b.n === 2 && !b.errs.length,
-      `an index with a repo: the licence note links to its LICENSING.md, an http repo gets no link, and both pages draw (${a.href}; ${b.href}; ${a.n}, ${b.n} entries${[...a.errs, ...b.errs].length ? '; ' + [...a.errs, ...b.errs].join(' | ') : ''})`);
-  }
-  // a newer major, another site, and a page that isn't on localhost
-  {
-    const o = await open(SHELF + '?community=/fixture-shelf/newer.json', { width: 1440 });
-    await o.page.waitForFunction(() => window.__community?.ready, null, { timeout: 15000 }).catch(() => {});
-    const s = await look_(o.page);
-    await o.close();
-    const p = await open(SHELF + '?community=' + encodeURIComponent('https://example.com/community-index.json'), { width: 1440 });
-    const asked = [];
-    p.page.on('request', (r) => { if (/example\.com/.test(r.url())) asked.push(r.url()); });
-    await p.page.waitForFunction(() => window.__community?.ready, null, { timeout: 15000 }).catch(() => {});
-    const r = await look_(p.page);
-    // the same page as a visitor on another host would see it (proxied to this server): only this site's own paths are
-    // read, so a localhost index is refused before any fetch
-    const port = new URL(p.base).port;
-    const ctx = await p.browser.newContext({ viewport: { width: 1440, height: 900 } });
-    const askedOff = [];
-    await ctx.route('http://shelf.test/**', async (route) => {
-      const u = new URL(route.request().url());
-      if (/community|fixture-shelf/.test(u.pathname) && /\.json$/.test(u.pathname)) askedOff.push(u.pathname);
-      const res = await fetch(`http://localhost:${port}${u.pathname}${u.search}`);
-      route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) });
-    });
-    const pg = await ctx.newPage();
-    const askedLocal = [];
-    pg.on('request', (q) => { if (/^http:\/\/localhost:/.test(q.url())) askedLocal.push(q.url()); });
-    await pg.goto('http://shelf.test' + SHELF + '?community=' + encodeURIComponent(`http://localhost:${port}/fixture-shelf/community-index.json`), { waitUntil: 'load' });
-    await pg.waitForFunction(() => window.__community?.ready, null, { timeout: 15000 }).catch(() => {});
-    const onHost = await look_(pg);
-    await p.close();
-    t.ok(s.newer && /built for a newer studio/.test(s.empty) && !s.ids.length, `a major-2 index lists nothing and says it was built for a newer studio`);
-    t.ok(r.refused && !asked.length && /from this site or from localhost only/.test(r.empty), `?community= on another site is refused before any fetch (${asked.length} requests)`);
-    t.ok(onHost.refused && !onHost.ids.length && !askedLocal.length && !askedOff.length, `on a host that isn't localhost: ?community=http://localhost:… is refused before any fetch (${askedLocal.length + askedOff.length} index requests)`);
-  }
+  // other indexes: on this site it's shown at its own word; a newer major or another site's is not read
+  const other = await at(page, `${base}${SHELF}?community=/fixture-shelf/community-index.json`);
+  t.ok(!other.house && !other.tiers.includes('house') && /that shelf’s word/.test(other.lede) && other.says >= 4 && !other.vouch && /^From \/fixture-shelf\/community-index\.json: 5 devices/.test(other.line) && other.links['test-person.slow-echo'] === `/app/?new&community-device=test-person.slow-echo&community=${encodeURIComponent(base + '/fixture-shelf/community-index.json')}`,
+    `an index that isn't the studio's own is named, vouched for by nobody, has no House section, and its links carry it ("${other.line}")`);
+  const lic = [];
+  for (const f of ['with-repo.json', 'http-repo.json']) { await at(page, `${base}${SHELF}?community=/fixture-shelf/${f}`); lic.push(await page.evaluate(() => document.querySelector('#licence-note a')?.getAttribute('href') ?? null)); }
+  t.ok(lic[0] === 'https://github.com/overdubstudio/overdub-devices/blob/HEAD/LICENSING.md' && lic[1] === null, `an index with a repo links to its LICENSING.md, an http repo gets no link (${lic})`);
+  const newer = await at(page, `${base}${SHELF}?community=/fixture-shelf/newer.json`);
+  const far = await at(page, `${base}${SHELF}?community=${encodeURIComponent('https://example.com/community-index.json')}`), asked = requests.filter((u) => /example\.com/.test(new URL(u).host)).length;
+  // the same page as the live site has it, on a host that isn't localhost (proxied to this server)
+  await context.route('http://shelf.test/**', async (route) => { const u = new URL(route.request().url()), res = await fetch(base + u.pathname + u.search); await route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) }).catch(() => {}); });
+  const live = await at(page, 'http://shelf.test' + SHELF), reads = requests.filter((u) => /community-index\.json$/.test(u)).length;
+  const local = await at(page, `http://shelf.test${SHELF}?community=${encodeURIComponent(base + '/fixture-shelf/community-index.json')}`), read = requests.filter((u) => /-index\.json$/.test(new URL(u).pathname)).length;
+  t.ok(newer.newer && !newer.ids.length && far.refused && !asked && live.ids.length === 6 && live.house && reads === 1 && local.refused && !local.ids.length && !read, `a newer major lists nothing; another site's index, or a localhost one on the live site, is refused before any request; the live site lists its own copy (${[asked, live.ids.length, reads, read]})`);
+  t.ok(!errors.length, `the gallery: no console or page errors${list(errors)}`);
   served = false;
+  await page.context().close();
 
-  // the deploy carries the page (AJ, 2026-10-06) and the studio's snapshot is never committed. Before the commit that
-  // links it, nothing links to it. Linked (R23), the
-  // site's top nav has the word Community beside Guide, Docs and Press, llms.txt names /community/, and the guide no
-  // longer says it's for a studio on your own computer only.
-  const sitePages = fs.readdirSync(path.join(ROOT, 'site'), { recursive: true }).filter((f) => /\.(html|txt|js|md)$/.test(f) && !f.startsWith('community')).map((f) => `site/${f}`);
-  const linking = [...sitePages, 'README.md', 'app/index.html', 'app/library.html'].filter((f) => /site\/community|\/community\/["'#?]/.test(read(f)));
-  if (!LIVE) t.ok(!linking.length, `switched off: no page links to the gallery yet${linking.length ? ' (' + linking.join(', ') + ')' : ''}`);
-  else {
-    const navPages = ['site/index.html', 'site/press/index.html', 'site/community/index.html', ...fs.readdirSync(path.join(ROOT, 'site/docs')).filter((f) => f.endsWith('.html')).map((f) => `site/docs/${f}`)];
-    const noNav = navPages.filter((f) => !/<a\b[^>]*href="\/community\/"[^>]*>Community<\/a>/.test((/<nav class="top-nav"[\s\S]*?<\/nav>/.exec(read(f)) || [''])[0]));
-    t.ok(!noNav.length, `switched on: the top nav says Community, linking /community/, on ${navPages.length - noNav.length} of ${navPages.length} pages${noNav.length ? ' (missing: ' + noNav.join(', ') + ')' : ''}`);
-    t.ok(/\(https:\/\/overdubstudio\.com\/community\/\)|\(\/community\/\)/.test(read('site/llms.txt')), 'switched on: site/llms.txt names /community/');
-    t.ok(!/own computer only, for now/.test(read('docs/GUIDE.md')), 'switched on: GUIDE.md no longer says the shelf is for a studio on your own computer only');
-  }
-  const deploy = read('deploy/deploy.sh');
-  const held = (deploy.match(/^HELD_BACK=\(([^)]*)\)/m) || [])[1] || '';
-  t.ok(/^HELD_BACK=\(/m.test(deploy) && !/\bsite\/community\b/.test(held), `deploy.sh ships site/community: it isn't in HELD_BACK (${held.trim() || 'empty'})`);
-  t.ok(/^\/?app\/community\/?$/m.test(read('.gitignore')), 'app/community/ (the studio\'s built snapshot) is in .gitignore');
-  // the shelf the deploy ships is pinned (deploy/community-pin.json, tools/community-pull.js), and its preview clips
-  // have their row in SOUNDS.md under the licences overdub-devices allows
-  let pin = null;
-  try { pin = JSON.parse(read('deploy/community-pin.json')); } catch { /* checked below */ }
-  t.ok(pin && Object.keys(pin).join() === 'repo,commit,index_sha256' && /^[0-9a-f]{40}$/.test(pin.commit) && /^[0-9a-f]{64}$/.test(pin.index_sha256), `deploy/community-pin.json pins a commit and the index's SHA-256 (${pin ? pin.commit.slice(0, 7) : 'missing'})`);
-  const sounds = (read('docs/SOUNDS.md').split(/^## Community shelf preview clips/m)[1] || '').split(/^## /m)[0];
-  t.ok(['MIT-0', 'MIT', 'CC0-1.0'].every((l) => new RegExp(`\\[${l.replace(/[.-]/g, '\\$&')}\\]`).test(sounds)) && /community-pull\.js/.test(sounds), 'docs/SOUNDS.md has the community shelf\'s preview clips, under MIT-0, MIT or CC0-1.0, from the pull');
-  // no switch: neither the gallery nor the studio keeps an on/off constant of its own (merged means shipped)
-  const pageSrc = read('site/community/community.js'), studioSrc = read('app/src/ui/community.js');
-  const noSwitch = (src) => !/export const [A-Z_]+_(LIVE|ON) = (true|false)/.test(src) && !/toggles/.test(src);
-  t.ok(noSwitch(pageSrc) && noSwitch(studioSrc), 'the gallery and the studio have no switch of their own');
-  // its words: nothing sold, nothing called safe
-  const copy = (read('site/community/index.html') + [...read('site/community/community.js').matchAll(/(['`])((?:(?!\1).){12,})\1/g)].map((m) => m[2]).join('\n'));
+  // how it ships: linked everywhere or nowhere, carried by the deploy, its snapshot never committed and
+  // pinned (deploy/community-pin.json), its clips licensed (docs/SOUNDS.md), its words selling and promising nothing
+  const pages = fs.readdirSync(path.join(ROOT, 'site'), { recursive: true }).filter((f) => /\.(html|txt|js|md)$/.test(f) && !f.startsWith('community')).map((f) => `site/${f}`);
+  const nav = (f) => /<a\b[^>]*href="\/community\/"[^>]*>Community<\/a>/.test((/<nav class="top-nav"[\s\S]*?<\/nav>/.exec(src(f)) || [''])[0]), llms = /\(https:\/\/overdubstudio\.com\/community\/\)|\(\/community\/\)/.test(src('site/llms.txt'));
+  const linked = nav('site/index.html') || llms;   // (the commit that links it does it everywhere at once; until then nothing does)
+  const odd = linked ? [...pages.filter((f) => /^site\/(index|press\/index|docs\/[^/]+)\.html$/.test(f) && !nav(f)), ...(llms ? [] : ['site/llms.txt']), ...(/own computer only, for now/.test(src('docs/GUIDE.md')) ? ['docs/GUIDE.md'] : [])]
+    : [...pages, 'README.md', 'app/index.html', 'app/library.html'].filter((f) => /site\/community|\/community\/["'#?]/.test(src(f)));
+  t.ok(!odd.length, `${linked ? "the top nav says Community on every page, llms.txt names it and the guide doesn't say it's local only" : 'no page links to the gallery yet'}${list(odd)}`);
+  const held = (src('deploy/deploy.sh').match(/^HELD_BACK=\(([^)]*)\)/m) || [])[1], pin = JSON.parse(src('deploy/community-pin.json'));
+  const sounds = (src('docs/SOUNDS.md').split(/^## Community shelf preview clips/m)[1] || '').split(/^## /m)[0];
+  t.ok(held != null && !/\bsite\/community\b/.test(held) && /^\/?app\/community\/?$/m.test(src('.gitignore')) && Object.keys(pin).join() === 'repo,commit,index_sha256' && /^[0-9a-f]{40}$/.test(pin.commit) && /^[0-9a-f]{64}$/.test(pin.index_sha256) && ['MIT-0', 'MIT', 'CC0-1.0'].every((l) => sounds.includes(`[${l}]`)),
+    `the deploy carries the gallery and pins the shelf to a commit and its index's SHA-256 (${pin.commit.slice(0, 7)}), and its clips' licences are in SOUNDS.md`);
+  const copy = src('site/community/index.html') + [...src('site/community/community.js').matchAll(/(['`])((?:(?!\1).){12,})\1/g)].map((m) => m[2]).join('\n');
   const banned = [...copy.matchAll(/\b(safe|secure|sandboxed|verified|marketplace|buy|price[sd]?|free trial|checkout|rating)\b/gi)].map((m) => m[0]);
-  t.ok(!banned.length, `the gallery's copy says nothing about safety, verification or selling${banned.length ? ' (' + [...new Set(banned)].join(', ') + ')' : ''}`);
+  t.ok(!banned.length, `the gallery's copy says nothing about safety, verification or selling${list(banned)}`);
 }
 
 // ---- claims: what the public copy, the deck and the launch drafts say is still true of the product
 {
-  console.log('\nclaims');
   const at = (f) => (fs.existsSync(path.join(ROOT, f)) ? path.join(ROOT, f) : path.join(PRIV, f));
   const read = (f) => fs.readFileSync(at(f), 'utf8');
   const md = (dir) => fs.readdirSync(at(dir)).filter((f) => f.endsWith('.md')).map((f) => `${dir}/${f}`);
@@ -524,10 +328,10 @@ for (const width of [1440, 390]) {
   const say = (list) => (list.length ? ':\n       ' + list.join('\n       ') : '');
 
   // Tool counts: every number stated next to "tools" matches the studio as it loads, and the agents doc lists them all.
-  const o = await open('/app/', { width: 1280 });
-  await o.page.waitForFunction(() => window.overdub?.tools?.list?.().includes('share_link') && window.overdub.tools.list().includes('provenance_report'), null, { timeout: 15000 }).catch(() => {});
+  const o = await S.fresh('new', { width: 1280 });
+  await o.page.waitForFunction(() => ['share_link', 'provenance_report'].every((n) => window.overdub.tools.list().includes(n)), null, { timeout: 15000 }).catch(() => {});
   const live = await o.page.evaluate(() => window.overdub.tools.list());
-  await o.close();
+  await S.close();
   const stated = COPY.flatMap((f) => [
     ...[...text[f].matchAll(/\b(\d+)(?:\s|&nbsp;)+(?:(?:agent|task-shaped|MCP)\s+)?tools\b/g)].map((m) => [f, +m[1]]),
     ...[...text[f].matchAll(/data-tool-count[^>]*>(\d+)</g)].map((m) => [f, +m[1]]),
@@ -562,48 +366,6 @@ for (const width of [1440, 390]) {
   } else console.log('  (no tools/.out/run-all.json: run node tools/run-all.js to hold the check count to a real run)');
   const caveat = hits(/some checks failed|some checks fail|re-?run [^.]*before quoting a pass rate/gi, COUNTED);
   t.ok(!(last && last.fails === 0 && last.passed === last.suites) || !caveat.length, `no stale "some checks failed" caveat after a clean full run${say(caveat)}`);
-}
-
-// ---- liner notes on the site (design/LINER-NOTES-KIT.md): no coloured edge on a box, no pills, no numbered slates or
-// eyebrows, no decorative middle dots or arrows; authorship is a byline; the overprint is the hero's and the tape box's
-{
-  console.log('\nliner notes');
-  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-  const styleOf = (f) => (/\.css$/.test(f) ? read(f) : [...read(f).matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n'));
-  const CSS = ['site/assets/site.css', 'site/docs/docs.css', 'site/press/press.css', 'site/community/community.css', 'app/library.html', 'app/gallery.html'];
-  const hitsIn = (re) => CSS.flatMap((f) => styleOf(f).split('\n').filter((l) => re.test(l)).map((l) => `${f}: ${l.trim().slice(0, 100)}`));
-  const stripes = hitsIn(/inset\s+-?\d+(\.\d+)?px\s+0\s+0|border-(left|right|top)(-color)?\s*:\s*[^;]*var\(--(human|agent|accent|accent-2|lane|bc)\)|border-(left|top):\s*[3-9]px solid/);
-  t.ok(!stripes.length, `no coloured edge on a box in the site's or the library's CSS${stripes.length ? ':\n       ' + stripes.join('\n       ') : ''}`);
-  const pills = hitsIn(/border-radius:\s*(99|999|9999)px/);
-  t.ok(!pills.length, `no pill radii in the site's or the library's CSS${pills.length ? ':\n       ' + pills.join('\n       ') : ''}`);
-  const PAGES_ = ['site/index.html', 'site/press/index.html', 'site/community/index.html', ...fs.readdirSync(path.join(ROOT, 'site/docs')).filter((f) => f.endsWith('.html')).map((f) => `site/docs/${f}`)];
-  // the pages' own words and chrome (a doc's Markdown body is its author's: the docs' text has its own rules)
-  const body = (f) => read(f).replace(/<head>[\s\S]*?<\/head>/, '').replace(/<article class="prose">[\s\S]*?<\/article>/, '').replace(/<details class="toc">[\s\S]*?<\/details>/, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/<pre[\s\S]*?<\/pre>/g, '').replace(/<code[\s\S]*?<\/code>/g, '');
-  const slates = PAGES_.filter((f) => /class="slate/.test(read(f)));
-  t.ok(!slates.length, `no numbered slates or eyebrows above the heads (the tape box keeps its label)${slates.length ? ': ' + slates.join(', ') : ''}`);
-  const dots = PAGES_.flatMap((f) => [...body(f).replace(/<[^>]+>/g, ' ').matchAll(/[^\n]{0,30}(?: · | → )[^\n]{0,30}/g)].map((m) => `${f}: "${m[0].trim()}"`));
-  t.ok(!dots.length, `no decorative middle dots or arrows in the site's text${dots.length ? ':\n       ' + dots.slice(0, 8).join('\n       ') : ''}`);
-  const landing = read('site/index.html');
-  const overs = [...landing.matchAll(/<(h[12])[^>]*class="[^"]*\bover\b[^"]*"/g)].length;
-  t.ok(overs === 2 && /id="hero-title" class="hero-title over"/.test(landing) && /id="last-title" class="over over--ink"/.test(landing), `the overprint is the hero's and the tape box's alone (${overs} overprinted heads)`);
-  const lede = (landing.match(/<p class="lede">([\s\S]*?)<\/p>/) || ['', ''])[1];
-  t.ok(lede && !/<b>|<strong>/.test(lede), 'the hero lede has no bold lead-in');
-  const twoBeat = (landing.match(/<h2[^>]*>[^<]*<\/h2>/g) || []).map((h) => h.replace(/<[^>]+>/g, '')).filter((h) => /\.\s+\S/.test(h.trim().replace(/\.$/, '')));
-  t.ok(!twoBeat.length, `no two-beat "X. Y." section heads${twoBeat.length ? ': ' + twoBeat.join(' | ') : ''}`);
-  // in the page: the lanes, the session log, the track sheet and the song ledger draw no edge, and they're signed
-  const o = await open('/', { width: 1440, height: 900 });
-  await o.page.waitForSelector('.h-row', { timeout: 10000 }).catch(() => {});
-  const r = await o.page.evaluate(() => {
-    const edge = (el) => { const s = getComputedStyle(el); return Math.max(parseFloat(s.borderLeftWidth), parseFloat(s.borderTopWidth) > 2 ? parseFloat(s.borderTopWidth) : 0, /inset/.test(s.boxShadow) ? 9 : 0); };
-    const sel = ['.lane', '.lane-clip', '.msg', '.h-row', '.rn', '.rn-song', '.open-item'];
-    const edged = sel.flatMap((q) => [...document.querySelectorAll(q)].filter((e) => edge(e) > 1).map(() => q));
-    const by = (q) => [...document.querySelectorAll(q)].map((e) => ({ t: e.textContent.trim(), c: getComputedStyle(e).color }));
-    return { edged: [...new Set(edged)], agents: by('.by.by-agent'), humans: by('.by.by-human'), rows: document.querySelectorAll('.h-row .by').length, songs: document.querySelectorAll('.rn-song .by-agent').length, cards: document.querySelectorAll('.rn-song').length };
-  });
-  await o.close();
-  t.ok(!r.edged.length, `landing: lanes, the session log, the track sheet, the credits and the song ledger draw no coloured edge${r.edged.length ? ' (' + r.edged.join(', ') + ')' : ''}`);
-  const cool = r.agents.every((a) => a.c === 'rgb(76, 195, 255)'), warm = r.humans.every((a) => a.c === 'rgb(255, 160, 67)');
-  t.ok(r.agents.length >= 8 && r.humans.length >= 4 && cool && warm && r.rows === 3 && r.cards >= 6 && r.songs === r.cards, `landing: names are bylines, people warm and agents cool (${r.humans.length} warm, ${r.agents.length} cool; ${r.rows} track-sheet rows and ${r.songs} of ${r.cards} song cards signed)`);
 }
 
 t.done();

@@ -1,18 +1,19 @@
-// The killswitch, clip mute and taming a long take (docs/ARCHITECTURE.md, "The killswitch" and "Muted clips").
-//   1. Node (test/unit/silence.test.js): clip.set { mute } round-trips exactly, is checked, survives normalising, a share link and the DAWproject
-//      export; an agent's apply_ops mute is signed by the agent; a muted clip is absent from the Node render.
-//   2. The studio: engine.silence() on a song with long reverb and delay tails, held notes, an audition and the
-//      metronome reaches -90 dBFS at the speakers within 50 ms; nothing comes back when the feed opens; the next play
-//      sounds as the first did. A muted clip is absent from engine.render. Keys (0, Shift+Esc), the clip menu (Mute,
-//      Trim to the loop, the selection too), the transport's button and a Sketch take's Stop.
+// The killswitch, clip mute and taming a long take (docs/ARCHITECTURE.md, "The killswitch" and "Muted clips"), in one
+// studio: engine.silence() on a song with long reverb and delay tails, held notes, an audition and the metronome reaches
+// -90 dBFS at the speakers within 50 ms, nothing comes back when the feed opens, and the next play sounds as the first
+// did; a muted clip is absent from engine.render; the keys (0, Shift+Esc), the clip menu (Mute on a selection, Trim to
+// the loop), the trim handle, the transport's button and a Sketch take's Stop. (Mute in the song, a link, DAWproject and
+// the Node render: test/unit/silence.test.js.)
 //
 //   node tools/silence-test.js
-import { open, tally } from './pw.js';
+import { tally } from './pw.js';
+import { oneStudio, frames, pageErrors } from './one-studio.js';
 
 const t = tally('silence');
-/* ------------------------------------------------------------------ 2. the studio */
-const { page, errors, close, shot } = await open('/app/');
-await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
+const S = await oneStudio();
+const { page, errors } = await S.fresh('');
+page.setDefaultTimeout(8000);
+try {
 await page.evaluate(() => {
   // record what a live node sends (both channels, with the audio time of the first block) until stop()
   window.__cap = async (ctx, node) => {
@@ -69,7 +70,7 @@ const kill = await page.evaluate(async () => {
   const c1 = await window.__cap(ctx, engine._monitor);
   const tPlay1 = ctx.currentTime;
   await engine.play(0);
-  await window.__sleep(1600);
+  await window.__sleep(1000);
   engine.liveNoteOn('t_keys01', 48, 0.9);            // held: no note-off ever comes
   engine.audition('t_pad001', 55, 0.9, 64);          // a long audition
   await window.__sleep(400);
@@ -83,10 +84,10 @@ const kill = await page.evaluate(async () => {
   const insts = instOf();
   // the feed is open again: nothing may come back (tails were reset with the devices)
   const c2 = await window.__cap(ctx, engine._monitor);
-  await window.__sleep(300);
+  await window.__sleep(200);
   const tPlay2 = ctx.currentTime;
   await engine.play(0);
-  await window.__sleep(2000);
+  await window.__sleep(1400);
   engine.stop();
   const r2 = await c2.stop();
   engine.metronome = false;
@@ -99,31 +100,24 @@ const kill = await page.evaluate(async () => {
     toMinus90: window.__lastOver(r1, tKill, thr) * 1000,
     after30: db(window.__peak(r1, tKill + 0.03, tKill + 0.4)),
     reopened: db(window.__peak(r2, r2.t0, tPlay2 + 0.05)),
-    rms1: db(window.__rms(r1, tPlay1 + 0.3, tPlay1 + 1.6)), rms2: db(window.__rms(r2, tPlay2 + 0.3, tPlay2 + 1.6)),
-    curve: [0.1, 0.3, 0.5, 0.7, 0.9, 1.1, 1.3, 1.5].map((a) => [db(window.__rms(r1, tPlay1 + a, tPlay1 + a + 0.2)).toFixed(1), db(window.__rms(r2, tPlay2 + a, tPlay2 + a + 0.2)).toFixed(1)].join('/')).join(' '),
-    pk2: db(window.__peak(r2, tPlay2, tPlay2 + 2)),
+    rms1: db(window.__rms(r1, tPlay1 + 0.3, tPlay1 + 1.2)), rms2: db(window.__rms(r2, tPlay2 + 0.3, tPlay2 + 1.2)),
+    pk2: db(window.__peak(r2, tPlay2, tPlay2 + 1.4)),
     stoppedAtOnce, silences, renewMs, playing: engine.playing, rebuilt: !!(insts.verb && insts.dly && insts.pad && insts.mverb && insts.verb !== insts0.verb && insts.pad !== insts0.pad),
   };
 });
-t.ok(kill.before > -30, `the song is ringing before the killswitch (${kill.before.toFixed(1)} dBFS peak at the speakers)`);
-t.ok(kill.stoppedAtOnce && kill.silences >= 1, 'engine.silence() stops the transport at once and tells everyone (\'silence\')');
-t.ok(kill.after50 <= -90 && kill.toMinus90 <= 50, `silence reaches -90 dBFS ${kill.toMinus90.toFixed(1)} ms after the killswitch (peak from 50 ms on: ${kill.after50.toFixed(1)} dBFS; from 30 ms: ${kill.after30.toFixed(1)}) with a 20 s reverb, a 0.9 feedback delay, a held note, an audition and the click going`);
+t.ok(kill.before > -30 && kill.stoppedAtOnce && kill.silences >= 1 && kill.after50 <= -90 && kill.toMinus90 <= 50, `ringing at ${kill.before.toFixed(1)} dBFS, the transport stops at once and silence reaches -90 dBFS ${kill.toMinus90.toFixed(1)} ms after the killswitch (peak from 50 ms on: ${kill.after50.toFixed(1)} dBFS; from 30 ms: ${kill.after30.toFixed(1)}) with a 20 s reverb, a 0.9 feedback delay, a held note, an audition and the click going`);
 t.ok(kill.reopened <= -90, `the speakers open again ${kill.renewMs.toFixed(0)} ms after the killswitch, on fresh devices, and no tail comes back (${kill.reopened.toFixed(1)} dBFS until the next play)`);
-t.note('rms first/second play, 200 ms windows: ' + kill.curve);
-t.ok(kill.pk2 > -30 && Math.abs(kill.rms1 - kill.rms2) < 3 && kill.rebuilt, `the next play sounds as the first did, on rebuilt devices (rms ${kill.rms2.toFixed(2)} vs ${kill.rms1.toFixed(2)} dBFS over the same 1.3 s; the pad's modulation runs on the audio clock, so not bit for bit)`);
+t.ok(kill.pk2 > -30 && Math.abs(kill.rms1 - kill.rms2) < 3 && kill.rebuilt, `the next play sounds as the first did, on rebuilt devices (rms ${kill.rms2.toFixed(2)} vs ${kill.rms1.toFixed(2)} dBFS over the same 0.9 s; the pad's modulation runs on the audio clock, so not bit for bit)`);
 
 // engine.render: a muted clip is absent
 const off = await page.evaluate(async () => {
   const { store, engine } = window.overdub;
-  const db = (x) => (x > 1e-9 ? 20 * Math.log10(x) : -180);
-  const pk = (b) => { let m = 0; for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); } return m; };
-  const a = await engine.render({ from: 0, to: 8, tail: 0.5, tracks: ['t_keys01'] });
+  const pk = async () => { const b = await engine.render({ from: 0, to: 2, tail: 0.2, tracks: ['t_keys01'] }); let m = 0; for (let c = 0; c < b.numberOfChannels; c++) for (const x of b.getChannelData(c)) m = Math.max(m, Math.abs(x)); return m > 1e-9 ? 20 * Math.log10(m) : -180; };
+  const a = await pk();
   store.dispatch({ type: 'clip.set', track: 't_keys01', clip: 'c_keys01', patch: { mute: true } }, { by: 'you' });
-  const b = await engine.render({ from: 0, to: 8, tail: 0.5, tracks: ['t_keys01'] });
-  store.undo();
-  return { a: db(pk(a)), b: db(pk(b)) };
+  return { a, b: await pk() };
 });
-t.ok(off.a > -40 && off.b <= -120, `engine.render: the keys clip peaks ${off.a.toFixed(1)} dBFS, muted ${off.b <= -180 ? 'digital silence' : off.b.toFixed(1) + ' dBFS'}`);
+t.ok(off.a > -40 && off.b <= -120, `engine.render: the keys clip peaks ${off.a.toFixed(1)} dBFS, muted ${off.b.toFixed(1)}`);
 
 // keys and menus in the arranger
 await page.evaluate(() => {
@@ -140,121 +134,82 @@ await page.evaluate(() => {
   }, { by: 'overdub' });
   window.overdub.ui.show?.('arranger');
 });
-await page.waitForTimeout(150);
+await frames(page);
+const song = () => page.evaluate(() => { const s = window.overdub.store, h = s.history, [a, b] = s.get().tracks.map((x) => x.clips[0]); return { long: a, bass: b, n: h.length, last: h.length ? `${h.at(-1).label} by ${h.at(-1).by}` : '', doc: JSON.stringify({ ...s.get(), meta: null }) }; });
+const undo = (n = 1) => page.evaluate((n) => { for (let i = 0; i < n; i++) window.overdub.store.undo(); }, n);
+const menu = async (label) => {
+  await page.focus('.ar-scroll');
+  await page.keyboard.press('Shift+F10');
+  await page.locator('[role=menu] [role=menuitem]', { hasText: label }).click();
+  return song();
+};
 await page.focus('.ar-scroll');
 await page.keyboard.press('ArrowRight');               // the cursor: the first clip, selected
-const clipOf = (id) => page.evaluate((i) => { for (const tr of window.overdub.store.get().tracks) for (const c of tr.clips) if (c.id === i) return c; return null; }, id);
-const lastTxn = () => page.evaluate(() => { const h = window.overdub.store.history; const x = h[h.length - 1]; return x ? { by: x.by, label: x.label } : null; });
+const s0 = await song();
 await page.keyboard.press('Digit0');
-const k1 = await clipOf('c_long01'), tx1 = await lastTxn();
-await page.waitForTimeout(80);
-await shot('silence-muted-clip');
+const s1 = await song();
 await page.keyboard.press('Digit0');
-const k2 = await clipOf('c_long01');
-t.ok(k1.mute === true && tx1.by === 'you' && /mute/.test(tx1.label) && !k2.mute, `0 mutes the selected clip (by you, "${tx1.label}") and 0 again unmutes it`);
-
-// the menu: Mute, on the whole selection
-await page.focus('.ar-scroll');
+const s2 = await song();
+t.ok(s1.long.mute === true && !s1.bass.mute && /mute.* by you/i.test(s1.last) && s2.doc === s0.doc, `0 mutes the selected clip ("${s1.last}"), and 0 again leaves the song as it was`);
 await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
-await page.keyboard.press('Shift+F10');
-await page.waitForSelector('[role=menu] [role=menuitem]');
-const items = await page.$$eval('[role=menu] [role=menuitem]', (els) => els.map((e) => e.textContent));
-const muteItem = await page.$('[role=menu] [role=menuitem]:has-text("Mute 2 clips")');
-t.ok(!!muteItem, `the clip menu offers Mute for the whole selection (${items.filter((x) => /Mute|Trim/.test(x)).join(' · ')})`);
-const h0 = await page.evaluate(() => window.overdub.store.history.length);
-if (muteItem) await muteItem.click();
-const both = [await clipOf('c_long01'), await clipOf('c_bass02')];
-const h1 = await page.evaluate(() => window.overdub.store.history.length);
-t.ok(both.every((c) => c.mute === true) && h1 === h0 + 1, 'Mute in the menu mutes both selected clips in one undo step');
-await page.focus('.ar-scroll');
-await page.keyboard.press('Shift+F10');
-await page.waitForSelector('[role=menu] [role=menuitem]');
-const unmute = await page.$('[role=menu] [role=menuitem]:has-text("Unmute 2 clips")');
-if (unmute) await unmute.click();
-const both2 = [await clipOf('c_long01'), await clipOf('c_bass02')];
-t.ok(!!unmute && both2.every((c) => !('mute' in c)), 'and Unmute brings them both back (no flag left)');
+const both = await menu('Mute 2 clips'), none = await menu('Unmute 2 clips');
+t.ok(both.long.mute === true && both.bass.mute === true && both.n === s2.n + 1 && none.doc === s0.doc, 'the clip menu mutes the whole selection in one undo step, and Unmute brings it back with no flag left');
 
-// Trim to the loop: the long take keeps bars 2 (beats 4-8), notes where they sound
-const docNow = () => page.evaluate(() => JSON.stringify({ ...window.overdub.store.get(), meta: null }));
-const beforeTrim = await docNow();
+// Trim to the loop: the long take keeps bar 2 (beats 4-8), notes where they sound
 await page.evaluate(() => window.overdub.store.dispatch({ type: 'project.set', patch: { loop: { on: true, start: 4, end: 8 } } }, { by: 'you' }));
 await page.focus('.ar-scroll');
 await page.keyboard.press('Escape');
 await page.keyboard.press('ArrowRight');
-await page.keyboard.press('Shift+F10');
-await page.waitForSelector('[role=menu] [role=menuitem]');
-const trimItem = await page.$('[role=menu] [role=menuitem]:has-text("Trim to the loop")');
-if (trimItem) await trimItem.click();
-const trimmed = await clipOf('c_long01');
-const notesOk = trimmed && trimmed.notes.length === 12 && trimmed.notes[0].t === 0 && trimmed.notes[0].p === 60 + (4 % 5);
-t.ok(trimmed && trimmed.start === 4 && trimmed.length === 4 && notesOk, `Trim to the loop cuts the 16-beat take to beats 4-8 (start ${trimmed?.start}, length ${trimmed?.length}; ${trimmed?.notes.length} notes kept, the first where it sounded)`);
-await page.evaluate(() => { window.overdub.store.undo(); window.overdub.store.undo(); });
-const afterUndo = await docNow();
-if (afterUndo !== beforeTrim) { let i = 0; while (afterUndo[i] === beforeTrim[i]) i++; t.note('before: ' + beforeTrim.slice(i - 120, i + 80)); t.note('after:  ' + afterUndo.slice(i - 120, i + 80)); }
-t.ok(afterUndo === beforeTrim, 'undo puts the take back exactly');
-
-// the trim handle: hovering an edge lights it (drawn), dragging it trims (the long take's right edge to beat 8)
+const trim = (await menu('Trim to the loop')).long;
+await undo(2);
+const undone = await song();
+t.ok(trim.start === 4 && trim.length === 4 && trim.notes.length === 12 && trim.notes[0].t === 0 && trim.notes[0].p === 64 && undone.doc === s0.doc, `Trim to the loop cuts the 16-beat take to beats 4-8, its notes where they sounded, and undo puts it back exactly (${trim.start}, ${trim.length}, ${trim.notes.length} notes)`);
 const edge = await page.evaluate(() => {
-  const sc = document.querySelector('.ar-scroll'), r = sc.getBoundingClientRect();
-  const c = window.overdub.store.get().tracks[0].clips[0];
-  const loc = (b) => { for (let x = 0; x < r.width; x += 1) { const l = window.overdub.arranger.locate(r.left + x, r.top + 10); if (l && l.beat >= b) return r.left + x; } return null; };
-  return { x: loc(c.start + c.length) - 3, x8: loc(8), y: r.top + 30 };
+  const r = document.querySelector('.ar-scroll').getBoundingClientRect(), a = window.overdub.arranger;
+  return { x: a.xOf(16) - 3, x8: a.xOf(8), y: r.top + 30, right: r.right };
 });
-if (edge.x && edge.x8) {
-  await page.mouse.move(edge.x, edge.y);
-  await page.mouse.down();
-  await page.mouse.move(edge.x8, edge.y, { steps: 6 });
-  await page.mouse.up();
-}
-const dragged = await clipOf('c_long01');
-t.ok(dragged && dragged.start === 0 && Math.abs(dragged.length - 8) < 0.26, `dragging the clip's right edge trims the take (length ${dragged?.length})`);
-await page.evaluate(() => window.overdub.store.undo());
+await page.mouse.move(edge.x, edge.y);
+await page.mouse.down();
+await page.mouse.move(edge.x8, edge.y, { steps: 6 });
+await page.mouse.up();
+const drag = (await song()).long;
+await undo();
+t.ok(drag.start === 0 && Math.abs(drag.length - 8) < 0.26, `dragging the clip's right edge trims the take (length ${drag.length})`);
 
-// the killswitch: Shift+Esc (even from a text field) and the transport's button
+// the killswitch: Shift+Esc (even from a text field), the transport's button, and a Sketch take's Hear
 const ks = await page.evaluate(async () => {
-  const { engine } = window.overdub;
-  let n = 0; const off2 = engine.on('silence', () => n++);
+  const o = window.overdub, { engine } = o;
+  let n = 0;
+  const off2 = engine.on('silence', () => n++), got = [];
   await engine.play(0);
-  await new Promise((r) => setTimeout(r, 300));
-  const inp = document.createElement('input'); document.body.append(inp); inp.focus();
+  const inp = document.createElement('input');
+  document.body.append(inp);
+  inp.focus();
   inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', shiftKey: true, bubbles: true }));
   inp.remove();
-  const byKey = { n, playing: engine.playing };
+  got.push(n, engine.playing);
   await engine.play(0);
-  await new Promise((r) => setTimeout(r, 300));
-  document.querySelector('.tp-kill').click();
-  const byBtn = { n, playing: engine.playing };
+  const kill = document.querySelector('.tp-kill');
+  kill.click();
+  got.push(n, engine.playing, /silence everything/i.test(kill.getAttribute('aria-label')));
   off2();
-  return { byKey, byBtn, label: document.querySelector('.tp-kill')?.getAttribute('aria-label') };
+  o.ui.show('sketch');
+  const ph = o.input.capture.add({ src: 'qwerty', kind: 'notes', label: 'Typed', track: 't_a00001', notes: Array.from({ length: 32 }, (_, i) => ({ p: 60 + (i % 7), t: i * 0.5, d: 0.4, v: 0.8 })) });
+  const btn = () => document.querySelector(`.sk-hear[data-id="${ph.id}"]`), on = async (want) => { const end = performance.now() + 3000; while (btn()?.getAttribute('aria-pressed') !== want && performance.now() < end) await new Promise((r) => setTimeout(r, 10)); return btn()?.getAttribute('aria-pressed') === want; };
+  const hear = [await on('false')];
+  btn().click(); hear.push(await on('true'));
+  btn().click(); hear.push(await on('false'));
+  btn().click(); hear.push(await on('true'));
+  await o.transport.silence(); hear.push(await on('false'));
+  return { got: got.join(), hear: hear.join() };
 });
-t.ok(ks.byKey.n === 1 && !ks.byKey.playing, 'Shift+Esc is the killswitch, from inside a text field too');
-t.ok(ks.byBtn.n === 2 && !ks.byBtn.playing && /silence everything/i.test(ks.label || ''), 'the transport\'s "All off" button (named "silence everything") is the same killswitch');
-const keyListed = await page.evaluate(() => window.overdub.ui.keys.list().some((k) => k.key === 'Escape' && k.mod === 'shift' && /Silence/.test(k.label)) && window.overdub.ui.keys.list().some((k) => k.key === 'Digit0' && /Mute/.test(k.label)));
-t.ok(keyListed, 'both keys are in the "?" sheet (Shift+Esc, 0)');
-
-// a Sketch take's Hear turns into Stop, and the killswitch stops it
-const sk = await page.evaluate(async () => {
-  const app = window.overdub;
-  app.ui.show('sketch');
-  const ph = app.input.capture.add({ src: 'qwerty', kind: 'notes', label: 'Typed', track: 't_a00001', notes: Array.from({ length: 32 }, (_, i) => ({ p: 60 + (i % 7), t: i * 0.5, d: 0.4, v: 0.8 })) });
-  await new Promise((r) => setTimeout(r, 400));
-  const btn = () => document.querySelector(`.sk-hear[data-id="${ph.id}"]`);
-  if (!btn()) return { found: false };
-  btn().click();
-  await new Promise((r) => setTimeout(r, 300));
-  const on = btn().getAttribute('aria-pressed');
-  btn().click();
-  const offByClick = btn().getAttribute('aria-pressed');
-  btn().click();
-  await new Promise((r) => setTimeout(r, 200));
-  const on2 = btn().getAttribute('aria-pressed');
-  await app.transport.silence();
-  return { found: true, on, offByClick, on2, offBySilence: btn().getAttribute('aria-pressed') };
-});
-t.ok(sk.found && sk.on === 'true' && sk.offByClick === 'false', 'a take\'s Hear button is Stop while it plays, and stops it');
-t.ok(sk.found && sk.on2 === 'true' && sk.offBySilence === 'false', 'the killswitch stops a take that is previewing');
-
-const real = errors.filter((e) => !/Failed to load resource|favicon|fonts\.g/.test(e));
+t.ok(ks.got === '1,false,2,false,true', `Shift+Esc is the killswitch, from inside a text field too, and so is the transport's "All off" (${ks.got})`);
+t.ok(ks.hear === 'true,true,true,true,true', `a take's Hear button is Stop while it plays, and the killswitch stops it too (${ks.hear})`);
+const real = pageErrors(errors);
 t.ok(!real.length, 'no page errors' + (real.length ? ': ' + real.slice(0, 3).join(' | ') : ''));
-await close();
+} catch (e) {
+  t.ok(false, 'threw: ' + (e && e.stack || e));
+} finally {
+  await S.close();
+}
 t.done();

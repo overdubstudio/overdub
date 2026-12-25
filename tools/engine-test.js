@@ -1291,7 +1291,10 @@ async function realClock() {
       const stopped = engine.beatAt(performance.now());
       await engine.play(0, { countIn: { beats: 2 } });
       await T.waitCtx(engine.ctx, 0.2);
-      const inCount = [engine.beatAt(performance.now()), engine.beat];
+      // (the middle of nine reads: engine.beat stands a step behind while one audio callback is late)
+      const reads = [];
+      for (let i = 0; i < 9; i++) { reads.push([engine.beatAt(performance.now()), engine.beat]); await sleep(7); }
+      const inCount = reads.sort((x, y) => Math.abs(x[0] - x[1]) - Math.abs(y[0] - y[1]))[4];
       await T.until(() => engine.beat > 0.3);
       const d = [];
       for (let i = 0; i < 30; i++) { const b = engine.beat, a = engine.beatAt(performance.now()); if (a > b - 1 && a < b + 1) d.push((a - b) * 500); await sleep(7); }

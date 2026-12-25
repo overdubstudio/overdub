@@ -53,6 +53,22 @@ test('while a take records, an op named under "op" is held back as any other', a
   }
 });
 
+test('one note is changed or taken out by where it is', async () => {
+  const app = mk();
+  const clip = app.store.get().tracks[0].clips[0];
+  const notes = () => app.store.get().tracks[0].clips[0].notes.map((n) => `${n.p}@${n.t}`);
+  const ops = [
+    { type: 'notes.set', track: 'Bass', clip: clip.id, notes: [{ id: 'F1@4', p: 'G1' }] },
+    { type: 'notes.remove', track: 'Bass', clip: clip.id, ids: ['C2@8:4*0.8'] },
+  ];
+  const r = await app.tools.run('apply_ops', { label: 'fix', ops }, by);
+  assert.ok(r.ok, r.error);
+  assert.deepEqual(notes(), ['33@0', '31@4', '31@12']);
+  const no = await app.tools.run('apply_ops', { label: 'x', ops: [{ ...ops[1], ids: ['C2@9'] }] }, by);
+  assert.match(no.error, /no note C2@9 in clip/);
+  assert.match(no.hint, /A1@0:4/);
+});
+
 test('the master answers where a track does', async () => {
   const app = mk();
   const set = await app.tools.run(

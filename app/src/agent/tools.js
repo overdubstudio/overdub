@@ -23,7 +23,7 @@
 // tab is connected (catalogSchemas(): these plus the page-registered tools' schemas from extra-schemas.js).
 
 import { createStore } from '../core/store.js';
-import { formatNotes, beatsPerBar, keyLabel, noteName, formatGrid, parsePc, kitNotes, NOTES_HINT, hasTempoMap, beatToSec as songBeatToSec } from '../core/music.js';
+import { formatNotes, parseNotes, beatsPerBar, keyLabel, noteName, formatGrid, parsePc, kitNotes, NOTES_HINT, hasTempoMap, beatToSec as songBeatToSec } from '../core/music.js';
 import { songEnd, summarize } from '../core/project.js';
 import { normParam, normPresets, presetOf, presetParams } from '../devices/registry.js';
 import { diffProjects, opsSummary, targetsOf, isArrangementOp, laneLine, laneParam, laneValue } from './diff.js';
@@ -315,7 +315,7 @@ Ids: tracks t_…, clips c_…, inserts fx_…, sections s_…. All times are in
       const pre = presetsInUse(app, t?.id || null);
       const held = heldNow(app);
       const link = fromLink(app), key = keyUnchosen(app);
-      return { ...(link ? { from_link: link } : {}), song: text, ...(key ? { key_note: key } : {}), ...(pre.length ? { presets: pre } : {}), ...(held.length ? { held: held.map(heldBrief), held_note: HELD_NOTE } : {}), selection: selectionInfo(app).scope, history: historyTail(app, 5), notes_format: 'pitch@start:dur[*vel]; start/dur in beats from the clip start' };
+      return { ...(link ? { from_link: link } : {}), song: text, ...(key ? { key_note: key } : {}), ...(pre.length ? { presets: pre } : {}), ...(held.length ? { held: held.map(heldBrief), held_note: HELD_NOTE } : {}), selection: selectionInfo(app).scope, history: historyTail(app, 5), notes_format: 'pitch@start:dur[*vel]; start/dur in beats from the clip start; pitch@start names a note in notes.set and notes.remove' };
     },
   },
   {
@@ -1261,7 +1261,31 @@ function namedOps(ops) {
   };
   return Array.isArray(ops) ? ops.map(one) : one(ops);
 }
-export function agentOps(ops) {
+// A note named the way get_project reads it, "C4@2.5" (its length and velocity may follow), as its id: a reading gives
+// notes as text, with no ids in it, so without this an agent could only write the whole clip again to change one note.
+// -> err | null (the ops are the caller's own copy)
+function noteIds(app, ops) {
+  for (let i = 0; i < ops.length; i++) {
+    const o = ops[i];
+    if (o.type !== 'notes.set' && o.type !== 'notes.remove') continue;
+    const c = findTrack(app, o.track)?.clips.find((x) => x.id === o.clip);
+    if (!c || c.kind !== 'notes') continue;   // (made earlier in this call, or not there: the store says so)
+    const used = new Set();
+    const idOf = (ref) => {
+      if (typeof ref !== 'string' || !ref.includes('@') || c.notes.some((n) => n.id === ref)) return ref;
+      let at; try { [at] = parseNotes(ref.includes(':') ? ref : `${ref.split('*')[0]}:1`); } catch { return ref; }
+      const n = at && c.notes.find((x) => x.p === at.p && Math.abs(x.t - at.t) < 0.002 && !used.has(x.id));
+      if (n) used.add(n.id);
+      return n ? n.id : ref;
+    };
+    if (o.type === 'notes.remove' && Array.isArray(o.ids)) o.ids = o.ids.map(idOf);
+    if (o.type === 'notes.set' && Array.isArray(o.notes)) o.notes = o.notes.map((n) => (isObj(n) ? { ...n, id: idOf(n.id) } : n));
+    const lost = (o.type === 'notes.remove' ? o.ids : (o.notes || []).map((n) => n?.id) || []).filter((x) => typeof x === 'string' && x.includes('@'));
+    if (lost?.length) return err(`op ${i + 1} (${o.type}): no note ${lost.slice(0, 4).join(', ')} in clip ${c.id}`, `a note's start is in beats from its clip's start; this clip has ${formatNotes(c.notes).slice(0, 600)}`, { index: i, nothing_changed: true });
+  }
+  return null;
+}
+export function agentOps(ops, app = null) {
   ops = namedOps(ops);
   if (!Array.isArray(ops)) {
     if (ops && typeof ops === 'object' && ops.type) ops = [ops];
@@ -1273,7 +1297,9 @@ export function agentOps(ops) {
     const why = AGENT_REFUSED_OPS[ops[i].type];
     if (why) return err(`op ${i + 1} (${ops[i].type}) can't be sent by an agent`, why, { index: i });
   }
-  return { ops: stripInternal(JSON.parse(JSON.stringify(ops))) };
+  ops = stripInternal(JSON.parse(JSON.stringify(ops)));
+  const lost = app && noteIds(app, ops);
+  return lost || { ops };
 }
 // The params an agent's ops give a device are checked against it before anything is dispatched (docs/AGENTS.md, "Param
 // values"). A key the device doesn't have is stored and plays nothing (paramValues reads only the device's keys), and a
@@ -1434,7 +1460,7 @@ function autoRefs(ops) {
   });
 }
 function applyOps(app, by, ops, label, reason) {
-  const clean = agentOps(ops);
+  const clean = agentOps(ops, app);
   if (clean.error) return clean;
   const pre = expandPresets(app, clean.ops);
   if (pre.error) return pre;
@@ -2740,7 +2766,7 @@ async function proposeVariations(app, by, input, ctx, extra = null) {
     let ops = parseMaybeJSON(v.ops);
     if (!v.label) return err(`variation ${i + 1} has no label`, 'label = what differs, ≤ 6 words');
     if (!Array.isArray(ops) || !ops.length) return err(`variation ${i + 1} ("${v.label}") has no ops`);
-    const clean = agentOps(ops);
+    const clean = agentOps(ops, app);
     if (clean.error) return { ...clean, error: `variation ${i + 1} ("${v.label}"): ${clean.error}`, index: i, nothing_shown: true };
     const pre = expandPresets(app, clean.ops);
     if (pre.error) return { ...pre, error: `variation ${i + 1} ("${v.label}"): ${pre.error}`, index: i, nothing_shown: true };

@@ -27,7 +27,7 @@ export const OPS_CHEATSHEET = `Ops (apply_ops takes a list; all-or-nothing; one 
 - Param values are in each param's own units and range (list_devices with detail "params", or get_device): a value outside the range is refused with the range, and nothing changes. A switch takes its number or its name. preset: "<name>" (get_device lists them) sets that preset's whole sound; params given with it go on top.
 - { type: 'clip.add', track, ref?, clip: { start (beats), length (beats), name?, notes?: "text" | [{p,t,d,v}], grid?: {...} } }
 - { type: 'clip.set', track, clip, patch: { start?, length?, name?, mute? } }   clip.remove { track, clip }   clip.move { track, clip, toTrack?, start? }
-- { type: 'notes.add', track, clip, notes: "text" }   notes.replace { track, clip, notes: "text" | grid }   notes.remove { track, clip, ids: ['n3'] }   notes.set { track, clip, notes: [{ id, p?, t?, d?, v? }] }
+- { type: 'notes.add', track, clip, notes: "text" }   notes.replace { track, clip, notes: "text" | grid }   notes.remove { track, clip, ids: ['n3'] }   notes.set { track, clip, notes: [{ id, p?, t?, d?, v? }] }   a note's id is its id or where it is, pitch@start as get_project reads it: notes.set { track, clip, notes: [{ id: 'C4@2.5', p: 'D4' }] } moves one note and leaves the rest as the human played them
 - { type: 'section.add', section: { name, start, length, key?: 'F# minor' } }   section.set { section, patch }   section.remove { section }   (key: the section's own key, where it differs from the song's)
 - { type: 'tempo.map', map: { anchors: [{ beat: 0, sec: 0 }, { beat, sec }, ...], clip?: '<audio clip id>' } | null }   the grid follows a recording: beats land at those seconds, straight between anchors (each segment 20..400 BPM, up to 4096 anchors, rising). null clears it (the song gets one tempo again). While a map is set, tempo is its nominal tempo and project.set tempo is refused. A flip's grid (get_guide "workflows" flip): change it only on the person's word, or offer readings as propose_variations
 - Structure (or the arrange_song tool, by bar): section.duplicate { section, to?, push? }   section.move { section, before } (before: a section id or name, or null for the end; the section and everything in its bars move, the bars between close up; refused inside a tempo map)   time.insert / time.remove { at, length } (beats, whole song)   clip.repeat { track, clip, times, mode?: 'copies'|'loop' }   clip.split { track, clip, at }   clip.trim { track, clip, start?, end?, snap?: 'bar'|'beat'|beats } (moves a clip's in- and out-points, snapped to the grid when snap is given; a take's tail, the ring an audio take keeps past its part's end, is trimmed by its end: "cut that ring back to the bar")
@@ -44,12 +44,12 @@ Example (a new track with a clip, one call):
 // names each op and its fields and leaves the rest (automation, drum grids, examples) to get_guide "ops" (FRESH-EYES-6:
 // it was the whole guide again, 7 KB of every agent's tool list). The in-app agent works from this too: its system
 // prompt carries only NOTES_BRIEF, and get_guide "ops" serves OPS_CHEATSHEET + NOTES_FORMAT to everyone.
-export const OPS_BRIEF = `Ops (every field, the notes and drum-grid formats, examples: get_guide "ops", read it first):
+export const OPS_BRIEF = `Ops (every field, formats, examples: get_guide "ops", read it first):
 project.set { patch: { title?, tempo?, meter?, key?, loop? } }
 track.add { ref?, track: { name, kind?, instrument?: { device, params?, preset? }, inserts?, gain?, pan? }, index? }  track.set { track, patch: { name?, color?, gain? (dB, -96..24), pan? (-1..1), mute?, solo? } }  track.remove, track.move { track, index }
 instrument.set { track, device?, params?, preset? }  insert.add { track, insert: { device, params?, preset?, on? }, index?, ref? }  insert.set { track, insert, patch: { on?, params?, preset?, key? } } insert.remove, insert.move
 clip.add { track, ref?, clip: { start, length, name?, notes?, grid? } }  clip.set, clip.remove, clip.move
-notes.add, notes.replace { track, clip, notes: "text" }  notes.remove { track, clip, ids }  notes.set { track, clip, notes: [{ id, p?, t?, d?, v? }] }
+notes.add, notes.replace { track, clip, notes: "text" }  notes.remove { track, clip, ids }  notes.set { track, clip, notes: [{ id, p?, t?, d?, v? }] } (id: "C4@2.5")
 section.add { section: { name, start, length } }  section.set, section.remove, section.duplicate  section.move { section, before }  time.insert, time.remove { at, length }  clip.repeat, .split, .trim  master.set { patch }
 auto.write { track, insert?, param, points: "beat:value ...", from?, to? }  auto.clear, auto.set
 sheet.set, sheet.section.*, sheet.line.*: lyrics  room.*: live room

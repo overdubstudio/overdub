@@ -4,6 +4,8 @@
 // that need no render are test/unit/agent-tools.test.js.
 //
 //   node tools/agent-node-test.js
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import http from 'node:http';
 import * as A from '../app/src/core/automation.js';
 import { demoProject } from '../app/src/core/demo.js';
@@ -26,6 +28,20 @@ const pts = (lane) => (lane?.points || []).map((x) => ({ t: x.t, v: x.v, by: x.b
 const at = (list, x) => list.filter((q) => Math.abs(q.t - x) < 1e-9);
 const fmt = (list) => list.map((x) => `${x.t}:${x.v}${x.by ? `/${x.by}` : ''}`).join(' ');
 const trendOf = (s) => (/, (rising|falling|steady|up and back|down and back|uneven)\.?(\s|$)/.exec(s) || [])[1];
+
+/* ------------------------------------------------------------------ no key in the page, no path of ours */
+{
+  const read = (f) => fs.readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8');
+  const src = read('src/agent/claude.js');
+  const csp = /Content-Security-Policy" content="([^"]*)"/.exec(read('index.html'))?.[1] || '';
+  t.ok(
+    csp &&
+      !/x-api-key|anthropic-dangerous-direct-browser-access|api\.anthropic\.com|setKey|hasKey/.test(src) &&
+      !/api\.anthropic\.com/.test(csp) &&
+      !/\/Users\/|\/home\//.test(read('src/agent/panel.js')),
+    'the page sends no key and calls no API directly (claude.js and the policy), and panel.js bakes in no home directory',
+  );
+}
 
 /* ------------------------------------------------------------------ the tools' answers: what an agent can act on */
 {
@@ -225,6 +241,8 @@ const trendOf = (s) => (/, (rising|falling|steady|up and back|down and back|unev
       /The keys now fade out/.test(fo.text),
     `"fade the keys out" fades over the part's last bars, down to −60 dB where it ends (clip ${clip.start}–${end}; lane ${fmt(fk)})`,
   );
+  const listed = (await app.run('get_project', {})).song.split('\n').filter((l) => /^\s+auto:/.test(l));
+  t.ok(listed.length === 1 && /-60/.test(listed[0]) && /by claude/.test(listed[0]), `get_project lists the lane under its track: ${listed.map((l) => l.trim()).join(' | ')}`);
   const steps0 = app.mine().length;
   const un = await app.ask('undo that');
   t.ok(
@@ -547,6 +565,36 @@ const trendOf = (s) => (/, (rising|falling|steady|up and back|down and back|unev
   const tl = await (await fetch(srv.url + '/bridge/tools')).json();
   t.ok(tl.source === 'catalog' && tl.tools.length >= 16, 'tools/list works with no tab open (the static catalog)');
   await srv.close();
+}
+
+/* ------------------------------------------------------------------ Claude Code's MCP server beside a studio that is slow to answer */
+{
+  // the studio's server is up but busy: past the first look's 1.5 s, mcp.js would start its own, find the port taken, and
+  // must then wait for the one that has it (it used to crash there, and Claude Code lost the studio)
+  let looks = 0;
+  const busy = http.createServer((q, s) => {
+    const send = () => s.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ tools: [{ name: 'from_the_busy_studio' }], source: 'page' }));
+    if (q.url.startsWith('/bridge/status') && !looks++) setTimeout(send, 1800);
+    else send();
+  });
+  await new Promise((r) => busy.listen(0, '127.0.0.1', r));
+  const mcp = spawn(process.execPath, [new URL('../server/mcp.js', import.meta.url).pathname], {
+    env: { ...process.env, OVERDUB_URL: `http://127.0.0.1:${busy.address().port}`, OVERDUB_NO_OPEN: '1' },
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  const answer = await new Promise((resolve) => {
+    let buf = '';
+    mcp.on('close', (code) => resolve(`exited with ${code}`));
+    mcp.stdout.on('data', (d) => {
+      buf += d;
+      if (buf.includes('\n')) resolve(JSON.parse(buf.split('\n')[0]).result?.tools?.map((x) => x.name).join());
+    });
+    mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })}\n`);
+  });
+  t.ok(looks >= 2 && answer.split(',')[0] === 'from_the_busy_studio', `the MCP server waits for a busy studio instead of starting a second one on its port (${looks} looks; ${answer})`);
+  mcp.kill();
+  busy.closeAllConnections();
+  busy.close();
 }
 
 t.done();

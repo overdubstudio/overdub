@@ -10,7 +10,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { demoProject } from '../app/src/core/demo.js';
 import * as Share from '../app/src/core/share.js';
 import { frames, oneStudio, pageErrors as realErrors, ready } from './one-studio.js';
 import { tally } from './pw.js';
@@ -292,6 +291,45 @@ delete process.env.OVERDUB_ANTHROPIC_KEY;   // (the first pages have no key on t
   const two = await page.evaluate(() => { const s = window.overdub.store; return { n: s.history.filter((x) => x.by === 'claude').length, gain: s.get().tracks[0].gain, last: s.history[s.history.length - 1].label }; });
   t.ok(one.n === redone.agent.split(' | ').length - 1 && one.gain === -3 && one.redo && /Undid/.test(undoToast) && /Redo/.test(undoToast) && two.n === one.n + 1 && two.gain === -3 && two.last === undoneLabel && !/nothing to redo/.test(await toasts()),
     `Undo on Claude's line keeps my later edit, and ⌘⇧Z redoes it ("${undoneLabel}": ${redone.agent.split(' | ').length} → ${one.n} → ${two.n} of Claude's changes; my −3 dB stays; toast "${undoToast.slice(0, 80)}")`);
+
+  // captures
+  await page.evaluate(() => { window.overdub.input.capture.add({ src: 'hum', kind: 'notes', label: 'Hummed', notes: [{ p: 69, t: 0, d: 0.5, v: 0.8 }, { p: 72, t: 0.5, d: 0.5, v: 0.8 }, { p: 76, t: 1, d: 1, v: 0.8 }], tempo: 92 }); });
+  r = await run(page, 'get_capture', {});
+  t.ok(r.count === 3 && /A4@0:0.5/.test(r.notes), 'get_capture reads the latest hum: ' + r.notes);
+
+  // the registry follows the song: a device undone or left behind with its song goes, and one that stood over a library id
+  // gives the library's back
+  const SILENT = '({ poly: 4, create() { return { voice() { let on = true; return { start() { on = true; }, release() { on = false; }, render() { return on; } }; } }; } })';
+  const reg = await page.evaluate(async (SILENT) => {
+    const { store, devices } = window.overdub;
+    const lib = devices.getDevice('claude.biscuit-tin');
+    const before = { source: lib.source, by: lib.by, params: lib.params.length, kernel: lib.kernel };
+    const r = store.dispatch({ type: 'device.define', device: { id: 'dogfood.tin', name: 'Tin', kind: 'instrument', params: [], kernel: SILENT, by: 'mcp:dogfood' } }, { by: 'mcp:dogfood', label: 'built Tin' });
+    const during = { ok: r.ok, source: devices.getDevice('dogfood.tin')?.source, by: devices.getDevice('dogfood.tin')?.by };
+    store.undo();
+    const gone = devices.getDevice('dogfood.tin');
+    devices.defineDevice({ id: 'claude.biscuit-tin', name: 'Biscuit Tin', kind: 'instrument', params: [], kernel: SILENT, by: 'mcp:dogfood', source: 'project' }, { replace: true });
+    const over = devices.getDevice('claude.biscuit-tin').source;
+    store.load(JSON.parse(JSON.stringify(store.get())));   // a sync: the song has no such device
+    const back = devices.getDevice('claude.biscuit-tin');
+    const after = { over, gone: gone === null, source: back.source, by: back.by, params: back.params.length, same: back.kernel === before.kernel };
+    // load a song whose devices shadow a library id and add a new one, then a song without them
+    const a = JSON.parse(JSON.stringify(store.get()));
+    a.devices['claude.choir-loft'] = { id: 'claude.choir-loft', name: 'Guest Loft', kind: 'effect', params: [], kernel: '({ create() { return { process() {} }; } })', by: 'guest', version: 1 };
+    a.devices['guest.thing'] = { id: 'guest.thing', name: 'Thing', kind: 'effect', params: [], kernel: '({ create() { return { process() {} }; } })', by: 'guest', version: 1 };
+    const libLoft = devices.getDevice('claude.choir-loft');
+    store.load(a);
+    // (their code isn't trusted here, so they open held: the person's Play them registers them, as below)
+    window.overdub.trust?.play?.();
+    const inA = { loft: devices.getDevice('claude.choir-loft')?.kind, thing: !!devices.getDevice('guest.thing') };
+    const b = JSON.parse(JSON.stringify(a)); delete b.devices['claude.choir-loft']; delete b.devices['guest.thing'];
+    store.load(b);
+    const loft = devices.getDevice('claude.choir-loft');
+    return { before, during, after, inA, libLoftKind: libLoft?.kind, loftB: loft && { source: loft.source, kind: loft.kind, same: loft.kernel === libLoft.kernel }, thingB: devices.getDevice('guest.thing') };
+  }, SILENT);
+  t.ok(reg.during.ok && reg.during.source === 'project' && reg.after.gone, `undo takes a project device out of the registry (during ${JSON.stringify(reg.during)})`);
+  t.ok(reg.after.over === 'project' && reg.after.source === 'library' && reg.after.by === 'claude' && reg.after.params === reg.before.params && reg.after.same, `a project def over a library id gives the library's back when the song doesn't have it: ${JSON.stringify(reg.after)}`);
+  t.ok(reg.inA.thing && reg.loftB && reg.loftB.source === 'library' && reg.loftB.kind === reg.libLoftKind && reg.loftB.same && reg.thingB === null, `loading another song drops the last one's devices and restores the library's (${JSON.stringify(reg.loftB)}, guest.thing ${reg.thingB === null ? 'gone' : 'still there'})`);
 
   // Claude Code's way in: the real bridge, the real MCP server over stdio
   await S.reset(page);

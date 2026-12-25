@@ -145,7 +145,7 @@ section) before what happens to be selected. Everything it does is real and undo
 <a href="#the-studio-layout">The studio layout</a>).</p>
 <h2 id="the-rules-of-the-room"><a class="h-link" href="#the-rules-of-the-room">The rules of the room</a></h2>
 <p>These are the studio's etiquette, the eight rules the in-app agent's system prompt carries and outside agents read
-with <code>get_guide &quot;etiquette&quot;</code>, word for word (<code>app/src/agent/prompt.js</code>, <code>ETIQUETTE</code>; <code>tools/agent-test.js</code> holds the
+with <code>get_guide &quot;etiquette&quot;</code>, word for word (<code>app/src/agent/prompt.js</code>, <code>ETIQUETTE</code>; <code>test/unit/agent-tools.test.js</code> holds the
 two together):</p>
 <ol>
 <li><strong>The human's material is the seed.</strong> Act on the current selection (<code>get_selection</code>). A track or parameter they
@@ -216,8 +216,8 @@ the fader's <em>&quot;gain is in dB, -96..24&quot;</em> always did. A switch tak
 <li><strong>A value the studio works out stays inside the range and says so.</strong> <code>adjust</code> turns a word into moves on the knobs
 there; a move that would go past a knob's end stops at it, and the result says <em>&quot;(the top of its range)&quot;</em>; a fader
 already at an end says nothing can move and changes nothing. The values <code>set_tone</code>, the presets (by name), jam
-tracks, Band and the groove tools bring are the studio's own, inside their ranges (<code>tools/agent-test.js</code> checks
-every rig and preset).</li>
+tracks, Band and the groove tools bring are the studio's own, inside their ranges (<code>test/unit/agent-tools.test.js</code>
+checks every rig and preset).</li>
 </ul>
 <p><code>preset: &quot;&lt;name&gt;&quot;</code> sets a named sound in one op: on <code>instrument.set</code>, on <code>track.add</code>'s instrument or one of its
 inserts, on <code>insert.add</code>'s insert, or in <code>insert.set</code>'s patch. It is the preset's whole params, with any <code>params</code> the
@@ -682,7 +682,7 @@ and browser, and which are deleted after 90 days. The code: <code>app/src/analyt
 <tr><td><code>app/src/agent/bridge.js</code> / <code>remote.js</code></td><td>the page side of the local MCP bridge (<code>app.bridge</code>) and of the claude.ai relay (<code>app.remote</code>)</td></tr>
 <tr><td><code>server/mcp.js</code> / <code>server/bridge.js</code></td><td>the MCP stdio server and the local bridge routes (<code>/bridge/*</code>)</td></tr>
 <tr><td><code>server/relay.js</code></td><td>the hosted relay for claude.ai (<a href="remote-mcp.html">REMOTE-MCP.md</a>)</td></tr>
-<tr><td><code>tools/agent-test.js</code> / <code>tools/mcp-e2e-test.js</code></td><td>the checks: every tool, the cards, the demo agent; MCP end to end the way Claude Code drives it</td></tr>
+<tr><td><code>tools/agent-node-test.js</code> / <code>tools/agent-test.js</code> / <code>tools/mcp-e2e-test.js</code></td><td>the checks: what the tools and the demo agent answer, in Node; the panels, the cards and held songs, in the studio; MCP end to end the way Claude Code drives it</td></tr>
 </tbody></table></div>
     </article>
     <nav class="pager" aria-label="Next and previous">

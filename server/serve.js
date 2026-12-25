@@ -155,8 +155,10 @@ export function startServer({
       res.end('server error');
     }
   });
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);   // (the port is taken: the caller's to say, not a crash)
     server.listen(port, host, () => {
+      server.off('error', reject);
       const { port: p } = server.address();
       if (!quiet) console.log(`overdub: http://localhost:${p}/  (studio: http://localhost:${p}/app/)`);
       resolve({ server, port: p, url: `http://localhost:${p}`, close: () => new Promise((r) => server.close(r)) });

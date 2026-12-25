@@ -1,6 +1,6 @@
 // Virtuosity Kit (core.drumkit), Rusty Brushes (core.brushkit) and kernel data (docs/DEVICES.md, "Kernel data").
 //
-//   node tools/drumkit-test.js
+//   node tools/lab/drumkit.js
 //
 // Always: the .odk container round-trips, so does its packed transfer (.odkz) and a wrong byte in it is caught, a
 // device's `data` field keeps only hashes, and a kit that isn't here plays nothing and says so (Node renderer and
@@ -18,31 +18,31 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tally, open } from './pw.js';
-import { encodeOdk, decodeOdk, normData } from '../app/src/kernel/odk.js';
-import { packOdk, unpackOdk, isPacked } from '../app/src/kernel/odkz.js';
+import { tally, open } from '../pw.js';
+import { encodeOdk, decodeOdk, normData } from '../../app/src/kernel/odk.js';
+import { packOdk, unpackOdk, isPacked } from '../../app/src/kernel/odkz.js';
 import zlib from 'node:zlib';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { dataPath } from '../app/src/engine/node/data.js';
-import { checkDeviceNode } from '../app/src/engine/node/check.js';
-import { sha256 } from '../app/src/engine/node/io.js';
-import { measure } from '../app/src/audio/measure.js';
-import { getDevice, defineDevice } from '../app/src/devices/registry.js';
-import '../app/src/devices/builtin/index.js';
-import { KIT_HASH, NOTE_MAP, PIECES } from '../app/src/devices/builtin/drumkit.js';
-import { RECIPE } from './kits/virtuosity.js';
-import { BRUSH_HASH, NOTE_MAP as BRUSH_MAP, PIECES as BRUSH_PIECES } from '../app/src/devices/builtin/brushkit.js';
-import { RECIPE as BRUSH_RECIPE } from './kits/big-rusty.js';
-import { HAND_HASH, NOTE_MAP as HAND_MAP, PIECES as HAND_PIECES } from '../app/src/devices/builtin/handkit.js';
-import { RECIPE as HAND_RECIPE } from './kits/vcsl-hand.js';
-import { createProject } from '../app/src/core/project.js';
-import { drumPhrase, PHRASE_BPM, DRUM_PHRASE_BEATS } from '../app/src/audio/testsignals.js';
-import { kernelCore, kernelCompiler } from '../app/src/kernel/worklet.js';
-import { kernelSpecs } from '../app/src/kernel/host.js';
-import { makeDsp } from '../app/src/kernel/dsp.js';
-import { paramValues } from '../app/src/devices/registry.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { dataPath } from '../../app/src/engine/node/data.js';
+import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { sha256 } from '../../app/src/engine/node/io.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { getDevice, defineDevice } from '../../app/src/devices/registry.js';
+import '../../app/src/devices/builtin/index.js';
+import { KIT_HASH, NOTE_MAP, PIECES } from '../../app/src/devices/builtin/drumkit.js';
+import { RECIPE } from '../kits/virtuosity.js';
+import { BRUSH_HASH, NOTE_MAP as BRUSH_MAP, PIECES as BRUSH_PIECES } from '../../app/src/devices/builtin/brushkit.js';
+import { RECIPE as BRUSH_RECIPE } from '../kits/big-rusty.js';
+import { HAND_HASH, NOTE_MAP as HAND_MAP, PIECES as HAND_PIECES } from '../../app/src/devices/builtin/handkit.js';
+import { RECIPE as HAND_RECIPE } from '../kits/vcsl-hand.js';
+import { createProject } from '../../app/src/core/project.js';
+import { drumPhrase, PHRASE_BPM, DRUM_PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
+import { kernelCore, kernelCompiler } from '../../app/src/kernel/worklet.js';
+import { kernelSpecs } from '../../app/src/kernel/host.js';
+import { makeDsp } from '../../app/src/kernel/dsp.js';
+import { paramValues } from '../../app/src/devices/registry.js';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HERE = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // tools/
 const t = tally('drumkit');
 const def = getDevice('core.drumkit');
 const HAVE = fs.existsSync(dataPath(KIT_HASH));

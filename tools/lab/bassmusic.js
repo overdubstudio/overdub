@@ -10,19 +10,19 @@
 // mono-ness (lowSideDb, lowCorrelation). Every number printed is the measured one.
 // In Chromium (QUIET, tools/pw.js): the browser's genre filter lists the bass-music sounds as rows, and one tried from
 // there is on the selected track with its preset; Find knows a preset by its tags.
-//   node tools/bassmusic-test.js
-import { tally, open } from './pw.js';
-import { renderInst, mono, talk, corrAbove, beating, subClean, fundamental } from './bass-metrics.js';
-import { measure, lowMono } from '../app/src/audio/measure.js';
-import { getDevice, listDevices, presetsTagged, PRESETS_MAX, PRESETS_MAX_BUILTIN, PRESET_TAGS, normPresets } from '../app/src/devices/registry.js';
-import { BASS_MUSIC_PARTS, DIST_MODES, DESTS } from '../app/src/devices/builtin/wavetable.js';
-import { createStore } from '../app/src/core/store.js';
-import { createProject } from '../app/src/core/project.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { presetParams } from '../app/src/devices/registry.js';
-import { TARGETS, checkTargets, targetWords } from '../app/src/audio/targets.js';
-import { genresGuide } from '../app/src/agent/genres.js';
-import '../app/src/devices/builtin/index.js';
+//   node tools/lab/bassmusic.js
+import { tally, open } from '../pw.js';
+import { renderInst, mono, talk, corrAbove, beating, subClean, fundamental } from '../bass-metrics.js';
+import { measure, lowMono } from '../../app/src/audio/measure.js';
+import { getDevice, listDevices, presetsTagged, PRESETS_MAX, PRESETS_MAX_BUILTIN, PRESET_TAGS, normPresets } from '../../app/src/devices/registry.js';
+import { BASS_MUSIC_PARTS, DIST_MODES, DESTS } from '../../app/src/devices/builtin/wavetable.js';
+import { createStore } from '../../app/src/core/store.js';
+import { createProject } from '../../app/src/core/project.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { presetParams } from '../../app/src/devices/registry.js';
+import { TARGETS, checkTargets, targetWords } from '../../app/src/audio/targets.js';
+import { genresGuide } from '../../app/src/agent/genres.js';
+import '../../app/src/devices/builtin/index.js';
 
 const T = tally('bassmusic');
 const ok = T.ok;

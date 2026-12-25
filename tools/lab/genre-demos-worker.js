@@ -4,9 +4,9 @@
 //   job:    { n, project, opts, keep }
 //   result: { sha256, sr, length, warnings, channels? }
 import { parentPort } from 'node:worker_threads';
-import '../app/src/devices/builtin/index.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { sha256 } from '../app/src/engine/node/io.js';
+import '../../app/src/devices/builtin/index.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { sha256 } from '../../app/src/engine/node/io.js';
 
 parentPort.on('message', ({ n, project, opts, keep }) => {
   try {

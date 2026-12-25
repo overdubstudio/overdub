@@ -14,13 +14,13 @@
 //   bass      pick brighter than fingers, the bridge pickup brighter than the neck, the string stopping on release
 //
 // Then each passes checkDevice (kernel/check.js, full mode, run by checkDeviceNode in a child process) with no warnings.
-//   node tools/instruments-test.js            NODE_ONLY=1 skips the browser
-import { tally } from './pw.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { createProject } from '../app/src/core/project.js';
-import { measure } from '../app/src/audio/measure.js';
-import { phrase, bassPhrase, PHRASE_BEATS } from '../app/src/audio/testsignals.js';
-import { INSTRUMENTS } from '../app/src/devices/builtin/index.js';
+//   node tools/lab/instruments.js            NODE_ONLY=1 skips the browser
+import { tally } from '../pw.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { createProject } from '../../app/src/core/project.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { phrase, bassPhrase, PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
+import { INSTRUMENTS } from '../../app/src/devices/builtin/index.js';
 
 const t = tally('instruments');
 const SR = 48000, BPM = 120, BEAT = 60 / BPM;
@@ -237,9 +237,9 @@ if (defs['core.bassguitar']) {
 // (checkDeviceNode: the same check in a child process; tools/sounds-test.js runs each registered device at its defaults through checkDevice in Chromium's worklet, and only notes its warnings; presets and kits are not run there)
 {
   console.log('checkDevice in a child process (full mode)');
-  const { checkDeviceNode } = await import('../app/src/engine/node/check.js');
-  const { summarize } = await import('../app/src/kernel/check.js');
-  const { getDevice } = await import('../app/src/devices/registry.js');
+  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
+  const { summarize } = await import('../../app/src/kernel/check.js');
+  const { getDevice } = await import('../../app/src/devices/registry.js');
   for (const id of IDS) {
     const rep = await checkDeviceNode(getDevice(id));
     const r = { ok: rep.ok, errors: rep.errors, warnings: rep.warnings, sum: summarize(rep), voices: rep.voices, worst: rep.extremes && rep.extremes.worstPeak, failed: rep.extremes && rep.extremes.failed };
@@ -252,7 +252,7 @@ if (defs['core.bassguitar']) {
 // ------------------------------------------------------------------------------------------------ the studio boots with them, in Chromium
 if (!process.env.NODE_ONLY) {
   console.log('the studio boots with these instruments');
-  const { open } = await import('./pw.js');
+  const { open } = await import('../pw.js');
   const { page, errors, close } = await open('/app/');
   try {
     await page.waitForFunction(() => window.overdub && window.overdub.store, null, { timeout: 30000 });

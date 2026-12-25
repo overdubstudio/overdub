@@ -9,15 +9,15 @@
 // last 50 ms before the sound stops are 60 dB under its peak: nothing is cut off); a closed hat chokes an open one;
 // KICK NOTE moves the kick's tail and nothing else moves with it; the kit plays the drum phrase near -18 LUFS with true
 // peaks at or under -1 dBTP; renders repeat bit for bit. Every number printed is the measured one.
-//   node tools/clubkit-test.js
-import { tally } from './pw.js';
-import { renderInst, mono, hitStats, decayT60, fundamental, bandDb, centroidTrack } from './bass-metrics.js';
-import { measure } from '../app/src/audio/measure.js';
-import { drumPhrase, DRUM_PHRASE_BEATS } from '../app/src/audio/testsignals.js';
-import { sha256 } from '../app/src/engine/node/io.js';
-import { getDevice } from '../app/src/devices/registry.js';
-import { KITS, NOTES } from '../app/src/devices/builtin/clubkit.js';
-import '../app/src/devices/builtin/index.js';
+//   node tools/lab/clubkit.js
+import { tally } from '../pw.js';
+import { renderInst, mono, hitStats, decayT60, fundamental, bandDb, centroidTrack } from '../bass-metrics.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { drumPhrase, DRUM_PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
+import { sha256 } from '../../app/src/engine/node/io.js';
+import { getDevice } from '../../app/src/devices/registry.js';
+import { KITS, NOTES } from '../../app/src/devices/builtin/clubkit.js';
+import '../../app/src/devices/builtin/index.js';
 
 const T = tally('clubkit');
 const ok = T.ok;

@@ -1,6 +1,6 @@
 // Rusty Sticks (core.metalkit) and the options drumsampler.js grew for it.
 //
-//   node tools/metalkit-test.js
+//   node tools/lab/metalkit.js
 //
 // Always (no kit needed): drumSamplerKernel with none of the new options returns the very source it did before them
 // (Rusty Brushes' and Hand Crate's kernels hash as on main), and a kit that isn't here plays the trigger alone (a
@@ -17,25 +17,25 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tally, open } from './pw.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { dataPath } from '../app/src/engine/node/data.js';
-import { checkDeviceNode } from '../app/src/engine/node/check.js';
-import { sha256 } from '../app/src/engine/node/io.js';
-import { measure } from '../app/src/audio/measure.js';
-import { defineDevice } from '../app/src/devices/registry.js';
-import '../app/src/devices/builtin/index.js';
-import MK, { METALKIT_HASH, NOTE_MAP, PIECES, LEVEL_OF, } from '../app/src/devices/builtin/metalkit.js';
-import { drumSamplerKernel } from '../app/src/devices/builtin/drumsampler.js';
-import BRUSH from '../app/src/devices/builtin/brushkit.js';
-import HAND from '../app/src/devices/builtin/handkit.js';
-import { createProject } from '../app/src/core/project.js';
-import { drumPhrase, PHRASE_BPM, DRUM_PHRASE_BEATS } from '../app/src/audio/testsignals.js';
+import { tally, open } from '../pw.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { dataPath } from '../../app/src/engine/node/data.js';
+import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { sha256 } from '../../app/src/engine/node/io.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { defineDevice } from '../../app/src/devices/registry.js';
+import '../../app/src/devices/builtin/index.js';
+import MK, { METALKIT_HASH, NOTE_MAP, PIECES, LEVEL_OF, } from '../../app/src/devices/builtin/metalkit.js';
+import { drumSamplerKernel } from '../../app/src/devices/builtin/drumsampler.js';
+import BRUSH from '../../app/src/devices/builtin/brushkit.js';
+import HAND from '../../app/src/devices/builtin/handkit.js';
+import { createProject } from '../../app/src/core/project.js';
+import { drumPhrase, PHRASE_BPM, DRUM_PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HERE = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // tools/
 // the hashes are held as tools/golden.json holds its own: on the engine it was made on (another V8 rounds Math.exp and
 // Math.sin differently in the last bit), reported elsewhere
-const GOLDEN_MADE = JSON.parse(fs.readFileSync(new URL('./golden.json', import.meta.url), 'utf8')).made || {};
+const GOLDEN_MADE = JSON.parse(fs.readFileSync(new URL('../golden.json', import.meta.url), 'utf8')).made || {};
 const SAME_ENGINE = String(GOLDEN_MADE.node || '').split('.')[0] === process.versions.node.split('.')[0] && GOLDEN_MADE.arch === process.arch;
 const t = tally('metalkit');
 const SR = 48000;

@@ -1,6 +1,6 @@
 // Drum Riser (core.drumbus), the drum bus.
 //
-//   node tools/drumbus-test.js
+//   node tools/lab/drumbus.js
 //
 // The device check in Node; the latency it declares is where an impulse comes out, and the dry, wet, room and crush
 // paths all line up there (a click through it at any MIX is one click, not two); within 1 LU of bypass at its
@@ -11,22 +11,22 @@
 // integration adds (fx:core.drumbus) renders to the hash held here. The groove checks need Rusty Sticks' kit (node
 // tools/fetch-kits.js sticks); without it they are skipped.
 import fs from 'node:fs';
-import { tally, open } from './pw.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { checkDeviceNode } from '../app/src/engine/node/check.js';
-import { dataPath } from '../app/src/engine/node/data.js';
-import { sha256 } from '../app/src/engine/node/io.js';
-import { measure } from '../app/src/audio/measure.js';
-import { presetParams } from '../app/src/devices/registry.js';
-import '../app/src/devices/builtin/index.js';
-import BUS from '../app/src/devices/builtin/drumbus.js';
-import { METALKIT_HASH } from '../app/src/devices/builtin/metalkit.js';
-import { createProject } from '../app/src/core/project.js';
-import { diStrum } from '../app/src/audio/testsignals.js';
+import { tally, open } from '../pw.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { dataPath } from '../../app/src/engine/node/data.js';
+import { sha256 } from '../../app/src/engine/node/io.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { presetParams } from '../../app/src/devices/registry.js';
+import '../../app/src/devices/builtin/index.js';
+import BUS from '../../app/src/devices/builtin/drumbus.js';
+import { METALKIT_HASH } from '../../app/src/devices/builtin/metalkit.js';
+import { createProject } from '../../app/src/core/project.js';
+import { diStrum } from '../../app/src/audio/testsignals.js';
 
 // the hashes are held as tools/golden.json holds its own: on the engine it was made on (another V8 rounds Math.exp and
 // Math.sin differently in the last bit), reported elsewhere
-const GOLDEN_MADE = JSON.parse(fs.readFileSync(new URL('./golden.json', import.meta.url), 'utf8')).made || {};
+const GOLDEN_MADE = JSON.parse(fs.readFileSync(new URL('../golden.json', import.meta.url), 'utf8')).made || {};
 const SAME_ENGINE = String(GOLDEN_MADE.node || '').split('.')[0] === process.versions.node.split('.')[0] && GOLDEN_MADE.arch === process.arch;
 const t = tally('drumbus');
 const SR = 48000;

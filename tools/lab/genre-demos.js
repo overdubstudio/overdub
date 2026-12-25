@@ -9,20 +9,20 @@
 // Each demo is built only of ops through the store (lib.js built), renders the same twice, and is a song the store
 // takes back whole. The kits must be fetched (node tools/fetch-kits.js): a demo whose kernel data is missing is
 // skipped, and said so.
-//   node tools/genre-demos-test.js
+//   node tools/lab/genre-demos.js
 import fs from 'node:fs';
 import os from 'node:os';
 import { Worker } from 'node:worker_threads';
-import { tally } from './pw.js';
-import '../app/src/devices/builtin/index.js';
-import { getDevice } from '../app/src/devices/registry.js';
-import { MORE_DEMOS } from '../app/src/core/demos/index.js';
-import { demoById } from '../app/src/core/demo.js';
-import { validateProject } from '../app/src/core/project.js';
-import { dataPath } from '../app/src/engine/node/data.js';
-import { measure } from '../app/src/audio/measure.js';
-import { checkTargets, targetWords, TARGETS } from '../app/src/audio/targets.js';
-import { guitarBands } from './amp-scenes.js';
+import { tally } from '../pw.js';
+import '../../app/src/devices/builtin/index.js';
+import { getDevice } from '../../app/src/devices/registry.js';
+import { MORE_DEMOS } from '../../app/src/core/demos/index.js';
+import { demoById } from '../../app/src/core/demo.js';
+import { validateProject } from '../../app/src/core/project.js';
+import { dataPath } from '../../app/src/engine/node/data.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { checkTargets, targetWords, TARGETS } from '../../app/src/audio/targets.js';
+import { guitarBands } from '../amp-scenes.js';
 
 const T = tally('genre-demos');
 const ok = T.ok;
@@ -77,7 +77,7 @@ function guitarsSong(p, drop) {
 }
 const runs = new Map();
 for (const d of GENRE.map((d) => [d, demoById(d.id)]).sort((a, b) => b[1].loop.end * b[1].tracks.length - a[1].loop.end * a[1].tracks.length).map(([d]) => d)) {
-  const mod = await import(`../app/src/core/demos/${d.id}.js`);
+  const mod = await import(`../../app/src/core/demos/${d.id}.js`);
   const p = demoById(d.id);
   if (missingData(p).length) continue;
   const opts = { from: 0, to: p.loop.end, tail: 2 };
@@ -88,7 +88,7 @@ for (const d of GENRE.map((d) => [d, demoById(d.id)]).sort((a, b) => b[1].loop.e
 
 for (const d of GENRE) {
   console.log(`${d.title} (${d.genre}, ${d.targets})`);
-  const mod = await import(`../app/src/core/demos/${d.id}.js`);
+  const mod = await import(`../../app/src/core/demos/${d.id}.js`);
   const run = runs.get(d.id);
   const p = run ? run.p : demoById(d.id);
   const miss = missingData(p);

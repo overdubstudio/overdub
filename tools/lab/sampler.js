@@ -1,7 +1,7 @@
 // The sampled-instrument kernel (app/src/devices/builtin/sampler.js) and the melodic fields of a kit
 // (docs/DEVICES.md, "Melodic kits").
 //
-//   node tools/sampler-test.js
+//   node tools/lab/sampler.js
 //
 // On a kit made from sine waves, in Node, no kits fetched: the melodic fields round-trip, zones, velocity layers, round
 // robins, sustain loops, release samples, the voice cap, the pedal, a sample's cutoff, the interpolator and bit-exact
@@ -14,50 +14,50 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tally } from './pw.js';
-import { decodeOdk } from '../app/src/kernel/odk.js';
-import { kernelCore, kernelCompiler } from '../app/src/kernel/worklet.js';
-import { makeDsp } from '../app/src/kernel/dsp.js';
-import { normParam, paramValues } from '../app/src/devices/registry.js';
-import { sha256 } from '../app/src/engine/node/io.js';
+import { tally } from '../pw.js';
+import { decodeOdk } from '../../app/src/kernel/odk.js';
+import { kernelCore, kernelCompiler } from '../../app/src/kernel/worklet.js';
+import { makeDsp } from '../../app/src/kernel/dsp.js';
+import { normParam, paramValues } from '../../app/src/devices/registry.js';
+import { sha256 } from '../../app/src/engine/node/io.js';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { spawn, spawnSync } from 'node:child_process';
-import { open } from './pw.js';
-import { getDevice } from '../app/src/devices/registry.js';
-import '../app/src/devices/builtin/index.js';
-import { UPRIGHT_HASH } from '../app/src/devices/builtin/upright.js';
-import { RECIPE } from './kits/upright-kw.js';
-import { GRAND_HASH } from '../app/src/devices/builtin/grand.js';
-import { RECIPE as GRAND_RECIPE } from './kits/salamander.js';
-import { ENSEMBLE_HASH } from '../app/src/devices/builtin/ensemble.js';
-import { RECIPE as ENSEMBLE_RECIPE } from './kits/vsco-strings.js';
-import { VIBES_HASH } from '../app/src/devices/builtin/vibes.js';
-import { RECIPE as VIBES_RECIPE } from './kits/vcsl-vibes.js';
-import { EBASS_HASH } from '../app/src/devices/builtin/ebass.js';
-import { RECIPE as EBASS_RECIPE } from './kits/karoryfer-bass.js';
-import { EGUITAR_HASH } from '../app/src/devices/builtin/eguitar.js';
-import { RECIPE as EGUITAR_RECIPE } from './kits/karoryfer-guitar.js';
-import { BARISAX_HASH } from '../app/src/devices/builtin/barisax.js';
-import { RECIPE as BARISAX_RECIPE } from './kits/karoryfer-barisax.js';
-import { CELLO_HASH } from '../app/src/devices/builtin/cello.js';
-import { RECIPE as CELLO_RECIPE } from './kits/karoryfer-cello.js';
-import { FLUTE_HASH } from '../app/src/devices/builtin/flute.js';
-import { RECIPE as FLUTE_RECIPE } from './kits/vsco-flute.js';
-import { TRUMPET_HASH } from '../app/src/devices/builtin/trumpet.js';
-import { RECIPE as TRUMPET_RECIPE } from './kits/vsco-trumpet.js';
-import { dataPath } from '../app/src/engine/node/data.js';
-import { unpackOdk } from '../app/src/kernel/odkz.js';
-import { checkDeviceNode } from '../app/src/engine/node/check.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { measure } from '../app/src/audio/measure.js';
-import { createProject } from '../app/src/core/project.js';
-import { phrase as testPhrase, PHRASE_BPM, PHRASE_BEATS } from '../app/src/audio/testsignals.js';
-import { pitchAt } from './kits/qa.js';
+import { open } from '../pw.js';
+import { getDevice } from '../../app/src/devices/registry.js';
+import '../../app/src/devices/builtin/index.js';
+import { UPRIGHT_HASH } from '../../app/src/devices/builtin/upright.js';
+import { RECIPE } from '../kits/upright-kw.js';
+import { GRAND_HASH } from '../../app/src/devices/builtin/grand.js';
+import { RECIPE as GRAND_RECIPE } from '../kits/salamander.js';
+import { ENSEMBLE_HASH } from '../../app/src/devices/builtin/ensemble.js';
+import { RECIPE as ENSEMBLE_RECIPE } from '../kits/vsco-strings.js';
+import { VIBES_HASH } from '../../app/src/devices/builtin/vibes.js';
+import { RECIPE as VIBES_RECIPE } from '../kits/vcsl-vibes.js';
+import { EBASS_HASH } from '../../app/src/devices/builtin/ebass.js';
+import { RECIPE as EBASS_RECIPE } from '../kits/karoryfer-bass.js';
+import { EGUITAR_HASH } from '../../app/src/devices/builtin/eguitar.js';
+import { RECIPE as EGUITAR_RECIPE } from '../kits/karoryfer-guitar.js';
+import { BARISAX_HASH } from '../../app/src/devices/builtin/barisax.js';
+import { RECIPE as BARISAX_RECIPE } from '../kits/karoryfer-barisax.js';
+import { CELLO_HASH } from '../../app/src/devices/builtin/cello.js';
+import { RECIPE as CELLO_RECIPE } from '../kits/karoryfer-cello.js';
+import { FLUTE_HASH } from '../../app/src/devices/builtin/flute.js';
+import { RECIPE as FLUTE_RECIPE } from '../kits/vsco-flute.js';
+import { TRUMPET_HASH } from '../../app/src/devices/builtin/trumpet.js';
+import { RECIPE as TRUMPET_RECIPE } from '../kits/vsco-trumpet.js';
+import { dataPath } from '../../app/src/engine/node/data.js';
+import { unpackOdk } from '../../app/src/kernel/odkz.js';
+import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { createProject } from '../../app/src/core/project.js';
+import { phrase as testPhrase, PHRASE_BPM, PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
+import { pitchAt } from '../kits/qa.js';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HERE = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // tools/
 const t = tally('sampler');
-import { db, SR, play, on, off, rms } from '../test/unit/_sampler-kit.js';
+import { db, SR, play, on, off, rms } from '../../test/unit/_sampler-kit.js';
 
 // ------------------------------------------------------------------------------------------------ Parlour Upright
 const def = getDevice('core.upright');

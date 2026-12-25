@@ -27,32 +27,32 @@
 //                number the header's, following ROOM; with the bank missing it says "No rooms here". The face: wide,
 //                hammer, plate, its look. Screenshots: tools/.out/rooms-card*.png. ROOMS_BROWSER=0 skips it
 // The ranged zip and the device contract that needs no bank are test/unit/rooms.test.js.
-//   node tools/rooms-test.js
+//   node tools/lab/rooms.js
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { PerformanceObserver } from 'node:perf_hooks';
-import { tally, open } from './pw.js';
-import { dsin as convolveSin, fft } from '../app/src/kernel/convolve.js';
-import { dsin, dcos, dexp, SERIES } from '../app/src/devices/builtin/series.js';
-import { roomTail, roomSvfSet, roomPole, roomGlide, ROOM_TAIL } from '../app/src/devices/builtin/rooms-lib.js';
+import { tally, open } from '../pw.js';
+import { dsin as convolveSin, fft } from '../../app/src/kernel/convolve.js';
+import { dsin, dcos, dexp, SERIES } from '../../app/src/devices/builtin/series.js';
+import { roomTail, roomSvfSet, roomPole, roomGlide, ROOM_TAIL } from '../../app/src/devices/builtin/rooms-lib.js';
 import { fileURLToPath } from 'node:url';
-import rooms from '../app/src/devices/builtin/rooms.js';
-import verb from '../app/src/devices/builtin/verb.js';
-import { ROOMS, ROOMS_HASH, ROOMS_SAYS, ROOM_INFO, ROOMS_CREDIT } from '../app/src/devices/builtin/rooms-lib.js';
-import { cardLine, describe as describeRoom } from '../app/src/devices/builtin/rooms.js';
-import { dataFor, dataPath } from '../app/src/engine/node/data.js';
-import { encodeOdk } from '../app/src/kernel/odk.js';
-import { packOdk } from '../app/src/kernel/odkz.js';
-import { makeDsp } from '../app/src/kernel/dsp.js';
-import { kernelSpecs } from '../app/src/kernel/host.js';
-import { paramValues } from '../app/src/devices/registry.js';
-import { diStrum } from '../app/src/audio/testsignals.js';
-import { measure } from '../app/src/audio/measure.js';
-import { checkDeviceNode } from '../app/src/engine/node/check.js';
-import { summarize } from '../app/src/kernel/check.js';
-import { roomInfo, RECIPE, BITS, measureRoom } from './kits/air-rooms.js';
-import { run } from './amp-scenes.js';
+import rooms from '../../app/src/devices/builtin/rooms.js';
+import verb from '../../app/src/devices/builtin/verb.js';
+import { ROOMS, ROOMS_HASH, ROOMS_SAYS, ROOM_INFO, ROOMS_CREDIT } from '../../app/src/devices/builtin/rooms-lib.js';
+import { cardLine, describe as describeRoom } from '../../app/src/devices/builtin/rooms.js';
+import { dataFor, dataPath } from '../../app/src/engine/node/data.js';
+import { encodeOdk } from '../../app/src/kernel/odk.js';
+import { packOdk } from '../../app/src/kernel/odkz.js';
+import { makeDsp } from '../../app/src/kernel/dsp.js';
+import { kernelSpecs } from '../../app/src/kernel/host.js';
+import { paramValues } from '../../app/src/devices/registry.js';
+import { diStrum } from '../../app/src/audio/testsignals.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { summarize } from '../../app/src/kernel/check.js';
+import { roomInfo, RECIPE, BITS, measureRoom } from '../kits/air-rooms.js';
+import { run } from '../amp-scenes.js';
 
 const T = tally('rooms');
 const ok = T.ok;
@@ -195,7 +195,7 @@ const bank = dataFor(rooms.data).aachen;
 // (the recipe's cuts: the build refuses one that isn't txOf's, the first moment every octave 125 Hz-8 kHz is 40 dB down,
 // unless AJ chose it by ear: `heard`)
 const wantTx = Object.fromEntries(RECIPE.rooms.map((r) => [r.id, Math.round(r.tx * 1000)]));
-const QA = path.join(path.dirname(fileURLToPath(import.meta.url)), '.out', 'library', 'rooms', 'qa.json');
+const QA = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.out', 'library', 'rooms', 'qa.json');
 console.log('the bank');
 if (!bank) {
   ok(false, `the aachen bank (${ROOMS_HASH.slice(0, 19)}...) is here (node tools/fetch-kits.js --only air-rooms builds it)`);
@@ -239,7 +239,7 @@ if (!bank) {
     ok(qa.rows.every((r) => r.built > 0 && r.fit.D + 0 === bank.samples.find((s) => s.id === r.id).fit.D), `the tail has built up by tx: D puts its plateau there (built ${qa.rows.map((r) => r.built + ' ms').join(', ')} after its input)`);
     // docs/SOUNDS.md's QA line is what AJ makes the waiver call from (Q3): it names every room's decay-curve miss
     // (the deciding check, Q1) as qa.json has it
-    const line = (fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'SOUNDS.md'), 'utf8').match(/^\| QA \| `tools\/\.out\/library\/rooms\/qa\.json`.*$/m) || [''])[0];
+    const line = (fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../..', 'docs', 'SOUNDS.md'), 'utf8').match(/^\| QA \| `tools\/\.out\/library\/rooms\/qa\.json`.*$/m) || [''])[0];
     const edc = qa.rows.map((r) => [r.label, r.checks.find((c) => c.name === 'decay curves 250 Hz-4 kHz')]).filter(([, c]) => c && !c.pass);
     const unsaid = edc.filter(([, c]) => !line.includes(c.worst.toFixed(2)));
     ok(line && !unsaid.length, `docs/SOUNDS.md's QA line names each room's decay-curve miss (${edc.map(([l, c]) => `${l} ${c.worst.toFixed(2)} dB`).join(', ')})${unsaid.length ? `: it leaves out ${unsaid.map(([l]) => l).join(', ')}` : ''}`);
@@ -425,8 +425,8 @@ if (bank) {
 // golden scene with each and hold the card line to the render (same line exactly when the same sound)
 if (!bank) T.note("the card against the render: skipped (no aachen bank)");
 else {
-  const { scenes } = await import('./golden-scenes.js');
-  const { renderSong } = await import('../app/src/engine/node/render.js');
+  const { scenes } = await import('../golden-scenes.js');
+  const { renderSong } = await import('../../app/src/engine/node/render.js');
   const base = scenes().find((s) => s.name.startsWith('fx:core.rooms#'));
   const sum = (room) => {
     const project = JSON.parse(JSON.stringify(base.project));

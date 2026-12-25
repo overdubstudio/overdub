@@ -10,17 +10,17 @@
 // and the lane tabs work; the playhead dot moves while the song plays; an agent's change flashes and is said; the
 // keyboard moves, steps and deletes points; an agent sets a pump in one call; the phone sheet (44 px targets, 12 px
 // text, nothing sideways); no page errors.
-//   node tools/shaper-test.js      screenshots: tools/.out/shaper-*.png
+//   node tools/lab/shaper.js      screenshots: tools/.out/shaper-*.png
 import path from 'node:path';
-import { open, tally, OUTDIR } from './pw.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { sha256 } from '../app/src/engine/node/io.js';
-import { createProject, summarize } from '../app/src/core/project.js';
-import { measure } from '../app/src/audio/measure.js';
-import { program } from '../app/src/audio/testsignals.js';
-import { getDevice, presetParams } from '../app/src/devices/registry.js';
-import '../app/src/devices/builtin/index.js';
-import * as S from '../app/src/devices/builtin/shaper.js';
+import { open, tally, OUTDIR } from '../pw.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { sha256 } from '../../app/src/engine/node/io.js';
+import { createProject, summarize } from '../../app/src/core/project.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { program } from '../../app/src/audio/testsignals.js';
+import { getDevice, presetParams } from '../../app/src/devices/registry.js';
+import '../../app/src/devices/builtin/index.js';
+import * as S from '../../app/src/devices/builtin/shaper.js';
 
 const T = tally('shaper');
 const ok = T.ok;

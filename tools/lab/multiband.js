@@ -14,24 +14,24 @@
 // drag is one undo step signed you, the splits move their frequencies, the loudness out against in and the In and Out
 // meters while the song plays, each band's held or lifted readout, an agent's change flashes, the keys, the screen
 // reader's words, the phone sheet); adjust on it; no page errors.
-//   node tools/multiband-test.js        screenshots: tools/.out/multiband-*.png
+//   node tools/lab/multiband.js        screenshots: tools/.out/multiband-*.png
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { open, tally } from './pw.js';
-import { kernelCore, kernelCompiler } from '../app/src/kernel/worklet.js';
-import { kernelSpecs } from '../app/src/kernel/host.js';
-import { makeDsp } from '../app/src/kernel/dsp.js';
-import { getDevice, paramValues, presetParams } from '../app/src/devices/registry.js';
-import '../app/src/devices/builtin/index.js';
-import * as C from '../app/src/devices/builtin/multiband-curve.js';
-import { describe as describeMb } from '../app/src/devices/builtin/multiband.js';
-import { eqSections } from '../app/src/devices/builtin/eq8-curve.js';
-import { lufs, truePeak } from '../app/src/audio/measure.js';
-import * as TS from '../app/src/audio/testsignals.js';
-import { planMoves, isMultiband } from '../app/src/agent/lexicon.js';
-import { renderSong } from '../app/src/engine/node/render.js';
-import { createProject } from '../app/src/core/project.js';
-import * as GR from '../app/src/core/grooves.js';
+import { open, tally } from '../pw.js';
+import { kernelCore, kernelCompiler } from '../../app/src/kernel/worklet.js';
+import { kernelSpecs } from '../../app/src/kernel/host.js';
+import { makeDsp } from '../../app/src/kernel/dsp.js';
+import { getDevice, paramValues, presetParams } from '../../app/src/devices/registry.js';
+import '../../app/src/devices/builtin/index.js';
+import * as C from '../../app/src/devices/builtin/multiband-curve.js';
+import { describe as describeMb } from '../../app/src/devices/builtin/multiband.js';
+import { eqSections } from '../../app/src/devices/builtin/eq8-curve.js';
+import { lufs, truePeak } from '../../app/src/audio/measure.js';
+import * as TS from '../../app/src/audio/testsignals.js';
+import { planMoves, isMultiband } from '../../app/src/agent/lexicon.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { createProject } from '../../app/src/core/project.js';
+import * as GR from '../../app/src/core/grooves.js';
 
 // (in a measuring worker, below, this file says nothing: it only answers what it is asked)
 if (!isMainThread) console.log = () => {};

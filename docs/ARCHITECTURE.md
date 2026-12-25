@@ -52,7 +52,7 @@ overdub/
                          transforms.js (note transforms and infill), arrange.js (Build a band),
                          grooves.js + grooves/ (the groove library: a style file per family, feel and humanising,
                          tap-to-find, the song creator), share.js (share links, forks), live.js +
-                         live-audio.js + live-wire.js (two studios in one song, their recordings, and the sealed wire
+                         live-audio.js + live-play.js + live-wire.js (two studios in one song, their recordings, shared play, and the sealed wire
                          between them), dawproject.js (DAWproject export), demo.js + demos/ (the fifteen demo songs)                            [core]
                          jam.js (chords read from notes, jam tracks, tips, licks), fretboard.js (tunings, positions,
                          fingering in one hand position, tab text in and out), riff.js (the house riff writer),
@@ -2203,6 +2203,13 @@ local relay instead).
   clip someone else adds that names one from another of your songs gets nothing. A host stores what arrives; a guest
   holds it in memory (`assets.put(id, data, { session: true })`) until the song is kept (`assets.keep`) or left
   (`assets.forget`). When it's in, ui `'live:recording' { id }`, and a clip already playing comes in where it should be.
+- **Shared play** (`core/live-play.js`, `app.live.play`). A press starts at once where it was made, and goes out through
+  the host as "this beat is heard at this moment", on the host's clock; the others start where the song has got to
+  (`engine.play(null, { follow })`), each allowing for its own output and plugin delay (`engine.anchor`). A guest reads the
+  host's clock from its quickest question and answer in the last 90 seconds. Whoever pressed says where the song is every
+  5 seconds; a studio more than 40 ms off twice running finds its place again. Nothing here moves a studio that is
+  recording, counting in, humming or at practice speed, and what those do goes to nobody. Start markers stay each
+  person's own. Off is kept in `overdub:live-alone`.
 - **Files out** (`ui/export.js`, the Song menu, `app.exporter`): the mix (24-bit, 48 kHz WAV), the release
   (`exportRelease`: the mix rendered with a 6 s tail and trimmed by `releaseTrim` from the first sample over −90 dBFS
   to the last, plus 50 ms; muted tracks are out because a render plays nothing muted; `measure.js` `lufs` and

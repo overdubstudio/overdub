@@ -864,7 +864,12 @@ signed by whoever played it. Up to eight people fit in one session.
 - **Undo takes back your own changes**, never theirs. In **History** you can undo anyone's, one at a time.
 - While someone's in the song with you, a deletion or a rewrite Claude wants to make waits on a card for your **Keep**.
 - If two of you change the same thing at the same moment, the last one to reach the host stands, on every screen.
-- Each of you plays and stops on your own. Which tracks you've armed is yours too; mutes, solos and the loop are shared.
+- **Play and Stop are shared.** Whoever presses Play, everyone hears the same bar at the same moment; moving the playhead
+  while it plays moves it for everyone, and so does Stop. Press **Shared play** in the strip under the top bar to play on
+  your own, and again to join back in. While you record, your playback is yours alone.
+- That's for listening together. You can't play in time with each other's hands over it: what you play reaches them when
+  its clip does.
+- Which tracks you've armed and where your start marker sits are yours; mutes, solos and the loop are shared.
 - **Recordings follow their clips.** A take shows up at once and sounds as soon as its audio has crossed; the strip under
   the top bar says how far along it is. Keep your tab open until it's there. If you're a guest, **Keep a copy** keeps
   the recordings too.

@@ -437,6 +437,8 @@ export function createLive({ store, host, me, peer, pk = null, fromHost = () => 
       if (moved && Date.now() - moved > MOVE_MS) { moved = 0; for (const [p, x] of peers) if (!x.here) gone(p); }
       if (peers.size && !out.length && summed !== seq) { summed = seq; post({ t: 'sum', ep, seq, sum: songSum(store.live.settled(), me) }); }
     },
+    // the host's peer; and host: the person at a peer who has joined, or null
+    get hostPeer() { return hostPeer; }, whoIs: (p) => (p === peer ? me.id : peers.get(p)?.who.id || null),
     // host: still on their way to the new room after someone was taken out
     awaited: (p) => !!peers.get(p) && !peers.get(p).here,
     flush, gone, expel, stop,

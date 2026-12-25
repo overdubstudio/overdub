@@ -848,6 +848,25 @@ block(async (T) => {
   T.ok(samGot.db > -30 && Math.abs(samGot.db - annOwn.db) < 0.01 && annGot.db > -30, `a take sounds the same in both studios (${annOwn.db.toFixed(2)} and ${samGot.db.toFixed(2)} dBFS RMS)`);
   T.ok(annGot.kept && !samGot.kept, 'the host stores what a guest records; a guest only holds the host\'s, until they keep the song');
 
+  // Sam presses Play and Stop for both; with Shared play off, Ann's playhead is Ann's
+  const both = (on) => Promise.all([ann, sam].map((p) => p.waitForFunction((x) => window.overdub.engine.playing === x, on, { timeout: 10000 })));
+  await sam.evaluate(() => window.overdub.transport.playStop());
+  await both(true);
+  await ann.waitForTimeout(800);
+  const when = Date.now() + 100;
+  const places = await Promise.all([ann, sam].map((p) => p.evaluate((t) => { const e = window.overdub.engine; return e.beatToSec(e.beatAt(t - performance.timeOrigin)); }, when)));
+  await sam.evaluate(() => window.overdub.transport.playStop());
+  await both(false);
+  await ann.keyboard.press('Escape');   // (the sheet the link came from)
+  await ann.click('.lv-step');
+  await sam.evaluate(() => window.overdub.transport.playStop());
+  await sam.waitForFunction(() => window.overdub.engine.playing);
+  await ann.waitForTimeout(600);
+  const alone = await ann.evaluate(() => !window.overdub.engine.playing);
+  await sam.evaluate(() => window.overdub.transport.playStop());
+  await ann.click('.lv-step');
+  T.ok(Math.abs(places[0] - places[1]) < 0.06 && alone, `Sam's Play plays for both, ${Math.round(Math.abs(places[0] - places[1]) * 1000)} ms apart, and Sam's Stop stops both; with Shared play off Ann isn't moved (${alone})`);
+
   await ann.waitForTimeout(700);   // (the autosave: half a second)
   await ann.reload();
   await ready(ann);

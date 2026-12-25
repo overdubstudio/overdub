@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 169 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 170 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -113,7 +113,7 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          transforms.js (note transforms and infill), arrange.js (Build a band),
                          grooves.js + grooves/ (the groove library: a style file per family, feel and humanising,
                          tap-to-find, the song creator), share.js (share links, forks), live.js +
-                         live-audio.js + live-wire.js (two studios in one song, their recordings, and the sealed wire
+                         live-audio.js + live-play.js + live-wire.js (two studios in one song, their recordings, shared play, and the sealed wire
                          between them), dawproject.js (DAWproject export), demo.js + demos/ (the fifteen demo songs)                            [core]
                          jam.js (chords read from notes, jam tracks, tips, licks), fretboard.js (tunings, positions,
                          fingering in one hand position, tab text in and out), riff.js (the house riff writer),
@@ -2064,6 +2064,13 @@ never wait behind one. A studio hands out only a recording it put in the song it
 clip someone else adds that names one from another of your songs gets nothing. A host stores what arrives; a guest
 holds it in memory (<code>assets.put(id, data, { session: true })</code>) until the song is kept (<code>assets.keep</code>) or left
 (<code>assets.forget</code>). When it's in, ui <code>'live:recording' { id }</code>, and a clip already playing comes in where it should be.</li>
+<li><strong>Shared play</strong> (<code>core/live-play.js</code>, <code>app.live.play</code>). A press starts at once where it was made, and goes out through
+the host as &quot;this beat is heard at this moment&quot;, on the host's clock; the others start where the song has got to
+(<code>engine.play(null, { follow })</code>), each allowing for its own output and plugin delay (<code>engine.anchor</code>). A guest reads the
+host's clock from its quickest question and answer in the last 90 seconds. Whoever pressed says where the song is every
+5 seconds; a studio more than 40 ms off twice running finds its place again. Nothing here moves a studio that is
+recording, counting in, humming or at practice speed, and what those do goes to nobody. Start markers stay each
+person's own. Off is kept in <code>overdub:live-alone</code>.</li>
 <li><strong>Files out</strong> (<code>ui/export.js</code>, the Song menu, <code>app.exporter</code>): the mix (24-bit, 48 kHz WAV), the release
 (<code>exportRelease</code>: the mix rendered with a 6 s tail and trimmed by <code>releaseTrim</code> from the first sample over −90 dBFS
 to the last, plus 50 ms; muted tracks are out because a render plays nothing muted; <code>measure.js</code> <code>lufs</code> and

@@ -42,12 +42,389 @@
        read starts here, beside the stylesheets. site-config.js's fetch takes this response: one request per load. -->
   <link rel="preload" href="./site-config.json" as="fetch" crossorigin>
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <!-- (tokens.css imports it: asked for here, it arrives beside them instead of after) -->
+  <link rel="preload" href="./style/fonts.css" as="style">
   <link rel="stylesheet" href="./style/tokens.css">
   <link rel="stylesheet" href="./style/app.css">
   <script type="module" src="./src/main.js"></script>
+  <!-- preload: node tools/preload.js writes these -->
+  <link rel="modulepreload" href="./src/core/store.js">
+  <link rel="modulepreload" href="./src/core/project.js">
+  <link rel="modulepreload" href="./src/core/music.js">
+  <link rel="modulepreload" href="./src/core/demo.js">
+  <link rel="modulepreload" href="./src/devices/registry.js">
+  <link rel="modulepreload" href="./src/devices/trust.js">
+  <link rel="modulepreload" href="./src/ui/shell.js">
+  <link rel="modulepreload" href="./src/ui/workspace-view.js">
+  <link rel="modulepreload" href="./src/ui/workspace.js">
+  <link rel="modulepreload" href="./src/ui/liveroom/door-decide.js">
+  <link rel="modulepreload" href="./src/ui/liveroom/prefs.js">
+  <link rel="modulepreload" href="./src/site-config.js">
+  <link rel="modulepreload" href="./src/core/ops.js">
+  <link rel="modulepreload" href="./src/core/automation.js">
+  <link rel="modulepreload" href="./src/core/fretboard.js">
+  <link rel="modulepreload" href="./src/core/liveroom/model.js">
+  <link rel="modulepreload" href="./src/kernel/expr.js">
+  <link rel="modulepreload" href="./src/devices/showcase.js">
+  <link rel="modulepreload" href="./src/core/demos/index.js">
+  <link rel="modulepreload" href="./src/kernel/odk.js">
+  <link rel="modulepreload" href="./src/ui/dom.js">
+  <link rel="modulepreload" href="./src/ui/kitload.js">
+  <link rel="modulepreload" href="./src/core/arrangement.js">
+  <link rel="modulepreload" href="./src/core/liveroom/room-ops.js">
+  <link rel="modulepreload" href="./src/core/liveroom/sheet-ops.js">
+  <link rel="modulepreload" href="./src/core/demos/dust-jacket.js">
+  <link rel="modulepreload" href="./src/core/demos/halation.js">
+  <link rel="modulepreload" href="./src/core/demos/lido.js">
+  <link rel="modulepreload" href="./src/core/demos/sodium.js">
+  <link rel="modulepreload" href="./src/core/demos/red-eye.js">
+  <link rel="modulepreload" href="./src/core/demos/late-checkout.js">
+  <link rel="modulepreload" href="./src/core/demos/wake-up-call.js">
+  <link rel="modulepreload" href="./src/core/demos/lobby-bar.js">
+  <link rel="modulepreload" href="./src/core/demos/room-service.js">
+  <link rel="modulepreload" href="./src/core/demos/turndown.js">
+  <link rel="modulepreload" href="./src/core/demos/ice-machine.js">
+  <link rel="modulepreload" href="./src/core/demos/vacancy.js">
+  <link rel="modulepreload" href="./src/core/demos/service-lift.js">
+  <link rel="modulepreload" href="./src/core/demos/boiler-room.js">
+  <link rel="modulepreload" href="./src/kernel/data.js">
+  <link rel="modulepreload" href="./src/core/demos/lib.js">
+  <link rel="modulepreload" href="./src/kernel/odkz.js">
+  <link rel="modulepreload" href="./src/devices/builtin/index.js">
+  <link rel="modulepreload" href="./src/devices/builtin/poly.js">
+  <link rel="modulepreload" href="./src/devices/builtin/bass.js">
+  <link rel="modulepreload" href="./src/devices/builtin/keys.js">
+  <link rel="modulepreload" href="./src/devices/builtin/pluck.js">
+  <link rel="modulepreload" href="./src/devices/builtin/drums.js">
+  <link rel="modulepreload" href="./src/devices/builtin/pad.js">
+  <link rel="modulepreload" href="./src/devices/builtin/piano.js">
+  <link rel="modulepreload" href="./src/devices/builtin/organ.js">
+  <link rel="modulepreload" href="./src/devices/builtin/strings.js">
+  <link rel="modulepreload" href="./src/devices/builtin/bassguitar.js">
+  <link rel="modulepreload" href="./src/devices/builtin/guitar.js">
+  <link rel="modulepreload" href="./src/devices/builtin/ep.js">
+  <link rel="modulepreload" href="./src/devices/builtin/mallets.js">
+  <link rel="modulepreload" href="./src/devices/builtin/poly2.js">
+  <link rel="modulepreload" href="./src/devices/builtin/brass.js">
+  <link rel="modulepreload" href="./src/devices/builtin/choir.js">
+  <link rel="modulepreload" href="./src/devices/builtin/drumroom.js">
+  <link rel="modulepreload" href="./src/devices/builtin/wavetable.js">
+  <link rel="modulepreload" href="./src/devices/builtin/clubkit.js">
+  <link rel="modulepreload" href="./src/devices/builtin/drumkit.js">
+  <link rel="modulepreload" href="./src/devices/builtin/upright.js">
+  <link rel="modulepreload" href="./src/devices/builtin/brushkit.js">
+  <link rel="modulepreload" href="./src/devices/builtin/handkit.js">
+  <link rel="modulepreload" href="./src/devices/builtin/grand.js">
+  <link rel="modulepreload" href="./src/devices/builtin/ensemble.js">
+  <link rel="modulepreload" href="./src/devices/builtin/vibes.js">
+  <link rel="modulepreload" href="./src/devices/builtin/ebass.js">
+  <link rel="modulepreload" href="./src/devices/builtin/eguitar.js">
+  <link rel="modulepreload" href="./src/devices/builtin/barisax.js">
+  <link rel="modulepreload" href="./src/devices/builtin/cello.js">
+  <link rel="modulepreload" href="./src/devices/builtin/flute.js">
+  <link rel="modulepreload" href="./src/devices/builtin/trumpet.js">
+  <link rel="modulepreload" href="./src/devices/builtin/eq.js">
+  <link rel="modulepreload" href="./src/devices/builtin/comp.js">
+  <link rel="modulepreload" href="./src/devices/builtin/verb.js">
+  <link rel="modulepreload" href="./src/devices/builtin/delay.js">
+  <link rel="modulepreload" href="./src/devices/builtin/chorus.js">
+  <link rel="modulepreload" href="./src/devices/builtin/filter.js">
+  <link rel="modulepreload" href="./src/devices/builtin/drive.js">
+  <link rel="modulepreload" href="./src/devices/builtin/crush.js">
+  <link rel="modulepreload" href="./src/devices/builtin/width.js">
+  <link rel="modulepreload" href="./src/devices/builtin/limiter.js">
+  <link rel="modulepreload" href="./src/devices/builtin/eq8.js">
+  <link rel="modulepreload" href="./src/devices/builtin/shaper.js">
+  <link rel="modulepreload" href="./src/devices/builtin/multiband.js">
+  <link rel="modulepreload" href="./src/devices/builtin/ducker.js">
+  <link rel="modulepreload" href="./src/devices/builtin/clipper.js">
+  <link rel="modulepreload" href="./src/devices/builtin/metalkit.js">
+  <link rel="modulepreload" href="./src/devices/builtin/drumbus.js">
+  <link rel="modulepreload" href="./src/devices/builtin/stack.js">
+  <link rel="modulepreload" href="./src/devices/builtin/cab.js">
+  <link rel="modulepreload" href="./src/devices/builtin/bassrig.js">
+  <link rel="modulepreload" href="./src/devices/builtin/rooms.js">
+  <link rel="modulepreload" href="./src/devices/builtin/lib.js">
+  <link rel="modulepreload" href="./src/devices/builtin/metal.js">
+  <link rel="modulepreload" href="./src/devices/builtin/tables.js">
+  <link rel="modulepreload" href="./src/devices/builtin/wavetables.js">
+  <link rel="modulepreload" href="./src/devices/builtin/akwf.js">
+  <link rel="modulepreload" href="./src/devices/builtin/multiband-curve.js">
+  <link rel="modulepreload" href="./src/devices/builtin/sampler.js">
+  <link rel="modulepreload" href="./src/devices/builtin/drumsampler.js">
+  <link rel="modulepreload" href="./src/devices/builtin/eq8-curve.js">
+  <link rel="modulepreload" href="./src/devices/builtin/kitroom.js">
+  <link rel="modulepreload" href="./src/devices/builtin/amp-lib.js">
+  <link rel="modulepreload" href="./src/devices/builtin/rooms-lib.js">
+  <link rel="modulepreload" href="./src/devices/builtin/series.js">
+  <link rel="modulepreload" href="./src/devices/guitar/index.js">
+  <link rel="modulepreload" href="./src/devices/guitar/pedals.js">
+  <link rel="modulepreload" href="./src/devices/guitar/amps.js">
+  <link rel="modulepreload" href="./src/devices/guitar/rigs.js">
+  <link rel="modulepreload" href="./src/devices/guitar/gear/index.js">
+  <link rel="modulepreload" href="./src/devices/builtin/amp-voiced.js">
+  <link rel="modulepreload" href="./src/devices/guitar/voicings.js">
+  <link rel="modulepreload" href="./src/devices/guitar/gear/code.js">
+  <link rel="modulepreload" href="./src/devices/graph.js">
+  <link rel="modulepreload" href="./src/devices/kit.js">
+  <link rel="modulepreload" href="./src/devices/lifecycle.js">
+  <link rel="modulepreload" href="./src/devices/library/index.js">
+  <link rel="modulepreload" href="./src/devices/library/choir-loft.js">
+  <link rel="modulepreload" href="./src/devices/library/biscuit-tin.js">
+  <link rel="modulepreload" href="./src/devices/library/dust-sheet.js">
+  <link rel="modulepreload" href="./src/devices/library/sub-basement.js">
+  <link rel="modulepreload" href="./src/devices/library/charity-shop.js">
+  <link rel="modulepreload" href="./src/devices/library/skylight.js">
+  <link rel="modulepreload" href="./src/devices/library/chopping-block.js">
+  <link rel="modulepreload" href="./src/devices/library/power-cut.js">
+  <link rel="modulepreload" href="./src/devices/library/say-ahh.js">
+  <link rel="modulepreload" href="./src/devices/library/leading-edge.js">
+  <link rel="modulepreload" href="./src/engine/engine.js">
+  <link rel="modulepreload" href="./src/engine/strip.js">
+  <link rel="modulepreload" href="./src/engine/clock.js">
+  <link rel="modulepreload" href="./src/engine/schedule.js">
+  <link rel="modulepreload" href="./src/engine/render.js">
+  <link rel="modulepreload" href="./src/engine/assets.js">
+  <link rel="modulepreload" href="./src/engine/util.js">
+  <link rel="modulepreload" href="./src/engine/click.js">
+  <link rel="modulepreload" href="./src/engine/fallback.js">
+  <link rel="modulepreload" href="./src/input/livepath.js">
+  <link rel="modulepreload" href="./src/ui/transport.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/arrange-kit.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/sounds.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/arranger.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/start.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/rack.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/lanes.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/tap.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/rounds.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/timing.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/beatwindow.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/start-hum.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/start.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/recorder.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/qwerty.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/sketch.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/grooves-tool.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/stacks.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/pitch.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/hum.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/capture.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/autorec.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/spiral.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/index.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/tools.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/extra-schemas.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/diff.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/audioin.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/midi.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/tape.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/lexicon.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/lexicon-personal.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/prompt.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/transforms.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/keep.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/arrange.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/jam.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/riff.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/index.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/latency.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/tape-core.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/onsets.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/rock.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/pop.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/indie.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/punk.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/metal.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/funk.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/motown.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/disco.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/gospel.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/neosoul.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/boombap.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/lofi.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/trap.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/house.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/dnb.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/dubstep.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/jazz.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/shuffle.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/country.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/reggae.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/bossa.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/samba.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/afrobeat.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/extreme.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/grooves/modernmetal.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/pianoroll.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/tabstaff.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/drumgrid.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/mixer.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/touch.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/browser.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/inspector.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/export.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/share.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/dawproject.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/provenance.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/measure.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/transforms-tool.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/arrange-tool.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/arrangement-tool.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/importers.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/flip.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/reference.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/plugin.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/faces.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/plugin-kit.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/editors/generic.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/devices/guitar/gear/looks.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/sounds.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/grooves.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/jam.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/tabs.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/playalong.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/tabs-tool.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/community.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/devices/community.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/devices-io.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/community-tool.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/sounds-tool.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/panel.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/presence.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/claude.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/mock.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/bridge.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/cloud-panel.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/cloud.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/cloud-kind.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/history.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/remote.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/account.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/songs.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/agent/cloud-songs.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/account.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/share.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/onboard.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/coach-strip.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/flip.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/preview.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/analytics.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/index.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/screens.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/style.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/talkback.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/deck.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/pixels/index.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/session.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/view.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/lines/soundcheck.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/lines/double.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/lines/stage.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/lines/glass.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/lines/kitchen.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/lines/door.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/lines/shelf.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/door.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/stage.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/kitchen.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/shelf.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/send.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/index.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/pixels/scenes.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/pixels/cover.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/places.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/kitchen.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/plans.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/guitar/setup.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/kitchen-plans.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/band.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/soundcheck.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/setlist.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/menu.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/lamps.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/double.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/tight.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/read.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/paper.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/tape.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/sheet-text.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/shelf-db.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/label.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/state.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/camera.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/layout.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/keys.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/bind.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/guitar/rig.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/prefs.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/style.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/stage.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/shop.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/drummer.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/start.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/takes.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/tape.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/pixels/paint.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/pixels/gear.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/guitar/beats.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/analyze/index.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/analyze/chroma.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/analyze/resample.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/stacks.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/level.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/room-pixels.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/room-rig.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/room-style.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/rack-db.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/shop-style.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/shop-pixels.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/shop-cab.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/shop-say.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/shop-data.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/guitar/beats-grid.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/drummer-style.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/lines/drummer.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/drummer-jam.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/drummer-kit.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/drummer-book.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/gauges/level.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/gauges/timing.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/tuner.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/start-plan.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/start-tuner.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/start-style.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/takes-style.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/takes-lines.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/parts-plans.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/parts-line.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/takes-rec.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/takes-review.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/riffs-db.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/tape-style.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/tape-hear.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/tape-sheet.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/tape-tray.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/tape-library.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/talk-room.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/analyze/onset.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/analyze/tempo.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/analyze/beats.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/analyze/downbeats.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/analyze/map.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/analyze/key.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/analyze/chords.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/audio/analyze/sections.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/core/liveroom/riffs.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/idb.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/input/calibrate.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/gauges/tuner.js" fetchpriority="low">
+  <link rel="modulepreload" href="./src/ui/liveroom/guitar/tape-lines.js" fetchpriority="low">
+  <!-- /preload -->
 </head>
 <body>
-  <div id="studio" aria-label="Overdub studio"></div>
+  <div id="studio" aria-label="Overdub studio"><p class="boot-note">Setting up the studio…</p></div>
   <noscript>Overdub needs JavaScript.</noscript>
 </body>
 </html>

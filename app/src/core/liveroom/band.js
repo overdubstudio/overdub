@@ -62,7 +62,7 @@ export const MUTE_V = 0.35;
 export const HOUSE_RULES = { kickMs: 15, bassLo: 23, bassHi: 47, eighthsOver: 150, quartersOver: 190 };
 // How hard the drummer plays (Simpler · Busier, Softer · Louder; §4.4): every hit over a ghost's (0.4) scaled, a ghost
 // left a ghost, held under the house rules' full (a fill's first hit at 1, the rest at 0.95). The house plays at TOUCH;
-// each step is about 2 LU on the drums alone, measured (tools/liveroom/checks-band.js): Louder is the house rules'
+// each step is about 2 LU on the drums alone, measured when it was set: Louder is the house rules'
 // own touch, Softer as far under, Busier and Simpler with the fills, the kicks and the ghost notes they add or take.
 export const TOUCH = { base: 0.72, loud: { '-1': 0.7, 1: 1.3 }, busy: { '-1': 0.88, 1: 1.25 } };
 function touch(drums, busy, loud) {

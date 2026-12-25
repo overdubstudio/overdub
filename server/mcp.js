@@ -65,7 +65,13 @@ async function ensureServer() {
       await serve.startServer({ port: Number(u.port) || 80, quiet: true });
       log(`started the studio server: ${BASE}/app/ (open it in a browser)`);
       return true;
-    } catch (e) { log('could not start the server:', e.message); return false; }
+    } catch (e) {
+      started = null;   // (the next call looks again)
+      // the port is taken: most likely by a studio too busy to answer in time, so give that one longer
+      if (e.code === 'EADDRINUSE') try { if ((await http('GET', '/bridge/status', null, 15000)).status === 200) return true; } catch { /* something else has it */ }
+      log('could not start the server:', e.message);
+      return false;
+    }
   })();
   return started;
 }

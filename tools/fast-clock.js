@@ -10,9 +10,12 @@
 //                     rendered. The engine's scheduler, the kernels and the taps can't tell.
 //   the page's clock  performance.now, Date, event timeStamps, setTimeout / setInterval, requestAnimationFrame (one
 //                     every 32 ms) and requestIdleCallback, all on the audio's time: they move together, a step at a time.
-//   the fake mic      getUserMedia still opens Chromium's fake device (its labels, settings and constraints), and the
-//                     sound comes from `fakeAudio`'s file, on the audio's time from when it opened; a stream made with
-//                     createMediaStreamDestination carries its node's sound, as it does live.
+//   the fake mic      getUserMedia still opens Chromium's fake device (its labels, settings and constraints), time
+//                     standing still while it does, and the sound comes from `fakeAudio`'s file, on the audio's time from when it opened; a stream made with
+//                     createMediaStreamDestination carries its node's sound, as it does live. A second input a check
+//                     makes (__vt.stream(buffer)) plays its buffer the same way.
+//   a film            a MediaRecorder is the real one (its sound here is silence), and slow to start on a busy machine:
+//                     time stands still from start() until it says it has, so a take's film begins where the take does.
 //
 // Time stands still unless something waits for it: a page.evaluate whose promise is pending, waitForTimeout,
 // waitForFunction, waitForSelector, or until(). So a key goes down at exactly the beat the test stopped at, however busy
@@ -88,6 +91,13 @@ function install({ rate, fakeUrl }) {
   window.OfflineAudioContext = OfflineAudioContext;
   const nodeOf = new WeakMap();             // a fake stream's track -> (ctx) => its sound
   let shadow = null;                        // a real context, never heard: only for the MediaStream objects it can make
+  // (fed, if with nothing: a destination nobody plays into sends no frames, and a MediaRecorder waits for them)
+  const silence = () => {
+    shadow ||= new RealAC();
+    const d = shadow.createMediaStreamDestination(), z = shadow.createConstantSource();
+    z.offset.value = 0; z.connect(d); z.start();
+    return d.stream;
+  };
   function AudioContext(o = {}) {
     const sr = o.sampleRate || rate, c = new RealOAC({ numberOfChannels: 2, length: SECONDS * sr, sampleRate: sr });
     const S = { c, sr, v0: v, frame: 0, state: 'suspended', begun: false, hear: new EventTarget() };
@@ -106,8 +116,7 @@ function install({ rate, fakeUrl }) {
     own('close', { value: async () => { say('closed'); ctxs.delete(S); } });
     own('getOutputTimestamp', { value: () => ({ contextTime: c.currentTime, performanceTime: v }) });
     own('createMediaStreamDestination', { value: () => {
-      shadow ||= new RealAC();
-      const g = c.createGain(), stream = shadow.createMediaStreamDestination().stream;
+      const g = c.createGain(), stream = silence();
       Object.defineProperty(g, 'stream', { value: stream });
       nodeOf.set(stream.getAudioTracks()[0], (into) => (into === c ? g : null));
       return g;
@@ -147,25 +156,35 @@ function install({ rate, fakeUrl }) {
   AudioContext.prototype = RealAC.prototype;
   window.AudioContext = AudioContext;
   /* ---- the fake mic */
+  // a track that plays a buffer round and round, from now
+  const plays = (track, x) => {
+    const opened = v;
+    nodeOf.set(track, (ctx) => {
+      const s = ctx.createBufferSource(), at = (v - opened) / 1000;
+      s.buffer = x; s.loop = true;
+      s.start(ctx.currentTime, at % x.duration);
+      const stop = track.stop.bind(track);
+      track.stop = () => { stop(); try { s.stop(); } catch { /* stopped */ } };
+      return s;
+    });
+  };
   if (fakeUrl && navigator.mediaDevices) {
     const md = navigator.mediaDevices, gum = md.getUserMedia.bind(md);
     const file = window.fetch(fakeUrl).then((r) => r.arrayBuffer());
+    // (time stands still while the device opens, up to 10 s of it: it opens as fast as the machine does, and a file that
+    // plays from then would come in late against a count-in on a busy one)
     md.getUserMedia = async (c) => {
-      const stream = await gum(c), track = stream.getAudioTracks()[0];
-      if (!track) return stream;
-      const x = await new RealOAC(1, 1, rate).decodeAudioData((await file).slice(0)), opened = v;
-      nodeOf.set(track, (ctx, S) => {
-        const s = ctx.createBufferSource(), at = (v - opened) / 1000;
-        s.buffer = x; s.loop = true;
-        s.start(ctx.currentTime, at % x.duration);
-        const stop = track.stop.bind(track);
-        track.stop = () => { stop(); try { s.stop(); } catch { /* stopped */ } };
-        void S;
-        return s;
-      });
-      return stream;
+      let held = true;
+      const on = () => { if (held) { held = false; still--; } };
+      still++; rSet(on, 10000);
+      try {
+        const stream = await gum(c), track = stream.getAudioTracks()[0];
+        // (a check's own second input has its sound already: vt.stream, liveroom/fake.js twoDevices)
+        if (!track || nodeOf.has(track)) return stream;
+        plays(track, await new RealOAC(1, 1, rate).decodeAudioData((await file).slice(0)));
+        return stream;
+      } finally { on(); }
     };
-    loads(md, 'getUserMedia');
   }
   /* ---- the pump */
   let holds = 1, pumping = false, nextFrame = 0;   // (running from the start: the studio boots)
@@ -191,11 +210,11 @@ function install({ rate, fakeUrl }) {
     if (loading || booting) { const left = STEP / 48 - (realNow() - r0); if (left > 1) await new Promise((r) => rSet(r, left)); }
   }
   const T = { echoMax: 0, audio: 0, timers: 0, frames: 0, steps: 0 };
-  let stepping = null;
+  let stepping = null, still = 0;           // (still: over 0, time stands however many wait for it)
   async function pump() {
     if (pumping) return;
     pumping = true;
-    try { while (holds > 0) { stepping = step(); await stepping; await turn(); } } finally { pumping = false; }
+    try { while (holds > 0) { while (still) await new Promise((r) => rSet(r, 2)); stepping = step(); await stepping; await turn(); } } finally { pumping = false; }
   }
   const boot = () => { if (booting) { booting = false; holds--; } };
   const vt = {
@@ -217,9 +236,26 @@ function install({ rate, fakeUrl }) {
       return x;
     },
     sleep(ms) { const end = v + ms - 0.001; return vt.until(() => v >= end, Infinity); },
+    // an input of a check's own: a MediaStream whose sound is buffer, round and round, in any context that opens it
+    stream(buffer) {
+      const stream = silence();
+      plays(stream.getAudioTracks()[0], buffer);
+      return stream;
+    },
     now: () => v, realNow, stats: () => ({ virtual: v - t0, real: realNow() - t0, holds, ...T }),
   };
   window.__vt = vt;
+  if (window.MediaRecorder) {
+    const start = MediaRecorder.prototype.start;
+    MediaRecorder.prototype.start = function (...a) {
+      let held = true;
+      const on = () => { if (held) { held = false; still--; } };
+      for (const k of ['start', 'stop', 'error']) this.addEventListener(k, on, { once: true });
+      still++;
+      rSet(on, 10000);
+      try { return start.apply(this, a); } catch (e) { on(); throw e; }
+    };
+  }
   pump();
 }
 /* c8 ignore stop */

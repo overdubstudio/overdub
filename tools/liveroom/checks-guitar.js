@@ -6,11 +6,11 @@
 //   LEVELS: the guitars' fader (setup.js GUITAR_DB) measured again: the metal DI fixtures through the club's stack and
 //     through the old Half Stack at its fader, rendered offline in muted Chromium (the stack's devices are graph devices),
 //     BS.1770
-//   muted Chromium: the door offers the metal club and the control room alone; the club opens on the screen 'guitar' by
-//     default; every stream mounts with its frozen API; the camera goes to each target and back (Esc), through the
-//     door to the shop and back (S); keys land where they should (1 stomps pedal 1 on both sides, one step by you; a
-//     typed letter in a field stays in the field; G is the tape machine, ⌘G the glass); no <select> and no range slider
-//     in the room; no console or page errors
+//   muted Chromium on the fast clock (the door is checks-door.js's): the club opens on the
+//     screen 'guitar' by default; every stream mounts with its frozen API; the camera goes to each target and back
+//     (Esc), through the door to the shop and back (S); keys land where they should (1 stomps pedal 1 on both sides,
+//     one step by you; a typed letter in a field stays in the field; G is the tape machine, ⌘G the glass); no <select>
+//     and no range slider in the room; no console or page errors
 import { openRoom, press, history } from './harness.js';
 import '../../app/src/devices/builtin/index.js';
 
@@ -34,7 +34,7 @@ export async function run(T, ctx) {
   if (!ctx.pages) return;
   const setup = await import(W + 'core/liveroom/guitar/setup.js');
   /* ---------------------------------------------------------------------------------------- muted Chromium */
-  const s = await openRoom('/app/?room', { name: 'guitar' });
+  const s = await openRoom('/app/?room', { name: 'guitar', clock: 'fast' });
   const { page, E, errors } = s;
   try {
     if (ctx.levels) {
@@ -74,17 +74,6 @@ export async function run(T, ctx) {
       T.ok(Math.abs(off) <= 0.5 && lv.every((r) => Math.abs(r.now - r.old) <= 2), `the guitars' fader is measured: the club's stack at ${setup.GUITAR_DB} dB reads as the old Half Stack at its fader, the DIs' mean within 0.5 LU (${f1(off)}), each within 2 (${lv.map((r) => `${r.n} ${f1(r.now)} against ${f1(r.old)}`).join(', ')} LUFS)`);
     }
 
-    // the door
-    const door = await E(async () => {
-      const o = window.overdub;
-      if (o.liveRoom.isOpen()) o.liveRoom.close();
-      o.liveRoom.open({ screen: 'door' });
-      await new Promise((r) => setTimeout(r, 200));
-      const cards = [...document.querySelectorAll('.lrd-card')].filter((c) => c.offsetParent).map((c) => c.dataset.place);
-      const links = [...document.querySelectorAll('.lrd-quiet button')].filter((b) => b.offsetParent).map((b) => b.className.replace(/.*lrd-(\w+)$/, '$1'));
-      return { cards, links };
-    });
-    T.ok(door.cards.join() === 'metal' && door.links.join() === 'nogtr', `the door offers the metal club and the control room alone (cards: ${door.cards.join(', ')}; links: ${door.links.join(', ')})`);
     await press(page, 'Digit1');
     await page.waitForFunction(() => window.overdub.ui.state.liveRoom.screen === 'guitar', null, { timeout: 15000 }).catch(() => {});
     const opened = await E(() => {
@@ -174,7 +163,6 @@ export async function run(T, ctx) {
 
     const form = await E(() => ({ sel: document.querySelectorAll('.gr select').length, range: document.querySelectorAll('.gr input[type=range]').length }));
     T.ok(!form.sel && !form.range, `no <select> and no range slider in the room (${form.sel}, ${form.range})`);
-    await s.shot?.('guitar-stage');
     T.ok(!errors.length, `no console or page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
   } finally {
     await s.close();

@@ -155,13 +155,14 @@ describe('the ring', () => {
     });
     obs.observe({ entryTypes: ['gc'] });
     let best = null;
-    for (let tries = 0; tries < 6 && best == null; tries++) {
+    for (let tries = 0; tries < 6; tries++) {
       const g0 = gcs,
         p0 = posts,
         h0 = v8.getHeapStatistics().used_heap_size;
       roll(22500); // a minute of audio at 48 kHz
       const h1 = v8.getHeapStatistics().used_heap_size;
-      if (gcs === g0 && h1 >= h0) best = { bytes: h1 - h0, posts: posts - p0 };
+      // (the least of them: a compile lands in one try, an allocation in the loop lands in all)
+      if (gcs === g0 && h1 >= h0 && !(best?.bytes <= h1 - h0)) best = { bytes: h1 - h0, posts: posts - p0 };
     }
     // and with the peaks held back (no posts): what a quantum itself allocates
     p.post = function () {

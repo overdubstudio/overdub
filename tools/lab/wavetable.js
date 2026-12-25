@@ -27,6 +27,7 @@
 // Then the device check (kernel/check.js, run by checkDeviceNode in a child process), full at the defaults and quick on
 // every preset. The face is in tools/wavetable-ui-test.js.
 //   node tools/lab/wavetable.js        CPU=0 skips the timing; GC=0 the allocation count
+// Judges: app/src/devices/builtin/{wavetable,wavetables,akwf,multiband-curve}.js
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -45,6 +46,7 @@ const HERE = path.dirname(path.dirname(fileURLToPath(import.meta.url))); // tool
 const t = tally('wavetable');
 import { TABLE_NAMES } from '../../app/src/devices/builtin/wavetables.js';
 import { ID, SR, BEAT, LT, def, mtof, dB, fmt, T, CLEAN, project, play, held } from '../../test/unit/_wavetable-kit.js';
+import { checkDeviceNode, songCost, msOf } from '../lab-cost.js';
 
 // (run as a child of the allocation check, with --trace-gc: the kernel through the worklet's own KernelCore, notes
 // held, 20,000 blocks after a warm-up; 'null' is a kernel that does nothing, given the same params)
@@ -79,7 +81,6 @@ if (process.env.LT_MEM_CHILD) {
 const checkJobs = () => [{ def, quick: false }, ...def.presets.map((pr) => ({ def: { ...def, params: def.params.map((p) => ({ ...p, def: pr.params[p.key] })) }, quick: true }))];
 if (process.env.LT_CHECK_CHILD) {
   const [i, n] = process.env.LT_CHECK_CHILD.split('/').map(Number);
-  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
   const { summarize } = await import('../../app/src/kernel/check.js');
   const jobs = checkJobs();
   for (let j = i; j < jobs.length; j += n) {
@@ -389,11 +390,7 @@ if (process.env.CPU !== '0') {
   console.log('table build time');
   let ms = 0;
   for (let ti = 0; ti < TABLE_NAMES.length; ti++) {
-    const st = LT.store(),
-      t0 = performance.now();
-    st.start(ti, 0.5);
-    while (st.step());
-    ms = Math.max(ms, performance.now() - t0);
+    ms = Math.max(ms, msOf(() => { const st = LT.store(); st.start(ti, 0.5); while (st.step()); }));
   }
   t.ok(ms < 60, `a whole table builds in ${ms.toFixed(1)} ms (49 frames x 11 band limits; the kernel spreads it, four frames a block)`);
 }
@@ -401,19 +398,11 @@ if (process.env.CPU !== '0') {
 /* ------------------------------------------------------------------------------------------------ CPU and memory */
 if (process.env.CPU !== '0') {
   console.log('CPU and memory');
-  const ms = (id, params, n) => { const b = 8, p = project(Array.from({ length: n }, (_, k) => ({ p: 48 + 2 * k, t: 0, d: b, v: 0.8 })), params, b, { device: id }); const t0 = performance.now(); renderSong(p, { from: 0, to: b, tail: 0 }); return (performance.now() - t0) / 4000 * 100; };
-  let ref = Infinity; const best = { def: Infinity, uni: Infinity, flare: Infinity };
+  const held = (params, n) => () => renderSong(project(Array.from({ length: n }, (_, k) => ({ p: 48 + 2 * k, t: 0, d: 8, v: 0.8 })), params, 8, { device: ID }), { from: 0, to: 8, tail: 0 });
   const flare = def.presets.find((p) => p.name === 'Lens Flare').params;
-  for (let round = 0; round < 3; round++) {
-    ref = Math.min(ref, ms('core.keys', { voice: 1 }, 16));
-    best.def = Math.min(best.def, ms(ID, {}, 16));
-    best.uni = Math.min(best.uni, ms(ID, { a_unison: 8, b_unison: 8, b_level: 0.5 }, 8));
-    best.flare = Math.min(best.flare, ms(ID, flare, 16));
-  }
-  const scale = 2.1 / ref; // the reference's idle cost (Lamp Tines GRAND, 16 voices), as tools/instruments3-test.js scales
-  t.note(`the reference (Lamp Tines GRAND, 16 voices) took ${fmt(ref, 2)}% here; figures scaled to an idle core`);
-  t.ok(best.def * scale <= 8, `16 held notes at the defaults (8 sounding: poly 8): ${fmt(best.def * scale, 2)}% of a core (budget 8%)`);
-  t.note(`8 notes with both oscillators at unison 8: ${fmt(best.uni * scale, 2)}% of a core; Lens Flare (7 + 3 voices, chorus, delay, room), 16 held: ${fmt(best.flare * scale, 2)}%`);
+  const best = { def: songCost(held({}, 16)), uni: songCost(held({ a_unison: 8, b_unison: 8, b_level: 0.5 }, 8)), flare: songCost(held(flare, 16)) };
+  t.ok(best.def <= 8, `16 held notes at the defaults (8 sounding: poly 8): ${fmt(best.def, 2)}% of a core (budget 8%)`);
+  t.note(`8 notes with both oscillators at unison 8: ${fmt(best.uni, 2)}% of a core; Lens Flare (7 + 3 voices, chorus, delay, room), 16 held: ${fmt(best.flare, 2)}%`);
   // one instance's buffers: four table stores, the delay lines, the voices (measured in a fresh process: here, a
   // collection of the renders' buffers above could land between the two readings and make it negative)
   const r = spawnSync(process.execPath, ['--expose-gc', path.join(HERE, 'lab/wavetable.js')], { env: { ...process.env, LT_MEM_CHILD: '1' }, encoding: 'utf8', maxBuffer: 1 << 24 });

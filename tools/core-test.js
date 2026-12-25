@@ -98,7 +98,7 @@ const trials = [
   { type: 'clip.trim', track: tr.id, clip: cl.id, end: cl.start + cl.length - 0.6, snap: 'beat' },
   // automation (core/automation.js; tools/automation-test.js has the fuzz)
   { type: 'auto.write', track: tr.id, param: 'gain', points: '0:-60 16:-6~0.5 32:-6' },
-  // the live room (core/liveroom/; tools/liveroom/checks-model.js has the rest): each makes its field when the song has none
+  // the live room (core/liveroom/; test/unit/liveroom-model.test.js has the rest): each makes its field when the song has none
   { type: 'room.set', patch: { place: 'metal', tuning: 'drop-c', finish: 'tight', tracks: { drums: s2.get().tracks[0].id, guitarL: tr.id } } },
   { type: 'room.part.set', section: s2.get().sections[0].id, patch: { feel: 'build', reps: 2, oneSide: true } },
   { type: 'sheet.set', patch: { capo: 2, time: [3, 4], notes: 'Slow.' } },

@@ -124,6 +124,8 @@ alone('desktop', async () => {
   await page.keyboard.press('ArrowDown');
   // play the pedal and watch the ears
   await page.click('[data-play]');
+  // (from when it's heard: on a loaded machine the sound can start later than 1.6 s after the press)
+  await page.waitForFunction(() => Number.isFinite(window.__overdub_site.meter?.lufs), null, { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(1600);
   const m = await page.evaluate(() => window.__overdub_site.meter);
   T.ok(m && isFinite(m.lufs) && m.lufs > -40, `pedal: the meter hears it (momentary ${m && m.lufs.toFixed(1)} LUFS, peak ${m && m.peak.toFixed(1)} dBFS)`);

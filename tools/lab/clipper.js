@@ -10,6 +10,7 @@
 // passes at the defaults and on every preset; Chromium (QUIET) boots the studio with no page errors. The browser agreeing with Node on the clean master is golden-test's
 // (scene master-clean).
 //   node tools/lab/clipper.js
+// Judges: app/src/devices/builtin/clipper.js app/src/engine/strip.js
 import { open, tally } from '../pw.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
 import { sha256 } from '../../app/src/engine/node/io.js';
@@ -111,7 +112,7 @@ console.log('the master');
 
 console.log('the device check (a child process)');
 const chk = await (async () => {
-  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
+  const { checkDeviceNode } = await import('../lab-cost.js');
   const d = getDevice('core.clipper');
   const r0 = await checkDeviceNode(d, {});
   const pre = [];

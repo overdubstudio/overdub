@@ -10,6 +10,8 @@
 // takes back whole. The kits must be fetched (node tools/fetch-kits.js): a demo whose kernel data is missing is
 // skipped, and said so.
 //   node tools/lab/genre-demos.js
+// Judges: app/src/core/demos/{index,lib}.js app/src/audio/targets.js
+// Judges, by ONLY: app/src/core/demos/{service-lift,boiler-room}.js
 import fs from 'node:fs';
 import os from 'node:os';
 import { Worker } from 'node:worker_threads';
@@ -66,6 +68,8 @@ function renderPool(size) {
   };
 }
 const pool = renderPool(WORKERS);
+const only = process.env.ONLY ? process.env.ONLY.split(',') : null; // (ONLY=boiler-room: that demo alone)
+const HELD = GENRE.filter((d) => !only || only.includes(d.id));
 // the metal demo's rhythm guitars alone (their stems, summed), before the master, over the heavy section
 function guitarsSong(p, drop) {
   const L = p.tracks.find((t) => t.name === 'Guitar L'), R = p.tracks.find((t) => t.name === 'Guitar R');
@@ -76,7 +80,7 @@ function guitarsSong(p, drop) {
   return [q, { from: s * 4, to: (s + l) * 4, tail: 0 }];
 }
 const runs = new Map();
-for (const d of GENRE.map((d) => [d, demoById(d.id)]).sort((a, b) => b[1].loop.end * b[1].tracks.length - a[1].loop.end * a[1].tracks.length).map(([d]) => d)) {
+for (const d of HELD.map((d) => [d, demoById(d.id)]).sort((a, b) => b[1].loop.end * b[1].tracks.length - a[1].loop.end * a[1].tracks.length).map(([d]) => d)) {
   const mod = await import(`../../app/src/core/demos/${d.id}.js`);
   const p = demoById(d.id);
   if (missingData(p).length) continue;
@@ -86,7 +90,7 @@ for (const d of GENRE.map((d) => [d, demoById(d.id)]).sort((a, b) => b[1].loop.e
   runs.set(d.id, r);
 }
 
-for (const d of GENRE) {
+for (const d of HELD) {
   console.log(`${d.title} (${d.genre}, ${d.targets})`);
   const mod = await import(`../../app/src/core/demos/${d.id}.js`);
   const run = runs.get(d.id);

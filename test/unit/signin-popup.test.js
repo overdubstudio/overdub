@@ -61,3 +61,46 @@ for (const [name, create] of [
     c.cancelSignIn?.();
   });
 }
+
+test('cloud.js: with no message, /v1/me is asked every 5 s while the tab is visible, for up to 10 minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const h = harness();
+  let asked = 0;
+  let known = false;
+  const fetch = async () => {
+    asked++;
+    return known
+      ? new Response('{"user":{"id":"usr_1"}}', { status: 200 })
+      : new Response('{"error":{"code":"not_signed_in"}}', { status: 401 });
+  };
+  const c = createCloud({ api: API, fetch, win: h.win });
+  const tick = async (ms) => {
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
+  };
+  c.signIn();
+  await tick(5000);
+  assert.equal(asked, 0, 'a hidden tab asks nothing');
+  h.win.document.visibilityState = 'visible';
+  await tick(4999);
+  assert.equal(asked, 0);
+  await tick(1);
+  assert.equal(asked, 1);
+  assert.equal(c.state, 'waiting');
+  known = true;
+  await tick(5000);
+  assert.equal(asked, 2);
+  assert.equal(c.state, 'signed-in');
+  assert.equal(h.popup.closed, true, 'and the popup is closed');
+  await tick(60000);
+  assert.equal(asked, 2, 'then it stops');
+
+  known = false;
+  const d = createCloud({ api: API, fetch, win: h.win });
+  d.signIn();
+  for (let i = 0; i < 121; i++) await tick(5000);
+  assert.equal(d.state, 'signed-out', 'ten minutes on, it gives up');
+  const n = asked;
+  await tick(60000);
+  assert.equal(asked, n);
+});

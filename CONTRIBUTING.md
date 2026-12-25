@@ -26,7 +26,8 @@ Thanks for wanting to help. Overdub is small on purpose: native ES modules, no d
 node server/serve.js                 # the site at http://localhost:3279/, the studio at /app/
 node tools/<area>-test.js            # one area's checks
 node --test "test/unit/*.test.js"    # the unit tests, what CI runs (seconds)
-node tools/run-all.js                # every check (about 30 min, three at a time; it fetches any missing kit first)
+node tools/run-all.js                # every check (minutes, three at a time, silent; it fetches any missing kit first)
+node tools/run-all.js --due          # while you work: only the suites your edits since their last pass can reach
 node tools/run-all.js --changed      # only the suites your change can reach since origin/main (a change to the studio,
                                      # the server, the docs or the harness still runs them all): what the suites
                                      # workflow runs on the Mac mini for every push to a branch

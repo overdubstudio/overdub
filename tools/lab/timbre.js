@@ -25,13 +25,15 @@
 // it, and ids are forever): a gap the roadmap already names is printed as a known gap (`..`) instead of failing, and a
 // better sound ships as a new id. Batch 1 (Baby Grand, Rotor Cabinet, Music Stands, Flatwound) has no known gaps. An
 // instrument added to builtin/index.js later is held to its family by id (the roadmap's names) or by its shelf `cat`.
-//   node tools/lab/timbre.js [id ...]       only those instruments; CPU=0 skips the timing
+//   node tools/lab/timbre.js [id ...]       only those instruments (or ONLY=piano,ep); CPU=0 skips the timing
+// Judges, by ONLY: app/src/devices/builtin/{piano,organ,strings,bassguitar,keys,pluck,poly,bass,ep,guitar,mallets,pad,drums,wavetable,brass,poly2}.js
 import { tally } from '../pw.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
 import { createProject } from '../../app/src/core/project.js';
 import { lufs } from '../../app/src/audio/measure.js';
 import { INSTRUMENTS } from '../../app/src/devices/builtin/index.js';
 import { drumPhrase, DRUM_PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
+import { songCost } from '../lab-cost.js';
 
 const t = tally('timbre');
 const SR = 48000, BPM = 120, BEAT = 60 / BPM;
@@ -260,7 +262,9 @@ const BY_ID = { 'core.brass': 'brass', 'core.poly2': 'synth' };
 const BY_CAT = { keys: 'ep', synth: 'synth', bass: 'synthbass', drums: 'drums', pluck: 'plucked', guitar: 'plucked', strings: 'strings', mallets: 'mallet', brass: 'brass', pad: 'pad' };
 
 // ------------------------------------------------------------------------------------------------ the checks
-const only = process.argv.slice(2);
+const only = [...process.argv.slice(2), ...(process.env.ONLY ? process.env.ONLY.split(',').map((id) => 'core.' + id) : [])];
+// (a whole id, or a part of one: 'core.ep' alone, 'core.keys' both its voices; a bare word, whatever has it)
+const named = (key) => !only.length || only.some((w) => (w.startsWith('core.') ? key.split('#')[0] === w || key === w : key.includes(w)));
 const profiles = [];
 for (const def of INSTRUMENTS) {
   const mine = Object.entries(PROFILES).filter(([k, v]) => (v.id || k) === def.id);
@@ -272,7 +276,7 @@ for (const def of INSTRUMENTS) {
 }
 const summary = [];
 for (const pr of profiles) {
-  if (only.length && !only.some((w) => pr.key.includes(w))) continue;
+  if (!named(pr.key)) continue;
   if (pr.family === 'drums') { drums(pr); continue; }
   const F = { ...FAMILY[pr.family], ...pr };
   const name = `${pr.key} (${pr.def.name}${pr.key.includes('#') ? ' ' + pr.key.split('#')[1].toUpperCase() : ''}, ${pr.family})`;
@@ -441,36 +445,23 @@ function drums(pr) {
 }
 
 // ------------------------------------------------------------------------------------------------ CPU
-// 16 held voices (the roadmap's audit chord: whole tones up from an octave over the bottom of the range), best of
-// three, timed beside the reference (tools/instruments-test.js's: GRAND, 16 notes a minor third apart from C2, 3.3% on
-// an idle core), then scaled to idle. Per voice is (16 voices - none) / 16.
-const REF_IDLE = 2.1;   // it was 3.3% until the 2026-10-01 performance pass made GRAND about 44% cheaper, bit-exact; recalibrated to 2.1% measured on a quiet machine
+// 16 held voices (the roadmap's audit chord: whole tones up from an octave over the bottom of the range), as a share of
+// a quiet machine's core (tools/lab-cost.js). Per voice is (16 voices - none) / 16.
 if (process.env.CPU !== '0') {
   console.log('CPU, 16 held voices');
-  const ms = (id, params, notes) => { const b = 8, t0 = performance.now(); renderSong(project(id, notes.map((n) => ({ ...n, t: 0, d: b })), params, b), { from: 0, to: b, tail: 0 }); return (performance.now() - t0) / 4000 * 100; };
+  const held = (id, params, notes) => () => renderSong(project(id, notes.map((n) => ({ ...n, t: 0, d: 8 })), params, 8), { from: 0, to: 8, tail: 0 });
   // a kit isn't held: it plays its own phrase (every piece, a groove and a fill)
-  const kit = (id) => { const b = DRUM_PHRASE_BEATS, t0 = performance.now(); renderSong(project(id, drumPhrase(), {}, b), { from: 0, to: b, tail: 0 }); return (performance.now() - t0) / (b * BEAT * 1000) * 100; };
-  const chord = (lo, step = 2) => Array.from({ length: 16 }, (_, k) => ({ p: lo + step * k, v: 0.8 }));
+  const kit = (id) => () => renderSong(project(id, drumPhrase(), {}, DRUM_PHRASE_BEATS), { from: 0, to: DRUM_PHRASE_BEATS, tail: 0 });
+  const chord = (lo) => Array.from({ length: 16 }, (_, k) => ({ p: lo + 2 * k, v: 0.8 }));
   const seen = new Set();
-  const list = profiles.filter((pr) => (!only.length || only.some((w) => pr.key.includes(w))) && !seen.has(pr.key) && seen.add(pr.key));
-  const best = new Map(), ref = { v: Infinity };
-  for (let round = 0; round < 3; round++) {
-    ref.v = Math.min(ref.v, ms('core.keys', { voice: 1 }, chord(36, 3)));
-    for (const pr of list) {
-      const P = pr.family === 'drums' ? {} : (pr.params || {}), lo = pr.family === 'drums' ? 35 : (pr.range || [28])[0] + 12;
-      const b = best.get(pr.key) || { full: Infinity, none: Infinity };
-      b.full = Math.min(b.full, pr.family === 'drums' ? kit(pr.id) : ms(pr.id, P, chord(lo))); b.none = Math.min(b.none, ms(pr.id, P, []));
-      best.set(pr.key, b);
-    }
-  }
-  const scale = REF_IDLE / ref.v;
-  t.note(`the reference (Lamp Tines GRAND, 16 voices) took ${fmt(ref.v, 2)}% of real time here, so this machine reads x${fmt(1 / scale, 2)} its idle speed; figures below are scaled to idle`);
+  const list = profiles.filter((pr) => named(pr.key) && !seen.has(pr.key) && seen.add(pr.key));
   for (const pr of list) {
-    const b = best.get(pr.key), full = b.full * scale, voice = (b.full - b.none) * scale / 16;
+    const drums = pr.family === 'drums', P = drums ? {} : (pr.params || {});
     const budget = (FAMILY[pr.family] || {}).cpu || 6;
+    const full = songCost(drums ? kit(pr.id) : held(pr.id, P, chord((pr.range || [28])[0] + 12))), none = songCost(held(pr.id, P, [])), voice = (full - none) / 16;
     const row = summary.find((r) => r.key === pr.key); if (row) row.cpu = full;
     const known = (pr.known || {});
-    const msg = pr.family === 'drums' ? `the drum phrase at ${fmt(full, 2)}% of a core (${fmt(b.none * scale, 2)}% with nothing playing; budget ${budget}%)` : `16 held voices at ${fmt(full, 2)}% of a core (${fmt(voice, 3)}% a voice, ${fmt(b.none * scale, 2)}% with none; budget ${budget}%)`;
+    const msg = pr.family === 'drums' ? `the drum phrase at ${fmt(full, 2)}% of a core (${fmt(none, 2)}% with nothing playing; budget ${budget}%)` : `16 held voices at ${fmt(full, 2)}% of a core (${fmt(voice, 3)}% a voice, ${fmt(none, 2)}% with none; budget ${budget}%)`;
     if (full <= budget || !('cpu' in known) || known.cpu === null) t.ok(full <= budget, `${pr.key}: ${msg}`);
     else t.note(`${pr.key}: known gap: ${msg} | ${known.cpu}`);
   }

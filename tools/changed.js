@@ -6,6 +6,7 @@
 //   - any other file under tools/ runs every suite whose code names it (by its file name, in an import, a spawn or a
 //     path; a comment doesn't count) or whose text names it by a glob like checks-*.js, through the helpers between; a file no suite names runs everything, as it may be reached in a way this can't
 //     see (a computed path);
+//   - a lab (tools/lab/) runs no suite: run-all.js runs the labs themselves (tools/lab-map.js);
 //   - the unit tests, workflows other than suites.yml, and prose outside the pages the suites read (README.md, docs/,
 //     site/, design/, integrations/) run the unit suite alone: it reads the workflows and the docs;
 //   - everything else runs everything.
@@ -23,7 +24,7 @@ import path from 'node:path';
 
 // what every suite stands on
 const HARNESS = [
-  /^tools\/(run-all|pw|suite-status|changed|fetch-kits)\.js$/,
+  /^tools\/(run-all|pw|suite-status|changed|lab-map|fetch-kits)\.js$/,
   /^tools\/golden\.json$/,
   /^tools\/kits\//,
   /^\.github\/workflows\/suites\.yml$/,
@@ -78,7 +79,7 @@ export function pick({ files, suites, tools }) {
   const everything = (why) => ({ all: true, why, suites: new Map(suites.map((s) => [s, why])) });
   for (const f of files) {
     if (HARNESS.some((re) => re.test(f))) return everything(`${f} is the harness`);
-    if (UNIT_ONLY(f)) continue;
+    if (UNIT_ONLY(f) || /^tools\/lab\//.test(f)) continue;
     if (SUITE.test(f)) {
       if (suites.includes(path.posix.basename(f))) add(path.posix.basename(f), `${f} changed`);
       continue;

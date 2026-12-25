@@ -15,6 +15,7 @@
 // meters while the song plays, each band's held or lifted readout, an agent's change flashes, the keys, the screen
 // reader's words, the phone sheet); adjust on it; no page errors.
 //   node tools/lab/multiband.js        screenshots: tools/.out/multiband-*.png
+// Judges: app/src/devices/builtin/{multiband,multiband-curve,eq8-curve}.js app/src/ui/editors/multiband.js app/src/agent/lexicon.js
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { open, tally } from '../pw.js';
@@ -32,6 +33,7 @@ import { planMoves, isMultiband } from '../../app/src/agent/lexicon.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
 import { createProject } from '../../app/src/core/project.js';
 import * as GR from '../../app/src/core/grooves.js';
+import { cost } from '../lab-cost.js';
 
 // (in a measuring worker, below, this file says nothing: it only answers what it is asked)
 if (!isMainThread) console.log = () => {};
@@ -361,10 +363,9 @@ block('\nthe ends of every range', () => {
 block('\ncost', () => {
   const x = SIG.program.channels;
   render({ depth: 100 }, x[0], x[1]);   // (warm the JIT)
-  // (the process's own CPU time, the best of three, under 6% of real time: this kernel takes about 1.8 times the first
-  // version's, and a busy machine runs its cores slower, so what it takes swings with whatever else is running)
-  let ms = Infinity; for (let k = 0; k < 3; k++) { const c0 = process.cpuUsage(); render({ depth: 100 }, x[0], x[1]); const c = process.cpuUsage(c0); ms = Math.min(ms, (c.user + c.system) / 1000); }
-  ok(ms / 8000 * 100 < 6, `8 s of the program at full depth in ${ms.toFixed(1)} ms of CPU in Node (the best of three): ${(ms / 80).toFixed(2)}% of real time (the device check warns at 25%)`);
+  // (under 6% of real time: this kernel takes about 1.8 times the first version's)
+  const pct = cost(() => (render({ depth: 100 }, x[0], x[1]), { secs: 8 }));
+  ok(pct < 6, `8 s of the program at full depth in Node: ${pct.toFixed(2)}% of a quiet machine's real time (the device check warns at 25%)`);
 });
 
 block('\nagents: the plan adjust uses', () => {

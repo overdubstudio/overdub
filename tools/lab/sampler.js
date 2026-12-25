@@ -11,6 +11,7 @@
 // and at 44.1 kHz; every one of the 88 keys plays its zone's sample at the right pitch; the level climbs with
 // velocity on every octave, across the layer seam too; the studio fetches it packed and renders what Node does.
 // That an agent finds each of them (list_devices, get_device) is test/unit/sampler-agent.test.js.
+// Judges: app/src/devices/builtin/{sampler,upright,grand,vibes,flute,trumpet,cello,ensemble,barisax,ebass,eguitar}.js
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,7 +49,7 @@ import { TRUMPET_HASH } from '../../app/src/devices/builtin/trumpet.js';
 import { RECIPE as TRUMPET_RECIPE } from '../kits/vsco-trumpet.js';
 import { dataPath } from '../../app/src/engine/node/data.js';
 import { unpackOdk } from '../../app/src/kernel/odkz.js';
-import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { checkDeviceNode, cost, msOf } from '../lab-cost.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
 import { measure } from '../../app/src/audio/measure.js';
 import { createProject } from '../../app/src/core/project.js';
@@ -124,17 +125,17 @@ const pplay = (events, o = {}) => play(events, { kit: up, src: def.kernel, poly:
   {
     const ev = [{ type: 'expr', sustain: true, time: 0 }];
     for (let k = 0; k < 32; k++) ev.push(on(36 + ((k * 2) % 60), 0.7, k * 0.02));
-    const t0 = performance.now(); const r = pplay(ev, { secs: 4 }); const ms = performance.now() - t0;
-    t.ok(r.stats.maxVoices >= 30 && ms / 4000 < 0.5, `32 notes held under the pedal: ${(100 * ms / 4000).toFixed(1)}% of real time in Node (${r.stats.maxVoices} voices at once)`);
+    let r = null; const pct = cost(() => { r = pplay(ev, { secs: 4 }); return { secs: 4 }; });
+    t.ok(r.stats.maxVoices >= 30 && pct < 50, `32 notes held under the pedal: ${pct.toFixed(1)}% of real time in Node (${r.stats.maxVoices} voices at once)`);
   }
   // create() on the audio thread: the zone maps and the sinc table, no scan of the audio
   {
     const values = paramValues({ params: specs }, {});
     for (const sr of [48000, 44100]) {
       const K = kernelCore(sr, makeDsp(sr), kernelCompiler);
-      let best = Infinity, ready = 0;
-      for (let i = 0; i < 5; i++) { const t0 = performance.now(); new K({ source: def.kernel, kind: 'instrument', params: specs, values, poly: 32, seed: 1, tail: def.tail, data: { kit: up } }, (m) => { if (m && m.type === 'ready') ready++; }); best = Math.min(best, performance.now() - t0); }
-      t.ok(ready === 5 && best < 15, `building an instance at ${sr / 1000} kHz takes ${best.toFixed(1)} ms (best of 5)`);
+      let ready = 0;
+      const best = msOf(() => { new K({ source: def.kernel, kind: 'instrument', params: specs, values, poly: 32, seed: 1, tail: def.tail, data: { kit: up } }, (m) => { if (m && m.type === 'ready') ready++; }); });
+      t.ok(ready === 5 && best < 15, `building an instance at ${sr / 1000} kHz takes ${best.toFixed(1)} ms`);
     }
   }
   const ph = testPhrase();

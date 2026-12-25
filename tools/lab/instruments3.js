@@ -17,6 +17,7 @@
 //
 // Then each passes checkDevice (kernel/check.js, full mode, run by checkDeviceNode in a child process) with no warnings.
 //   node tools/lab/instruments3.js            NODE_ONLY=1 skips the browser, CPU=0 the timing
+// Judges: app/src/devices/builtin/{poly2,brass,choir,tables}.js
 import crypto from 'node:crypto';
 import { tally } from '../pw.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
@@ -24,6 +25,7 @@ import { createProject } from '../../app/src/core/project.js';
 import { measure } from '../../app/src/audio/measure.js';
 import { phrase, PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
 import { INSTRUMENTS } from '../../app/src/devices/builtin/index.js';
+import { checkDeviceNode, songCost } from '../lab-cost.js';
 
 const t = tally('instruments3');
 const SR = 48000, BPM = 120, BEAT = 60 / BPM;
@@ -240,24 +242,15 @@ function normTrack(x, from, to, f0) {
 // ------------------------------------------------------------------------------------------------ CPU
 if (process.env.CPU !== '0') {
   console.log('CPU, 16 held voices');
-  const ms = (id, params, notes) => { const b = 8, t0 = performance.now(); renderSong(project(id, notes.map((n) => ({ ...n, t: 0, d: b })), params, b), { from: 0, to: b, tail: 0 }); return (performance.now() - t0) / 4000 * 100; };
-  const chord = (lo, step) => Array.from({ length: 16 }, (_, k) => ({ p: lo + step * k, v: 0.8 }));
-  let ref = Infinity; const best = {};
-  for (let round = 0; round < 3; round++) {
-    ref = Math.min(ref, ms('core.keys', { voice: 1 }, chord(36, 3)));
-    for (const id of IDS) best[id] = Math.min(best[id] ?? Infinity, ms(id, {}, chord(48, 2)));
-  }
-  const scale = 2.1 / ref;   // the reference's idle cost: it was 3.3% until the 2026-10-01 performance pass made GRAND about 44% cheaper, bit-exact; recalibrated to 2.1% measured on a quiet machine
-  t.note(`the reference (Lamp Tines GRAND, 16 voices) took ${fmt(ref, 2)}% here; figures scaled to an idle core`);
+  const held = (id) => () => renderSong(project(id, Array.from({ length: 16 }, (_, k) => ({ p: 48 + 2 * k, v: 0.8, t: 0, d: 8 })), {}, 8), { from: 0, to: 8, tail: 0 });
   const BUDGET = { 'core.brass': 4.5 };
-  for (const id of IDS) { const cap = BUDGET[id] ?? 6; t.ok(best[id] * scale <= cap, `${id}: 16 held voices at ${fmt(best[id] * scale, 2)}% of a core (budget ${cap}%)`); }
+  for (const id of IDS) { const cap = BUDGET[id] ?? 6, pct = songCost(held(id)); t.ok(pct <= cap, `${id}: 16 held voices at ${fmt(pct, 2)}% of a core (budget ${cap}%)`); }
 }
 
 // ------------------------------------------------------------------------------------------------ the device check (Node)
 // (checkDeviceNode: the same check in a child process; tools/sounds-test.js runs each registered device at its defaults through checkDevice in Chromium's worklet, and only notes its warnings; presets and kits are not run there)
 {
   console.log('checkDevice in a child process (full mode)');
-  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
   const { summarize } = await import('../../app/src/kernel/check.js');
   const { getDevice } = await import('../../app/src/devices/registry.js');
   for (const id of IDS) {

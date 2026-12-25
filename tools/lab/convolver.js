@@ -8,12 +8,14 @@
 // garbage collection while it runs); the cost of a 4096-tap cab and of planning a 200 ms room. The same fixed
 // convolution's hash in Chromium's and WebKit's worklets is held by tools/compat-test.js.
 //   node tools/lab/convolver.js
+// Judges: app/src/kernel/convolve.js
 import crypto from 'node:crypto';
 import { PerformanceObserver } from 'node:perf_hooks';
 import { tally } from '../pw.js';
 import { fft, convolver } from '../../app/src/kernel/convolve.js';
 import { makeDsp, DSP_API } from '../../app/src/kernel/dsp.js';
 import { FIXED_CONVOLUTION_SHA, FIXED_TWIDDLES_SHA, fixedConvolution, fixedTwiddles } from '../fixtures/convolve-fixed.js';
+import { cost, msOf } from '../lab-cost.js';
 
 const T = tally('convolver');
 const ok = T.ok;
@@ -151,16 +153,14 @@ console.log('cost');
   const obs = new PerformanceObserver((list) => { gcs += list.getEntries().length; });
   obs.observe({ entryTypes: ['gc'] });
   const blocks = Math.round(48000 * 10 / 128);
-  // (the fastest of five: the run shares the machine with other suites, and what they take only ever adds time, so
-  // the fastest pass is the nearest to what the convolver itself costs)
-  const time = (P) => { let best = Infinity; for (let k = 0; k < 5; k++) { const t0 = performance.now(); for (let b = 0; b < blocks; b++) P.process(x, y, null, 128); best = Math.min(best, performance.now() - t0); } return best; };
+  const time = (P) => cost(() => { for (let b = 0; b < blocks; b++) P.process(x, y, null, 128); return { secs: 10 }; });
   const ms = time(C), msd = time(Cd);
   await new Promise((r) => setTimeout(r, 50));
   obs.disconnect();
   ok(gcs === 0, `process() allocates nothing: no garbage collection over 100 s of audio (${gcs})`);
-  ok(ms / 100 < 2, `a 4096-tap mono cab with direct: 128 costs ${(ms / 100).toFixed(2)}% of real time (${(msd / 100).toFixed(2)}% at 128 frames' latency)`);
+  ok(ms < 2, `a 4096-tap mono cab with direct: 128 costs ${ms.toFixed(2)}% of real time (${msd.toFixed(2)}% at 128 frames' latency)`);
   const room = rand(9600, 41), R = convolver(room);
-  const t2 = performance.now(); for (let k = 0; k < 50; k++) R.set(room); const setMs = (performance.now() - t2) / 50;
+  const setMs = msOf(() => { for (let k = 0; k < 50; k++) R.set(room); }) / 50;
   ok(setMs < 2, `planning a 200 ms room (9,600 taps) takes ${setMs.toFixed(3)} ms`);
 }
 

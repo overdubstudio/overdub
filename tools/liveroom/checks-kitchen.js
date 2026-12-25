@@ -1,24 +1,21 @@
 // The live room's checks: the kitchen table [stream D] (docs/research/LIVE-ROOM-MODE.md §11.7). Run by
 // tools/liveroom-test.js (ONLY=kitchen), whose header says what a checks module exports.
-//   1. (the paper, the offered move and the two inputs' setup, which read no audio: test/unit/liveroom-kitchen.test.js)
-//   2. the time (Node): the analyser on synthesized strummed takes (72-120 BPM, drifting up to 4%) reads the tempo
-//      within 3%, or offers it as Twice or Half as fast; a take in free time over a fifth of it says so
-//   3. the chords (Node): the paper's chords lined up with those takes, a voice 5 LU over the guitar, put each change
-//      within a beat of where it was played on 90% of changes or more; a chorus played twice offers Chorus ×2; a
-//      section left out is left out; nothing plays where the paper has no chord
-//   4. the levels (Node, the canonical renderer; LEVELS=0 skips them): each player under the take by its LU (shaker
-//      and cajón -12, bass -9, strings -14, within 1.5); the three finishes (Bare about -16 to -14 LUFS, Warm, Close
-//      about -13) under -1 dBTP
-//   5. the flow (muted Chromium): §2.5 end to end, 8 presses, on the room's deck with a fake input, from the door's
-//      kitchen table to the send screen; the balance heard from the input; the work tape's quiet head trimmed; on
-//      speakers the band is held muted for the whole take, with no count and no click
-//   6. signing: an mcp:test sheet.line.set shows its byline in --ink-agent; the house's chord lines are unsigned; every
-//      step's author in History
-//   7. two inputs (muted Chromium, a stereo fake: a voice on 1, a guitar on 2): the option says it needs a pickup until
-//      both channels move, one mic is the default; picked, a take is two takes lined up on Voice and Guitar in one step
-//      by you; Again asks Both, or just the voice?, and just the voice is a pass on Voice alone over the guitar from the
-//      take before. If Chromium's fake capture gives one channel, the page part is skipped and said (the plans in Node).
-//      One source on both channels (the same strums on 1 and 2) moves both and the option still needs a pickup
+//   (the paper, the offered move and the two inputs' setup, which read no audio: test/unit/liveroom-kitchen.test.js)
+//   1. the time and the chords (Node): the analyser on synthesized strummed takes, a voice 5 LU over the guitar, reads
+//      the tempo within 3% or offers it as Half as fast, and the paper's chords land within a beat of where they were
+//      played on 90% of changes or more; a chorus played twice offers Chorus ×2, a section left out is left out, nothing
+//      plays where the paper has no chord; a stretch in free time is said, and the players rest there
+//   2. the levels (Node, the canonical renderer; LEVELS=0 skips them): each player under the take by its LU (shaker
+//      and cajón -12, bass -9, strings -14, within 1.5); the three finishes in their windows, under -1 dBTP
+//   3. the table (muted Chromium on the fast clock, tools/fast-clock.js), three visits, each on its own fake input:
+//      speakers   §2.5 end to end in 8 presses, from the door's kitchen table to the send screen: the balance heard from
+//                 the input, the work tape with its quiet head trimmed, the read, the shaker kept; Again holds the band
+//                 muted, with no count and no click; who wrote what, on the paper and in History; a finish
+//      two        the same strums on both channels, then a voice alone, still need a pickup; once a guitar's on 2 it's
+//                 offered; picked, a take is two takes lined up in one step by you; Again asks Both, or just the voice?,
+//                 and just the voice is a pass on Voice alone over the guitar from the take before
+//      counted    Count me in on headphones: the tempo set, a bar of sticks, the shaker under it, the chords read on the
+//                 song's grid with no question about the time
 import { parseSheet, sheetChords, pasteOps } from '../../app/src/core/liveroom/sheet-text.js';
 import { readTape, alignChords, timeWords } from '../../app/src/core/liveroom/tape.js';
 import { kitchenOps, planTime, planRead, planPlayer, planKitchenFinish, PLAYERS, PLAYER_ORDER, chordsTimeline, TAKE_LEVEL } from '../../app/src/core/liveroom/kitchen-plans.js';
@@ -29,7 +26,6 @@ import '../../app/src/devices/builtin/index.js';
 import { getDevice } from '../../app/src/devices/registry.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
 import { measure } from '../../app/src/audio/measure.js';
-import { checkTargets } from '../../app/src/audio/targets.js';
 import { strum, voice, mix, rng, SR } from './fake.js';
 import { mapBeat, mapSec } from '../../app/src/core/music.js';
 import { openRoom, withMark, hearMark, history, atOnce } from './harness.js';
@@ -41,7 +37,7 @@ export const pages = true;
 const r2 = (x) => Math.round(x * 100) / 100;
 
 /* ------------------------------------------------------------------------------------------------ fixtures */
-export const UG = `Paper Moon chords
+const UG = `Paper Moon chords
 Capo 3
 
 [Verse 1]
@@ -74,22 +70,6 @@ Down the stairs
 D               D
 out into the rain
 `;
-export const CHO = `{title: Paper Moon}
-{key: G}
-{capo: 2}
-{time: 3/4}
-{start_of_verse: Verse 1}
-Somewhere a [G]paper [Em]moon is hanging
-over the [C]roofs of the [D]town
-{end_of_verse}
-{start_of_chorus}
-[C]Hold on, hold [G]on
-{end_of_chorus}
-{chorus}
-{c: Bridge}
-[Am]Down the [Hm7]stairs
-`;
-
 // The sounding chords of the take as played: shapes plus the capo. One chord a bar.
 const VOICINGS = { Bb: [46, 50, 53, 58, 62], Gm: [43, 50, 55, 58, 62], Eb: [51, 55, 58, 63, 67], F: [41, 48, 53, 57, 60, 65], Cm: [48, 51, 55, 60, 63], 'C#m': [49, 56, 61, 64, 68] };
 const SCALE = [58, 60, 62, 63, 65, 67, 69, 70, 72];
@@ -129,8 +109,6 @@ export const takeOf = (bars, { bpm = 84, drift = 0, voiceLU = 5, seed = 1, lead 
   return { buf: mix([{ buf: g, at: 0 }, { buf: vo, at: 0, gain }], { peak: -14 }), played, end: t };
 };
 const V = ['Bb', 'Gm', 'Eb', 'F'], C = ['Eb', 'Bb', 'F', 'Bb'], B = ['Cm', 'Eb', 'F', 'F'];
-// the paper's form as played: verse, verse, chorus, chorus, bridge, chorus, chorus
-const FORM = [...V, ...V, ...C, ...C, ...B, ...C, ...C];
 
 /* ------------------------------------------------------------------------------------------------ helpers */
 const ok = (r) => { if (!r.ok) throw new Error(r.error || 'dispatch refused'); return r; };
@@ -159,52 +137,32 @@ function changesHit(changes, beats, played) {
 
 /* ------------------------------------------------------------------------------------------------ the checks */
 export async function run(T, ctx) {
-  // (KITCHEN_ONLY=flow: the browser part alone, while working on it; KITCHEN_ONLY=two: the two inputs' alone)
-  if (process.env.KITCHEN_ONLY === 'flow') { if (ctx.pages) await flow(T, ctx); return; }
-  if (process.env.KITCHEN_ONLY === 'two') { if (ctx.pages) await twoFlow(T); return; }
-  // (2 to 4, Node's synthesis and renders, in a worker thread while the flow's browsers wait on their fakes here; the
-  // Node lines print first, then the flow's, as if one ran after the other: ./work.js)
+  // (the Node half in a worker thread while the browsers go here; its lines print first: ./work.js)
   const work = offThread([{ module: import.meta.url, fn: 'node', args: [{ levels: ctx.levels }] }]);
-  if (!ctx.pages) { (await work)[0](T); T.note('the flow: skipped (PAGES=0)'); return; }
+  if (!ctx.pages) { (await work)[0](T); T.note('the table: skipped (PAGES=0)'); return; }
   const said = [], heard = { ok(cond, msg) { said.push(() => T.ok(cond, msg)); return !!cond; }, note(msg) { said.push(() => T.note(msg)); } };
-  try { await flow(heard, ctx); } finally {
+  try {
+    await atOnce(heard, [(T) => speakers(T, workTape()), (T) => twoFlow(T, twoTape()), (T) => countedFlow(T, workTape({ counted: true }))]);
+  } finally {
     (await work)[0](T);
     for (const say of said) say();
   }
 }
 
 export function node(T, ctx) {
-  // 2 and 3. the time and the chords, on synthesized takes
-  const takes = [];
-  for (const [bpm, drift, seed] of [[72, 0.02, 1], [84, 0.04, 2], [96, 0.03, 3], [108, 0, 4], [120, 0.04, 5]]) {
-    const tk = takeOf(FORM, { bpm, drift, seed });
-    const read = readTape(tk.buf, SR);
-    const R = read.result.readings;
+  // 1. the time and the chords. (72 reads as twice as fast, so its own tempo is the one offered; 120 drifts the most)
+  for (const [bpm, drift, seed] of [[72, 0.02, 1], [120, 0.04, 5]]) {
+    const tk = takeOf([...V, ...C, ...B, ...C], { bpm, drift, seed }), read = readTape(tk.buf, SR), readings = read.result.readings;
     const near = (x) => Math.abs(x - bpm) / bpm <= 0.03;
-    const found = R.find((r) => r.id === 'found');
-    const offered = R.find((r) => (r.id === 'double' || r.id === 'half') && near(r.tempo));
+    const found = readings.find((r) => r.id === 'found'), offered = readings.find((r) => (r.id === 'double' || r.id === 'half') && near(r.tempo));
     T.ok(near(found.tempo) || !!offered, `the time: a take at ${bpm} drifting ${Math.round(drift * 100)}% reads ${r2(found.tempo)}${near(found.tempo) ? '' : `, offered as ${offered?.id} ${r2(offered?.tempo)}`}`);
-    takes.push({ bpm, drift, seed, tk, read });
-  }
-  {
-    const tk = takeOf(FORM.slice(0, 16), { bpm: 84, seed: 9, free: [3, 9] });
-    const read = readTape(tk.buf, SR);
-    const tw = timeWords(read.result, 'found');
-    const { st, track, clip } = songWith(tk.buf);
-    const t = planTime(st.get(), { take: { track, clip, read }, reading: 'found' });
-    T.ok(tw && tw.free > 0.2 && t.moves, `the time: a take a third in free time says so (free ${tw ? Math.round(tw.free * 100) : '?'}% of it)`);
-  }
-  for (const { bpm, tk, read } of takes) {
-    const sheet = parseSheet(UG);
-    // the grid of the reading the musician keeps by ear: the one at the tempo they played (found, else half or double)
-    const near = (x) => Math.abs(x - bpm) / bpm <= 0.03;
-    const R = read.result.readings.find((r) => r.id === 'found' && near(r.tempo)) || read.result.readings.find((r) => near(r.tempo)) || read.result.readings[0];
+    // the grid of the reading the musician keeps by ear: the one at the tempo they played
+    const R = near(found.tempo) ? found : offered || readings[0];
     const s0 = mapSec(R.anchors, R.start), b0 = Math.ceil(R.start), b1 = Math.floor(mapBeat(R.anchors, s0 + read.result.duration));
     const beats = [];
     for (let b = b0; b <= b1; b++) beats.push(mapSec(R.anchors, b) - s0);
     const phase = (((-b0) % R.bpb) + R.bpb) % R.bpb;
-    const ch = alignChords(read.chroma, beats, sheetChords(sheet, {}), { bpb: R.bpb, phase });
-    const hit = changesHit(ch, beats, tk.played);
+    const hit = changesHit(alignChords(read.chroma, beats, sheetChords(parseSheet(UG), {}), { bpb: R.bpb, phase }), beats, tk.played);
     T.ok(hit.share >= 0.9, `the chords: at ${bpm}, ${hit.hit} of ${hit.total} changes within a beat of where they were played (${Math.round(hit.share * 100)}%)`);
   }
   {
@@ -243,34 +201,14 @@ export function node(T, ctx) {
   }
 
   {
-    // Count me in (§6.3): a take counted in at 84 is on the song's grid by construction. The band reads its chords on
-    // that grid, and nothing reads its time (no tempo map; the take is the master at 84)
-    const bars = [...V, ...C, ...V, ...C];
-    const tk = takeOf(bars, { bpm: 84, seed: 41, lead: 0 });
-    const read = readTape(tk.buf, SR);
-    const { st, track, clip } = songWith(tk.buf);
-    const take = { track, clip, read, counted: true };
-    const r = planRead(st.get(), { take });
-    ok(st.dispatch(r.ops, { by: 'overdub', label: r.label }));
-    const p = st.get();
-    const tl = chordsTimeline(p);
-    let hit = 0, total = 0;
-    tk.played.forEach((x, i) => {
-      if (i && x.chord === tk.played[i - 1].chord) return;
-      total++;
-      const beat = (x.at * 84) / 60;
-      if (tl.some((s) => s.chord.name === x.chord && Math.abs(s.a - beat) <= 1.01)) hit++;   // (the names as the capo spells them: Bb)
-    });
-    const noTime = !r.ops.some((o) => o.type === 'tempo.map') && !p.tempoMap && p.tempo === 84;
-    T.ok(noTime && p.room.master === clip && p.sections[0]?.start === 0 && hit / total >= 0.9, `Count me in: a counted take keeps the song's time (no tempo map: ${noTime}; at 84) and the band reads its chords on that grid (${hit} of ${total} changes within a beat; ${p.sections.map((s) => s.name).join(', ')})`);
-  }
-  {
     // where the time moves, the players rest: a take with a third of it in free time, the shaker kept over all of it
     const tk = takeOf([...V, ...V, ...C, ...C], { bpm: 84, seed: 9, free: [3, 9] });
     const read = readTape(tk.buf, SR);
+    const tw = timeWords(read.result, 'found');
     const { st, track, clip } = songWith(tk.buf);
-    const take = { track, clip, read };
-    ok(st.dispatch(planTime(st.get(), { take, reading: 'found' }).ops, { by: 'you' }));
+    const take = { track, clip, read }, time = planTime(st.get(), { take, reading: 'found' });
+    T.ok(tw && tw.free > 0.2 && time.moves, `the time: a take a third in free time says so (free ${tw ? Math.round(tw.free * 100) : '?'}% of it)`);
+    ok(st.dispatch(time.ops, { by: 'you' }));
     ok(st.dispatch(planRead(st.get(), { take }).ops, { by: 'overdub' }));
     const p = st.get();
     const pp = planPlayer(p, { player: 'shaker', section: p.sections.map((s) => s.id), free: read.result.free });
@@ -284,85 +222,88 @@ export function node(T, ctx) {
     T.ok(spans.length > 0 && at.length > 0 && inFree === 0, `the time: the players rest where the time moves (${at.length} shaker notes, ${inFree} in ${spans.length} free span${spans.length === 1 ? '' : 's'})`);
   }
 
-  // 4. the levels
+  // 2. the levels
   if (ctx.levels !== false) {
-    const tk = takeOf([...V, ...V, ...C, ...C, ...B, ...C, ...C], { bpm: 84, seed: 21, drift: 0.02 });
-    const read = readTape(tk.buf, SR);
-    const { st, track, clip } = songWith(tk.buf);
-    const take = { track, clip, read };
+    const tk = takeOf([...V, ...V, ...C, ...C, ...B], { bpm: 84, seed: 21, drift: 0.02 }), read = readTape(tk.buf, SR);
+    const { st, track, clip } = songWith(tk.buf), take = { track, clip, read };
     ok(st.dispatch(planTime(st.get(), { take, reading: 'found' }).ops, { by: 'you' }));
     ok(st.dispatch(planRead(st.get(), { take }).ops, { by: 'overdub' }));
     for (const id of PLAYER_ORDER) { const r = planPlayer(st.get(), { player: id }); if (r.ops.length) ok(st.dispatch(r.ops, { by: 'you', label: r.label })); }
-    const p = st.get(), assets = { tape1: { sr: SR, channels: [tk.buf] } };
-    const span = (secs) => [Math.min(...secs.map((s) => s.start)), Math.max(...secs.map((s) => s.start + s.length))];
-    // (the levels on the tracks, before the master's chain)
-    const dry = { ...p, master: { ...p.master, inserts: [] } };
-    const lu = (tracks, [from, to]) => measure(renderSong(dry, { from, to, tracks, tail: 0, assets })).lufs;
-    const secs = p.sections;
-    const where = { shaker: secs.filter((s) => /^Chorus/.test(s.name)), cajon: secs.filter((s) => /^Verse/.test(s.name)), bass: secs.slice(secs.findIndex((s) => /^Chorus/.test(s.name))), strings: secs.filter((s) => /^Bridge/.test(s.name)) };
-    const takeAll = lu([p.room.tracks.take], span(secs));
+    const p = st.get(), assets = { tape1: { sr: SR, channels: [tk.buf] } }, secs = p.sections;
+    const span = (list) => [Math.min(...list.map((s) => s.start)), Math.max(...list.map((s) => s.start + s.length))], all = span(secs);
+    // (the levels on the tracks, before the master's chain: each track rendered once, over the song, and read where it plays)
+    const dry = { ...p, master: { ...p.master, inserts: [] } }, zero = mapSec(p.tempoMap.anchors, all[0]);
+    const stem = (id) => { const r = renderSong(dry, { from: all[0], to: all[1], tracks: [id], tail: 0, assets }); return ([a, b]) => measure({ sr: r.sr, channels: r.channels.map((c) => c.subarray(...[a, b].map((x) => Math.round((mapSec(p.tempoMap.anchors, x) - zero) * r.sr)))) }).lufs; };
+    const of = (re) => secs.filter((s) => re.test(s.name));
+    const where = { shaker: of(/^Chorus/), cajon: of(/^Verse/), bass: of(/^(Chorus|Bridge)/), strings: of(/^Bridge/) };
+    const own = stem(p.room.tracks.take), takeAll = own(all);
     T.ok(Math.abs(takeAll - TAKE_LEVEL) <= 1.5, `the levels: the take after its chain at ${r2(takeAll)} LUFS (${TAKE_LEVEL}, trimmed from ${r2(read.level)})`);
     for (const id of PLAYER_ORDER) {
-      const P = PLAYERS[id], sp = span(where[id]);
-      const under = lu([p.room.tracks[P.role]], sp) - lu([p.room.tracks.take], sp);
+      const P = PLAYERS[id], sp = span(where[id]), under = stem(p.room.tracks[P.role])(sp) - own(sp);
       T.ok(Math.abs(under - P.under) <= 1.5, `the levels: ${P.name} ${r2(under)} LU under the take (${P.under})`);
     }
     for (const [f, lo, hi] of [['bare', -16.5, -14], ['warm', -16, -13.5], ['close', -14, -12]]) {
       ok(st.dispatch(planKitchenFinish(st.get(), { finish: f }).ops, { by: 'you' }));
-      const m = measure(renderSong(st.get(), { tail: 1, assets }));
-      const rows = checkTargets(m, 'acoustic', { window: 'song' });
-      const tp = rows.find((x) => x.metric === 'truePeak');
-      T.ok(m.lufs >= lo && m.lufs <= hi && m.truePeak <= -0.9, `the levels: ${f} at ${r2(m.lufs)} LUFS, ${r2(m.truePeak)} dBTP, PLR ${r2(m.truePeak - m.lufs)}${tp?.ok ? '' : ' (true peak over)'}`);
+      const m = measure(renderSong(st.get(), { tail: 0.5, assets }));
+      T.ok(m.lufs >= lo && m.lufs <= hi && m.truePeak <= -0.9, `the levels: ${f} at ${r2(m.lufs)} LUFS, ${r2(m.truePeak)} dBTP, PLR ${r2(m.truePeak - m.lufs)}`);
     }
   } else T.note('the levels: skipped (LEVELS=0)');
 }
 
-/* ------------------------------------------------------------------------------------------------ the flow */
-// §2.5 in muted Chromium, on the room's own deck: the presses counted as a musician makes them. The input is a fake
-// file, played from when the kitchen opens it, and each press is made at a known point in it (the audio clock less where
-// the file started: harness.js hearMark, its mark a second in): the balance's strum and then a voice over it, then the
-// work tape, a 16-bar take with two seconds of room before it, which the kitchen trims as it goes in (§6.3). The deck's
+/* ------------------------------------------------------------------------------------------------ the table */
+// §2.5 on the room's own deck, on the fast clock: the presses counted as a musician makes them, each at a known point in
+// the fake file (the audio clock less where the file started: harness.js hearMark, its mark a second in). The deck's
 // latency is set to 0 (the fake input has none) and its calls are logged.
 const PAPER = `Paper Moon\nCapo 3\n\n[Verse]\nG       Em\nSomewhere a paper moon\nC          D\nover the roofs of town\n\n[Chorus]\nC       G\nHold on hold on\nD            G\nuntil the morning\n`;
+const BARS = [...V, ...C, ...V, ...C];
+const wavOf = (...channels) => ({ sr: SR, channels });
 
-// the fake input: silence (the mark a second in), three seconds of strumming alone, a voice over it, silence, then the
-// take (or, counted, the take played from beat 0 of a one-bar count at 96); its points in seconds
-function kitchenTape({ counted = false } = {}) {
-  const bars = [...V, ...C, ...V, ...C];
-  if (counted) {
-    const tk = takeOf(bars, { bpm: 96, seed: 33, lead: 0 });
-    const at = 15;
-    return withMark({ wav: { sr: SR, channels: [mix([{ buf: tk.buf, at }], { length: Math.round((at + tk.buf.length / SR + 4) * SR) })] }, T: { tape: at, end: at + tk.buf.length / SR } });
+// the speakers' file: silence (the mark a second in), three seconds of strumming alone, a voice over it, silence, then
+// the take. Counted: the take alone, played from beat 0 of a one-bar count at 96. Its points in seconds
+function workTape({ counted = false } = {}) {
+  const tk = takeOf(BARS, { bpm: 96, seed: counted ? 33 : 31, lead: counted ? 0 : 2 }), secs = tk.buf.length / SR;
+  const T = counted ? { tape: 10, played: tk.played } : { strum: 3, sing: 6.3, tape: 14 };
+  const parts = [{ buf: tk.buf, at: T.tape }];
+  if (!counted) {
+    const alone = strum(V.map((c, i) => ({ beat: i * 4, notes: VOICINGS[c], beats: 4 })), { bpm: 96, seed: 41, peak: -19, tail: 0 });
+    const sung = takeOf(V, { bpm: 96, seed: 43, lead: 0 });
+    parts.push({ buf: alone.buf.subarray(0, Math.round(3.3 * SR)), at: T.strum }, { buf: sung.buf.subarray(0, Math.round(5.7 * SR)), at: T.sing });
   }
-  const tk = takeOf(bars, { bpm: 96, seed: 31, lead: 2 });
-  const alone = strum(V.map((c, i) => ({ beat: i * 4, notes: VOICINGS[c], beats: 4 })), { bpm: 96, seed: 41, peak: -19, tail: 0 });
-  const sung = takeOf(V, { bpm: 96, seed: 43, lead: 0 });
-  const T = { strum: 6, sing: 9.3, tape: 20 };
-  const buf = mix([
-    { buf: alone.buf.subarray(0, Math.round(3.3 * SR)), at: T.strum },
-    { buf: sung.buf.subarray(0, Math.round(5.7 * SR)), at: T.sing },
-    { buf: tk.buf, at: T.tape },
-  ], { length: Math.round((T.tape + tk.buf.length / SR + 4) * SR) });
-  return withMark({ wav: { sr: SR, channels: [buf] }, T: { ...T, end: T.tape + tk.buf.length / SR } });
+  T.end = T.tape + secs;
+  return withMark({ wav: wavOf(mix(parts, { length: Math.round((T.end + 4) * SR) })), T });
+}
+
+// the two inputs' file: the mark, the same strums on both for three seconds, then a voice on 1 alone, then a guitar on 2
+// with it
+function twoTape() {
+  const bpm = 96, spb = 60 / bpm, bars = Array.from({ length: 24 }, (_, i) => [...V, ...C][i % 8]), T = { both: 2.2, voice: 5.7, guitar: 9 };
+  const strums = (list, seed) => strum(list.map((c, i) => ({ beat: i * 4, notes: VOICINGS[c], beats: 4 })), { bpm, seed, peak: -14, tail: 0 }).buf;
+  const both = strums(V, 61).subarray(0, 3 * SR), guitar = strums(bars, 51);
+  const sung = voice(bars.flatMap((c, k) => [[k * 4 + 0.5, TONES[c][k % TONES[c].length], 1.4], [k * 4 + 2.5, SCALE[(k * 3) % SCALE.length], 1.2]]), { bpm, seed: 53, peak: -16, tail: 1 }).buf;
+  const length = Math.round((T.guitar + bars.length * 4 * spb + 1) * SR);
+  const tape = withMark({ wav: wavOf(mix([{ buf: both, at: T.both }, { buf: sung, at: T.voice }], { length }), mix([{ buf: both, at: T.both }, { buf: guitar, at: T.guitar }], { length })), T });
+  // (the mark on both, or the two would have moved apart already)
+  tape.wav.channels[1][SR] = tape.wav.channels[0][SR];
+  return tape;
 }
 
 // in the page, before the door: the deck's calls logged (a counted take's count put at `countAt` s into the file, as it
 // sounds: less the engine's delay compensation as it is when the count is handed over; the shaker's preview, put in
-// after, adds a little more), the room's lines, and pos(): how far into the fake file the input is
-// now, from where its mark was heard (harness.js hearMark; -1 until then). The stereo fakes have no quiet second for a
-// mark and time nothing against the file closer than a second: theirs is from the input's first block
-// (input.audio.state.firstFrame, a few ms off the file's start)
+// after, adds a little more), the room's lines, and pos(): how far into the fake file the input is now, from where its
+// mark was heard (harness.js hearMark; -1 until then)
 const INSTALL = async () => {
   const o = window.overdub;
   const { createDeck } = await import('/app/src/ui/liveroom/deck.js');
   const m = await import('/app/src/ui/liveroom/kitchen.js');
   const deck = createDeck(o), K = (window.__k = { log: [], lines: [], countAt: null, deck });
   window.__kstate = m.kitchenState;
+  // (the input's processor is here before the input opens, or the mark could go by unheard)
+  await o.engine.start();
+  await o.engine.ctx.audioWorklet.addModule('/app/src/input/cap-worklet.js');
   o.liveRoom.on('say', (e) => K.lines.push(e.text));
   K.pos = () => {
     const st = o.input.audio.state, c = o.engine.ctx, F = window.__lrFile;
-    const t0 = F ? F.t0 : Number.isFinite(st.firstFrame) ? st.firstFrame / (st.sr || c?.sampleRate) : null;
-    return st.open && t0 != null && c ? c.currentTime - t0 : -1;
+    return st.open && F?.t0 != null && c ? c.currentTime - F.t0 : -1;
   };
   const entry = (kind, a = {}) => `${kind}${a.voice ? ':' + a.voice : ''}${a.bars != null ? ':' + a.bars : ''}`;
   const count = deck.countIn, take = deck.take, stop = deck.stop;
@@ -375,367 +316,244 @@ const INSTALL = async () => {
   deck.stop = (a = {}) => { K.log.push(entry('stop')); return stop(a); };
 };
 
-async function flow(T, ctx) {
-  // (five browsers that share nothing, each waiting on its own fake, so side by side; their fakes made first: atOnce)
-  const tape = kitchenTape(), counted = kitchenTape({ counted: true }), two = twoTape(), same = sameTape();
-  await atOnce(T, [...[true, false].map((phones) => (T) => oneFlow(T, tape, phones)), (T) => countedFlow(T, counted), (T) => twoFlow(T, two), (T) => sameFlow(T, same)]);
-}
-
-async function oneFlow(T, tape, phones) {
+// a room at the kitchen table on its fake, up to Headphones on?: fn(S, h) runs the visit; whatever it throws is a FAIL
+// line that says where the kitchen was. h: until(fn, arg) (a wait that takes the page's time), still(fn) (one that
+// takes none: the read's worker is as slow as the machine), at(seconds into the file), key(k), room()
+async function visit(T, name, tape, fn, before = null) {
   let S;
-  try { S = await openRoom('/app/?room', { name: `kitchen-${phones ? 'phones' : 'speakers'}`, fake: tape }); } catch (e) { T.ok(false, `the flow: the room opened (${e.message})`); return; }
+  try { S = await openRoom('/app/?room', { name: `kitchen-${name}`, fake: tape, clock: 'fast' }); } catch (e) { T.ok(false, `${name}: the room opened (${e.message})`); return; }
   const { page, E } = S;
-  const warns = [];
-  page.on('console', (m) => { if (/overdub (kitchen|paper)/.test(m.text())) warns.push(m.text()); });
-  let presses = 0;
-  const press = async (key) => { presses++; await page.keyboard.press(key); await page.waitForTimeout(120); };
-  const at = (x, ms = 90000) => page.waitForFunction((x) => window.__k.pos() >= x, x, { timeout: ms, polling: 20 });
+  const until = (fn, arg = null, ms = 30000) => page.waitForFunction(fn, arg, { timeout: ms });
+  const h = {
+    until,
+    still: async (fn, what) => {
+      for (const end = Date.now() + 90000; Date.now() < end; await new Promise((r) => setTimeout(r, 60))) if (await E(fn)) return;
+      throw new Error(`${what}: not in 90 s`);
+    },
+    at: (x) => until((x) => window.__k.pos() >= x, x, 90000),
+    key: async (k) => { await page.keyboard.press(k); await page.waitForTimeout(120); },
+    paper: () => E(async (text) => {
+      const app = window.overdub, { parseSheet, pasteOps } = await import('/app/src/core/liveroom/sheet-text.js');
+      app.store.dispatch(pasteOps(app.store.get(), parseSheet(text)).ops, { by: 'you', label: 'The paper' });
+    }, PAPER),
+    room: () => E(() => {
+      const o = window.overdub, p = o.store.get(), R = p.room || {}, st = o.input.audio.state;
+      const clips = (id) => (p.tracks.find((t) => t.id === id)?.clips || []).filter((c) => c.kind === 'audio').map((c) => ({ id: c.id, start: c.start, length: c.length, offset: c.offset || 0, mute: !!c.mute, name: c.name, by: c.by }));
+      return { mic: R.mic, take: clips(R.tracks?.take), voice: clips(R.tracks?.voice), guitar: clips(R.tracks?.kguitar), master: R.master, tempo: p.tempo, split: st.split, channel: st.channel, channels: st.channels, steps: o.store.history.length, k: window.__kstate(), lines: window.__k.lines.slice() };
+    }),
+  };
   try {
     await E(INSTALL);
     await hearMark(page);
-    // press 1: the door's kitchen table (held off the door while the guitar room is built, door.js OFFERED: picked by
-    // its id, as its card would)
+    if (before) await E(before.fn, before.arg);
     await page.waitForSelector('.lrd-card', { timeout: 15000 });
-    presses++;
+    // (held off the door while the guitar room is built, door.js OFFERED: picked by its id, as its card would)
     await E(() => window.overdub.liveRoom.press('place:kitchen'));
     await page.waitForSelector('.kt', { timeout: 10000 });
-    // press 2: Allow (this browser has allowed it already: the kitchen opens the input by itself)
-    presses++;
-    await page.waitForFunction(() => window.__k.pos() >= 0 && window.__kstate()?.step === 'phones', null, { timeout: 15000 });
+    await until(() => window.__k.pos() >= 0 && window.__kstate()?.step === 'phones');
     await E(() => { window.__k.deck.latency = 0; });
-    // (the balance hears from its first sound: the mark has rung out on the deck's meter before Headphones on? is answered)
-    await page.waitForFunction(() => window.__k.pos() > 1.2 && [window.__k.deck.level?.(), ...(window.__k.deck.level?.()?.channels || [])].every((c) => !(c?.db > -50)), null, { timeout: 10000, polling: 20 });
-    const st0 = await E(() => ({ ...window.__kstate(), pos: window.__k.pos(), how: window.__k.lines.find((x) => /^How is it miked\?/.test(x)) || '' }));
-    T.ok(st0.mic === 'laptop' && /The laptop’s mic/.test(st0.how), `the flow (${phones ? 'headphones' : 'speakers'}): the input opened by itself, the mic picked from what the room sees (${st0.how}), then Headphones on?`);
-    if (st0.pos > tape.T.strum - 0.5) throw new Error(`the input was ${st0.pos.toFixed(1)} s into the fake before the headphones question: too late for its strum at ${tape.T.strum} s`);
-    // press 3: the headphones question; then the balance hears the strum, then a voice over it
-    if (phones) await press('Space'); else { presses++; await page.click('[data-act="phones.no"]'); }
-    await page.waitForFunction(() => window.__kstate()?.step === 'paper', null, { timeout: 30000 });
-    const tb = await E(() => window.__k.lines.filter((x) => /^Good:|guitar’s louder|well over the guitar/.test(x)).at(-1) || '');
-    T.ok(/^Good: your voice sits [3-8] dB over the guitar\.$/.test(tb), `the flow: the balance from the input, a voice over the strum (${tb})`);
-    // the paper, pasted (typing isn't a press)
-    await E(async (text) => {
-      const app = window.overdub;
-      const { parseSheet, pasteOps } = await import('/app/src/core/liveroom/sheet-text.js');
-      app.store.dispatch(pasteOps(app.store.get(), parseSheet(text)).ops, { by: 'you', label: 'The paper' });
-    }, PAPER);
-    // press 4 and 5: the tape in the quiet before the take, then the stop once it's played
-    await at(tape.T.sing + 6);
-    const playsBefore = (await S.plays()).length;
-    await press('Space');
-    await page.waitForTimeout(400);
-    const rolling = await E((n) => {
-      const o = window.overdub, p = o.store.get(), r = p.room || {};
-      const band = ['shaker', 'cajon', 'bass', 'strings'].map((k) => p.tracks.find((t) => t.id === r.tracks?.[k])).filter(Boolean);
-      return { rolling: window.__kstate()?.rolling, counted: (window.__lrPlays || []).slice(n).some((x) => x.opts?.countIn), click: !!o.engine.click?.on, band: band.every((t) => t.mute || !t.clips.length) };
-    }, playsBefore);
-    T.ok(rolling.rolling && !rolling.counted && !rolling.click && rolling.band, `the work tape rolls with no count, no click and no band (counted ${rolling.counted}, click ${rolling.click}, band silent ${rolling.band})`);
-    await at(tape.T.end + 0.3);
-    await press('Space');
-    const log = await E(() => window.__k.log.slice());
-    T.ok(log.join(' ').startsWith('countIn:none:0 take stop'), `the flow: the work tape through the deck (${log.join(' ')})`);
-    // the take as it went in: one audio clip by you, its room before the first strum trimmed to two seconds
-    const took = await E(() => {
-      const p = window.overdub.store.get(), t = p.tracks.find((x) => x.id === p.room.tracks.take), c = t?.clips.find((x) => x.kind === 'audio');
-      const H = window.overdub.store.history.slice(-3).map((x) => `${x.label}:${x.by}`);
-      return c ? { offset: c.offset || 0, start: c.start, length: c.length, by: c.by, name: c.name, tempo: p.tempo, H } : null;
-    });
-    const secs = took ? ((took.offset || 0) * 60) / took.tempo : 0;
-    T.ok(took && took.by === 'you' && took.start === 0 && secs > 0, `the work tape goes in by you, its quiet head trimmed (${took ? `${secs.toFixed(2)} s of it cut, “${took.name}”` : 'no take'})`);
-    // the read, in a Worker; then the time question with the shaker on it
-    await page.waitForFunction(() => window.__kstate()?.ask === 'time', null, { timeout: 60000 });
-    const line = await E(() => window.__k.lines.at(-1) || '');
-    T.ok(/The band’s read it: around \d+/.test(line), `the flow: the read's question (${line})`);
-    // press 6: On the beat
-    await press('Space');
-    await page.waitForFunction(() => window.__kstate()?.offer === 'shaker', null, { timeout: 20000 });
-    await page.waitForFunction(() => window.__k.lines.includes('Want a shaker in the chorus?'), null, { timeout: 10000 }).catch(() => {});
-    const said = await E(() => window.__k.lines.slice(-3));
-    const chordsLine = said.find((x) => /The band has your chords/.test(x)) || said.join(' | ');
-    // press 7: Keep it, the shaker
-    await press('Space');
-    await page.waitForFunction(() => window.__kstate()?.done.includes('shaker'), null, { timeout: 10000 });
-    if (!phones) {
-      // on speakers: Again, with the shaker in the song: the band held muted for the whole take, no count, and no
-      // click, though the control room's click is on (held off for the take, given back after it)
-      await E(() => { window.overdub.engine.click = { on: true }; });
-      const before = (await S.plays()).length;
-      await E(() => window.overdub.liveRoom.press('again'));
-      await page.waitForFunction(() => window.__kstate()?.rolling === true, null, { timeout: 10000 });
-      await page.waitForTimeout(600);
-      const during = await E((n) => { const o = window.overdub, p = o.store.get(), id = p.room?.tracks?.shaker; return { muted: !!p.tracks.find((t) => t.id === id)?.mute, hold: window.__kstate().hold, counted: (window.__lrPlays || []).slice(n).some((x) => x.opts?.countIn), click: !!o.engine.click?.on }; }, before);
-      await E(() => window.overdub.liveRoom.press('stop'));
-      await page.waitForFunction(() => window.__kstate()?.rolling === false, null, { timeout: 15000 });
-      const after = await E(() => { const o = window.overdub, p = o.store.get(), id = p.room?.tracks?.shaker; return { band: !p.tracks.find((t) => t.id === id)?.mute, click: !!o.engine.click.on }; });
-      T.ok(during.muted && during.hold && !during.counted && !during.click && after.band && after.click, `the flow (speakers): nothing of the band sounds during a take (the shaker held muted ${during.muted}, no count ${!during.counted}, the click held off ${!during.click}; the shaker back after ${after.band}, the click ${after.click})`);
-    }
-    if (phones) {
-      // signing on the paper: an agent's line in --ink-agent, the house's chord lines unsigned
-      await E(async () => {
-        const app = window.overdub;
-        const sh = app.store.get().sheet;
-        app.store.dispatch([{ type: 'sheet.line.set', section: sh.sections[0].id, line: sh.sections[0].lines[0].id, patch: { text: 'Somewhere a [G]silver [Em]moon' } }], { by: 'mcp:test', label: 'A line' });
-        app.store.dispatch([{ type: 'sheet.section.add', section: { name: 'Bridge', lines: [{ text: '| Am | C | D |' }] } }], { by: 'overdub', label: 'The chords from the take' });
-      });
-      await page.waitForTimeout(200);
-      const ink = await E(() => {
-        const by = document.querySelector('.pp .pp-line .by');
-        const want = getComputedStyle(document.documentElement).getPropertyValue('--ink-agent').trim();
-        const probe = document.createElement('span'); probe.style.color = want; document.body.append(probe); const w = getComputedStyle(probe).color; probe.remove();
-        const house = [...document.querySelectorAll('.pp .pp-line')].find((l) => /Am/.test(l.textContent));
-        return { color: by ? getComputedStyle(by).color : null, want: w, text: by?.textContent || '', house: house ? !house.querySelector('.by') : null };
-      });
-      T.ok(ink.color && ink.color === ink.want && /test/i.test(ink.text), `signing: an mcp:test line carries its byline in --ink-agent (${ink.text} ${ink.color})`);
-      T.ok(ink.house === true, 'signing: the house\'s chord lines are unsigned');
-      await S.shot?.('kitchen-paper');
-    }
-    // a finish (Bare is on): Warm pressed is answered at once, and its number, measured, follows
-    if (await page.$('[data-act="finish.warm"]')) {
-      await page.click('[data-act="finish.warm"]');
-      await page.waitForTimeout(300);
-      const now = await E(() => document.querySelector('.lr-tb-line')?.textContent || '');
-      const num = await page.waitForFunction(() => window.__k.lines.find((x) => /^Warm is on: the peaks rounded off, (about \d+ dB (louder|quieter) than Bare|as loud as Bare)\.$/.test(x)), null, { timeout: 15000 }).then((h) => h.jsonValue(), () => null);
-      T.ok(/^Warm is on: the peaks rounded off/.test(now) && !!num, `a finish: Warm answered at once (“${now}”), its number after (“${num}”)`);
-      await page.click('[data-act="finish.bare"]');
-    }
-    // press 8: Send a mix, the send screen
-    presses++;
-    await page.click('[data-act="send"]');
-    const sent = await page.waitForFunction(() => window.overdub.ui.state.liveRoom.screen === 'send', null, { timeout: 10000 }).then(() => true, () => false);
-    const H = await history(page);
-    const steps = H.map((x) => `${x.label}:${x.by}`);
-    const time = H.find((x) => /^On the beat/.test(x.label));
-    const read = H.find((x) => /^The band read/.test(x.label));
-    const shaker = H.find((x) => /^Shaker/.test(x.label));
-    const into = H[0];
-    T.ok(presses === 8 && sent, `the flow: §2.5 in ${presses} presses, the last opening Send (${sent ? 'the send screen' : 'no send screen'})`);
-    T.ok(into?.by === 'you' && /kitchen/i.test(into.label) && time?.by === 'you' && time.ops.includes('tempo.map') && read?.by === 'overdub' && shaker?.by === 'you', `the flow: the place by you, the time by you (tempo.map), the read by the house, the shaker kept by you (${[steps[0], ...steps.slice(-4)].join(' · ')})`);
-    T.ok(/^The band has your chords: .+ in the (verse|chorus)\.$/.test(chordsLine) && said.some((x) => x === 'Want a shaker in the chorus?'), `the flow: the chords line, then the shaker's offer (${said.join(' | ')})`);
-    const clipBy = await E(() => { const p = window.overdub.store.get(); const t = p.tracks.find((x) => x.id === p.room.tracks.shaker); return t ? [...new Set(t.clips.map((c) => c.by))] : []; });
-    T.ok(clipBy.join() === 'overdub', `signing: the shaker's clips the house's (${clipBy.join()})`);
+    await fn(S, h);
+    const errs = (S.errors || []).map((x) => String(x.message || x).split('\n')[0]).filter((x) => !/Failed to load resource/.test(x));
+    T.ok(!errs.length, `${name}: no page errors${errs.length ? `: ${errs.slice(0, 3).join(' | ')}` : ''}`);
+    if (process.env.STATS) T.note(JSON.stringify(await page.stats()));
   } catch (e) {
     let why = '';
-    try { const k = await E(() => { const s = window.__kstate(); return s && { step: s.step, ask: s.ask, offer: s.offer, done: s.done, takes: s.takes, reading: s.reading, offered: s.offered?.id, pos: +window.__k.pos().toFixed(2), log: window.__k.log, lines: window.__k.lines.slice(-3) }; }); why = ` ${JSON.stringify(k)}`; } catch { /* the page is gone */ }
-    const errs = (S.errors || []).slice(-3).map((x) => String(x.message || x).split('\n')[0]).join(' | ');
-    T.ok(false, `the flow (${phones ? 'headphones' : 'speakers'}): ${e.message.split('\n')[0]}${why}${errs ? ` errors: ${errs}` : ''}${warns.length ? ` warnings: ${warns.slice(-3).join(' | ')}` : ''}`);
-  } finally {
-    await S.close();
-  }
+    try { why = ` ${JSON.stringify(await E(() => { const s = window.__kstate(); return s && { step: s.step, ask: s.ask, offer: s.offer, rolling: s.rolling, done: s.done, offered: s.offered?.id, pos: +window.__k.pos().toFixed(2), log: window.__k.log, lines: window.__k.lines.slice(-3) }; }))}`; } catch { /* the page is gone */ }
+    T.ok(false, `${name}: ${String(e?.message || e).split('\n')[0]}${why}`);
+  } finally { await S.close(); }
 }
 
-// One source on both channels of a stereo input (a mic on it, or Chromium's own fake): both channels move, always at
-// the same level, and the two-input option still says it needs a pickup
-function sameTape() {
-  const bpm = 96, bars = [...V, ...C, ...V];
-  const g = strum(bars.map((c, i) => ({ beat: i * 4, notes: VOICINGS[c], beats: 4 })), { bpm, seed: 61, peak: -14, tail: 1 });
-  const len = g.buf.length + SR;
-  const one = mix([{ buf: g.buf, at: 0.5 }], { length: len });
-  return { wav: { sr: SR, channels: [one, one.slice()] } };
-}
-
-async function sameFlow(T, tape) {
-  let S;
-  try { S = await openRoom('/app/?room', { name: 'kitchen-same', fake: tape }); } catch (e) { T.ok(false, `one source on both channels: the room opened (${e.message})`); return; }
+const speakers = (T, tape) => visit(T, 'speakers', tape, async (S, { until, still, at, key, paper, room }) => {
   const { page, E } = S;
-  try {
-    await E(INSTALL);
-    await page.waitForSelector('.lrd-card', { timeout: 15000 });
-    await E(() => window.overdub.liveRoom.press('place:kitchen'));
-    await page.waitForSelector('.kt', { timeout: 10000 });
-    await page.waitForFunction(() => window.__k.pos() >= 0 && window.__kstate()?.step === 'phones', null, { timeout: 15000 });
-    const chs = await E(() => window.overdub.input.audio.state.channels);
-    if (chs < 2) { T.note(`one source on both channels: Chromium's fake capture gave ${chs} channel, so it's skipped`); return; }
-    // (3 s of the strums on both channels, sampled as the room's frame reads them)
-    const seen = await E(() => new Promise((res) => {
-      let both = 0, apart = 0;
-      const t0 = performance.now();
-      const tick = () => {
-        const dbs = (window.__k.deck.level?.()?.channels || []).map((c) => (Number.isFinite(c.db) ? c.db : -120));
-        if (dbs.length >= 2 && dbs.every((d) => d > -50)) both++;
-        if (dbs.length >= 2 && Math.max(...dbs) > -50 && Math.max(...dbs) - Math.min(...dbs) >= 6) apart++;
-        if (performance.now() - t0 > 3000) res({ both, apart }); else requestAnimationFrame(tick);
-      };
-      tick();
-    }));
-    const c = await E(() => { const b = document.querySelector('[data-act="mic.two"]'); return b ? { text: b.textContent, disabled: b.disabled } : null; });
-    T.ok(seen.both > 10 && seen.apart === 0 && c?.disabled && /needs a guitar with a pickup/.test(c.text),
-      `one source on both channels: both moved (${seen.both} frames, never 6 dB apart) and the option still says “${c?.text}”`);
-  } catch (e) {
-    T.ok(false, `one source on both channels: ${e.message.split('\n')[0]}`);
-  } finally {
-    await S.close();
-  }
-}
+  // presses 1 and 2: the door's kitchen table, and Allow (this browser has allowed it already)
+  let presses = 2;
+  const press = async (k) => { presses++; await key(k); };
+  // (the balance hears from its first sound: the mark has rung out on the deck's meter before Headphones on? is answered)
+  await until(() => window.__k.pos() > 1.2 && [window.__k.deck.level?.(), ...(window.__k.deck.level?.()?.channels || [])].every((c) => !(c?.db > -50)));
+  const st0 = await room(), how = st0.lines.find((x) => /^How is it miked\?/.test(x)) || '';
+  T.ok(st0.k.mic === 'laptop' && /The laptop’s mic/.test(how), `the flow: the input opened by itself, the mic picked from what the room sees (${how}), then Headphones on?`);
+  // press 3: no headphones; the balance hears the strum, then a voice over it
+  presses++;
+  await page.click('[data-act="phones.no"]');
+  await until(() => window.__kstate()?.step === 'paper');
+  const tb = (await room()).lines.filter((x) => /^Good:|guitar’s louder|well over the guitar/.test(x)).at(-1) || '';
+  T.ok(/^Good: your voice sits [3-8] dB over the guitar\.$/.test(tb), `the flow: the balance from the input, a voice over the strum (${tb})`);
+  await paper();
+  // presses 4 and 5: the tape in the quiet before the take, then the stop once it's played. The control room's click is on
+  await E(() => { window.overdub.engine.click = { on: true }; });
+  await at(tape.T.sing + 6);
+  const rollingNow = (n) => E((n) => {
+    const o = window.overdub, p = o.store.get(), r = p.room || {}, band = ['shaker', 'cajon', 'kbass', 'strings'].map((k) => p.tracks.find((t) => t.id === r.tracks?.[k])).filter(Boolean);
+    return { rolling: window.__kstate()?.rolling, hold: window.__kstate()?.hold, counted: window.__lrPlays.slice(n).some((x) => x.opts?.countIn), click: !!o.engine.click?.on, band: band.filter((t) => t.clips.length).map((t) => !!t.mute) };
+  }, n);
+  const n0 = (await S.plays()).length;
+  await press('Space');
+  await page.waitForTimeout(400);
+  const roll = await rollingNow(n0);
+  T.ok(roll.rolling && !roll.counted && !roll.click && !roll.band.length, `the work tape rolls with no count, no click and no band (counted ${roll.counted}, click ${roll.click})`);
+  await at(tape.T.end + 0.3);
+  await press('Space');
+  await until(() => window.overdub.store.get().tracks.some((t) => t.clips.some((c) => c.kind === 'audio')));
+  const r1 = await room(), took = r1.take[0], head = took ? (took.offset * 60) / r1.tempo : 0;
+  T.ok(r1.take.length === 1 && took.by === 'you' && took.start === 0 && head > 0 && (await E(() => window.__k.log.join(' '))).startsWith('countIn:none:0 take stop'),
+    `the work tape goes in by you, through the deck, its quiet head trimmed (${head.toFixed(2)} s of it cut, “${took?.name}”)`);
+  // the read, in a Worker; then the time question with the shaker on it. Press 6: On the beat
+  await still(() => window.__kstate()?.ask === 'time', 'the read');
+  const line = (await room()).lines.at(-1) || '', bpm = +/around (\d+)/.exec(line)?.[1];
+  T.ok(/The band’s read it: around \d+/.test(line) && Math.abs(bpm - 96) <= 3, `the flow: the read's question (${line})`);
+  await press('Space');
+  await until(() => window.__kstate()?.offer === 'shaker' && window.__k.lines.includes('Want a shaker in the chorus?'));
+  const said = (await room()).lines.slice(-3);
+  T.ok(said.some((x) => /^The band has your chords: .+ in the (verse|chorus)\.$/.test(x)), `the flow: the chords line, then the shaker's offer (${said.join(' | ')})`);
+  // press 7: Keep it, the shaker
+  await press('Space');
+  await until(() => window.__kstate()?.done.includes('shaker'));
+  // (Again, with the shaker in the song: the band held muted for the whole take, given back after it)
+  const n1 = (await S.plays()).length;
+  await E(() => window.overdub.liveRoom.press('again'));
+  await until(() => window.__kstate()?.rolling === true);
+  await page.waitForTimeout(600);
+  const during = await rollingNow(n1);
+  await E(() => window.overdub.liveRoom.press('stop'));
+  await until(() => window.__kstate()?.rolling === false);
+  const after = await rollingNow(n1);
+  T.ok(during.hold && during.band.length > 0 && during.band.every(Boolean) && !during.counted && !during.click && after.band.every((m) => !m) && after.click,
+    `on speakers nothing of the band sounds during a take (the shaker held muted ${during.band.every(Boolean)}, no count ${!during.counted}, the click held off ${!during.click}; the shaker back after ${!after.band[0]}, the click ${after.click})`);
+  // a finish (Bare is on): Warm pressed is answered at once, and its number, measured, follows
+  await page.click('[data-act="finish.warm"]');
+  await page.waitForTimeout(300);
+  const now = await E(() => document.querySelector('.lr-tb-line')?.textContent || '');
+  const numbered = /^Warm is on: the peaks rounded off, (about \d+ dB (louder|quieter) than Bare|as loud as Bare)\.$/;
+  await until((re) => window.__k.lines.some((x) => new RegExp(re).test(x)), numbered.source, 15000).catch(() => {});
+  const num = (await room()).lines.find((x) => numbered.test(x));
+  T.ok(/^Warm is on: the peaks rounded off/.test(now) && !!num, `a finish: Warm answered at once (“${now}”), its number after (“${num}”)`);
+  // press 8: Send a mix, the send screen
+  presses++;
+  await page.click('[data-act="send"]');
+  await until(() => window.overdub.ui.state.liveRoom.screen === 'send').catch(() => {});
+  const sent = await E(() => window.overdub.ui.state.liveRoom.screen === 'send');
+  T.ok(presses === 8 && sent, `the flow: §2.5 in ${presses} presses, the last opening Send (${sent ? 'the send screen' : 'no send screen'})`);
+  const H = await history(page), by = (re) => H.find((x) => re.test(x.label)), time = by(/^On the beat/);
+  const clipBy = await E(() => { const p = window.overdub.store.get(); return [...new Set(p.tracks.find((x) => x.id === p.room.tracks.shaker)?.clips.map((c) => c.by))].join(); });
+  T.ok(H[0]?.by === 'you' && /kitchen/i.test(H[0].label) && time?.by === 'you' && time.ops.includes('tempo.map') && by(/^The band read/)?.by === 'overdub' && by(/^Shaker/)?.by === 'you' && clipBy === 'overdub',
+    `signing: the place, the time (tempo.map) and the shaker kept are by you, the read and the shaker's clips the house's (${H.map((x) => `${x.label}:${x.by}`).join(' · ')})`);
+});
 
-// Two inputs (§6.2 c, §13): a stereo fake, a voice on channel 1 from the start and a guitar on channel 2 from 4 s, both
-// to the end. The option says it needs a pickup until both move, then it's picked: a take is two takes, lined up, one
-// step by you; Again asks Both, or just the voice?, and just the voice records input 1 alone onto Voice, the guitar from
-// the take before kept under it, and the input goes back to both channels after.
-function twoTape() {
-  const bpm = 96, spb = 60 / bpm, bars = [];
-  while (bars.length < 48) bars.push(...V, ...C);
-  const lead = 4, guitar = strum(bars.map((c, i) => ({ beat: i * 4, notes: VOICINGS[c], beats: 4 })), { bpm, seed: 51, peak: -14, tail: 1 });
-  const notes = [];
-  for (let k = 0; k < 52; k++) { const c = bars[k] || 'Bb'; notes.push([k * 4 + 0.5, TONES[c][k % TONES[c].length], 1.4], [k * 4 + 2.5, SCALE[(k * 3) % SCALE.length], 1.2]); }
-  const sung = voice(notes, { bpm, seed: 53, peak: -16, tail: 1 });
-  const len = Math.round((lead + bars.length * 4 * spb + 2) * SR);
-  return { wav: { sr: SR, channels: [mix([{ buf: sung.buf, at: 1 }], { length: len }), mix([{ buf: guitar.buf, at: lead }], { length: len })] }, T: { guitar: lead } };
-}
-
-async function twoFlow(T, tape = twoTape()) {
-  let S;
-  try { S = await openRoom('/app/?room', { name: 'kitchen-two', fake: tape }); } catch (e) { T.ok(false, `two inputs: the room opened (${e.message})`); return; }
+const twoFlow = (T, tape) => visit(T, 'two inputs', tape, async (S, { until, still, at, key, paper, room }) => {
   const { page, E } = S;
-  const lines = () => E(() => window.__k.lines.slice());
-  const room = () => E(() => {
-    const o = window.overdub, p = o.store.get(), R = p.room || {}, st = o.input.audio.state;
-    const clips = (id) => (p.tracks.find((t) => t.id === id)?.clips || []).filter((c) => c.kind === 'audio').map((c) => ({ id: c.id, start: c.start, length: c.length, offset: c.offset || 0, mute: !!c.mute, name: c.name, by: c.by }));
-    return { mic: R.mic, voice: clips(R.tracks?.voice), guitar: clips(R.tracks?.kguitar), master: R.master, split: st.split, channel: st.channel, channels: st.channels, steps: o.store.history.length, k: window.__kstate() };
+  const chip = () => E(() => { const b = document.querySelector('[data-act="mic.two"]'); return b ? { text: b.textContent, disabled: b.disabled, aria: b.getAttribute('aria-label') || '' } : null; });
+  const needs = (c) => c?.disabled && /needs a guitar with a pickup/.test(c.text) && c.aria === KLINES['k.pickup.needed'].text();
+  // one source on both channels (a mic on a stereo input, or Chromium's own fake), sampled as the room's frame reads it
+  await at(tape.T.both + 0.3);
+  const seen = await E((end) => new Promise((res) => {
+    let both = 0, apart = 0;
+    const tick = () => {
+      const dbs = (window.__k.deck.level?.()?.channels || []).map((c) => (Number.isFinite(c.db) ? c.db : -120));
+      if (dbs.length >= 2 && dbs.every((d) => d > -50)) both++;
+      if (dbs.length >= 2 && Math.max(...dbs) > -50 && Math.max(...dbs) - Math.min(...dbs) >= 6) apart++;
+      if (window.__k.pos() > end) res({ both, apart }); else requestAnimationFrame(tick);
+    };
+    tick();
+  }), tape.T.both + 2.9);
+  const c0 = await chip(), r0 = await room();
+  T.ok(seen.both > 10 && seen.apart === 0 && needs(c0) && r0.mic === 'one' && r0.channels === 2, `two inputs: one source on both channels moves both (${seen.both} frames, never 6 dB apart); one mic is still the default (${r0.mic}) and the option says “${c0?.text}”`);
+  await at(tape.T.guitar - 0.5);
+  const c1 = await chip();
+  await until(() => document.querySelector('[data-act="mic.two"]')?.disabled === false, null, 15000);
+  const c2 = await chip();
+  await page.click('[data-act="mic.two"]');
+  await until(() => window.overdub.input.audio.state.split && window.overdub.store.get().room?.mic === 'two');
+  await E(() => { window.__k.deck.latency = 0; });
+  const r1 = await room();
+  T.ok(needs(c1) && c2.text === 'A mic and a pickup' && r1.mic === 'two' && Object.keys(r1.split || {}).join() === '1,2', `two inputs: with only the voice moving it still needs a pickup; once both move apart it's “${c2.text}”, and picked, the input splits 1 and 2 to Voice and Guitar (${JSON.stringify(r1.split)})`);
+  await key('Space');   // Headphones on? Yes
+  await until(() => window.__kstate()?.step === 'balance');
+  await page.click('[data-act="balance.skip"]');
+  await until(() => window.__kstate()?.step === 'paper');
+  await paper();
+  // the take: both channels, 11 s or so
+  await key('Space');
+  await until(() => window.__kstate()?.rolling === true);
+  await page.waitForTimeout(11000);
+  const h0 = (await room()).steps;
+  await key('Space');
+  await until(() => window.__k.lines.some((x) => /^Take 1 is in/.test(x)));
+  const r2 = await room(), H2 = (await history(page)).slice(h0), [v1] = r2.voice, [g1] = r2.guitar;
+  const lined = v1 && g1 && v1.start === g1.start && v1.offset === g1.offset && v1.length === g1.length;
+  T.ok(r2.voice.length === 1 && r2.guitar.length === 1 && lined && H2.length === 1 && H2[0].by === 'you' && /· voice$/.test(v1.name),
+    `two inputs: a take is two takes, Voice and Guitar lined up (from beat ${g1?.start}, offset ${g1?.offset} s, ${g1?.length} beats each), in ${H2.length} step by ${H2[0]?.by} (“${H2[0]?.label}”)`);
+  // the read is of the Guitar track; then on to Again, each player offered turned down with Esc
+  await still(() => window.__kstate()?.ask === 'time', 'the read');
+  await key('Space');
+  for (let i = 0; i < 12; i++) {
+    const o = await E(() => window.__kstate()?.offered?.id);
+    if (o === 'again') break;
+    if (o === 'keep') await key('Escape'); else if (/^offer\./.test(o || '')) await key('Space');
+    await page.waitForTimeout(300);
+  }
+  const r3 = await room();
+  T.ok(r3.master === g1?.id, `two inputs: the band reads the Guitar take, the master (${r3.master === g1?.id ? 'Guitar' : r3.master})`);
+  await key('Space');   // Again
+  await until(() => window.__kstate()?.ask === 'both');
+  const q = await room(), chips = await E(() => [...document.querySelectorAll('.kt-choices .kt-chip')].map((b) => b.textContent));
+  T.ok(q.lines.at(-1) === KLINES['k.both.or.voice'].text() && q.k.offered?.id === 'again.both' && chips.includes('Both') && chips.includes('Just the voice'), `two inputs: Again asks “${q.lines.at(-1)}” (${chips.join(' · ')}; Space is ${q.k.offered?.id})`);
+  // just the voice: input 1 alone onto Voice, the guitar from take 1 playing under it
+  await page.click('[data-act="again.voice"]');
+  await until(() => window.__kstate()?.rolling === true);
+  // (long enough that a bar of it is sung: under a bar isn't kept)
+  await page.waitForTimeout(5600);
+  const during = await room();
+  await key('Space');
+  await until(() => window.__k.lines.some((x) => /^Voice take \d+ is in/.test(x)) && !!window.overdub.input.audio.state.split);
+  const r4 = await room(), H4 = (await history(page)).slice(during.steps), said = r4.lines.find((x) => /^Voice take 2 is in/.test(x));
+  const v2 = r4.voice.find((c) => c.id !== v1.id && /take 2/i.test(c.name || ''));
+  T.ok(!during.split && during.channel === '1' && r4.guitar.length === 1 && r4.guitar[0].id === g1.id && !r4.guitar[0].mute && v2 && !v2.mute && v2.start === 0 && r4.voice.find((c) => c.id === v1.id)?.mute
+    && H4.length === 1 && H4[0].by === 'you' && /^Voice take 2 is in: \d+:\d\d, over the guitar from take 1\.$/.test(said || '') && Object.keys(r4.split || {}).join() === '1,2',
+    `two inputs: just the voice records input ${during.channel} alone onto Voice, the guitar from take 1 kept and playing, voice take 1 muted under it; ${H4.length} step by ${H4[0]?.by} (“${H4[0]?.label}”); “${said}”; both channels split again after (${JSON.stringify(r4.split)})`);
+});
+
+const countedFlow = (T, tape) => visit(T, 'counted', tape, async ({ page, E }, { until, still, at, key, paper, room }) => {
+  await key('Space');   // Headphones on? Yes
+  await until(() => window.__kstate()?.step === 'balance');
+  await page.click('[data-act="balance.skip"]');   // no singing
+  await until(() => window.__kstate()?.step === 'paper');
+  await paper();
+  // 84 to 96: ⇧→ is ten, → is one
+  const chip = () => E(() => document.querySelector('[data-act="count"]')?.textContent || ''), chip0 = await chip();
+  await key('Shift+ArrowRight'); await key('ArrowRight'); await key('ArrowRight');
+  const chip1 = await chip(), offered = (await room()).k.offered?.id;
+  T.ok(chip0 === 'Count me in at 84' && chip1 === 'Count me in at 96' && offered === 'tape', `Count me in: beside the bare tape on headphones (${chip0} → ${chip1}; Space is still ${offered})`);
+  await page.click('[data-act="count"]');
+  await until(() => window.__kstate()?.rolling === true);
+  const during = await E(() => { const p = window.overdub.store.get(), sh = p.tracks.find((t) => t.id === p.room?.tracks?.shaker); return { hold: window.__kstate().hold, shaker: sh ? sh.clips.reduce((a, c) => a + c.notes.length, 0) : 0, tempo: p.tempo, log: window.__k.log.join(' ') }; });
+  T.ok(during.hold && during.shaker > 100 && during.tempo === 96 && /^countIn:sticks:1 take/.test(during.log), `Count me in: one bar of sticks, the shaker on 96 under the take (${during.log}; ${during.shaker} shaker notes, a preview)`);
+  await at(tape.T.end + 0.3);
+  await key('Space');   // That's a take
+  await still(() => window.__kstate()?.offer === 'shaker', 'the read');
+  const after = await E(async () => {
+    const { chordsTimeline } = await import('/app/src/core/liveroom/kitchen-plans.js');
+    const app = window.overdub, p = app.store.get(), take = p.tracks.find((t) => t.id === p.room.tracks.take).clips.find((c) => c.kind === 'audio');
+    return { map: !!p.tempoMap, tempo: p.tempo, master: p.room.master === take?.id, name: take?.name, offset: take?.offset || 0, sections: p.sections.map((s) => s.name), chords: chordsTimeline(p).map((s) => ({ a: s.a, name: s.chord.name })), steps: app.store.history.map((x) => `${x.label}:${x.by}`) };
   });
-  try {
-    await E(INSTALL);
-    await page.waitForSelector('.lrd-card', { timeout: 15000 });
-    await E(() => window.overdub.liveRoom.press('place:kitchen'));
-    await page.waitForSelector('.kt', { timeout: 10000 });
-    await page.waitForFunction(() => window.__k.pos() >= 0 && window.__kstate()?.step === 'phones', null, { timeout: 15000 });
-    await E(() => { window.__k.deck.latency = 0; });
-    const chip = () => E(() => { const b = document.querySelector('[data-act="mic.two"]'); return b ? { text: b.textContent, disabled: b.disabled, aria: b.getAttribute('aria-label') || '' } : null; });
-    const r0 = await room(), c0 = await chip(), pos0 = await E(() => window.__k.pos());
-    if (r0.channels < 2) {
-      T.note(`two inputs: Chromium's fake capture gave ${r0.channels} channel${r0.channels === 1 ? '' : 's'}, so the page part is skipped; the split is held in Node (the setup above, and checks-input's deck)`);
-      return;
-    }
-    T.ok(r0.mic === 'one' && r0.k.mic !== 'two' && pos0 < tape.T.guitar && c0?.disabled && /needs a guitar with a pickup/.test(c0.text) && c0.aria === KLINES['k.pickup.needed'].text(),
-      `two inputs: with only the voice moving, one mic is the default (${r0.k.mic}) and the option says “${c0?.text}” (${pos0.toFixed(1)} s in, ${r0.channels} channels)`);
-    await page.waitForFunction(() => { const b = document.querySelector('[data-act="mic.two"]'); return b && !b.disabled; }, null, { timeout: 15000 });
-    const c1 = await chip();
-    await page.click('[data-act="mic.two"]');
-    await page.waitForFunction(() => window.overdub.input.audio.state.split && window.overdub.store.get().room?.mic === 'two', null, { timeout: 10000 });
-    await E(() => { window.__k.deck.latency = 0; });
-    const r1 = await room();
-    T.ok(c1.text === 'A mic and a pickup' && r1.mic === 'two' && Object.keys(r1.split || {}).join() === '1,2', `two inputs: once both channels move it's “${c1.text}”; picked, the input splits 1 and 2 to Voice and Guitar (${JSON.stringify(r1.split)})`);
-    await page.keyboard.press('Space');   // Headphones on? Yes
-    await page.waitForFunction(() => window.__kstate()?.step === 'balance', null, { timeout: 10000 });
-    await page.click('[data-act="balance.skip"]');
-    await page.waitForFunction(() => window.__kstate()?.step === 'paper', null, { timeout: 10000 });
-    await E(async (text) => {
-      const app = window.overdub;
-      const { parseSheet, pasteOps } = await import('/app/src/core/liveroom/sheet-text.js');
-      app.store.dispatch(pasteOps(app.store.get(), parseSheet(text)).ops, { by: 'you', label: 'The paper' });
-    }, PAPER);
-    // the take: both channels, 12 s or so
-    await page.keyboard.press('Space');
-    await page.waitForFunction(() => window.__kstate()?.rolling === true, null, { timeout: 10000 });
-    await page.waitForTimeout(12000);
-    const h0 = (await room()).steps;
-    await page.keyboard.press('Space');
-    await page.waitForFunction(() => window.__k.lines.some((x) => /^Take 1 is in/.test(x)), null, { timeout: 20000 });
-    const r2 = await room(), H2 = (await history(page)).slice(h0);
-    const [v1] = r2.voice, [g1] = r2.guitar;
-    const lined = v1 && g1 && v1.start === g1.start && v1.offset === g1.offset && v1.length === g1.length;
-    T.ok(r2.voice.length === 1 && r2.guitar.length === 1 && lined && H2.length === 1 && H2[0].by === 'you' && /· voice$/.test(v1.name),
-      `two inputs: a take is two takes, Voice and Guitar lined up (from beat ${g1?.start}, offset ${g1?.offset} s, ${g1?.length} beats each), in ${H2.length} step by ${H2[0]?.by} (“${H2[0]?.label}”)`);
-    // the read is of the Guitar track; then on to Again (the players declined)
-    await page.waitForFunction(() => window.__kstate()?.ask === 'time', null, { timeout: 60000 });
-    await page.keyboard.press('Space');
-    // (each player offered, Space, then No thanks, Esc)
-    for (let i = 0; i < 12; i++) {
-      const o = await E(() => window.__kstate()?.offered?.id);
-      if (o === 'again') break;
-      if (o === 'keep') await page.keyboard.press('Escape');
-      else if (/^offer\./.test(o || '')) await page.keyboard.press('Space');
-      await page.waitForTimeout(300);
-    }
-    const r3 = await room();
-    T.ok(r3.master === g1?.id, `two inputs: the band reads the Guitar take, the master (${r3.master === g1?.id ? 'Guitar' : r3.master})`);
-    await page.keyboard.press('Space');   // Again
-    await page.waitForFunction(() => window.__kstate()?.ask === 'both', null, { timeout: 10000 });
-    const asked = (await lines()).at(-1), offeredNow = await E(() => window.__kstate()?.offered?.id), chips = await E(() => [...document.querySelectorAll('.kt-choices .kt-chip')].map((b) => b.textContent));
-    T.ok(asked === KLINES['k.both.or.voice'].text() && offeredNow === 'again.both' && chips.includes('Both') && chips.includes('Just the voice'), `two inputs: Again asks “${asked}” (${chips.join(' · ')}; Space is ${offeredNow})`);
-    // just the voice: input 1 alone onto Voice, the guitar from take 1 playing under it
-    await page.click('[data-act="again.voice"]');
-    await page.waitForFunction(() => window.__kstate()?.rolling === true, null, { timeout: 15000 });
-    await page.waitForTimeout(600);
-    const during = await room();
-    await page.waitForTimeout(5000);
-    const h1 = (await room()).steps;
-    await page.keyboard.press('Space');
-    await page.waitForFunction(() => window.__k.lines.some((x) => /^Voice take \d+ is in/.test(x)), null, { timeout: 20000 });
-    await page.waitForFunction(() => !!window.overdub.input.audio.state.split, null, { timeout: 10000 }).catch(() => {});
-    const r4 = await room(), H4 = (await history(page)).slice(h1), said = (await lines()).find((x) => /^Voice take 2 is in/.test(x));
-    // (the new pass from the top; take 1's voice muted under it, and its tail past where the pass stopped playing on)
-    const v2 = r4.voice.find((c) => c.id !== v1.id && c.name === 'Take 2' || /take 2 .*· voice$/.test(c.name || ''));
-    T.ok(!during.split && during.channel === '1' && r4.guitar.length === 1 && r4.guitar[0].id === g1.id && !r4.guitar[0].mute && v2 && !v2.mute && v2.start === 0 && r4.voice.find((c) => c.id === v1.id)?.mute
-      && H4.length === 1 && H4[0].by === 'you' && /^Voice take 2 is in: \d+:\d\d, over the guitar from take 1\.$/.test(said || '') && Object.keys(r4.split || {}).join() === '1,2',
-      `two inputs: just the voice records input ${during.channel} alone (split ${during.split ? 'on' : 'off'}) onto Voice, the guitar from take 1 kept (${r4.guitar.length} Guitar take, playing), voice take 1 muted under it; ${H4.length} step by ${H4[0]?.by} (“${H4[0]?.label}”); “${said}”; both channels split again after (${JSON.stringify(r4.split)})`);
-    await S.shot?.('kitchen-two');
-    const errs = (S.errors || []).map((x) => String(x.message || x).split('\n')[0]);
-    T.ok(!errs.length, `two inputs: no page errors${errs.length ? `: ${errs.slice(0, 3).join(' | ')}` : ''}`);
-  } catch (e) {
-    let why = '';
-    try { const k = await E(() => { const s = window.__kstate(); return s && { step: s.step, ask: s.ask, offer: s.offer, rolling: s.rolling, reading: s.reading, offered: s.offered?.id, mic: s.mic, pos: +window.__k.pos().toFixed(2), log: window.__k.log, lines: window.__k.lines.slice(-3), split: window.overdub.input.audio.state.split }; }); why = ` ${JSON.stringify(k)}`; } catch { /* the page is gone */ }
-    T.ok(false, `two inputs: ${e.message.split('\n')[0]}${why}`);
-  } finally {
-    await S.close();
-  }
-}
-
-// Count me in (§6.3), the other way in on headphones: the tempo set first with → and ⇧→, one bar of sticks, the
-// shaker under the take (a preview), and on the stop no question about the time: the band reads the chords on the
-// song's grid at once. The take is played at that tempo from beat 0, the count put a bar before it in the fake.
-async function countedFlow(T, tape) {
-  let S;
-  try { S = await openRoom('/app/?room', { name: 'kitchen-counted', fake: tape }); } catch (e) { T.ok(false, `Count me in: the room opened (${e.message})`); return; }
-  const { page, E } = S;
-  try {
-    await E(INSTALL);
-    await hearMark(page);
-    await E((x) => { window.__k.countAt = x; }, tape.T.tape - (4 * 60) / 96);
-    await page.waitForSelector('.lrd-card', { timeout: 15000 });
-    await E(() => window.overdub.liveRoom.press('place:kitchen'));
-    await page.waitForSelector('.kt', { timeout: 10000 });
-    await page.waitForFunction(() => window.__k.pos() >= 0 && window.__kstate()?.step === 'phones', null, { timeout: 15000 });
-    await E(() => { window.__k.deck.latency = 0; });
-    await page.keyboard.press('Space');   // Headphones on? Yes
-    await page.waitForFunction(() => window.__kstate()?.step === 'balance', null, { timeout: 10000 });
-    await page.click('[data-act="balance.skip"]');   // no singing
-    await page.waitForFunction(() => window.__kstate()?.step === 'paper', null, { timeout: 10000 });
-    await E(async (text) => {
-      const app = window.overdub;
-      const { parseSheet, pasteOps } = await import('/app/src/core/liveroom/sheet-text.js');
-      app.store.dispatch(pasteOps(app.store.get(), parseSheet(text)).ops, { by: 'you', label: 'The paper' });
-    }, PAPER);
-    const chip0 = await E(() => document.querySelector('[data-act="count"]')?.textContent || '');
-    // 84 to 96: ⇧→ is ten, → is one
-    await page.keyboard.press('Shift+ArrowRight');
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(150);
-    const chip1 = await E(() => document.querySelector('[data-act="count"]')?.textContent || '');
-    const offered = await E(() => window.__kstate()?.offered?.id);
-    T.ok(chip0 === 'Count me in at 84' && chip1 === 'Count me in at 96' && offered === 'tape', `Count me in: beside the bare tape on headphones (${chip0} → ${chip1}; Space is still ${offered})`);
-    const pos = await E(() => window.__k.pos());
-    if (pos > tape.T.tape - 3) throw new Error(`the input was ${pos.toFixed(1)} s into the fake at Count me in: too late for its count a bar before ${tape.T.tape} s`);
-    await page.click('[data-act="count"]');
-    await page.waitForFunction(() => window.__kstate()?.rolling === true, null, { timeout: 15000 });
-    const during = await E(() => { const p = window.overdub.store.get(); const sh = p.tracks.find((t) => t.id === p.room?.tracks?.shaker); return { hold: window.__kstate().hold, shaker: sh ? sh.clips.reduce((a, c) => a + c.notes.length, 0) : 0, tempo: p.tempo, log: window.__k.log.join(' ') }; });
-    T.ok(during.hold && during.shaker > 100 && during.tempo === 96 && /^countIn:sticks:1 take/.test(during.log), `Count me in: one bar of sticks, the shaker on 96 under the take (${during.log}; ${during.shaker} shaker notes, a preview)`);
-    await page.waitForFunction((x) => window.__k.pos() >= x, tape.T.end + 0.3, { timeout: 90000, polling: 20 });
-    await page.keyboard.press('Space');   // That's a take
-    await page.waitForFunction(() => window.__kstate()?.offer === 'shaker', null, { timeout: 60000 });
-    const after = await E(() => {
-      const app = window.overdub, p = app.store.get();
-      const take = p.tracks.find((t) => t.id === p.room.tracks.take).clips.find((c) => c.kind === 'audio');
-      return { map: !!p.tempoMap, tempo: p.tempo, master: p.room.master === take?.id, name: take?.name, offset: take?.offset || 0, sections: p.sections.map((s) => s.name), steps: app.store.history.map((x) => `${x.label}:${x.by}`) };
-    });
-    const asked = after.steps.some((x) => /^On the beat/.test(x));
-    T.ok(!after.map && after.tempo === 96 && after.master && !asked && after.sections.length >= 2 && after.steps.some((x) => /^96 BPM:you$/.test(x)) && after.steps.some((x) => /^The band read take 1:overdub$/.test(x)), `Count me in: no question about the time, the band read the chords on 96 (${after.sections.join(', ')}; ${after.steps.slice(-3).join(' · ')})`);
-    T.ok(/· take 1 · capo 3 · 96$/.test(after.name || '') && after.offset === 0, `Count me in: the take named with its tempo, nothing trimmed from a counted take (${after.name}, offset ${after.offset})`);
-  } catch (e) {
-    let why = '';
-    try { const k = await E(() => { const s = window.__kstate(); return s && { step: s.step, ask: s.ask, offer: s.offer, rolling: s.rolling, reading: s.reading, offered: s.offered?.id, pos: +window.__k.pos().toFixed(2), log: window.__k.log, lines: window.__k.lines.slice(-3) }; }); why = ` ${JSON.stringify(k)}`; } catch { /* the page is gone */ }
-    T.ok(false, `Count me in: ${e.message.split('\n')[0]}${why}`);
-  } finally {
-    await S.close();
-  }
-}
+  const changes = tape.T.played.filter((x, i, all) => !i || x.chord !== all[i - 1].chord);
+  const hit = changes.filter((x) => after.chords.some((s) => s.name === x.chord && Math.abs(s.a - (x.at * 96) / 60) <= 1.01)).length;
+  T.ok(!after.map && after.tempo === 96 && after.master && !after.steps.some((x) => /^On the beat/.test(x)) && after.sections.length >= 2 && hit / changes.length >= 0.9 && after.steps.some((x) => /^96 BPM:you$/.test(x)) && after.steps.some((x) => /^The band read take 1:overdub$/.test(x)),
+    `Count me in: no question about the time, and the band has the chords on the song's own grid at 96 (${hit} of ${changes.length} changes within a beat; ${after.sections.join(', ')}; ${after.steps.slice(-3).join(' · ')})`);
+  T.ok(/· take 1 · capo 3 · 96$/.test(after.name || '') && after.offset === 0, `Count me in: the take named with its tempo, nothing trimmed from a counted take (${after.name}, offset ${after.offset})`);
+  // signing on the paper: an agent's line in --ink-agent, the house's chord lines unsigned
+  await E(() => {
+    const { store } = window.overdub, sh = store.get().sheet;
+    store.dispatch([{ type: 'sheet.line.set', section: sh.sections[0].id, line: sh.sections[0].lines[0].id, patch: { text: 'Somewhere a [G]silver [Em]moon' } }], { by: 'mcp:test', label: 'A line' });
+    store.dispatch([{ type: 'sheet.section.add', section: { name: 'Bridge', lines: [{ text: '| Am | C | D |' }] } }], { by: 'overdub', label: 'The chords from the take' });
+  });
+  await page.waitForTimeout(200);
+  const ink = await E(() => {
+    const by = document.querySelector('.pp .pp-line .by'), probe = document.createElement('span');
+    probe.style.color = getComputedStyle(document.documentElement).getPropertyValue('--ink-agent').trim();
+    document.body.append(probe);
+    const want = getComputedStyle(probe).color, house = [...document.querySelectorAll('.pp .pp-line')].find((l) => /Am/.test(l.textContent));
+    probe.remove();
+    return { color: by ? getComputedStyle(by).color : null, want, text: by?.textContent || '', house: house ? !house.querySelector('.by') : null };
+  });
+  T.ok(ink.color && ink.color === ink.want && /test/i.test(ink.text) && ink.house === true, `signing: an mcp:test line carries its byline in --ink-agent (${ink.text} ${ink.color}); the house's chord lines are unsigned`);
+}, { fn: (x) => { window.__k.countAt = x; }, arg: tape.T.tape - (4 * 60) / 96 });

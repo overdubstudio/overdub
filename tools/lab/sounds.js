@@ -4,11 +4,13 @@
 //   node tools/lab/sounds.js            measure.js numbers in Node, then every built-in through checkDevice in Chromium
 //   QUICK=1 node tools/lab/sounds.js    the device checks' quick mode (fewer extreme-param renders)
 //   NODE_ONLY=1 node tools/lab/sounds.js    just the Node part (no browser)
-//   ONLY=core.verb,core.poly node tools/lab/sounds.js   just those devices
+//   ONLY=verb,poly node tools/lab/sounds.js   just those devices
 //
 // Writes tools/.out/sounds/<id>.wav: each instrument playing its test phrase, each effect on the test program
 // (drums + guitar + bass), rendered in the browser through the same worklet the studio runs, so AJ can listen to what
 // was measured. Prints a table: id | LUFS (instruments) or ΔLU vs bypass (effects) | true peak | cpu% | tail | deterministic.
+// Judges: app/src/audio/{measure,testsignals}.js
+// Judges, by ONLY: app/src/devices/builtin/{chorus,comp,crush,delay,drive,ducker,eq,eq8,filter,limiter,verb,width}.js
 import fs from 'node:fs';
 import path from 'node:path';
 import { tally, OUTDIR } from '../pw.js';
@@ -16,6 +18,7 @@ import { measure, lufs, truePeak, spectrogram } from '../../app/src/audio/measur
 import * as T from '../../app/src/audio/testsignals.js';
 import { SAMPLED } from '../../app/src/devices/builtin/index.js';
 import { dataPath } from '../../app/src/engine/node/data.js';
+import { msOf } from '../lab-cost.js';
 
 const SOUNDS = path.join(OUTDIR, 'sounds');
 fs.mkdirSync(SOUNDS, { recursive: true });
@@ -71,7 +74,7 @@ console.log('measure.js');
   fs.writeFileSync(path.join(SOUNDS, 'program-spectrogram.png'), Buffer.from(png.split(',')[1], 'base64'));
   // speed: three minutes of stereo
   const big = new Float32Array(SR * 180); for (let i = 0; i < big.length; i++) big[i] = 0.3 * Math.sin(i * 0.05) * Math.sin(i * 0.0001);
-  const t0 = performance.now(); measure({ sr: SR, channels: [big, big] }); const ms = performance.now() - t0;
+  const ms = msOf(() => measure({ sr: SR, channels: [big, big] }));
   t.ok(ms < 4000, `measure() of a 3-minute stereo song takes ${ms.toFixed(0)} ms`);
 }
 
@@ -99,7 +102,7 @@ if (process.env.NODE_ONLY) { t.done(); process.exit(); }
 
 // ------------------------------------------------------------------------------------------------ the devices, in Chromium
 const { open } = await import('../pw.js');
-const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+const only = process.env.ONLY ? process.env.ONLY.split(',').map((id) => (id.includes('.') ? id : 'core.' + id)) : null;
 console.log('built-in devices (checkDevice in Chromium' + (process.env.QUICK ? ', quick' : '') + ')');
 const { page, errors, close } = await open('/app/');
 // a sampled kit's samples stay in the page once decoded (Rusty Sticks alone is 24 MB), so after each sampled device the

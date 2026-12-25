@@ -8,6 +8,7 @@
 //   with no bank the filter cab; the device check; the words the rack shows while the bank loads or is missing
 //   the golden scene fx:core.cab#7fd30c061e6b, in Node and in Chromium's worklet
 //   node tools/lab/cab.js            (NODE_ONLY=1 skips Chromium)
+// Judges: app/src/devices/builtin/{cab,amp-lib}.js
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -21,7 +22,7 @@ import { openZip } from '../kits/zip.js';
 import { presetParams } from '../../app/src/devices/registry.js';
 import { lufs, truePeak } from '../../app/src/audio/measure.js';
 import * as TS from '../../app/src/audio/testsignals.js';
-import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { checkDeviceNode } from '../lab-cost.js';
 import { summarize } from '../../app/src/kernel/check.js';
 import { SR, run, goldenChecks } from '../amp-scenes.js';
 

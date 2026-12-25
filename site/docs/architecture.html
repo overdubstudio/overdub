@@ -1821,7 +1821,7 @@ come back as <code>{ error, hint }</code>. Results are JSON; a tool may also ret
 <code>provenance_report</code> (<code>ui/provenance.js</code>). Their schemas live in <code>agent/extra-schemas.js</code> (no DOM), and
 <code>catalogSchemas()</code> lists them with the static ones, so <code>server/mcp.js</code> and <code>server/bridge.js</code> list them all before a
 studio tab connects. <code>tools/relay-catalog.js</code> writes the same list to <code>server/relay-catalog.json</code>, which is all the
-relay ever lists, tab or no tab (<code>relay-test</code> checks it is current). <code>register()</code> emits ui <code>agent:tools</code> and the
+relay ever lists, tab or no tab (<code>test/unit/relay-policy.test.js</code> checks it is current). <code>register()</code> emits ui <code>agent:tools</code> and the
 local bridge says hello again; <code>mcp.js</code> advertises <code>tools.listChanged</code> and sends
 <code>notifications/tools/list_changed</code> when the tab's catalog differs from the one it listed.</li>
 <li><strong>Annotations.</strong> Every tool has MCP annotations beside its name, in <code>TOOLS</code> or in its <code>extra-schemas.js</code> schema:
@@ -1856,7 +1856,7 @@ the kernel guide (<code>kernel/guide.js</code>, topic <code>devices</code>), <co
 its job, the drop is the person's, and <code>arrange_song</code>, <code>arrange_around</code>, <code>make_jam_track</code>, <code>drum_track</code> and
 <code>suggest_riff</code> are never offered there); get_project's summary says a map in one line (&quot;Grid follows Original: 68.4
 BPM nominal, 66.9–70.2, 2 free spans; key D minor&quot;, <code>core/project.js</code> <code>mapLine</code>, with the conformed clip's drift)
-and each section's key; <code>tools/agent-test.js</code> caps the prompt's size and the
+and each section's key; <code>test/unit/agent-tools.test.js</code> caps the prompt's size and the
 catalog's. The in-app agent gets <code>IN_APP_DESCRIPTIONS</code> (<code>agent/tools.js</code>) in place of a few catalog descriptions
 that would repeat its prompt. The system prompt is frozen per conversation (prompt caching); the live context
 travels in each user message.</li>
@@ -2241,7 +2241,7 @@ with Overdub, the stems runner's model) is present only when the deploy's <code>
 on/off switches (deploy.sh drops a leftover <code>&quot;toggles&quot;</code> key). The localhost developer doors (<code>?relay=</code>, <code>?cloud=</code>)
 point a local studio at local services and do nothing on any other host.</p>
 <h2 id="testing"><a class="h-link" href="#testing">Testing</a></h2>
-<p><code>tools/pw.js</code> opens the studio in Chromium (WebKit and Firefox too, for <code>compat-test</code> and <code>phone-test</code>) on its own
+<p><code>tools/pw.js</code> opens the studio in Chromium (WebKit and Firefox too, for <code>compat-test</code>) on its own
 server on a free port (<code>open('/app/')</code>), with fake media and autoplay allowed, so suites run in parallel. The fake mic plays a file
 (<code>open(…, { fakeAudio })</code>): <code>tools/fake-wav.js</code> writes the ones the checks use (a hummed line, a beatbox; <code>fakeSong</code>, a whole band with its beats, chords and sections known). Each area
 adds <code>tools/&lt;area&gt;-test.js</code> that prints <code>ok</code>/<code>FAIL</code> lines and exits 1 on failure; fail on page errors (<code>errors</code> from

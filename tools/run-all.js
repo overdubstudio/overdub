@@ -4,7 +4,9 @@
 //   node tools/run-all.js mix-test.js   a whole file name picks that file alone
 //   node tools/run-all.js --changed [BASE]   only the suites a change can affect, since the merge base with BASE
 //                                           (default origin/main), the working tree included: tools/changed.js says
-//                                           which and why; a change to the studio or the harness still runs them all
+//                                           which and why; a change to the studio or the harness still runs them all.
+//                                           The labs (tools/lab/) that judge what changed run beside them, and count:
+//                                           a device's sound is measured when that device changes (tools/lab-map.js)
 //   node tools/run-all.js --due      the working loop: only the suites whose last pass here isn't about this code any
 //                                    more, whatever changed since. Every run on a person's machine records what each
 //                                    suite that passed used, down to the functions that ran (tools/suite-map.js), so an
@@ -28,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { failureLines, mayRetry } from './suite-status.js';
 import { changedFiles, pick, toolsTexts } from './changed.js';
 import { mapStore } from './suite-map.js';
+import { labsFor, readLabs } from './lab-map.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
@@ -37,6 +40,7 @@ const dueOnly = args[0] === '--due';
 const only = changed || dueOnly ? [] : args;
 const git = (...a) => spawnSync('git', a, { cwd: ROOT, encoding: 'utf8' });
 const every = fs.readdirSync(HERE).filter((f) => /-test\.js$/.test(f)).sort();
+const labs = new Map();   // 'lab/cab.js' -> the devices or demos it runs for (null: all of it)
 let tests = every.filter((f) => !only.length || only.some((w) => (/-test\.js$/.test(w) ? f === w : f.includes(w))));
 // a name that picks nothing is a typo, not a pass
 const unknown = only.filter((w) => !every.some((f) => (/-test\.js$/.test(w) ? f === w : f.includes(w))));
@@ -49,7 +53,12 @@ if (changed) {
   const base = args[1] && !args[1].startsWith('-') ? args[1] : 'origin/main';
   let picked;
   try {
-    picked = pick({ files: changedFiles(base, ROOT), suites: every, tools: toolsTexts(ROOT) });
+    const files = changedFiles(base, ROOT);
+    for (const [lab, { why, only: names }] of labsFor(files, readLabs(ROOT))) {
+      labs.set(lab.replace(/^tools\//, ''), names);
+      console.log(`  ${lab.replace(/^tools\//, '').padEnd(24)} ${why}${names ? ` (${names.join(', ')})` : ''}`);
+    }
+    picked = pick({ files, suites: every, tools: toolsTexts(ROOT) });
   } catch (e) {
     picked = { all: true, why: `git can't say what changed since ${base} (${e.message})`, suites: new Map(every.map((f) => [f, ''])) };
   }
@@ -59,7 +68,7 @@ if (changed) {
     for (const [f, why] of picked.suites) console.log(`  ${f.padEnd(24)} ${why}`);
     console.log(`  (${every.length - picked.suites.size} left out: nothing this change touched names them)`);
   }
-  tests = every.filter((f) => picked.suites.has(f));
+  tests = [...every.filter((f) => picked.suites.has(f)), ...labs.keys()];
   if (!tests.length) {
     console.log('\nno suite to run');
     process.exit(0);
@@ -102,8 +111,9 @@ const PAR = Number(process.env.PAR || 3);
 function run(file) {
   return new Promise((resolve) => {
     const t0 = Date.now(), started = map.stamp();
-    const traceDir = trace ? fs.mkdtempSync(path.join(os.tmpdir(), 'overdub-trace-')) : null;
-    const p = spawn(process.execPath, [...(traceDir ? ['--import', new URL('./suite-trace.js', import.meta.url).href] : []), path.join(HERE, file)], { stdio: ['ignore', 'pipe', 'pipe'], ...(traceDir ? { env: { ...process.env, SUITE_TRACE_DIR: traceDir } } : {}) });
+    const lab = labs.has(file), only = labs.get(file);
+    const traceDir = trace && !lab ? fs.mkdtempSync(path.join(os.tmpdir(), 'overdub-trace-')) : null;
+    const p = spawn(process.execPath, [...(traceDir ? ['--import', new URL('./suite-trace.js', import.meta.url).href] : []), path.join(HERE, file)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...(traceDir ? { SUITE_TRACE_DIR: traceDir } : {}), ...(only ? { ONLY: only.join() } : {}) } });
     let out = '';
     p.stdout.on('data', (d) => (out += d));
     p.stderr.on('data', (d) => (out += d));
@@ -154,7 +164,7 @@ if (retried.length) console.log(`\nretried alone and passed: ${retried.map((r) =
 console.log(`\n${results.length - bad.length}/${results.length} checks passed`);
 // A full run leaves its totals behind, so tools/pages-test.js can hold the quoted counts (deck, launch drafts) to them.
 // A run that left suites out (named some, or --changed picked fewer) isn't one.
-if (!only.length && tests.length === every.length) {
+if (!only.length && !labs.size && tests.length === every.length) {
   const oks = results.reduce((s, r) => s + r.oks, 0), fails = results.reduce((s, r) => s + r.fails, 0);
   try {
     fs.mkdirSync(path.join(HERE, '.out'), { recursive: true });

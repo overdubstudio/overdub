@@ -338,7 +338,7 @@ Where the output goes:
 - **In the community repo, `index/`:** `community-index.json`, `clips/*.mp3` and `devices/*` are committed, and
   `clips/*.wav` are gitignored (they're regenerated). CI runs the generator with `--checks` from the check job, under
   the same isolation as the check (`--network none`, no secrets, read-only token), and fails if `index/` isn't current.
-  That's the way `relay-test` holds `relay-catalog.json` in the studio.
+  That's the way `test/unit/relay-policy.test.js` holds `relay-catalog.json` in the studio.
 - **The studio's bundled snapshot:** `--out ../overdub/app/community` writes the same layout into a gitignored folder
   that `server/serve.js` already serves as static files (`/app/community/community-index.json`). WAVs are included
   there, so the shelf works with no encoder installed.
@@ -891,7 +891,7 @@ All browser suites open Chromium through `tools/pw.js` (QUIET), on their own ser
   - `define_device` refuses an index-listed untrusted kernel, and the same kernel with a space changed.
   - The demo agent: "find me a delay someone made" raises a shelf card, not a new device.
   - The tool has annotations, its description is under 2,048 characters, and the catalog has 40 tools.
-- `tools/relay-test.js`: `relay-catalog.json` is current and has the tool.
+- `test/unit/relay-policy.test.js`: `relay-catalog.json` is current; `tools/relay-test.js`: the relay and the tab list the same 40 tools.
 - `tools/pages-test.js`:
   - The claims block holds 40 tools everywhere.
   - `site/community/` loads from the fixture, lists entries, plays a clip, and links to

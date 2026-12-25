@@ -14,6 +14,8 @@ node server/serve.js                 # http://localhost:3279/ (landing) and /app
 node server/mcp.js                   # MCP stdio server: `claude mcp add overdub -- node "$PWD/server/mcp.js"`
 node tools/run-all.js                # every check, PAR=3 at a time (each tools/*-test.js prints ok/FAIL, exits 1 on
                                      # failure); fetches missing kits first
+node tools/run-all.js --due          # the working loop: only the suites an edit can reach since they last passed here
+                                     # (the first one runs them all; it is a run, not a listing)
 node tools/run-all.js --changed      # only the suites a change can reach since origin/main (tools/changed.js: the
                                      # studio, the server, the docs or the harness still run them all). The suites
                                      # workflow runs this on the Mac mini for every push to a branch (the check

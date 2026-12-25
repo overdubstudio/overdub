@@ -10,6 +10,7 @@
 // KICK NOTE moves the kick's tail and nothing else moves with it; the kit plays the drum phrase near -18 LUFS with true
 // peaks at or under -1 dBTP; renders repeat bit for bit. Every number printed is the measured one.
 //   node tools/lab/clubkit.js
+// Judges: app/src/devices/builtin/{clubkit,metal}.js
 import { tally } from '../pw.js';
 import { renderInst, mono, hitStats, decayT60, fundamental, bandDb, centroidTrack } from '../bass-metrics.js';
 import { measure } from '../../app/src/audio/measure.js';

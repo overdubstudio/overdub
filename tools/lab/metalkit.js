@@ -12,6 +12,7 @@
 // and its sub adds in phase, the room lengthens the snare, two renders are bit-exact, the page's render matches
 // Node's, and the two scenes integration adds to tools/golden.json render to the hashes held here
 // (inst:core.metalkit#<kit> and its :trigger twin).
+// Judges: app/src/devices/builtin/{metalkit,drumsampler,kitroom}.js
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';

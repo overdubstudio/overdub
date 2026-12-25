@@ -30,6 +30,7 @@
 //   Chromium    the studio boots with the kit and raises no errors of its own
 //
 //   node tools/lab/studioa.js            NODE_ONLY=1 skips Chromium
+// Judges: app/src/devices/builtin/{drumroom,metal}.js
 import crypto from 'node:crypto';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { tally } from '../pw.js';

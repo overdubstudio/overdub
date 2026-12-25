@@ -43,6 +43,7 @@
 //  7. faces: gallery.html renders a face for every device with no page errors; knobs turn (keys, double-click reset),
 //     switches flip, footswitches stomp; screenshots at 1440 and 390 wide (tools/.out/gallery-*.png).
 // usage: node tools/lab/guitar.js   (FAST=1 skips the rigs' levels; PEDALS=quack,delay renders only those)
+// Judges: app/src/devices/guitar/** app/src/devices/{graph,kit}.js app/src/devices/builtin/{amp-voiced,amp-lib}.js
 import { open, tally, OUTDIR } from '../pw.js';
 import { boot } from '../guitar-page.js';
 import path from 'node:path';

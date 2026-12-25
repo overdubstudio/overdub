@@ -15,6 +15,7 @@
 //
 // Then each passes checkDevice (kernel/check.js, full mode, run by checkDeviceNode in a child process) with no warnings.
 //   node tools/lab/instruments.js            NODE_ONLY=1 skips the browser
+// Judges: app/src/devices/builtin/{piano,organ,strings,bassguitar}.js
 import { tally } from '../pw.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
 import { createProject } from '../../app/src/core/project.js';

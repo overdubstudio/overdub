@@ -19,6 +19,7 @@
 //
 // Then each passes checkDevice (kernel/check.js, full mode, run by checkDeviceNode in a child process) with no warnings, the drums once per new kit.
 //   node tools/lab/instruments2.js            NODE_ONLY=1 skips the browser
+// Judges: app/src/devices/builtin/{ep,mallets,drums,metal}.js
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';

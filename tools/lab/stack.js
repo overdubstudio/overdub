@@ -13,6 +13,7 @@
 // Writes tools/.out/stack/*.wav to listen to: each metal DI fixture dry and through Modern with the close dynamic and the
 // British cabs, all at -16 LUFS (loudness-matched, so the comparison is the tone, not the level).
 //   node tools/lab/stack.js            (NODE_ONLY=1 skips Chromium)
+// Judges: app/src/devices/builtin/{stack,amp-lib}.js
 import { tally, OUTDIR } from '../pw.js';
 import '../../app/src/devices/builtin/index.js';
 import def, { STACK_TRIM } from '../../app/src/devices/builtin/stack.js';

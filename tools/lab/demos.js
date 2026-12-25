@@ -14,6 +14,8 @@
 // at its defaults, in tools/sounds-test.js, which only notes the check's warnings; the demos' presets and kits no longer run there.)
 // Their devices are the studio's own code: every demo opens with nothing held (devices/trust.js), from the shelf or
 // from a link someone else made of it.
+// Judges: app/src/core/demo.js app/src/core/demos/{index,lib}.js
+// Judges, by ONLY: app/src/core/demos/*.js
 import fs from 'node:fs';
 import os from 'node:os';
 import { Worker } from 'node:worker_threads';
@@ -177,10 +179,13 @@ function holdSound(d, r, how) {
   else t.ok(want.includes(read[0]), `${d.title}: key reads ${read.join(' / ')} (${want.join(' or ')})`);
 }
 
-const inNode = MORE_DEMOS.filter((d) => nodeRenders(d.make()));
+// ONLY=sodium,lido: those demos alone, their sound and how they look (not the shelf and its menu)
+const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
+const SHELF = MORE_DEMOS.filter((d) => !only || only.includes(d.id));
+const inNode = SHELF.filter((d) => nodeRenders(d.make()));
 const PARITY = inNode[0]; // rendered in the page as well, and the two held together
-const inPage = MORE_DEMOS.filter((d) => !inNode.includes(d));
-t.ok(inNode.length > 0, `${inNode.length} of ${MORE_DEMOS.length} demos render in Node (${inNode.map((d) => d.id).join(', ')}); in the page: ${inPage.map((d) => d.id).join(', ') || 'none'}`);
+const inPage = SHELF.filter((d) => !inNode.includes(d));
+t.ok(only ? SHELF.length === only.length : inNode.length > 0, `${inNode.length} of ${SHELF.length} demos render in Node (${inNode.map((d) => d.id).join(', ')}); in the page: ${inPage.map((d) => d.id).join(', ') || 'none'}`);
 
 // (rendering on the worker threads while the pages do their own work, the sound and how they look; the Node renders'
 // checks, and the parity check that needs them, are read at the end)
@@ -199,7 +204,7 @@ await close();
 {
   const o = await open('/app/', { query: 'new' });
   await o.page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
-  for (const d of MORE_DEMOS) {
+  for (const d of SHELF) {
     const seen = o.errors.length;
     await o.page.goto(`${o.base}/app/?demo=${d.id}`, { waitUntil: 'load' });
     await o.page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
@@ -217,7 +222,7 @@ await close();
 
 // Nothing a demo brings is held: Night Shift's three devices and any other demo's are the studio's own code, so they
 // play without asking, opened from the shelf (?demo= and the Song menu) or from a link someone else made of the demo
-{
+if (!only) {
   const o = await open('/app/', { query: 'demo=night-shift' });
   await o.page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
   const first = await o.page.evaluate(() => ({ title: window.overdub.store.get().title, held: window.overdub.trust ? window.overdub.trust.held().length : null, devices: Object.keys(window.overdub.store.get().devices || {}).length, ask: !!document.querySelector('.sh-held') }));
@@ -243,7 +248,7 @@ await close();
 }
 
 // the Song menu: Demos opens a list; picking one (and saying yes) replaces the song (and Undo is offered)
-{
+if (!only) {
   const o = await open('/app/', { query: 'new' });
   await o.page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
   await o.page.click('.sm-btn');

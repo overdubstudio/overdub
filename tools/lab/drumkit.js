@@ -13,6 +13,7 @@
 // choke, and its stir: it rings, looped without a click, for as long as its note is held, then fades. Hand Crate (the
 // same kernel) to its pinned file and budget, the house level, a drum beat played on it, its congas' choke and its
 // held tambourine roll.
+// Judges: app/src/devices/builtin/{drumkit,brushkit,handkit,drumsampler}.js app/src/kernel/{odk,odkz}.js
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';

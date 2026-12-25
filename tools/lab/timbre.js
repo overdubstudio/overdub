@@ -25,7 +25,8 @@
 // it, and ids are forever): a gap the roadmap already names is printed as a known gap (`..`) instead of failing, and a
 // better sound ships as a new id. Batch 1 (Baby Grand, Rotor Cabinet, Music Stands, Flatwound) has no known gaps. An
 // instrument added to builtin/index.js later is held to its family by id (the roadmap's names) or by its shelf `cat`.
-//   node tools/lab/timbre.js [id ...]       only those instruments; CPU=0 skips the timing
+//   node tools/lab/timbre.js [id ...]       only those instruments (or ONLY=piano,ep); CPU=0 skips the timing
+// Judges, by ONLY: app/src/devices/builtin/{piano,organ,strings,bassguitar,keys,pluck,poly,bass,ep,guitar,mallets,pad,drums,wavetable,brass,poly2}.js
 import { tally } from '../pw.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
 import { createProject } from '../../app/src/core/project.js';
@@ -260,7 +261,9 @@ const BY_ID = { 'core.brass': 'brass', 'core.poly2': 'synth' };
 const BY_CAT = { keys: 'ep', synth: 'synth', bass: 'synthbass', drums: 'drums', pluck: 'plucked', guitar: 'plucked', strings: 'strings', mallets: 'mallet', brass: 'brass', pad: 'pad' };
 
 // ------------------------------------------------------------------------------------------------ the checks
-const only = process.argv.slice(2);
+const only = [...process.argv.slice(2), ...(process.env.ONLY ? process.env.ONLY.split(',').map((id) => 'core.' + id) : [])];
+// (a whole id, or a part of one: 'core.ep' alone, 'core.keys' both its voices; a bare word, whatever has it)
+const named = (key) => !only.length || only.some((w) => (w.startsWith('core.') ? key.split('#')[0] === w || key === w : key.includes(w)));
 const profiles = [];
 for (const def of INSTRUMENTS) {
   const mine = Object.entries(PROFILES).filter(([k, v]) => (v.id || k) === def.id);
@@ -272,7 +275,7 @@ for (const def of INSTRUMENTS) {
 }
 const summary = [];
 for (const pr of profiles) {
-  if (only.length && !only.some((w) => pr.key.includes(w))) continue;
+  if (!named(pr.key)) continue;
   if (pr.family === 'drums') { drums(pr); continue; }
   const F = { ...FAMILY[pr.family], ...pr };
   const name = `${pr.key} (${pr.def.name}${pr.key.includes('#') ? ' ' + pr.key.split('#')[1].toUpperCase() : ''}, ${pr.family})`;
@@ -447,12 +450,13 @@ function drums(pr) {
 const REF_IDLE = 2.1;   // it was 3.3% until the 2026-10-01 performance pass made GRAND about 44% cheaper, bit-exact; recalibrated to 2.1% measured on a quiet machine
 if (process.env.CPU !== '0') {
   console.log('CPU, 16 held voices');
-  const ms = (id, params, notes) => { const b = 8, t0 = performance.now(); renderSong(project(id, notes.map((n) => ({ ...n, t: 0, d: b })), params, b), { from: 0, to: b, tail: 0 }); return (performance.now() - t0) / 4000 * 100; };
+  const cpuNow = () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1000; }; // (this thread's CPU time: a busy machine's waits don't count)
+  const ms = (id, params, notes) => { const b = 8, t0 = cpuNow(); renderSong(project(id, notes.map((n) => ({ ...n, t: 0, d: b })), params, b), { from: 0, to: b, tail: 0 }); return (cpuNow() - t0) / 4000 * 100; };
   // a kit isn't held: it plays its own phrase (every piece, a groove and a fill)
-  const kit = (id) => { const b = DRUM_PHRASE_BEATS, t0 = performance.now(); renderSong(project(id, drumPhrase(), {}, b), { from: 0, to: b, tail: 0 }); return (performance.now() - t0) / (b * BEAT * 1000) * 100; };
+  const kit = (id) => { const b = DRUM_PHRASE_BEATS, t0 = cpuNow(); renderSong(project(id, drumPhrase(), {}, b), { from: 0, to: b, tail: 0 }); return (cpuNow() - t0) / (b * BEAT * 1000) * 100; };
   const chord = (lo, step = 2) => Array.from({ length: 16 }, (_, k) => ({ p: lo + step * k, v: 0.8 }));
   const seen = new Set();
-  const list = profiles.filter((pr) => (!only.length || only.some((w) => pr.key.includes(w))) && !seen.has(pr.key) && seen.add(pr.key));
+  const list = profiles.filter((pr) => named(pr.key) && !seen.has(pr.key) && seen.add(pr.key));
   const best = new Map(), ref = { v: Infinity };
   for (let round = 0; round < 3; round++) {
     ref.v = Math.min(ref.v, ms('core.keys', { voice: 1 }, chord(36, 3)));

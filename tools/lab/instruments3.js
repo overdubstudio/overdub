@@ -17,6 +17,7 @@
 //
 // Then each passes checkDevice (kernel/check.js, full mode, run by checkDeviceNode in a child process) with no warnings.
 //   node tools/lab/instruments3.js            NODE_ONLY=1 skips the browser, CPU=0 the timing
+// Judges: app/src/devices/builtin/{poly2,brass,choir,tables}.js
 import crypto from 'node:crypto';
 import { tally } from '../pw.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
@@ -240,7 +241,8 @@ function normTrack(x, from, to, f0) {
 // ------------------------------------------------------------------------------------------------ CPU
 if (process.env.CPU !== '0') {
   console.log('CPU, 16 held voices');
-  const ms = (id, params, notes) => { const b = 8, t0 = performance.now(); renderSong(project(id, notes.map((n) => ({ ...n, t: 0, d: b })), params, b), { from: 0, to: b, tail: 0 }); return (performance.now() - t0) / 4000 * 100; };
+  const cpuNow = () => { const u = process.threadCpuUsage(); return (u.user + u.system) / 1000; }; // (this thread's CPU time: a busy machine's waits don't count)
+  const ms = (id, params, notes) => { const b = 8, t0 = cpuNow(); renderSong(project(id, notes.map((n) => ({ ...n, t: 0, d: b })), params, b), { from: 0, to: b, tail: 0 }); return (cpuNow() - t0) / 4000 * 100; };
   const chord = (lo, step) => Array.from({ length: 16 }, (_, k) => ({ p: lo + step * k, v: 0.8 }));
   let ref = Infinity; const best = {};
   for (let round = 0; round < 3; round++) {

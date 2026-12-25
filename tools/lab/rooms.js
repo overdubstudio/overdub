@@ -28,6 +28,7 @@
 //                hammer, plate, its look. Screenshots: tools/.out/rooms-card*.png. ROOMS_BROWSER=0 skips it
 // The ranged zip and the device contract that needs no bank are test/unit/rooms.test.js.
 //   node tools/lab/rooms.js
+// Judges: app/src/devices/builtin/{rooms,rooms-lib,series}.js
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -231,7 +232,8 @@ if (!bank) {
   // R13: the fit's report
   let qa = null;
   try { qa = JSON.parse(fs.readFileSync(QA, 'utf8')); } catch { /* not built here */ }
-  if (!qa || qa.hash !== ROOMS_HASH) ok(false, `tools/.out/library/rooms/qa.json is this bank's (node tools/fetch-kits.js --only air-rooms --rebuild writes it)`);
+  if (!fs.existsSync(QA)) T.note('the bank was not built here, so there is no report of its fit to read (node tools/fetch-kits.js --only air-rooms --rebuild writes tools/.out/library/rooms/qa.json)');
+  else if (!qa || qa.hash !== ROOMS_HASH) ok(false, `tools/.out/library/rooms/qa.json is this bank's (node tools/fetch-kits.js --only air-rooms --rebuild writes it)`);
   else {
     ok(qa.rows.length === ROOMS.length && qa.rows.every((r) => r.pass || /waiver pending AJ/.test(r.waiver || '')),
       `qa.json: every room passes the R13 bar or names its waiver (${qa.rows.map((r) => `${r.label} ${r.pass ? 'passes' : 'waiver pending: ' + r.checks.filter((c) => !c.pass).length + ' of ' + r.checks.length + ' checks miss'}`).join('; ')})`);
@@ -409,7 +411,7 @@ if (bank) {
       let b2 = 0;
       const blocks = (n) => { for (let j = 0; j < n; j++) { for (let i = 0; i < 128; i++) { L2[i] = x[(b2 * 128 + i) % x.length]; R2[i] = L2[i]; } b2++; inst2.process(L2, R2, 128, Pv); } };
       blocks(warm);
-      return () => { const t0 = performance.now(); blocks(1500); return performance.now() - t0; };
+      return () => { const t0 = process.threadCpuUsage(); blocks(1500); const u = process.threadCpuUsage(t0); return (u.user + u.system) / 1000; };
     };
     const a = steady(rooms, { aachen: bank }, Math.ceil((bank.samples[0].frames + 3 * 4096) / 128) + 64), v = steady(verb, null, 400);
     const ta = [], tv = [];

@@ -27,6 +27,7 @@
 // Then the device check (kernel/check.js, run by checkDeviceNode in a child process), full at the defaults and quick on
 // every preset. The face is in tools/wavetable-ui-test.js.
 //   node tools/lab/wavetable.js        CPU=0 skips the timing; GC=0 the allocation count
+// Judges: app/src/devices/builtin/{wavetable,wavetables,akwf,multiband-curve}.js
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -390,10 +391,11 @@ if (process.env.CPU !== '0') {
   let ms = 0;
   for (let ti = 0; ti < TABLE_NAMES.length; ti++) {
     const st = LT.store(),
-      t0 = performance.now();
+      t0 = process.threadCpuUsage();
     st.start(ti, 0.5);
     while (st.step());
-    ms = Math.max(ms, performance.now() - t0);
+    const u = process.threadCpuUsage(t0);
+    ms = Math.max(ms, (u.user + u.system) / 1000);
   }
   t.ok(ms < 60, `a whole table builds in ${ms.toFixed(1)} ms (49 frames x 11 band limits; the kernel spreads it, four frames a block)`);
 }

@@ -130,14 +130,15 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await frames(page);
   const small = await E(() => ({ wide: document.documentElement.scrollWidth, off: ['.tp-title', '.tp-play', '.tp-rec', '.sm-btn'].filter((s) => { const r = window.btn$(s)?.getBoundingClientRect(); return !r || r.left < 0 || r.right > innerWidth; }) }));
+  // (opened and shut before its own timer ran, Find left a listener behind that ate every later tap on a phone)
+  await E(() => { window.overdub.find.open(); window.overdub.find.close(); });
+  await frames(page);
   await page.click('.ew-region-top .sm-btn');
   await page.locator('.sm-i', { hasText: 'Find anything' }).click();
   const opened = await until(() => window.find$()?.focus && window.find$().whole);
-  // (missed once on the CI machine and never here: what was on screen instead, so the next miss says why)
-  const instead = opened ? '' : await E(() => { const b = document.querySelector('.ws-findpop'), r = b?.getBoundingClientRect(); return `; Find ${b ? `at ${[r.left, r.top, r.right, r.bottom].map(Math.round)} of ${innerWidth}x${innerHeight}` : 'is shut'}, the Song menu ${document.querySelector('.sm-i') ? 'open' : 'shut'}, focus on ${document.activeElement?.outerHTML.slice(0, 120)}`; });
   await key('Escape');
   const home = await until(() => !window.find$() && /sm-btn|ws-find-btn/.test(document.activeElement?.className) && window.vis$(document.activeElement));
-  T.ok(small.wide <= 390 && !small.off.length && opened && home, `on a phone the title, Play, Record and Song fit, Song › Find anything opens it with focus inside, and Esc gives focus back (${JSON.stringify(small)}, ${opened}, ${home}${instead})`);
+  T.ok(small.wide <= 390 && !small.off.length && opened && home, `on a phone the title, Play, Record and Song fit, Song › Find anything opens it with focus inside (after a Find shut at once, too), and Esc gives focus back (${JSON.stringify(small)}, ${opened}, ${home})`);
   const errs = pageErrors(errors).filter((e) => !/net::|AudioContext was not allowed/.test(e));
   T.ok(!errs.length, `no page or console errors ${errs.slice(0, 3).join(' | ')}`);
 } catch (e) {

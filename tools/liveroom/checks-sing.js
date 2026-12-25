@@ -546,6 +546,42 @@ async function comp(T, ctx) {
     const m2 = await readMargin(set.sheet);
     await page.screenshot({ path: path.join(OUTDIR, 'sing-comp.png') });
     T.ok(m2.foot === 'Plays 3, 2, 3, 2.' && m2.rows[1].nums === '1 2*♭ 3' && m2.rows[2].nums === '1? 2 3*' && m2.rows[3].nums === '1 2* 3', `the margin after a comp: ${m2.rows.map((r) => r.nums).join(' | ')}; "${m2.foot}" (tools/.out/sing-comp.png)`);
+    // a change to another line while a line's preview plays: the preview's out before it, so the comp is what was picked
+    const other = await E(async ({ part, assets }) => {
+      const st = window.overdub.store, R = document.querySelector('.gr').__gr, c = R.parts.comp, ls = st.get().sheet.sections[1].lines.map((l) => l.id);
+      const { lineTakes, planLinePick } = await import('/app/src/core/liveroom/guitar/sing.js');
+      const { levelsFor } = await import('/app/src/ui/liveroom/guitar/sheet-margin.js');
+      const canon = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((q) => [q, v[q]])) : v));
+      const song = () => canon({ ...st.get(), meta: null }), plays = () => lineTakes(st.get(), part).spans.map((x) => x.plays).join(',');
+      const was = song(), steps = st.history.length;
+      // what the pick makes with nothing playing, taken back out
+      st.dispatch(planLinePick(st.get(), { part, line: ls[2], take: assets[0], levels: levelsFor(R) }).ops, { by: 'you' });
+      const want = song(), wantPlays = plays();
+      st.undo();
+      c.open({ part, line: ls[1] });   // line 2 plays take 2: hearing its take 1 is a preview
+      const held = song() !== was;
+      const r = c.pick(part, ls[2], assets[0]);
+      c.close();
+      const got = song(), gotPlays = plays(), added = st.history.length - steps;
+      st.undo();
+      return { held, ok: r.ok, same: got === want, wantPlays, gotPlays, added, back: song() === was, backPlays: plays() };
+    }, set);
+    T.ok(other.held && other.ok && other.same && other.added === 1 && other.back,
+      `circling line 3's take 1 in the margin while line 2 plays a preview: one step, the song the pick makes with nothing playing (plays ${other.gotPlays}, wanted ${other.wantPlays}), and undo puts it back (${other.back}, plays ${other.backPlays})`);
+    await E(({ part, assets }) => {
+      const st = window.overdub.store, c = document.querySelector('.gr').__gr.parts.comp, ls = st.get().sheet.sections[1].lines.map((l) => l.id);
+      window.__compWas = JSON.stringify(st.get().tracks);
+      c.pick(part, ls[2], assets[0]);
+      c.open({ part, line: ls[1] });
+    }, set);
+    await press(page, 'Meta+KeyZ');
+    await press(page, 'Escape');
+    await page.waitForTimeout(200);
+    const undone = await E(async ({ part }) => {
+      const st = window.overdub.store, { lineTakes } = await import('/app/src/core/liveroom/guitar/sing.js');
+      return { plays: lineTakes(st.get(), part).spans.map((x) => x.plays).join(','), clips: st.get().tracks.find((t) => t.id === st.get().room.tracks.voice).clips.length, was: JSON.parse(window.__compWas).find((t) => t.id === st.get().room.tracks.voice).clips.length };
+    }, set);
+    T.ok(undone.plays === '3,2,3,2' && undone.clips === undone.was, `⌘Z while a preview plays takes back the last pick and nothing else (plays ${undone.plays}; ${undone.clips} clips on Voice, ${undone.was} before)`);
     // the line punch: R in the listen-back sings line 3 again
     await E(({ part }) => { const R = document.querySelector('.gr').__gr, ls = window.overdub.store.get().sheet.sections[1].lines.map((l) => l.id); R.parts.comp.open({ part, line: ls[2] }); }, set);
     await page.waitForTimeout(200);

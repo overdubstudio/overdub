@@ -42,8 +42,7 @@ import { h, css } from '../../dom.js';
 import { beatsPerBar } from '../../../core/music.js';
 import { roomOf } from '../../../core/liveroom/model.js';
 import { BEAT_RE, GUIDE_ID, beatOf, beatOps, grooveOfBeat, pinOps } from '../../../core/liveroom/guitar/beats.js';
-import { RISER_MAX, miniOf, stepped, riserOf, shortName, nextPinId, planTempo, tapTempo, planMeter, meterName, STEPS } from '../../../core/liveroom/guitar/beats-grid.js';
-import { stepsOf } from '../../../core/liveroom/guitar/steps.js';
+import { RISER_MAX, miniOf, stepped, stepAt, riserOf, shortName, nextPinId, planTempo, tapTempo, planMeter, meterName, STEPS } from '../../../core/liveroom/guitar/beats-grid.js';
 import { REGIONS } from './layout.js';
 import { CSS } from './drummer-style.js';
 import { LINES } from '../../../core/liveroom/lines/drummer.js';
@@ -156,7 +155,7 @@ export function mount(R) {
         type: 'button', 'aria-pressed': String(sel?.id === c.id), title: `${c.groove === GUIDE_ID ? 'The room’s guide beat' : c.label}${c.edited ? ', edited' : ''}`,
         'aria-label': `Beat card ${i + 1}: ${c.name}${c.edited ? ', edited' : ''}`, dataset: { pin: c.id, next: next?.id === c.id ? '1' : '' },
         onclick: () => R.press(`beat:${i + 1}`),
-      }, h('span.grd-mini', { style: `--n:${m.top.length}` }, ['top', 'snare', 'kick'].map((r) => m[r].map((v) => h('i' + (v ? '.h' + v : ''))))), h('b', c.name), kind ? h('small', kind) : null), x0 + i * (cw + gap), y0, cw, 84);
+      }, h('span.grd-mini', { style: `--steps:${m.top.length}` }, ['top', 'snare', 'kick'].map((r) => m[r].map((v) => h('i' + (v ? '.h' + v : ''))))), h('b', c.name), kind ? h('small', kind) : null), x0 + i * (cw + gap), y0, cw, 84);
     });
     if (list.length < RISER_MAX) els.push(at(h('button.grd-empty', { type: 'button', onclick: () => R.press('cam:kit') }, '+ Pin from the book'), x0 + list.length * (cw + gap), y0, cw, 84));
     cardsEl.replaceChildren(...els);
@@ -369,10 +368,10 @@ export function mount(R) {
       if (!t) return { ok: true };
       return setPins(pinsNow().map((x) => (x.id === id ? { ...x, name: t } : x)));
     },
+    // (in the card's own meter, as the book draws it: a 4/4 card on a song in 3/4 is still the sixteen steps of its 4/4 bar)
     step(id, row, k) {
       const p = song(), g = grooveOfBeat(p, `pin:${id}`);
       if (!g) return fail('There’s no card there.');
-      // (in the card's own meter, as the book draws it: a 4/4 card in a 3/4 song keeps its fourth beat)
       const hits = stepped(g, row, k);
       const c = riser().find((x) => x.id === id);
       const r = setPins(pinsNow().map((x) => (x.id === id ? { ...x, hits } : x)), { coalesce: `room:pins:${id}`, beat: own(id) });
@@ -404,11 +403,8 @@ export function mount(R) {
   }
   const look = () => {
     const e = engine(), playing = jam.state.on;
-    let step = null;
     const list = riser(), beat = jam.state.on ? jam.state.beat : roomBeat();
-    // (in the steps of the card that's playing, in its own meter: twelve for a shuffle; in 3/4 a 4/4 card's first three beats)
-    const g = cardOf(beat, list)?.g, B = beatsPerBar(g?.meter || [4, 4]), n = stepsOf(g, B);
-    if (playing && e?.playing) { const into = e.beat - jam.state.start; if (into >= 0) step = Math.floor(((into % bpb()) / B) * n + EPS); }
+    const step = playing && e?.playing ? stepAt(grooveOfBeat(song(), beat), e.beat - jam.state.start, { bpb: bpb() }) : null;
     return { riser: list, beat, card: cardOf(beat, list)?.id ?? null, playing, audition: R.gr.jam.audition, step, countIn: R.gprefs.get().countIn, max: RISER_MAX, place: roomOf(song())?.place || 'metal' };
   };
   const book = createBook({ el: panel, act, look });

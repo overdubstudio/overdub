@@ -20,7 +20,7 @@ import {
 import { rigOf } from '../../app/src/core/liveroom/guitar/rig.js';
 import { GUIDE_ID, grooveOfBeat, beatOps } from '../../app/src/core/liveroom/guitar/beats.js';
 import { rowsOf, miniOf, stepped, shelves } from '../../app/src/core/liveroom/guitar/beats-grid.js';
-import { isTriplet, stepsOf } from '../../app/src/core/liveroom/guitar/steps.js';
+import { isTriplet, stepsOf, perBeat } from '../../app/src/core/liveroom/guitar/steps.js';
 import '../../app/src/devices/builtin/index.js';
 
 const into = (place) => {
@@ -164,7 +164,18 @@ describe('a shuffle on twelve steps', () => {
   const shuffle = getGroove('shuffle/shuffle');
   test('triplets are told from sixteenths', () => {
     assert.ok(isTriplet(shuffle) && !isTriplet(getGroove('punk/straight-punk')) && !isTriplet(null));
-    assert.deepEqual([stepsOf(shuffle), stepsOf(getGroove('punk/skank-beat')), stepsOf(shuffle, 3)], [12, 16, 16]);
+    assert.deepEqual(
+      [stepsOf(shuffle), stepsOf(getGroove('punk/skank-beat')), stepsOf(shuffle, { bpb: 3 })],
+      [12, 16, 9],
+    );
+  });
+  test('the front room’s jazz waltz is in triplets too: nine steps, its ride ding, ding-da, ding', () => {
+    const waltz = grooveOfBeat({}, 'front/jazz-waltz');
+    assert.deepEqual([stepsOf(waltz), perBeat(waltz)], [9, 3]);
+    const ride = rowsOf(waltz).find((r) => r.row === 'ride').cells;
+    assert.equal(ride.map((x) => (x ? 'x' : '.')).join(''), 'x..x.xx..');
+    const six = grooveOfBeat({}, 'front/6-8-shuffle');
+    assert.deepEqual([stepsOf(six), perBeat(six)], [12, 6]);
   });
   test('drawn where it plays: the hat long, short', () => {
     const hat = rowsOf(shuffle).find((r) => r.row === 'hat').cells;

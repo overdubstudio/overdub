@@ -173,6 +173,26 @@ export async function run(T, ctx) {
     T.ok(gb.row === '1' && ge.beat === 'pin:p1' && ge.hits === 9 && ge.n === gb.n + 1 && ge.lit === 'p1' && gu.beat === 'house/guide' && gu.hits === null,
       `the room on the guide by name: its card is the one playing in the book; an edit to it is the card's own beat in the same step (${ge.beat}, still lit: ${ge.lit}), undone exactly (${gu.beat})`);
     T.ok(ge.focus === true, `a step clicked with the mouse leaves no button holding the focus (Enter after it is the room’s; ${ge.focus === true ? 'no button has it' : ge.focus})`);
+    // a 4/4 card with the song in 3/4: a step is the one the book draws there, and the rest of its bar stays
+    const cross = await E(async () => {
+      const o = window.overdub, st = o.store, w = (ms) => new Promise((r) => setTimeout(r, ms)), n = st.history.length;
+      st.dispatch([{ type: 'project.set', patch: { meter: [3, 4] } }], { by: 'you', label: 'three' });
+      await w(150);
+      const cells = () => [...document.querySelectorAll('.grd-pin[data-pin="p3"] .grd-grid button')].map((b) => (/h2/.test(b.className) ? 2 : /h1/.test(b.className) ? 1 : 0)), keys = [...document.querySelectorAll('.grd-pin[data-pin="p3"] .grd-grid button')].map((b) => b.dataset.k);
+      const was = cells(), at = was.findIndex((x, i) => !x && /^step:p3:kick:(8|9|1\d)$/.test(keys[i]));
+      document.querySelector(`[data-k="${keys[at]}"]`).click();
+      await w(150);
+      const now = cells(), moved = now.map((x, i) => (x !== was[i] ? i : -1)).filter((i) => i >= 0);
+      // the guide's card, in the song's own meter: twelve sixteenths, a row across, drawn as the meter changed
+      const g = document.querySelector('.grd-pin[data-pin="p1"] .grd-grid'), row = [...g.querySelectorAll('button')].filter((b) => /^step:p1:kick:/.test(b.dataset.k)), tops = new Set(row.map((b) => Math.round(b.getBoundingClientRect().top))).size;
+      row[2]?.click();
+      await w(150);
+      const eighth = st.get().room.pins.find((x) => x.id === 'p1').hits?.filter((x) => x.row === 'kick').map((x) => x.t).join();
+      while (st.history.length > n) st.undo();
+      return { twelve: row.length, tops, eighth, key: keys[at], moved: moved.map((i) => keys[i]), steps: was.length, same: now.length === was.length };
+    });
+    T.ok(cross.same && cross.moved.length === 1 && cross.moved[0] === cross.key, `the song in 3/4, a click on a 4/4 card's grid turns the step clicked and no other (${cross.key}; changed: ${cross.moved.join(', ') || 'none'} of ${cross.steps})`);
+    T.ok(cross.twelve === 12 && cross.tops === 1 && cross.eighth === '0,0.5', `the guide's card in 3/4 is twelve sixteenths on one row (${cross.twelve}), its third step the eighth (the kick at ${cross.eighth})`);
     // a name typed stays in its field
     await page.click('.grd-pin[data-pin="p2"] input.grd-short', { clickCount: 3 });
     await page.keyboard.type('Chug kb');

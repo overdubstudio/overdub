@@ -41,7 +41,7 @@ export const CSS = `
   text-align: left; display: flex; flex-direction: column; gap: 5px; font: inherit; }
 .grd-card:hover { background: #f4ead6; }
 .grd-card:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-.grd-mini { display: grid; grid-template-columns: repeat(var(--n, 16), 1fr); gap: 1px; }
+.grd-mini { display: grid; grid-template-columns: repeat(var(--steps, 16), 1fr); gap: 1px; }
 .grd-mini i { height: 4px; background: #16130f14; }
 .grd-mini i.h1 { background: #16130f88; } .grd-mini i.h2 { background: #16130f; }
 .grd-card b { font: 700 12px/1.1 var(--font-ui); overflow-wrap: anywhere; }
@@ -84,7 +84,7 @@ export const CSS = `
 .grd-pin input.grd-short:focus { outline: none; border-bottom-color: var(--ink-2); }
 .grd-from { font-size: 12px; color: var(--ink-3); }
 .grd-pin[data-playing="1"] .grd-name::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #c98a10; flex: none; }
-.grd-grid { grid-column: 1 / -1; display: grid; grid-template-columns: 50px repeat(var(--n, 16), 1fr); gap: 2px; align-items: center; }
+.grd-grid { grid-column: 1 / -1; display: grid; grid-template-columns: 50px repeat(var(--steps, 16), 1fr); gap: 2px; align-items: center; }
 .grd-grid span { font-size: 10.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .grd-grid button { height: 15px; border: 0; padding: 0; border-radius: 1px; cursor: pointer; background: #16130f12; min-width: 0; }
 .grd-grid button.grd-q { box-shadow: inset 1px 0 0 #16130f30; }
@@ -97,7 +97,7 @@ export const CSS = `
 .grd-gv { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; padding: 7px 0 9px; border-bottom: 1px dotted var(--paper-rule); }
 .grd-gv .grd-gn { font-weight: 700; font-size: 13.5px; color: var(--ink); }
 .grd-gv .grd-gn small { font-weight: 400; color: var(--ink-3); margin-left: 6px; font-size: 12px; }
-.grd-gv .grd-vmini { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(var(--n, 16), 1fr); gap: 1px; max-width: 300px; }
+.grd-gv .grd-vmini { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(var(--steps, 16), 1fr); gap: 1px; max-width: 300px; }
 .grd-gv .grd-vmini i { height: 4px; background: #16130f12; } .grd-gv .grd-vmini i.h1 { background: #16130f80; } .grd-gv .grd-vmini i.h2 { background: #16130f; }
 .grd-gv[data-playing="1"] .grd-gn::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #c98a10; margin-right: 6px; vertical-align: 1px; }
 `;

@@ -18,7 +18,7 @@
 import { h } from '../../dom.js';
 import { library } from '../../../core/grooves.js';
 import { GUIDE_ID } from '../../../core/liveroom/guitar/beats.js';
-import { rowsOf, miniOf, shelves } from '../../../core/liveroom/guitar/beats-grid.js';
+import { rowsOf, miniOf, stepsOf, shelves, STEPS } from '../../../core/liveroom/guitar/beats-grid.js';
 import { perBeat } from '../../../core/liveroom/guitar/steps.js';
 
 const bars = (g) => { const n = Math.round((g.bars ?? g.length / 4) * 100) / 100; return `${n} bar${n === 1 ? '' : 's'}`; };
@@ -49,8 +49,10 @@ export function createBook({ el, act, look }) {
           else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.currentTarget.value = c.name; e.currentTarget.blur(); }
         },
         onchange: (e) => { const t = e.currentTarget.value.trim(); if (t && t !== c.name) act.rename(c.id, t); else e.currentTarget.value = c.name; } });
-      const rows = c.g ? rowsOf(c.g) : [];
-      const grid = h('div.grd-grid', { style: `--n:${rows[0]?.cells.length || 16}` }, rows.map((r) => [h('span', { title: r.label }, r.label), r.cells.map((x, k) => h('button' + (x ? '.h' + x : '') + (k % perBeat(r.cells.length) === 0 ? '.grd-q' : ''), {
+      const rows = c.g ? rowsOf(c.g) : [], n = c.g ? stepsOf(c.g) : STEPS;
+      // (the beats marked: a quarter, or 6/8's dotted one)
+      const beat = perBeat(c.g);
+      const grid = h('div.grd-grid', { style: `--steps:${n}` }, rows.map((r) => [h('span', { title: r.label }, r.label), r.cells.map((x, k) => h('button' + (x ? '.h' + x : '') + (k % beat === 0 ? '.grd-q' : ''), {
         type: 'button', dataset: { k: `step:${c.id}:${r.row}:${k}`, step: String(k) },
         'aria-label': `${c.name}: ${r.label}, step ${k + 1}, ${['a rest', 'a hit', 'an accent'][x]}`,
         onclick: () => act.step(c.id, r.row, k),
@@ -89,7 +91,7 @@ export function createBook({ el, act, look }) {
           h('div.grd-acts',
             h('button', { type: 'button', dataset: { k: `try:${g.id}` }, onclick: () => act.audition(g.id) }, playing ? 'Playing' : 'Play now'),
             pinned ? h('button', { type: 'button', disabled: true }, 'On the riser') : h('button', { type: 'button', dataset: { k: `pin:${g.id}` }, onclick: () => act.pin(g.id) }, 'Pin')),
-          (() => { const m = miniOf(g); return h('span.grd-vmini', { style: `--n:${m.top.length}` }, ['top', 'snare', 'kick'].map((r) => m[r].map((x) => h('i' + (x ? '.h' + x : ''))))); })()));
+          (() => { const m = miniOf(g); return h('span.grd-vmini', { style: `--steps:${m.top.length}` }, ['top', 'snare', 'kick'].map((r) => m[r].map((x) => h('i' + (x ? '.h' + x : ''))))); })()));
       }
     }
     return page;
@@ -98,7 +100,7 @@ export function createBook({ el, act, look }) {
   function render(force = false) {
     if (el.hidden && !force) return;
     const v = look();
-    const key = JSON.stringify([v.riser.map((c) => [c.id, c.name, c.groove, c.edited, c.edited ? JSON.stringify(c.g?.hits?.map((x) => [x.t, x.row, x.v])) : '']), v.beat, v.card, v.playing, v.audition, v.countIn, style, v.place]);
+    const key = JSON.stringify([v.riser.map((c) => [c.id, c.name, c.groove, c.g?.meter, c.edited, c.edited ? JSON.stringify(c.g?.hits?.map((x) => [x.t, x.row, x.v])) : '']), v.beat, v.card, v.playing, v.audition, v.countIn, style, v.place]);
     if (!force && key === drawn) return;
     // (a card's name being typed: drawn again once it's done)
     const a = document.activeElement;

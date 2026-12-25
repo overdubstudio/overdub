@@ -37,7 +37,14 @@ import {
   countAt,
 } from '../../app/src/core/liveroom/guitar/guides.js';
 import { planPlace } from '../../app/src/core/liveroom/plans.js';
-import { planMeter, METERS, meterName, rowsOf, riserOf } from '../../app/src/core/liveroom/guitar/beats-grid.js';
+import {
+  planMeter,
+  METERS,
+  meterName,
+  rowsOf,
+  riserOf,
+  stepped,
+} from '../../app/src/core/liveroom/guitar/beats-grid.js';
 import { getGroove, library } from '../../app/src/core/grooves.js';
 import '../../app/src/devices/builtin/index.js';
 
@@ -128,10 +135,18 @@ describe('the guide in the song’s meter', () => {
     assert.equal(s.length, 3);
     assert.deepEqual(Object.keys(GUIDES), ['3/4', '6/8']);
     const grid = (g) => rowsOf(g).map((r) => `${r.label} ${r.cells.join('')}`);
-    // (16 steps over the bar: in 3/4 a beat is every 5 and a third steps, so 0, 5, 11)
-    assert.deepEqual(grid(w), ['Hat 1000010000010000', 'Snare 0000010000010000', 'Kick 2000000000000000']);
-    // (in 6/8 the eighths fall on steps 0, 3, 5, 8, 11, 13)
-    assert.deepEqual(grid(s), ['Hat 1001010010010100', 'Snare 0000000020000000', 'Kick 2000000000000000']);
+    // (a bar's sixteenths, twelve of them: in 3/4 a beat every four, in 6/8 an eighth every two)
+    assert.deepEqual(grid(w), ['Hat 100010001000', 'Snare 000010001000', 'Kick 200000000000']);
+    assert.deepEqual(grid(s), ['Hat 101010101010', 'Snare 000000200000', 'Kick 200000000000']);
+    // (so a click lands on the sixteenth it's drawn at, on every one of them)
+    for (const g of [w, s])
+      for (let k = 1; k < 12; k++) {
+        const kick = stepped(g, 'kick', k).filter((x) => x.row === 'kick');
+        assert.deepEqual(
+          kick.map((x) => x.t),
+          [0, k / 4],
+        );
+      }
     assert.equal(grooveOfBeat(room([3, 4]).get(), GUIDE_ID), w);
     assert.equal(grooveOfBeat(room([3, 4]).get(), 'pin:p1'), w, 'the riser’s Guide card is the guide');
     assert.equal(riserOf(room([6, 8]).get())[0].g, s);

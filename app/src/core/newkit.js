@@ -6,6 +6,8 @@
 //
 //   newKitParams(device, given?)   the params to store for this instrument, new on a track (given wins); any other
 //                                  device gets just what was given
+//   kitParams(device, stored?)     a stored kit's params with the ones it leaves unset at the originals it plays: what
+//                                  an agent is shown, so its copy of an old kit is one too
 //
 // Never for a copy of a track, a paste or an undo: those keep exactly what they had.
 
@@ -27,4 +29,14 @@ export const NEW_KIT = Object.freeze({
 export function newKitParams(device, given = null) {
   const own = device && Object.hasOwn(NEW_KIT, device) ? NEW_KIT[device] : null;
   return { ...own, ...given };
+}
+
+/**
+ * @param {string | null | undefined} device
+ * @param {Record<string, any> | null} [stored]
+ * @returns {Record<string, any>}
+ */
+export function kitParams(device, stored = null) {
+  const own = device && Object.hasOwn(NEW_KIT, device) ? NEW_KIT[device] : {};
+  return { ...stored, ...Object.fromEntries(Object.keys(own).map((k) => [k, stored?.[k] ?? 0])) };
 }

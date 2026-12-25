@@ -14,6 +14,25 @@ export const ready = (page) => page.waitForSelector('html[data-ready="1"]', { st
 export const frames = (page, n = 2) => page.evaluate(async (k) => { for (let i = 0; i < k; i++) await new Promise((r) => requestAnimationFrame(r)); }, n);
 export const pageErrors = (errs) => errs.filter((e) => !/Failed to load resource|favicon|fonts\.g/.test(e));
 
+// Headless Chromium draws at the display's rate, 120 frames a second on a laptop, and a studio nobody watches spends most
+// of its CPU on them (10 s open: 6.6 s of CPU at 120, 3.4 s at 30). A page here draws at most `fps` frames a second: real
+// frames, only fewer. fps: 0 leaves the rate alone, for a check that times frames.
+const capped = (fps) => `{
+  const real = window.requestAnimationFrame.bind(window), gap = 1000 / ${Number(fps)} - 2;
+  let last = -1e9, waiting = new Map(), on = false, id = 0;
+  const tick = (now) => {
+    if (now - last < gap) { real(tick); return; }
+    last = now; on = false;
+    const run = waiting; waiting = new Map();
+    for (const [k, f] of run) { if (gone.delete(k)) continue; try { f(now); } catch (e) { reportError(e); } }
+    gone.clear();
+    if (waiting.size && !on) { on = true; real(tick); }
+  };
+  const gone = new Set();
+  window.requestAnimationFrame = (f) => { waiting.set(++id, f); if (!on) { on = true; real(tick); } return id; };
+  window.cancelAnimationFrame = (k) => { if (!waiting.delete(k)) gone.add(k); };
+}`;
+
 // opts: open()'s (fakeAudio...), for the browser itself
 export async function oneStudio(opts = {}) {
   const first = await open('/site/llms.txt', opts);   // (any small page: the browser and the server are what's wanted)
@@ -23,8 +42,9 @@ export async function oneStudio(opts = {}) {
     browser, base,
     // query: 'demo', 'new', 'demo&agent=mock&fast'...; hash: a share link's '#s=...'; init: a function, [function, arg]
     // or text that runs before the page's own scripts; the rest are newContext's (hasTouch, isMobile...)
-    async fresh(query = 'demo', { width = 1440, height = 900, init = null, hash = '', path = '/app/', wait = true, ...context } = {}) {
+    async fresh(query = 'demo', { width = 1440, height = 900, init = null, hash = '', path = '/app/', wait = true, fps = 30, ...context } = {}) {
       const ctx = await browser.newContext({ viewport: { width, height }, permissions: ['microphone'], ...context });
+      if (fps) await ctx.addInitScript({ content: capped(fps) });
       if (init) await (typeof init === 'string' ? ctx.addInitScript({ content: init }) : Array.isArray(init) ? ctx.addInitScript(init[0], init[1]) : ctx.addInitScript(init));
       const page = await ctx.newPage(), errors = [];
       page.on('pageerror', (e) => errors.push('pageerror: ' + (e && e.stack || e)));

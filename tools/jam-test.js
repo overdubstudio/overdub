@@ -13,6 +13,7 @@
 //   node tools/jam-test.js        (ONLY=room,rig picks parts)
 import path from 'node:path';
 import { BARE, studio } from './fast-page.js';
+import { lightBand } from './fast-clock.js';
 import { open, OUTDIR, tally } from './pw.js';
 import { wav } from './sloppy.js';
 
@@ -40,6 +41,12 @@ async function jam(b, opts = {}) {
   const enter = async () => { await s.page.click('#ew-tab-jam'); await s.holds(() => !document.querySelector('[data-panel="jam"]').hidden); await s.frames(); };
   const leave = async () => { await s.page.click('#ew-tab-arranger'); await s.holds(() => !document.querySelector('[data-panel="arranger"]').hidden); await s.wait(100); };
   return { ...s, last, chains, run, enter, leave };
+}
+// the band is rendered to be measured against, over and over: on instruments that cost little, and 6 dB down, as it has no
+// master chain left to keep it off the clip
+async function light(s) {
+  await lightBand(s.page);
+  await s.E(() => { const o = window.overdub; o.store.dispatch(o.store.get().tracks.filter((t) => t.clips.length).map((t) => ({ type: 'track.set', track: t.id, patch: { gain: (t.gain || 0) - 6 } })), { by: 'overdub', label: 'light' }); });
 }
 const noErrors = async (name, s) => { if (process.env.STATS) console.log(name, JSON.stringify(await s.stats())); t.ok(!s.errs().length, `${name}: no page errors${s.errs().length ? ': ' + s.errs().slice(0, 3).join(' | ') : ''}`); };
 
@@ -132,6 +139,7 @@ async function guitar(b) {
   const s = await jam(b, { query: 'view=full&new', fakeAudio: pluck(path.join(OUTDIR, 'jam-fake-guitar.wav')), width: 1280, height: 800 });
   const { page, E, wait, holds, recorder, last, chains } = s;
   await E(() => window.overdub.jam.openTrack({ style: 'blues' }));
+  await light(s);
   await s.enter();
   const fit = await E(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return !window.overdub.ui.isOpen('bottom') && r('.jm-now-name').top >= 0 && r('.jm-neck-scroll').bottom <= innerHeight; });
   await page.click('.jm-open');
@@ -184,6 +192,7 @@ async function rig(b) {
   const s = await jam(b, { query: 'view=full&new', width: 1280, height: 800 });
   const { page, E, wait, frames, last, chains } = s;
   await E(() => window.overdub.jam.openTrack({ style: 'blues' }));
+  await light(s);
   await s.enter();
   const name = await E(async () => { const j = window.overdub.jam; j.ensureKeysGuitar({ select: false }); j.ensureAudioGuitar({ by: 'you' }); await j.levelled; const r = j.rigs.RIGS.find((x) => x.chain.findIndex((c) => /^amp\./.test(c.device)) >= 2); j.setTone(r.id, { toast: false }); return r.name; });
   await page.click('#jm-view-rig');

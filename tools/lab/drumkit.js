@@ -25,7 +25,7 @@ import { packOdk, unpackOdk, isPacked } from '../../app/src/kernel/odkz.js';
 import zlib from 'node:zlib';
 import { renderSong } from '../../app/src/engine/node/render.js';
 import { dataPath } from '../../app/src/engine/node/data.js';
-import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { checkDeviceNode, msOf } from '../lab-cost.js';
 import { sha256 } from '../../app/src/engine/node/io.js';
 import { measure } from '../../app/src/audio/measure.js';
 import { getDevice, defineDevice } from '../../app/src/devices/registry.js';
@@ -176,18 +176,16 @@ console.log('the device');
   t.ok(rep.latency && rep.latency.samples >= rep.latency.declared && rep.latency.samples <= rep.latency.declared + 96, `a stroke sounds ${rep.latency && rep.latency.samples} samples after its note: the limiter's declared look-ahead (${rep.latency && rep.latency.declared}) and at most the 2 ms each stroke starts before its attack`);
   t.ok(rep.cpu && rep.cpu.pct < 25, `cpu ${rep.cpu && rep.cpu.pct}% of real time`);
   // create() runs on the audio thread (a new kit track, an undo, the samples arriving for a live one): it reads only
-  // the first 150 ms of each stroke, not the whole kit. Best of five, with the kit already decoded, as the worklet has it.
+  // the first 150 ms of each stroke, not the whole kit. With the kit already decoded, as the worklet has it.
   {
     const data = { kit }, specs = kernelSpecs(def), values = paramValues({ params: specs }, {});
     for (const sr of [48000, 44100]) {
       const K = kernelCore(sr, makeDsp(sr), kernelCompiler);
-      let best = Infinity, ready = 0;
-      for (let i = 0; i < 5; i++) {
-        const t0 = performance.now();
+      let ready = 0;
+      const best = msOf(() => {
         new K({ source: def.kernel, kind: 'instrument', params: specs, values, poly: def.poly, seed: 1, tail: def.tail, data }, (m) => { if (m && m.type === 'ready') ready++; });
-        best = Math.min(best, performance.now() - t0);
-      }
-      t.ok(ready === 5 && best < 10, `building a kit instance at ${sr / 1000} kHz takes ${best.toFixed(1)} ms (best of 5; under 10, not a scan of the whole kit)`);
+      });
+      t.ok(ready === 5 && best < 10, `building a kit instance at ${sr / 1000} kHz takes ${best.toFixed(1)} ms (under 10, not a scan of the whole kit)`);
     }
   }
 

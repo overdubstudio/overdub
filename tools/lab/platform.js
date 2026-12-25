@@ -28,6 +28,7 @@ import * as registry from '../../app/src/devices/registry.js';
 import { INSTRUMENTS } from '../../app/src/devices/builtin/index.js';
 import { TOOLS } from '../../app/src/agent/tools.js';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { songCost } from '../lab-cost.js';
 
 const T = tally('platform');
 // (each section below takes a `t` that keeps its lines, printed at the end in the sections' order)
@@ -201,11 +202,10 @@ function guitar(t) {
   t.ok(drop >= 40, `let go and the string is damped: ${fmt(drop)} dB down 0.6 s after release`);
 }
 function guitarCpu(t) {
-  // CPU: 16 strings held, against core.keys (GRAND) as the reference, as tools/instruments-test.js does
+  // CPU: 16 strings held
   const sixteen = Array.from({ length: 16 }, (_, k) => ({ p: 40 + k * 2, v: 0.8, t: 0, d: 4 }));
-  const time = (id, params) => { let best = Infinity; for (let i = 0; i < 2; i++) { const r = play(id, sixteen, params, 4, 0); best = Math.min(best, r.ms / (r.length / r.sr * 1000) * 100); } return best; };
-  const ref = time('core.keys', { voice: 1 }), me = time(ID, {}), budget = 6 * Math.max(1, ref / 3.3);
-  t.ok(me <= budget, `16 strings ringing for 4 s render at ${fmt(me, 2)}% of real time (budget ${fmt(budget, 1)}%: 6% when the reference takes 3.3%; it took ${fmt(ref, 2)}%)`);
+  const me = songCost(() => play(ID, sixteen, {}, 4, 0));
+  t.ok(me <= 6, `16 strings ringing for 4 s render at ${fmt(me, 2)}% of a quiet machine's real time (budget 6%)`);
 }
 
 /* ------------------------------------------------------------------ 5. the browser */

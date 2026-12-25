@@ -22,6 +22,7 @@ import { createProject } from '../../app/src/core/project.js';
 import { measure } from '../../app/src/audio/measure.js';
 import { phrase, bassPhrase, PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
 import { INSTRUMENTS } from '../../app/src/devices/builtin/index.js';
+import { checkDeviceNode, songCost } from '../lab-cost.js';
 
 const t = tally('instruments');
 const SR = 48000, BPM = 120, BEAT = 60 / BPM;
@@ -76,15 +77,11 @@ t.ok(IDS.every((id) => defs[id]), `builtin/index.js registers ${IDS.filter((id) 
 const VEL = { 'core.piano': 60, 'core.organ': 60, 'core.strings': 64, 'core.bassguitar': 40 };
 const VEL_RISE = { 'core.piano': 1.25, 'core.organ': 1.02, 'core.strings': 1.2, 'core.bassguitar': 1.1 };
 const BUDGET = 25;
-// CPU on a shared machine moves with everything else running, so each instrument is timed next to a reference (Lamp
-// Tines' GRAND, 16 voices: 3.3% of real time on an idle Apple Silicon core) and the budget scales with how slow the
-// reference is right now. Best of two runs each.
-const REF_IDLE = 2.1;   // it was 3.3% until the 2026-10-01 performance pass made GRAND about 44% cheaper, bit-exact; recalibrated to 2.1% measured on a quiet machine
+// (a share of a quiet machine's core: tools/lab-cost.js)
 const sixteen = (id) => Array.from({ length: 16 }, (_, k) => ({ p: (id === 'core.bassguitar' ? 28 : 36) + k * 3, v: 0.8, t: 0, d: 4 }));
 function cpuOf(id) {
-  const time = (dev, params) => { let best = Infinity, r = null; for (let i = 0; i < 2; i++) { r = play(dev, sixteen(id), params, 4, 0); best = Math.min(best, r.ms / (r.length / r.sr * 1000) * 100); } return { pct: best, r }; };
-  const ref = time('core.keys', { voice: 1 }).pct, me = time(id, {});
-  return { cpu: me.pct, ref, budget: BUDGET * Math.max(1, ref / REF_IDLE), r: me.r };
+  let r = null;
+  return { cpu: songCost(() => (r = play(id, sixteen(id), {}, 4, 0))), r };
 }
 const table = [];
 for (const id of IDS) {
@@ -109,9 +106,9 @@ for (const id of IDS) {
   const held = rms(rr.channels[0], 0.8, 0.98), after = rms(rr.channels[0], 1.6, 1.8);
   t.ok(dB(held) - dB(after) >= 40, `${id}: let go of a note and it stops: ${fmt(dB(held) - dB(after))} dB down 0.6 s after release (want >= 40)`);
   // 16 voices at once
-  const { cpu, ref, budget, r: cr } = cpuOf(id);
+  const { cpu, r: cr } = cpuOf(id);
   const mc = measure({ sr: cr.sr, channels: cr.channels });
-  t.ok(cpu <= budget && mc.truePeak <= 0, `${id}: 16 notes held for 4 s render at ${fmt(cpu)}% of real time (budget ${fmt(budget)}%: ${BUDGET}% on an idle machine, where the reference renders at ${REF_IDLE}%; it took ${fmt(ref)}% now), true peak ${mc.truePeak} dBTP`);
+  t.ok(cpu <= BUDGET && mc.truePeak <= 0, `${id}: 16 notes held for 4 s render at ${fmt(cpu)}% of a quiet machine's real time (budget ${BUDGET}%), true peak ${mc.truePeak} dBTP`);
   table.push([id, def.name, m.lufs, m.truePeak, m.centroid, m.correlation, cent.map(Math.round).join('/'), fmt(cpu) + '%']);
 }
 console.log('\n  ' + ['id', 'name', 'LUFS', 'dBTP', 'centroid', 'corr', 'centroid by vel', 'cpu@16'].join(' | ') + '\n' + table.map((r) => '  ' + r.join(' | ')).join('\n') + '\n');
@@ -238,7 +235,6 @@ if (defs['core.bassguitar']) {
 // (checkDeviceNode: the same check in a child process; tools/sounds-test.js runs each registered device at its defaults through checkDevice in Chromium's worklet, and only notes its warnings; presets and kits are not run there)
 {
   console.log('checkDevice in a child process (full mode)');
-  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
   const { summarize } = await import('../../app/src/kernel/check.js');
   const { getDevice } = await import('../../app/src/devices/registry.js');
   for (const id of IDS) {

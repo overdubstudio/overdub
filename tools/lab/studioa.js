@@ -42,6 +42,7 @@ import { DRUM_MAP } from '../../app/src/core/music.js';
 import '../../app/src/devices/builtin/index.js';
 import { demoById } from '../../app/src/core/demo.js';
 import kit, { NOTE_MAP, KITS } from '../../app/src/devices/builtin/drumroom.js';
+import { checkDeviceNode, songCost, times } from '../lab-cost.js';
 
 const t = tally('studioa');
 const SR = 48000, BPM = 120, BEAT = 60 / BPM, ID = 'core.drumroom';
@@ -346,10 +347,9 @@ if (process.env.CPU !== '0') {
     if (b % 4 === 0) { add(49, o, 0.95); add(57, o + 2, 0.8); }
     add(51, o + 0.5, 0.6); add(51, o + 2.5, 0.6); add(52, o + 3.75, 0.7);
   }
-  let mine = Infinity, gobo = Infinity;
-  for (let k = 0; k < 3; k++) { mine = Math.min(mine, play(N, {}, 32, 1).cpuMs); gobo = Math.min(gobo, play(N, {}, 32, 1, 'core.drums').cpuMs); }
-  const secs = 32 * BEAT + 1;
-  t.ok(mine <= gobo * 1.25, `a busy groove (${N.length} notes: 16th hats, a fill every other bar, crash, ride and china ringing) costs ${fmt(mine / (secs * 10), 2)}% of a core, Gobo Kit ${fmt(gobo / (secs * 10), 2)}% (x${fmt(mine / gobo, 2)}; budget x1.25)`);
+  const secs = 32 * BEAT + 1, of = (id) => () => (play(N, {}, 32, 1, id), { secs });
+  const gobo = songCost(of('core.drums')), mine = gobo * times(of('core.drumroom'), of('core.drums'));
+  t.ok(mine <= gobo * 1.25, `a busy groove (${N.length} notes: 16th hats, a fill every other bar, crash, ride and china ringing) costs ${fmt(mine, 2)}% of a core, Gobo Kit ${fmt(gobo, 2)}% (x${fmt(mine / gobo, 2)}; budget x1.25)`);
 }
 });
 
@@ -357,7 +357,6 @@ if (process.env.CPU !== '0') {
 // (checkDeviceNode: the same check in a child process; tools/sounds-test.js runs core.drumroom at its defaults through checkDevice in Chromium's worklet and only notes its warnings; its presets and kits are not run there)
 // (each check is a child process of its own: three run at once, their lines said in the order they always were)
 section('the device check (Node)', async (t) => {
-  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
   const { summarize } = await import('../../app/src/kernel/check.js');
   const { getDevice } = await import('../../app/src/devices/registry.js');
   const run = async (over, quick) => {

@@ -3,7 +3,7 @@
 
 export const TOOL = {
   name: 'export_video',
-  description: `Write the makings of a music video to a folder on this machine: mix.wav (the song from bar 1), footage/ (each filmed take that plays, whole) and cut.json (the sections, each shot's film and times, a first cut; film second = src + song second - from). render: true also renders the first cut in the studio, first-cut.mp4 (real time, as long as the song). to: a folder (default ~/Downloads/Overdub videos/<song>/).`,
+  description: `Write a music video's makings to a folder on this machine: mix.wav (from bar 1), footage/ (each filmed take that plays, whole) and cut.json (sections, shots' films and times, a first cut; film second = src + song second - from). render: true also renders first-cut.mp4 (real time). to: a folder (default ~/Downloads/Overdub videos/<song>/).`,
   input_schema: {
     type: 'object',
     properties: {

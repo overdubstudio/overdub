@@ -13,7 +13,7 @@ import { fast, lightBand } from './fast-clock.js';
 
 const T = tally('arranger-rec');
 const s = await open('/app/', { query: 'demo', width: 1440, height: 900 });
-await s.page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const app = window.overdub; await app.engine.start(); const ctx = app.engine.ctx, o = ctx.createOscillator(), g = ctx.createGain(), d = ctx.createMediaStreamDestination(); o.frequency.value = 330; g.gain.value = 0.4; o.connect(g); g.connect(d); o.start(); return d.stream; }; });
+await s.page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const app = window.overdub; await app.engine.start(); const ctx = app.engine.ctx, o = ctx.createOscillator(), g = ctx.createGain(), d = ctx.createMediaStreamDestination(); o.frequency.value = 330; g.gain.value = 0; window.__mic = g.gain; o.connect(g); g.connect(d); o.start(); return d.stream; }; });
 await fast(s);
 const { page } = s, E = (fn, a) => page.evaluate(fn, a), wait = (ms) => page.waitForTimeout(ms), key = (k) => page.keyboard.press(k);
 const until = (fn, a, ms = 12000) => page.waitForFunction(fn, a, { timeout: ms }).then(() => true, () => false);
@@ -72,10 +72,13 @@ try {
   T.ok(seen.some((v, i) => i && v[0] < seen[i - 1][0] - 4) && seen.every((v) => v[1] <= 32.01 && v[2] >= 39.99), `recording round a loop at the edge of the view, the loop never leaves it (${seen.length} looks over the wrap)`);
   await undoTo(0);
   await E(() => { const o = window.overdub; o.store.dispatch({ type: 'project.set', patch: { loop: { on: false } } }, { by: 'you', label: 'loop off' }); o.engine.seek(8); }); await head('Guitar');
-  await key('KeyR'); await state('rec'); await wait(1600); const mv = await view(), meter = await E(() => document.querySelector('.ar-head.armed .ar-hin-fill')?.style.clipPath || '');
+  await key('KeyR'); await state('rec'); await wait(100);
+  // (a player who hears beat 9 and plays with it: the sound reaches the input the input's own latency later)
+  await E(() => { const o = window.overdub, e = o.engine, a = o.input.audio; window.__mic.setValueAtTime(0.4, e.ctx.currentTime + (9 - e.beat) * (60 / o.store.get().tempo) + a.latency.get() - a.outLatency()); });
+  await wait(1500); const mv = await view(), meter = await E(() => document.querySelector('.ar-head.armed .ar-hin-fill')?.style.clipPath || '');
   await key('Space'); await idle(); await until((g) => window.overdub.store.track(g).clips.some((c) => c.kind === 'audio' && c.take && !c.mute), ids.Guitar);
-  const au = await E((g) => { const c = window.overdub.store.track(g).clips.filter((c) => c.kind === 'audio' && c.take && !c.mute); return c.map((c) => c.start).join(); }, ids.Guitar);
-  T.ok(mv.peaks > 10 && mv.bands.some((b) => b.track === ids.Guitar) && +/inset\(0px? ([\d.]+)%/.exec(meter)?.[1] < 60 && au === '8', `a microphone onto Guitar: its peaks drawn as they come in (${mv.peaks}), the header’s meter up, one take in at the marker (beat ${au})`);
+  const au = await E(async (g) => { const o = window.overdub, cs = o.store.track(g).clips.filter((c) => c.kind === 'audio' && c.take && !c.mute), c = cs[0], b = await o.engine.assets.get(c.asset), d = b.getChannelData(0); return { n: cs.length, start: c.start, on: c.start + (d.findIndex((v) => Math.abs(v) > 0.02) / b.sampleRate - (c.offset || 0)) * o.store.get().tempo / 60, ms: 60000 / o.store.get().tempo }; }, ids.Guitar);
+  T.ok(mv.peaks > 10 && mv.bands.some((b) => b.track === ids.Guitar) && +/inset\(0px? ([\d.]+)%/.exec(meter)?.[1] < 60 && au.n === 1 && au.start === 8 && Math.abs(au.on - 9) * au.ms < 4, `a microphone onto Guitar: its peaks drawn as they come in (${mv.peaks}), the header’s meter up, one take in at the marker, what was played with beat 9 on beat 9 (${((au.on - 9) * au.ms).toFixed(1)} ms off)`);
   await undoTo(0);
 
   /* ---- comping: three passes over bars 5–6, each note 1.2 beats long */

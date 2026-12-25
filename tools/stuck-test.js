@@ -170,7 +170,7 @@ async function politeStop() {
       await engine.play(from); await w(ms);
       const at = ctx.currentTime; engine.stop(); await w(4500);
       const rows = await c.stop(), o = (a, b) => window.__over(rows, at + a, at + b);
-      return { playing: o(-0.5, 0), at05: o(0.4, 0.6), at15: o(1.4, 1.6), after: o(3.5, 4.5) };
+      return { playing: o(-0.5, 0), at05: o(0.4, 0.6), at15: o(1.4, 1.6), ring: o(1.9, 2), low: o(2.85, 2.95), after: o(3.5, 4.5) };
     };
     const out = { night: await stop('night-shift', 0, 1500) };
     // (Night Shift's cassette hiss stops with the tape)
@@ -193,6 +193,7 @@ async function politeStop() {
   const f = (x) => x.toFixed(0);
   for (const [n, d] of [['Night Shift', r.night], ['Halation', r.hal]]) t.ok(d.playing > -30 && d.after <= -60, `${n}: ${f(d.playing)} dBFS playing, below -60 from 3.5 s after Stop (${f(d.after)})`);
   t.ok(r.hal.at05 > -45 && r.hal.at15 > -60, `and its tail is not cut: Halation rings on (${f(r.hal.at05)} dBFS at 0.5 s, ${f(r.hal.at15)} at 1.5 s)`);
+  t.ok(r.hal.low < r.hal.ring - 20, `then it is faded over a second, not cut (${f(r.hal.ring)} dBFS at 2 s, ${f(r.hal.low)} just before 3 s)`);
   t.ok(r.hiss <= -100, `Night Bus’s hiss stops with the tape (the Keys strip at ${f(r.hiss)} dBFS)`);
   t.ok(r.key.same && r.key.peak > -40 && r.key.renewed, `a key played 1.2 s after Stop sounds on through the fade (${f(r.key.peak)} dBFS) while the other tracks that rang are renewed`);
   t.ok(r.back > -30, `Play during the fade brings the song straight back (${f(r.back)} dBFS from 0.6 s)`);

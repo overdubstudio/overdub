@@ -124,7 +124,7 @@ const NAMED = `(() => {
     };
     window.__play = (x, sr) => { const ctx = window.overdub.engine.ctx, b = ctx.createBuffer(1, x.length, sr); b.copyToChannel(Float32Array.from(x), 0); const n = ctx.createBufferSource(); n.buffer = b; n.connect(window.__bus); n.start(); return n; };
   })();`;
-const s = await open('/app/', { query: 'new' });
+const s = await open('/app/', { query: 'new', init: NAMED });
 const { page } = s, E = (fn, a) => page.evaluate(fn, a), errs = [];
 const boot = () => page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
 const forget = () => E(() => localStorage.removeItem('overdub:input'));
@@ -156,7 +156,6 @@ async function live() {
 
 /* ---- what starts monitoring, what stops it */
 async function monitoring() {
-  await forget(); await page.reload({ waitUntil: 'load' }); await withTrack();
   const r = await E(async ({ guitar, howl, sr }) => {
     const o = window.overdub, a = o.input.audio, w = window.__w, snap = window.__snap, out = {}, md = navigator.mediaDevices, toast = o.ui.toast;
     let toasts = 0; o.ui.toast = (...x) => { toasts++; return toast(...x); };
@@ -336,11 +335,10 @@ async function phone() {
 
 const only = (process.env.ONLY || '').split(',').filter(Boolean);
 const run = async (name, fn) => { if (only.length && !only.includes(name)) return; const t0 = performance.now(); try { await fn(); } catch (e) { T.ok(false, `${name} threw: ${e?.stack || e}`); } if (process.env.LAPS) T.note(`${name}: ${((performance.now() - t0) / 1000).toFixed(1)} s`); };
-await page.addInitScript(NAMED);
-await page.reload({ waitUntil: 'load' }); await withTrack();
+await withTrack();
 await run('live', live);
 errs.push(...s.errors);
-await fast(s); await withTrack();
+await forget(); await fast(s); await withTrack();
 await run('monitoring', monitoring);
 await run('noTrack', noTrack);
 await run('playing', playing);

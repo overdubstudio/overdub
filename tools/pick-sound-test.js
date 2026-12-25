@@ -117,6 +117,11 @@ try {
   await wait(200);
   const kept = await ST();
   T.ok(away.dev.Melody === 'core.keys' && away.dev.Drums === beat.dev.Drums && kept.dev.Melody === 'core.wavetable' && kept.hist === away.hist + 1, 'another track selected mid-trial puts the sound back, and the toast’s Keep it keeps it after all, in one step');
+  await tryOn('Melody', 'core.strings');
+  await page.keyboard.press('Meta+z'); await wait(500);
+  const un = await ST();
+  T.ok(un.dev.Melody === 'core.keys' && !un.trying && un.hist === away.hist, `⌘Z of a kept sound while another is tried: the trial goes back first and the undo holds (${un.dev.Melody})`);
+  await E(() => window.overdub.store.redo());
   await E(() => window.overdub.store.undo());
 
   /* ---- an agent's suggestion */

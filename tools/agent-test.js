@@ -618,11 +618,15 @@ delete process.env.OVERDUB_ANTHROPIC_KEY;   // (the first pages have no key on t
   t.ok(shut === null && playing?.step === 'play' && playing.kind === 'tap' && playing.landed === null && keys === 'step,kind,tempo,sure,rounds,landed' && (playing.tempo === null || Number.isInteger(playing.tempo)),
     `get_selection.start: null with no stage open, then { step: 'play', kind: 'tap', landed: null } while the beat is played (${JSON.stringify(playing)})`);
   // a message while the take is played: it waits in the box, and the composer says when it goes
-  await page.evaluate(() => window.overdub.ui.emit('agent:compose', { text: 'loosen it', send: true }));
+  await page.evaluate(() => window.overdub.ui.emit('agent:compose', { text: 'loosen', send: true }));
   await waitFor(page, () => /Sends when/.test(document.querySelector('.ag-status')?.textContent || ''));
   const waits = await page.evaluate(() => ({ box: document.querySelector('.ag-input').value, status: document.querySelector('.ag-status')?.textContent || '', users: document.querySelectorAll('.ag-user').length, busy: window.overdub.agent.busy, lamp: !!document.querySelector('.ag-status .ag-lamp') }));
-  t.ok(waits.box === 'loosen it' && waits.status === 'Sends when your take is in.' && waits.users === 0 && !waits.busy && !waits.lamp,
+  t.ok(waits.box === 'loosen' && waits.status === 'Sends when your take is in.' && waits.users === 0 && !waits.busy && !waits.lamp,
     `a message sent while the take is played waits in the box: "${waits.status}" (${JSON.stringify(waits)})`);
+  // (it's still yours to change while it waits: what goes is what the box says then)
+  await page.locator('.ag-input').focus();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' it');
   // Done: the take is in; the message goes, and the demo loosens the beat it landed
   await page.evaluate(() => { const o = window.overdub; o.start.on('land', (l) => { const c = o.store.findClip(l.clip).clip; window.__landedNotes = c.notes.map((n) => ({ id: n.id, t: n.t })); }); o.start.done(); });
   await page.waitForFunction(() => window.overdub.start.step === 'in', null, { timeout: 5000 }).catch(() => {});
@@ -638,7 +642,7 @@ delete process.env.OVERDUB_ANTHROPIC_KEY;   // (the first pages have no key on t
   const s1 = await said();
   const m1 = /^Loosened your beat: (\d+) of (\d+) hits moved, (\d+) ms on average\. Undo takes it back\.$/.exec(s1.reply.trim());
   t.ok(s1.users.join() === 'loosen it' && s1.box === '' && !/Sends when/.test(s1.status) && m1 && +m1[1] === loose.n && +m1[2] === loose.m && +m1[3] === loose.ms && loose.n > 0 && loose.last?.by === 'claude' && loose.last?.label === 'timing: loose',
-    `it went when the take was in, and the demo loosened the beat from what was played: "${s1.reply.trim()}" (measured ${loose.n} of ${loose.m}, ${loose.ms} ms; History "${loose.last?.label}" by ${loose.last?.by})`);
+    `it went when the take was in, as it had been edited meanwhile, and the demo loosened the beat from what was played: "${s1.reply.trim()}" (measured ${loose.n} of ${loose.m}, ${loose.ms} ms; History "${loose.last?.label}" by ${loose.last?.by})`);
   await page.evaluate(() => window.overdub.ui.emit('agent:compose', { text: 'tighten it', send: true }));
   await page.waitForFunction(() => document.querySelectorAll('.ag-user').length === 2 && !window.overdub.agent.busy, null, { timeout: 20000 }).catch(() => {});
   await frames(page, 4);

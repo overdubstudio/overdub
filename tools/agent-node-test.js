@@ -143,7 +143,7 @@ const trendOf = (s) => (/, (rising|falling|steady|up and back|down and back|unev
   const on = await run('render_and_measure', { tracks: ['Hook'], bars: [5, 6] });
   const off = await run('render_and_measure', { tracks: ['Hook'], bars: [5, 6], bypass: [made.insert] });
   t.ok(
-    made.ok && Number.isFinite(made.on_target?.deltaLU) && /bypassed/.test(made.on_target.gloss) && /Hook/.test(made.on_target.scope) && off.lufs - on.lufs > 0.5 && /bypassed/.test(off.scratch || '') && app.store.history.length === n0,
+    made.ok && made.on_target?.deltaLU < -0.5 && /bypassed/.test(made.on_target.gloss) && /Hook/.test(made.on_target.scope) && off.lufs - on.lufs > 0.5 && /bypassed/.test(off.scratch || '') && app.store.history.length === n0,
     `define_device with use_on measures it on the track, on vs bypassed, and bypass leaves History alone (${JSON.stringify(made.on_target)}; on ${on.lufs}, bypassed ${off.lufs} LUFS)`,
   );
   t.ok(/track on its own/.test(on.glosses.join(' ')) && !/healthy mix level/.test(on.glosses.join(' ')), `one track is glossed as a track level: ${on.glosses[0]}`);

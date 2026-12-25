@@ -8,8 +8,8 @@
 //     the guitars, offline in muted Chromium: each stack at its fader reads as the old Half Stack at its own on the room's
 //     reference DI, within half a LU
 //   muted Chromium: each room from its card at the door: the guitar room, one step by you, its amp on the stage, its name
-//     on the kick, its cards; a shuffle's card drawn in twelve; the header at 360 and 390 px; the drummer jams and stops with nothing in History; the
-//     shop's shelf and the talkback; a reload comes back to it; no page errors
+//     on the kick, its cards; a shuffle's card drawn in twelve; the header at 360 and 390 px; the drummer jams and stops
+//     with nothing in History; the shop's shelf and the talkback; a reload comes back to it; no page errors
 import path from 'node:path';
 import { openRoom, press } from './harness.js';
 import { perform } from './band-scene.js';

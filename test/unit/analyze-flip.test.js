@@ -41,6 +41,36 @@ function machine({ bpm, bars, hits }) {
 }
 
 /* ------------------------------------------------------------------ what real songs broke */
+test('a waltz with a pickup and no drums: the 1 is where the chords change', () => {
+  const sr = 22050;
+  const beat = 0.5;
+  const x = new Float32Array(sr * beat * 74);
+  const play = (b, midi, len, v) => {
+    const s0 = Math.round((0.4 + b * beat) * sr);
+    const f = (2 * Math.PI * 440 * 2 ** ((midi - 69) / 12)) / sr;
+    for (let i = 0; i < len * beat * sr; i++)
+      x[s0 + i] += v * Math.exp((-3 * i) / sr) * (Math.sin(f * i) + 0.4 * Math.sin(2 * f * i));
+  };
+  const chords = [48, 53, 55, 48, 57, 53, 55, 48];
+  // one beat of pickup, then a chord a bar, its notes as loud on every beat
+  play(0, 67, 1, 0.2);
+  for (let bar = 0; bar < 23; bar++)
+    for (let b = 0; b < 3; b++)
+      for (const up of [0, 12, 16 - (chords[bar % 8] === 57), 19]) play(1 + bar * 3 + b, chords[bar % 8] + up, 1, 0.12);
+  const r = analyze({ sr, mix: x });
+  const one = (r.readings[0].firstDownbeat - 0.4) / beat;
+  ok(
+    r.bpb === 3 && near(((one % 3) + 3) % 3, 1, 0.1),
+    `three to the bar, the 1 on the second beat (beat ${one.toFixed(2)})`,
+  );
+});
+test('when nothing says where the 1 is, it says so and offers every place first', () => {
+  const r = analyze(machine({ bpm: 110, bars: 16, hits: () => [0, 1, 2, 3].map((b) => [b, 'k', 0.8]) }));
+  const n = r.readings[0].bpb;
+  const places = r.readings.slice(0, n).map((x) => Math.round((x.firstDownbeat * 110) / 60 - 0.5 * (110 / 60)) % n);
+  ok(!r.sure && r.why.includes('the 1 is unclear'), `unsure: ${r.why.join(', ')}`);
+  ok(new Set(places).size === n, `the first ${n} readings put the 1 on ${n} different beats (${places.join(', ')})`);
+});
 test('loud offbeats do not pull a song made to a click off its beat', () => {
   const kicks = [0, 1, 2, 3].map((b) => [b, 'k', b % 2 ? 0.6 : 0.8]);
   const hits = (bar) => [...kicks, ...[0.5, 1.5, 2.5, 3.5].map((b) => [b, 's', bar >= 8 && bar < 16 ? 0.9 : 0.1])];

@@ -114,6 +114,7 @@ export function createTempoLane(app, { ppb, scrollX, redraw }) {
     menu(at, [
       { head: `${where(b)} · ${one(mapTempo(A, b))} BPM` },
       { label: 'The 1 is here', disabled: onOne, sub: onOne ? 'it is already' : 'the bar lines move', run: () => run(app, () => planRegrid(P(), { one: b }), `the 1 at ${where(b).toLowerCase()}`) },
+      { label: 'The 1 is a beat later', run: () => run(app, () => planRegrid(P(), { one: Math.floor(b / bpb + 1e-6) * bpb + 1 }), 'the 1 a beat later') },
       { label: `Meter: ${p.meter.join('/')}…`, sub: '3/4, 6/8 and the rest', run: () => menu(at, [{ head: 'Time signature' }, ...METERS.map((m) => ({ label: m.join('/'), sub: m.join() === p.meter.join() ? '●' : '', run: () => setMeter(app, m) }))]) },
       ...(mark ? [
         { label: 'This mark 10 ms earlier', run: () => nudgeBy(mark.beat, -10) },

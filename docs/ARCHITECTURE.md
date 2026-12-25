@@ -1015,8 +1015,8 @@ Worker, which is where the studio runs it (`client.js` → `worker.js`), so noth
 analyze({ sr, mix?, stems?: { vocals?, drums?, bass?, other? } }, { onProgress? }) → {
   version: ANALYZER_VERSION, input: 'drums' | 'stems' | 'mix' | 'vocals', lowConfidence, sure, why: [...],
   bpb, tempo, beats: [s], free: [[t0, t1]], tuning /* cents */, key: { root, scale, name },
-  readings: [{ id: 'found' | 'double' | 'half' | 'downbeat' | 'twothirds' |
-    'straight' | 'eighths' | 'offbeat' | 'three', why, tempo, bpb, start, off, anchors }],
+  readings: [{ id: 'found' | 'double' | 'half' | 'downbeat' | 'downbeat2' | 'downbeat3' |
+    'twothirds' | 'straight' | 'eighths' | 'offbeat' | 'three' | 'four', why, tempo, bpb, start, off, anchors }],
   chords: [{ start, end, t0, t1, root, quality, name }], sections: [{ name, start, length, t0, t1, key? }],
 }
 analyzeAudio(input, { onProgress, signal, cache }) → Promise<{ result, key, cached, ms }>   // client.js
@@ -1036,14 +1036,19 @@ readingOps(p, result, reading, { clips }) → ops       // the grid alone: picki
   the beat over, and not when the line stops meeting attacks near the end or for 28 beats (a song that changes speed).
   Where the tempogram's salience is low or the beats have nothing under them the time is
   **free**: no beats, no anchors, the grid straight between its neighbours.
-- **Downbeats and the map** (`downbeats.js`, `map.js`): the kick, the snare, the whole mix's accent and the harmony's
-  change at each beat, scored by the tap door's weights (`input/rounds.js` `accentScore`), a Viterbi over the bar
-  phase, 3/4 when the accents plainly repeat in threes and clearly better than in fours. Beats that divide in threes
-  (`thirdsOf`) at 100 BPM or slower are read in 6/8 or 12/8 (`meter` in the result, `bpb` in quarters). One anchor a downbeat, placed by the spec's rule: the recording starts at beat
+- **Downbeats and the map** (`downbeats.js`, `map.js`): at each beat, how hard the lows and the
+  whole mix hit, the lows against the rest, and how far the harmony moves, each ranked among the beats round it. The
+  average bar of each, folded seven ways (3 beats and three places for the 1, 4 beats and four), is scored against a
+  bar that starts on the 1; the best wins, and `downbeat.sure` needs a clear lead that the rhythm and the harmony agree
+  on. No weight is learned: they are few and set by hand. Beats that divide in threes (`thirdsOf`) at 100 BPM or slower
+  are read in 6/8 or 12/8 (`meter` in the result, `bpb` in quarters). One anchor a downbeat, placed by the spec's rule:
+  the recording starts at beat
   `bpb·k − d/s` (offset 0), its first downbeat `d` on a bar line, and the map's first segment runs at the first bar's
   tempo. The **readings** are whole maps too: double, half, the other downbeat, two thirds when the pulse is in
   threes, `straight` (a 6/8 song in four), `eighths` (a faster song with triplets, in 12/8 or 6/8), `offbeat` (half a
-  beat later, when what is there sounds as strong) and `three` (accents that lean to 3/4). `sure` is false (show them) when the 1 is unclear, the half or double tempo scores close, most of the
+  beat later, when what is there sounds as strong) and `three` or `four` (the other meter, when it came second). When
+  the 1 is unclear every other place for it (`downbeat`, `downbeat2`, `downbeat3`) comes straight after the found one.
+  `sure` is false (show them) when the 1 is unclear, the half or double tempo scores close, most of the
   recording is free, or only a vocal was read.
 - **Key and chords** (`chroma.js`, `key.js`, `chords.js`): tuning first (a histogram of peaks' cents off A440), then
   treble and bass chroma pooled to half bars on the map, read by `core/jam.js`'s own recogniser (`chordViterbi`,

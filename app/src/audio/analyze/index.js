@@ -15,8 +15,8 @@
 //   result = { version: ANALYZER_VERSION, input: 'drums' | 'stems' | 'mix' | 'vocals', lowConfidence, duration (s),
 //     sure (false: show the readings), why: [...] (what made it unsure), steady (made to a click: one straight line of
 //     beats), bpb, meter? ([6, 8] or [12, 8]; else bpb/4), tempo (the found reading's nominal), beats: [s],
-//     free: [[t0, t1]] (s), downbeat: { margin }, tuning (cents), readings: [{ id: 'found' | 'double' | 'half' |
-//     'downbeat' | 'twothirds' | 'straight' | 'eighths' | 'offbeat' | 'three', why, tempo, bpb (song beats a bar),
+//     free: [[t0, t1]] (s), downbeat: { margin, sure }, tuning (cents), readings: [{ id: 'found' | 'double' | 'half' |
+//     'downbeat' | 'downbeat2' | 'downbeat3' | 'twothirds' | 'straight' | 'eighths' | 'offbeat' | 'three' | 'four', why, tempo, bpb (song beats a bar),
 //     meter?, start, off, firstDownbeat, anchors }], key: { root, scale,
 //     name, confidence } | null, chords: [{ start, end (found reading's beats), t0, t1, root, quality, name, pcs }],
 //     sections: [{ name, start, length (beats), t0, t1, key? }] }
@@ -32,7 +32,7 @@ import { keyFromChroma, checkKey, tonicKey, sectionKey } from './key.js';
 import { chordsOf } from './chords.js';
 import { sectionsOf } from './sections.js';
 
-export const ANALYZER_VERSION = 2;
+export const ANALYZER_VERSION = 3;
 export const ANALYSIS_SR = 22050;
 // unsure of the tempo when the half or double tempo scores this close to the found one (tempo.js rival)
 export const RIVAL = 0.85;
@@ -92,8 +92,11 @@ export function analyze(input, { onProgress = null } = {}) {
   // leaves out the first third, and stays 4/4)
   const th = thirdsOf(beats, ons.env, ons.fps);
   const inThrees = db.bpb === 4 && beats.length >= 16 && th.thirds > 0.6 && th.thirds > THREES * th.half && th.lesser > 0.6 * th.thirds;
-  const halves = db.scores[db.phase] > 0 ? 1 - db.scores[(db.phase + 2) % 4] / db.scores[db.phase] : 0;
-  const readings = readingsOf({ times: beats, cum: db.cum, bpb: db.bpb, phase: db.phase, alt: db.alt, tg, compound: inThrees ? (halves > 0.35 ? 4 : 2) : null, offbeat: beats.length >= 16 && th.half > 0.8 * th.on, three: db.bpb === 4 && !!db.meter && db.meter.r3 > db.meter.r4 && db.meter.r3 > 0.1 });
+  const four = db.scores[4], halves = db.bpb === 4 && four[db.phase] > 0 ? 1 - four[(db.phase + 2) % 4] / four[db.phase] : 0;
+  // the other places the 1 could be, likeliest first (all of them when it isn't sure), and the other meter's best
+  const ranked = (m) => db.scores[m].map((s, p) => ({ s, p })).sort((a, b) => b.s - a.s || a.p - b.p).map((x) => x.p);
+  const ones = ranked(db.bpb).filter((p) => p !== db.phase), other = 7 - db.bpb;
+  const readings = readingsOf({ times: beats, cum: db.cum, bpb: db.bpb, phase: db.phase, ones: db.sure ? ones.slice(0, 1) : ones, unsure: !db.sure, tg, compound: inThrees ? (halves > 0.35 ? 4 : 2) : null, offbeat: beats.length >= 16 && th.half > 0.8 * th.on, swap: db.altBpb === other ? { bpb: other, phase: ranked(other)[0] } : null });
   const found = readings[0] || null;
 
   progress('key');
@@ -123,7 +126,7 @@ export function analyze(input, { onProgress = null } = {}) {
   // sure: the readings agree and the evidence is clear; otherwise the person is shown them (R27)
   if (pick.lowConfidence) why.push('the vocal alone');
   if (!found) why.push('no pulse');
-  if (db.margin < 0.15) why.push('the 1 is unclear');
+  if (!db.sure) why.push('the 1 is unclear');
   if (tg.rival.double >= RIVAL || tg.rival.half >= RIVAL) why.push('the tempo could be half or double');
   const freeTime = free.reduce((a, [x, y]) => a + (y - x), 0);
   if (freeTime > duration / 2) why.push('mostly free time');
@@ -140,7 +143,7 @@ export function analyze(input, { onProgress = null } = {}) {
     tempo: found ? found.tempo : null,
     beats: beats.map(r6),
     free: free.map(([a, b]) => [r4(a), r4(b)]),
-    downbeat: { margin: r4(db.margin) },
+    downbeat: { margin: r4(db.margin), sure: db.sure },
     tuning: chroma.tuning,
     readings,
     key: key ? { root: key.root, scale: key.scale, name: key.name, confidence: key.confidence } : null,

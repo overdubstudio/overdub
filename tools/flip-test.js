@@ -213,7 +213,7 @@ async function oneFile(t) {
     await page.waitForTimeout(150);
     await page.keyboard.press('ArrowDown');
     await page.waitForTimeout(100);
-    const dbl = await E(page, () => window.overdub.flip.last().result.readings[1]);
+    const dbl = await E(page, () => window.overdub.flip.last().result.readings.find((x) => x.id === 'double'));
     await page.click('.st-stage .st-use');
     await page.waitForTimeout(150);
     const used = await state(page);

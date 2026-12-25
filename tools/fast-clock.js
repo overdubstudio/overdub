@@ -47,6 +47,7 @@ function install({ rate, fakeUrl }) {
   /* ---- timers */
   let nextId = 1000000;
   const timers = new Map(), frames = new Map();
+  // biome-ignore lint/security/noGlobalEval: a timer given a string, as the browser's own takes one
   const timer = (every) => (fn, ms = 0, ...args) => { const id = nextId++, d = Math.max(0, +ms || 0); timers.set(id, { id, at: v + d, every: every ? Math.max(1, d) : 0, fn: typeof fn === 'function' ? () => fn(...args) : () => (0, eval)(fn) }); return id; };
   window.setTimeout = timer(false); window.setInterval = timer(true);
   window.clearTimeout = window.clearInterval = (id) => { timers.delete(id); };

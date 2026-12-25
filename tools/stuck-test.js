@@ -225,7 +225,7 @@ async function songEnd() {
 /* ------------------------------------------------------------------ 5. only what was asked */
 async function onlyAsked() {
   const r = await page.evaluate(async () => {
-    const { store, engine, input, ui, transport, tools } = window.overdub, w = window.__w, out = {};
+    const { engine, input, ui, transport, tools } = window.overdub, w = window.__w, out = {};
     const pad = () => window.__load(window.__song('p_stop5a', [window.__tr('t_a', 'core.pad', window.__clip(4, [[60, 0, 4]]))]));
     const held = async () => (await engine.voices()).t_a?.held ?? -1;
     const claude = (n, a = {}) => tools.run(n, a, { by: 'claude' });

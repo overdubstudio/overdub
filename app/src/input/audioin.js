@@ -732,7 +732,8 @@ export function createAudioIn(app, input) {
     markMonitored(target ? target.id : null);
     const want = target && !holds.size ? target : null;
     const dest = want && engine.inputNode ? engine.inputNode(want.id) : null;
-    const ok = !!dest && dest.context === ctx;
+    // (between a new engine context and the input's open on it, the pick is still the old one's: that open wires it)
+    const ok = !!dest && dest.context === ctx && rig.pick.context === ctx;
     if (!(ok && mon && monDest && monDest.node === dest && monDest.track === want.id)) {
       unwireMonitor(fast);
       if (ok) {
@@ -821,7 +822,7 @@ export function createAudioIn(app, input) {
     for (const x of rig.picks) {
       const t = state.monitoring && !holds.size && x.monitor !== false && x.track ? store.track(x.track) : null;
       const dest = t && engine.inputNode ? engine.inputNode(t.id) : null;
-      const ok = !!dest && dest.context === ctx;
+      const ok = !!dest && dest.context === ctx && x.pick.context === ctx;
       if (ok && x.mon && x.dest === dest) { first = first || t.id; continue; }
       fadeOut(x, fast);
       if (!ok) continue;
@@ -936,7 +937,8 @@ export function createAudioIn(app, input) {
   try {
     engine.on('restart', async () => {
       if (!state.open) return;
-      const was = { device: state.realId || state.deviceId, channel: String(state.channel), forTrack: state.forTrack, role: state.role, capture: !!cap || listeners.size > 0 };
+      const was = { device: state.realId || state.deviceId, channel: String(state.channel), forTrack: state.forTrack, role: state.role, capture: !!cap || listeners.size > 0,
+        split: rig?.picks ? Object.fromEntries(rig.picks.map((x) => [x.ch, { track: x.track, monitor: x.monitor, mic: x.mic }])) : null };
       const t0 = performance.now();
       while (recorder() && recorder().state !== 'idle' && performance.now() - t0 < 4000) await new Promise((r) => setTimeout(r, 50));
       if (input.hum?.active) { try { await input.hum.stop(); } catch { /* nothing heard */ } }

@@ -341,7 +341,9 @@ export function createLivePath(app, audio) {
     if (st === 'quiet' || st === 'held' || st === 'waiting') return;
     if (!ep) ep = { t0: Date.now(), said: new Set(), assured: new Set(), rewired: 0, tries: 0, last: 0, gaveUp: false };
     if (v.repair === 'none') {
-      // (a stalled output silences the whole studio, not only the rig: said anywhere, as a toast outside a room)
+      // (a stalled output silences the whole studio, not only the rig: said anywhere, as a toast outside a room; by the
+      // audio watch where there is one, engine/watch.js, which starts the engine again)
+      if (v.key === 'stalled' && app.audioWatch) return;
       if (!v.key || !LINE_ONLY.has(v.key) || (!speaker && v.key !== 'stalled')) return;
       if ((v.key === 'off' || v.key === 'offMic') && audio.state.monitorBy === 'hand') return;
       if ((v.key === 'off' || v.key === 'offMic' || v.key === 'muted') && !(snap.levels && snap.levels.in >= HEALTH.quiet)) return;

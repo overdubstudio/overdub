@@ -476,7 +476,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
       try { kill.disconnect(); } catch { /* ok */ }
       for (const s of old.strips) { try { s.dispose(); } catch { /* gone */ } }
       try { old.master.dispose(); } catch { /* gone */ }
-      strips.clear(); keyLinks.clear(); liveHeld.clear(); liveWait.clear(); liveLate.clear();
+      strips.clear(); keyLinks.clear(); liveHeld.clear(); liveWait.clear(); liveLate.clear(); liveTok.clear();
       T.scheduled.clear(); T.anchors = []; T.segs = [];
       pendingOffs = []; clockPairs = [];
       ctx = null; master = null; clickBus = null; kill = null; starting = null; renewing = null; calm = null; reconcileQueued = false;
@@ -1329,6 +1329,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
   const TAP_LATE = 0.6;
   const liveWait = new Map();        // `${track}:${pitch}` -> token
   const liveLate = new Map();        // the same key -> how late its note started (ms)
+  const liveTok = new Map();         // the same key -> its latest note-on: a late off ends only the note it was for
   // true once the context runs (a gesture resumes it), false after 5 s
   const running = () => new Promise((res) => {
     const c = ctx;
@@ -1340,6 +1341,8 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     c.resume().catch(() => {});
   });
   function liveNoteOn(trackId, pitch, vel = 0.8, waited = false) {
+    liveTok.set(trackId + ':' + pitch, {});
+    liveLate.delete(trackId + ':' + pitch);
     if (!waited && (!ctx || ctx.state !== 'running' || (strips.has(trackId) && !liveInst(trackId)))) {
       const h0 = hush, k = trackId + ':' + pitch, tok = { at: performance.now(), held: null, tap: true };
       liveWait.set(k, tok);
@@ -1351,7 +1354,8 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
         // (as late as it started, its off is too: it lasts as long as it was held)
         const late = performance.now() - tok.at;
         liveNoteOn(trackId, pitch, vel, true);
-        if (tok.held != null) setTimeout(() => liveNoteOff(trackId, pitch), Math.max(60, tok.held));
+        const mine = liveTok.get(k);
+        if (tok.held != null) setTimeout(() => { if (liveTok.get(k) === mine) liveNoteOff(trackId, pitch); }, Math.max(60, tok.held));
         else liveLate.set(k, late);
       }).catch(() => {});
       return;
@@ -1385,8 +1389,8 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     const w = liveWait.get(k);
     if (w && w.tap) { if (w.held == null) w.held = performance.now() - w.at; return; }
     liveWait.delete(k);
-    const late = liveLate.get(k), was = liveHeld.get(k);
-    if (late != null) { liveLate.delete(k); setTimeout(() => { if (liveHeld.get(k) === was) liveNoteOff(trackId, pitch); }, late); return; }
+    const late = liveLate.get(k), was = liveTok.get(k);
+    if (late != null) { liveLate.delete(k); setTimeout(() => { if (liveTok.get(k) === was) liveNoteOff(trackId, pitch); }, late); return; }
     if (!ctx) return;
     const inst = liveHeld.get(k) || liveInst(trackId);
     liveHeld.delete(k);

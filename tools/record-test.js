@@ -806,6 +806,33 @@ await close();
     });
     t.ok(hung.last?.ok && hung.last.hung && hung.fresh && hung.beat > 0.3 && hung.held.join() === 'Tar Pit' && hung.took === 1 && hung.input,
       `a device that never returns hangs the audio mid-take: back in ${(hung.ms / 1000).toFixed(1)} s with no reload, the take kept, the input open, Tar Pit held (${JSON.stringify(hung)})`);
+
+    // a restart in the middle of a calibration, the input split two ways; then a hang no new audio can follow
+    const after = await s5.page.evaluate(async () => {
+      const app = window.overdub, S = app.store, en = app.engine, a = app.input.audio, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const v = S.dispatch({ type: 'track.add', ref: 'v', track: { name: 'Voice', kind: 'audio' } }, { by: 'you' }).created.v, g = S.get().tracks.find((x) => x.name === 'Guitar').id;
+      await a.open({ capture: true, monitor: true, split: { 1: { track: v, mic: true, monitor: false }, 2: g } });
+      let cal = 'listening';
+      a.latency.measure({ how: 'tap' }).then((r) => { cal = r; }, (e) => { cal = String(e); });
+      await wait(500);
+      await en.restart();
+      for (let i = 0; i < 60 && (a.ctx !== en.ctx || !a.state.open || cal === 'listening'); i++) await wait(50);
+      const back = { cal, holds: a.state.monitorHolds.length, on: a.state.monitoring, split: JSON.stringify(a.state.split) === JSON.stringify({ 1: v, 2: g }) };
+      const add = S.dispatch([
+        { type: 'device.define', device: { id: 'tester.tar-pit-2', name: 'Tar Pit 2', kind: 'effect', params: [{ key: 'go', name: 'Go', min: 0, max: 1, def: 0 }], kernel: '({ create() { return { process(L, R, n, p) { while (p.go > 0.5) {} } }; } }) ' } },
+        { type: 'insert.add', ref: 'i', track: S.get().tracks.find((x) => x.name === 'Drums').id, insert: { device: 'tester.tar-pit-2' } },
+      ], { by: 'you' });
+      await en.settled();
+      await wait(700);
+      const last = app.audioWatch.last;
+      window.AudioContext = class { constructor() { throw new Error('no more'); } };
+      en.liveNoteOn(S.get().tracks.find((x) => x.name === 'Drums').id, 36, 0.9);
+      S.dispatch({ type: 'insert.set', track: S.get().tracks.find((x) => x.name === 'Drums').id, insert: add.created.i, patch: { params: { go: 1 } } }, { by: 'you' });
+      for (let i = 0; i < 160 && app.audioWatch.last === last; i++) await wait(50);
+      return { ...back, gaveUp: app.audioWatch.last, held: app.trust.held().map((d) => d.name) };
+    });
+    t.ok(after.cal === null && after.holds === 0 && after.on && after.split, `the audio starts again mid-calibration: it stops there, monitoring is back, and the input is split as it was (${JSON.stringify(after)})`);
+    t.ok(after.gaveUp && !after.gaveUp.ok && after.gaveUp.hung && after.held.includes('Tar Pit 2'), `a hang no new audio can follow still keeps the device off, so a reload doesn't hang again (${after.held.join(', ')})`);
   } catch (e) {
     t.ok(false, 'the trust run threw: ' + ((e && e.stack) || e));
   }

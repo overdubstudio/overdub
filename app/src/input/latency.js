@@ -171,13 +171,15 @@ export function createLatency(audio) {
         const x = new Float32Array(F1 - F0);
         let hi = F0, done = false;
         const off = audio.listen((blk) => {
+          if (audio.ctx !== c) { finish(null); return; }
           const d = blk.d[0], f = blk.f, s = Math.max(f, F0), t = Math.min(f + d.length, F1);
           if (t > s) x.set(d.subarray(s - f, t - f), s - F0);
           hi = Math.max(hi, Math.min(F1, f + d.length));
           if (onBlock) onBlock(x, hi);
           if (hi >= F1) finish(x);
         });
-        const iv = setInterval(() => { if (sig.stop) finish(null); else if (c.currentTime * sr > F1 + sr) finish(x); }, 100);
+        // (the input open again on another context, the engine having started again: its clock isn't the clicks')
+        const iv = setInterval(() => { if (sig.stop || audio.ctx !== c) finish(null); else if (c.currentTime * sr > F1 + sr) finish(x); }, 100);
         function finish(v) { if (done) return; done = true; clearInterval(iv); off(); res(v); }
       });
       if (how === 'loop') {

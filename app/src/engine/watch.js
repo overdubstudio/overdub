@@ -36,7 +36,7 @@ export function clockWatch() {
 /** @param {{ hung?: boolean, held?: string[], ok?: boolean, waits?: boolean }} o  waits: it needs a gesture to sound */
 export function watchLine({ hung = false, held = [], ok = true, waits = false } = {}) {
   if (!ok && waits) return 'The browser’s audio has stopped. Click or press a key to start it again; if it stays quiet, check your sound output.';
-  if (!ok) return hung ? 'A device stopped the audio and it won’t start again here. Reload the page; the song is saved.' : 'The browser’s audio has stopped: the output it plays through isn’t answering. Check your sound output; the studio starts again when it’s back.';
+  if (!ok) return hung ? `${!held.length ? 'A device stopped the audio' : held.length === 1 ? `${held[0]} stopped the audio, so it’s kept off` : `One of ${listed(held)} stopped the audio, so they’re kept off`}. It won’t start again here. Reload the page; the song is saved.` : 'The browser’s audio has stopped: the output it plays through isn’t answering. Check your sound output; the studio starts again when it’s back.';
   if (!hung) return 'The audio had stopped, so it was started again. Press play to carry on.';
   if (waits) return `${!held.length ? 'The audio got stuck' : held.length === 1 ? `${held[0]} stopped the audio, so it’s kept off` : `One of ${listed(held)} stopped the audio, so they’re kept off`}. Click or press a key and the rest is back. Reload when you can: the stuck code is still using the processor.`;
   if (!held.length) return 'The audio got stuck, so it was started again. Press play to carry on, and reload when you can: the stuck part is still using the processor.';
@@ -51,7 +51,7 @@ const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)
 /** @param {any} app { engine, trust, ui } @param {{ load?: (c: any) => Promise<any> }} [o] load: the worklet module that has 'overdub-ping' */
 export function createAudioWatch(app, { load } = {}) {
   const engine = app.engine;
-  let clock = clockWatch(), busy = false, said = '', next = 0;
+  let clock = clockWatch(), busy = false, said = '', next = 0, heard = 0;
   /** @type {{ c: any, node: any, pongs: number } | null} */
   let ping = null;
   /** @type {number[]} */
@@ -99,7 +99,12 @@ export function createAudioWatch(app, { load } = {}) {
     const now = performance.now();
     restarts = restarts.filter((x) => now - x < WINDOW_MS);
     const tired = restarts.length >= MAX, waits = runs === 'waits' && !tired;
-    if (tired || runs === 'no' || (waits && !hung)) { last = { ok: false, hung, held: [], waits }; say(last); return; }
+    if (tired || runs === 'no' || (waits && !hung)) { 
+      // (held all the same: the song is saved with the device in it, and a reload would only hang again)
+      last = { ok: false, hung, held: hung ? app.trust?.hold?.() || [] : [], waits };
+      say(last);
+      return;
+    }
     restarts.push(now);
     /** @type {string[]} */
     let held = [];
@@ -112,6 +117,10 @@ export function createAudioWatch(app, { load } = {}) {
     const c = engine.ctx, now = performance.now();
     if (busy || !engine.restart) return;
     if (c && c.state === 'running') wire(c);
+    // (it came back by itself: another stop is news again)
+    const t = c ? c.currentTime : 0;
+    if (t - heard > EVERY / 2000) said = '';
+    heard = t;
     const stuck = clock.push(now, c && c.state === 'running' ? c.currentTime : null);
     if (!stuck) return;
     if (now < next) return;

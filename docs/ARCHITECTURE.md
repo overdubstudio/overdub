@@ -938,7 +938,7 @@ Timing rules (`engine/engine.js` header; checked in `tools/engine-test.js`):
   take in progress goes in with what reached the page, the graph is built from the song, and the input opens again as
   it was. After a hang the song's own devices that play in it are held first (`app.trust.hold()`), until Play it. The
   old context is never closed or suspended: either would wait for its thread and freeze the page. Three restarts in two
-  minutes, or a probe that doesn't run, and it says so instead. WebKit lets a new context run only within about five
+  minutes, or a probe that doesn't run, and it says so instead (the devices are held all the same, so a reload doesn't hang again). WebKit lets a new context run only within about five
   seconds of a gesture, so there the engine may come back waiting for the next click or key, and says that.
 - **The first touch.** A touch lets audio start only as the finger lifts, so the engine asks again at the end of every
   gesture while its context isn't running, and a live note played before the engine could sound it plays as soon as it

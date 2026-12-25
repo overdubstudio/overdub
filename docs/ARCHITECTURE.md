@@ -374,7 +374,7 @@ store.authors / store.author(id) / store.addAuthor(id, { kind, name }) / store.i
   step (knob drags dispatch with `coalesce: 'insert:<id>:<key>'`); **`audition`** marks a variation the human kept.
 - **Three grains of undo.** `store.undo()` (the latest transaction), `store.undo({ by })` (that author's latest, which
   fails, changing nothing, if later edits depend on it), `store.revertAuthor(by, { since })` (everything that author
-  did, keeping everyone else's edits; it reports what it skipped, and a `since` that isn't in the history reverts
+  did, keeping everyone else's edits; a field someone else has set since keeps their value, in all three; it reports what it skipped, and a `since` that isn't in the history reverts
   nothing and says so). All three redo: redo is last in, first out and any new edit clears it, so an author's latest
   undone with later edits kept goes back as it was, and a revert is one redo step that puts back everything it took
   out, oldest first. Undo, redo and reverts put back what was there without re-checking devices (a song may hold
@@ -2184,8 +2184,12 @@ local relay instead).
   `track.input`, the reference and previews stay home; recordings don't cross yet. Taking
   someone out (`app.live.remove`) moves the session to a new secret, sealed for each studio that stays under its own
   ECDH key (`newBox`, sent with its join), since whoever left still holds the old one; one that's offline at that moment
-  needs the new link. The link is `/app/#live=<secret>`:
-  the room's name and the AES-GCM key are both made from the secret one way, so the relay carries only sealed text. A
+  needs the new link. The link is `/app/#live=<secret>.<the host's key>`:
+  the room's name and the AES-GCM key are both made from the secret one way, so the relay carries only sealed text. Each
+  message is signed too (`identity`): a studio's id is made from its public key, so only the studio the link names is
+  the host, an id belongs to the first key that joins with it, and an edit that signs a part as someone who never played
+  such a part is refused. One tab hosts a session (a Web Lock), and what the host had taken from each guest is saved with
+  the song, so a reload takes nothing twice. A
   guest is `app.share.listening` (nothing autosaves; agents' deletions wait for Keep). `test/unit/live.test.js` runs
   whole sessions over a connection that drops.
 - **Files out** (`ui/export.js`, the Song menu, `app.exporter`): the mix (24-bit, 48 kHz WAV), the release

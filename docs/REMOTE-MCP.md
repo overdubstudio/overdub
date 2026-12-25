@@ -242,7 +242,7 @@ Its AWS is Terraform's, `infra/live/relay.tf` (in the Overdub account, beside th
   does, then `deploy.sh`.
 - **Live sessions** (`server/live.js`): the same process passes sealed messages between studios playing one song
   (`/live/<room>/events` and `/send`; ARCHITECTURE.md, "Playing together live"). It holds nothing: at most 200 rooms of 8,
-  1 MB a message, 6 MB a minute out of a room, and 28 GB a day out of all of them. That daily cap bounds the cost: a month
+  24 of them opened from one address, 1 MB a message, 6 MB a minute out of a room, and 28 GB a day out of all of them. That daily cap bounds the cost: a month
   at it is about 0.96 TB, and CloudFront's first 1 TB a month out is free (the site shares it). The studio needs this deployed before **Play together live** works on
   the live site.
 - **`deploy.sh`**: checks `server/relay-catalog.json` is current, builds a release (`relay.js`, `live.js` and that catalog),

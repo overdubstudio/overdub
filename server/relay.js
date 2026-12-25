@@ -985,7 +985,7 @@ export async function startRelay(opts = {}) {
         if (!originOk(req.headers.origin, C.studioOrigins)) return json(res, 403, { error: 'origin not allowed' });
         const wait = live[2] === 'events' && C.rate.perAddress ? addr(key).all.take() : 0;
         if (wait) { stats.rejected++; return refuse(req, res, 'live', 429, 'too many requests from this address', wait); }
-        return await rooms.handle(req, res, url, { headers: { ...common, ...cors(req) }, read: (r) => readBody(r, acct) });
+        return await rooms.handle(req, res, url, { headers: { ...common, ...cors(req) }, read: (r) => readBody(r, acct), from: key });
       }
       // every request from one address (an IPv6 /64) shares a bucket; claude.ai's addresses carry every claude.ai
       // user's calls, so those are held per link instead

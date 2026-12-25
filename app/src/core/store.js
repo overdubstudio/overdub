@@ -19,7 +19,7 @@
 //   store.history           the done transactions, oldest first
 //   store.authors / store.author(id) / store.addAuthor(id, { kind, name })
 
-import { applyOp } from './ops.js';
+import { applyOp, fieldsOf, withoutFields } from './ops.js';
 import { createProject, cleanProject, idNotes, songSize, sizeError, namedAuthor, looseName, STUDIO_NAMES } from './project.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -147,6 +147,14 @@ export function createStore(project, { getDevice = null } = {}) {
   const theirs = (t, by) => !!t.who && t.who !== by;
   const lastHere = () => { for (let i = done.length - 1; i >= 0; i--) if (!done[i].who) return done[i]; return undefined; };
   const keep = (txn) => { done.push(txn); if (done.length > HISTORY_MAX) done.splice(0, done.length - HISTORY_MAX); };
+
+  // What undoes done[i] now: its inverse, without the fields someone else has set since. Theirs stand; it only takes back
+  // what still is this author's.
+  function takesBack(i) {
+    const txn = done[i], since = new Set();
+    for (const t of done.slice(i + 1)) if (t.by !== txn.by || t.who !== txn.who) for (const op of t.inverse) for (const f of fieldsOf(op)) since.add(f);
+    return since.size ? txn.inverse.map((op) => withoutFields(op, since)).filter(Boolean) : txn.inverse;
+  }
 
   // A step put back by a redo: the same step, with the inverse that undoes it now. It keeps why it was made (reason) and
   // that it was an audition, so History and the agents read a redone step as they read the step itself.
@@ -291,7 +299,7 @@ export function createStore(project, { getDevice = null } = {}) {
       const reverted = [], skipped = [], back = [];
       for (const txn of targets) {
         const i = done.indexOf(txn);
-        try { const r = run(txn.inverse, txn.by, { restore: true }); done.splice(i, 1); reverted.push(txn); back.unshift({ ...txn, forward: r.inverse }); tell({ ops: txn.inverse, inverse: r.inverse, by: txn.by, label: `undid ${txn.label}`, txn: 'u' + txn.id }); } catch (e) { skipped.push({ txn, error: e.message }); }
+        try { const back1 = takesBack(i), r = run(back1, txn.by, { restore: true }); done.splice(i, 1); reverted.push(txn); back.unshift({ ...txn, forward: r.inverse }); tell({ ops: back1, inverse: r.inverse, by: txn.by, label: `undid ${txn.label}`, txn: 'u' + txn.id }); } catch (e) { skipped.push({ txn, error: e.message }); }
       }
       if (reverted.length) {
         undone.push({ id: 'v' + (++seq), at: Date.now(), by, label: back.length === 1 ? back[0].label : `${back.length} changes`, revert: back });
@@ -311,17 +319,17 @@ export function createStore(project, { getDevice = null } = {}) {
       if (id) i = done.findIndex((t) => t.id === id);
       else while (i >= 0 && (by ? done[i].by !== by || theirs(done[i], by) : done[i].who)) i--;
       if (i < 0) return { ok: false, error: id ? `no change ${id} to undo` : by ? `nothing by ${by} to undo` : 'nothing to undo' };
-      const txn = done[i];
+      const txn = done[i], ops = takesBack(i);
       let r;
-      try { r = run(txn.inverse, txn.by, { restore: true }); } catch (e) { return { ok: false, error: 'could not undo: ' + e.message }; }
+      try { r = run(ops, txn.by, { restore: true }); } catch (e) { return { ok: false, error: 'could not undo: ' + e.message }; }
       done.splice(i, 1);
       // redoing re-applies exactly what was undone (with the same ids): the inverse of the inverse. An undo out of order
       // (one author's latest, History's Undo, with later edits kept) redoes too: redo is last in, first out, and any new
       // edit clears it, so each redo meets the song exactly as its undo left it.
       if (redo) undone.push({ ...txn, inverse: txn.inverse, forward: r.inverse });
-      tell({ ops: txn.inverse, inverse: r.inverse, by: txn.by, label: `undid ${txn.label}`, txn: 'u' + txn.id });
+      tell({ ops, inverse: r.inverse, by: txn.by, label: `undid ${txn.label}`, txn: 'u' + txn.id });
       touch(txn.by);
-      emit('change', { txn, ops: txn.inverse, by: txn.by, kind: 'undo' });
+      emit('change', { txn, ops, by: txn.by, kind: 'undo' });
       return { ok: true, txn, forward: r.inverse };
     },
 

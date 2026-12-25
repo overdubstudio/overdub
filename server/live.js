@@ -5,6 +5,7 @@
 //
 //   GET  <prefix>/<room>/events?peer=<id>   SSE: { ready, others } | { m: '<sealed>' } | { gone: '<peer>' } | { ping }
 //   POST <prefix>/<room>/send?peer=<id>     body: the sealed text; only from a peer whose stream is open
+//        &to=<peer>                         for that studio alone (a whole song for someone who just joined)
 //
 // room: 22 characters made one way from the link's secret (app/src/core/live-wire.js roomFor), so holding it is having
 // had the link. A room exists while someone is in it.
@@ -13,11 +14,12 @@ const ID = /^[A-Za-z0-9_-]{8,40}$/, ROOM = /^[A-Za-z0-9_-]{22}$/, SEALED = /^[A-
 export const LIVE_ROUTE = /^\/live\/([^/]+)\/(events|send)$/;
 export const LIVE_LIMITS = {
   rooms: 200, peers: 8,          // at once, and in one room
+  roomsEach: 24,                 // of the rooms, how many one address may have opened (429)
   body: 1024 * 1024,             // one message: a whole song, deflated
   queued: 3 * 1024 * 1024,       // what one studio hasn't read yet; past it the studio has stopped reading
-  queuedTotal: 32 * 1024 * 1024, // the same across every room (503)
+  queuedTotal: 32 * 1024 * 1024, // the same across every room; the rooms one address opened may hold a quarter of it
   sends: 900,                    // messages a minute from one studio (it sends about eight a second at most)
-  bytes: 6 * 1024 * 1024,        // a minute from one room, all of it at once if need be
+  bytes: 6 * 1024 * 1024,        // a minute out of one room (one message to everyone always fits, however big)
   dayBytes: 28 * 1024 ** 3,      // a day out of every room together: what the sharing can cost is this (docs/REMOTE-MCP.md)
   graceMs: 8000,                 // a studio that drops has this long to come back before the others are told
   heartbeatMs: 15000,
@@ -37,25 +39,26 @@ function bucket(perMin, cap) {
 
 export function createRooms(limits = {}) {
   const L = { ...LIVE_LIMITS, ...limits };
-  const rooms = new Map(); // room -> { peers: Map(id -> { res, sends, grace }), bytes }
+  const rooms = new Map(); // room -> { peers: Map(id -> { res, sends, grace }), bytes, from: the address that opened it }
   const day = bucket(L.dayBytes / 1440, L.dayBytes);
-  const queued = () => { let n = 0; for (const r of rooms.values()) for (const p of r.peers.values()) n += p.res?.writableLength || 0; return n; };
+  const queued = (from = null) => { let n = 0; for (const r of rooms.values()) if (!from || r.from === from) for (const p of r.peers.values()) n += p.res?.writableLength || 0; return n; };
   const leave = (id, R, peer) => {
     R.peers.delete(peer);
     if (!R.peers.size) rooms.delete(id); else tell(R, null, JSON.stringify({ gone: peer }));
   };
-  function tell(R, from, text) {
+  function tell(R, from, text, to = null) {
     for (const [id, p] of R.peers) {
-      if (id === from || !p.res) continue;
+      if (id === from || !p.res || (to && id !== to)) continue;
       if (p.res.writableLength + text.length > L.queued) p.res.destroy(); else p.res.write(`data: ${text}\n\n`);
     }
   }
-  function events(req, res, id, peer, headers) {
+  function events(req, res, id, peer, headers, from) {
     const answer = (code, error) => { res.writeHead(code, { 'content-type': 'application/json', 'retry-after': '10', ...headers }); res.end(JSON.stringify({ error })); };
     let R = rooms.get(id);
     if (!R && rooms.size >= L.rooms) return answer(503, 'every live room is taken: try again in a while');
+    if (!R && from && [...rooms.values()].filter((r) => r.from === from).length >= L.roomsEach) return answer(429, 'this address has a lot of sessions open: end one first');
     if (R && !R.peers.has(peer) && R.peers.size >= L.peers) return answer(409, 'this session is full');
-    if (!R) { R = { peers: new Map(), bytes: bucket(L.bytes, L.bytes) }; rooms.set(id, R); }
+    if (!R) { R = { peers: new Map(), bytes: bucket(L.bytes, Math.max(L.bytes, L.body * (L.peers - 1))), from }; rooms.set(id, R); }
     let p = R.peers.get(peer);
     if (!p) { p = { res: null, sends: bucket(L.sends, L.sends / 4), grace: 0 }; R.peers.set(peer, p); }
     clearTimeout(p.grace);
@@ -74,24 +77,24 @@ export function createRooms(limits = {}) {
     });
   }
   // -> true when it answered. read(req) -> { text } | { tooBig } | { full } | { error }
-  async function handle(req, res, url, { headers = {}, read = (r) => readText(r, L.body) } = {}) {
-    const m = LIVE_ROUTE.exec(url.pathname), peer = url.searchParams.get('peer') || '';
+  async function handle(req, res, url, { headers = {}, read = (r) => readText(r, L.body), from = null } = {}) {
+    const m = LIVE_ROUTE.exec(url.pathname), peer = url.searchParams.get('peer') || '', to = url.searchParams.get('to');
     if (!m) return false;
     const json = (code, body, more = {}) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers, ...more }); res.end(JSON.stringify(body)); return true; };
     const [, id, what] = m;
-    if (!ROOM.test(id) || !ID.test(peer)) return json(404, { error: 'no such room' });
-    if (what === 'events' && req.method === 'GET') { events(req, res, id, peer, headers); return true; }
+    if (!ROOM.test(id) || !ID.test(peer) || (to && !ID.test(to))) return json(404, { error: 'no such room' });
+    if (what === 'events' && req.method === 'GET') { events(req, res, id, peer, headers, from); return true; }
     if (what !== 'send' || req.method !== 'POST') return json(405, { error: 'not here' });
     const R = rooms.get(id), p = R?.peers.get(peer);
     if (!p?.res) return json(409, { error: 'open the stream first' }, { connection: 'close' });
     const got = await read(req);
     if (got.error) return true;
     if (got.tooBig) return json(413, { error: 'too big to send' }, { connection: 'close' });
-    const n = got.text.length * Math.max(1, R.peers.size - 1);
-    const wait = got.full || queued() + got.text.length > L.queuedTotal ? 5 : p.sends() || R.bytes(n) || day(n);
+    const n = got.text.length * (to ? 1 : Math.max(1, R.peers.size - 1));
+    const wait = got.full || queued() + got.text.length > L.queuedTotal || (R.from && queued(R.from) + got.text.length > L.queuedTotal / 4) ? 5 : p.sends() || R.bytes(n) || day(n);
     if (wait) return json(429, { error: 'too much at once', wait }, { 'retry-after': String(wait) });
     if (!SEALED.test(got.text)) return json(400, { error: 'not a sealed message' });
-    tell(R, peer, JSON.stringify({ m: got.text }));
+    tell(R, peer, JSON.stringify({ m: got.text }), to);
     return json(200, { ok: true, others: R.peers.size - 1 });
   }
   const close = () => { for (const R of rooms.values()) for (const p of R.peers.values()) { clearTimeout(p.grace); p.res?.end(); } rooms.clear(); };

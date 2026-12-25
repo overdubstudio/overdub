@@ -123,7 +123,7 @@ export const LINES = Object.freeze({
   off: 'Monitoring is off, so the rig can’t hear you. Press M to play through it.',
   offMic: 'Monitoring is off: this is a microphone, and through speakers it would howl. Use headphones, then press M.',
   suspended: 'The browser paused the audio. Press any key to bring it back.',
-  stalled: 'The browser’s audio has stopped: the output it plays through isn’t answering, so nothing can sound. Check your sound output, then reload; the song is saved.',
+  stalled: 'The browser’s audio has stopped: the output it plays through isn’t answering, so nothing can sound. The studio is trying to start it again; if it stays quiet, check your sound output.',
   noEngine: 'The studio’s audio didn’t start, so the rig can’t play. Reload the page; the song is saved.',
   unwired: 'Your input wasn’t reaching {track}. Plugged it back in.',
   standIn: '{device} didn’t build, so you were going round it dry. Rebuilt the chain.',
@@ -146,7 +146,7 @@ export function say(key, vars = {}) {
 /**
  * The health check's verdict on one measurement. First match wins:
  *   closed, suspended (repair 'resume'), stalled (the context 'running' but its clock not moving: the output device
- *   isn't answering; nothing in the page can fix that), no-engine, off, held, waiting, quiet, unwired ('rewire'), stand-in
+ *   isn't answering; engine/watch.js starts the engine again), no-engine, off, held, waiting, quiet, unwired ('rewire'), stand-in
  *   ('rebuild'), stuck ('assure'), silent ('rebuild'), dry ('rebuild'), muted, ok
  * @param {{
  *   open?: boolean, ctx?: string, stalled?: boolean, engine?: boolean, monitoring?: boolean, monitorOff?: string, holds?: string[],

@@ -8,11 +8,14 @@
 //   - the output it plays through stopped answering (an interface unplugged). When a new context would run, the engine
 //     moves to one; until then there is nothing to start, and it's said.
 // Telling them apart: a node in the worklet (kernel/processor.js 'overdub-ping') answers from the audio thread, unless
-// that thread is stuck. Either way a probe, a context of its own, must run before anything is torn down.
+// that thread is stuck. Either way a probe, a context of its own, must run before anything is torn down. (WebKit lets a
+// new context run only within about five seconds of a gesture: with no gesture that recent, a probe that waits says
+// nothing about the output. After a hang the engine starts again anyway and sounds at the next click or key, which
+// resumes it; otherwise the next gesture looks again at once.)
 //
 //   clockWatch() -> { push(now ms, currentTime | null) -> stuck }   pure: the clock stood still over STUCK_MS of steady
 //                                                                   looking (a gap, the page asleep, starts over)
-//   watchLine({ hung, held, ok }) -> string                         what's said, alone (pure)
+//   watchLine({ hung, held, ok, waits }) -> string                       what's said, alone (pure)
 //   createAudioWatch(app) -> { check(), stop(), last }
 
 export const EVERY = 500, STUCK_MS = 1500, GAP_MS = 2500;
@@ -30,16 +33,19 @@ export function clockWatch() {
   };
 }
 
-/** @param {{ hung?: boolean, held?: string[], ok?: boolean }} o */
-export function watchLine({ hung = false, held = [], ok = true } = {}) {
+/** @param {{ hung?: boolean, held?: string[], ok?: boolean, waits?: boolean }} o  waits: it needs a gesture to sound */
+export function watchLine({ hung = false, held = [], ok = true, waits = false } = {}) {
+  if (!ok && waits) return 'The browser’s audio has stopped. Click or press a key to start it again; if it stays quiet, check your sound output.';
   if (!ok) return hung ? 'A device stopped the audio and it won’t start again here. Reload the page; the song is saved.' : 'The browser’s audio has stopped: the output it plays through isn’t answering. Check your sound output; the studio starts again when it’s back.';
   if (!hung) return 'The audio had stopped, so it was started again. Press play to carry on.';
+  if (waits) return `${!held.length ? 'The audio got stuck' : held.length === 1 ? `${held[0]} stopped the audio, so it’s kept off` : `One of ${listed(held)} stopped the audio, so they’re kept off`}. Click or press a key and the rest is back. Reload when you can: the stuck code is still using the processor.`;
   if (!held.length) return 'The audio got stuck, so it was started again. Press play to carry on, and reload when you can: the stuck part is still using the processor.';
-  const one = held.length === 1, names = one ? held[0] : `${held.slice(0, -1).join(', ')} and ${held[held.length - 1]}`;
-  return one ? `${names} stopped the audio, so it’s kept off and the rest is back. Reload when you can: its code is still using the processor.`
+  const names = listed(held);
+  return held.length === 1 ? `${names} stopped the audio, so it’s kept off and the rest is back. Reload when you can: its code is still using the processor.`
     : `One of ${names} stopped the audio, so they’re kept off and the rest is back. Reload when you can: that code is still using the processor.`;
 }
 
+const listed = (/** @type {string[]} */ a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
 /** @param {any} app { engine, trust, ui } @param {{ load?: (c: any) => Promise<any> }} [o] load: the worklet module that has 'overdub-ping' */
@@ -74,16 +80,16 @@ export function createAudioWatch(app, { load } = {}) {
     for (const t0 = performance.now(); performance.now() - t0 < PING_MS;) { await sleep(50); if (p.pongs > n) return false; }
     return true;
   }
-  // would a new context run?
+  // would a new context run? 'waits': it would have to be asked by a gesture, and there's been none lately
   async function probe() {
     let c = null;
     try {
       c = new AudioContext();
       c.resume().catch(() => {});
       const t0 = performance.now();
-      while (performance.now() - t0 < PROBE_MS) { await sleep(100); if (c.currentTime > 0.05) return true; }
-      return false;
-    } catch { return false; } finally { try { c?.close().catch(() => {}); } catch { /* never opened */ } }
+      while (performance.now() - t0 < PROBE_MS) { await sleep(100); if (c.currentTime > 0.05) return 'runs'; }
+      return c.state !== 'running' && !navigator.userActivation?.isActive ? 'waits' : 'no';
+    } catch { return 'no'; } finally { try { c?.close().catch(() => {}); } catch { /* never opened */ } }
   }
   async function recover() {
     const c = engine.ctx, t = c.currentTime;
@@ -92,12 +98,13 @@ export function createAudioWatch(app, { load } = {}) {
     if (engine.ctx !== c || c.state !== 'running' || c.currentTime - t > 0.1) return;   // (it came back by itself)
     const now = performance.now();
     restarts = restarts.filter((x) => now - x < WINDOW_MS);
-    if (!runs || restarts.length >= MAX) { last = { ok: false, hung, held: [] }; say(last); return; }
+    const tired = restarts.length >= MAX, waits = runs === 'waits' && !tired;
+    if (tired || runs === 'no' || (waits && !hung)) { last = { ok: false, hung, held: [], waits }; say(last); return; }
     restarts.push(now);
     /** @type {string[]} */
     let held = [];
     await engine.restart({ before: () => { if (hung) held = app.trust?.hold?.() || []; } });
-    last = { ok: true, hung, held };
+    last = { ok: true, hung, held, waits: engine.ctx?.state !== 'running' };
     said = '';
     say(last);
   }
@@ -112,5 +119,8 @@ export function createAudioWatch(app, { load } = {}) {
     try { await recover(); } catch (e) { console.error('overdub: the audio watch', e); } finally { busy = false; next = performance.now() + AGAIN_MS; clock = clockWatch(); }
   }
   const iv = setInterval(check, EVERY);
-  return { check, stop() { clearInterval(iv); }, get last() { return last; } };
+  const gesture = () => { if (last && !last.ok && last.waits) next = 0; };
+  const ends = ['pointerup', 'keydown'];
+  for (const t of ends) window.addEventListener(t, gesture, { capture: true, passive: true });
+  return { check, stop() { clearInterval(iv); for (const t of ends) window.removeEventListener(t, gesture, { capture: true }); }, get last() { return last; } };
 }

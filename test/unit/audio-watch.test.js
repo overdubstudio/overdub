@@ -36,4 +36,8 @@ test('the clock watch: stopped after 1.5 s still, never over a gap or a slow clo
   assert.ok(run(at([0, 5000, 10000, 15000], () => 2)).every((x) => !x));
   assert.match(watchLine({ hung: true, held: ['Tar Pit'] }), /^Tar Pit stopped the audio, so it’s kept off/);
   assert.match(watchLine({ hung: true, ok: false }), /Reload the page/);
+  assert.match(
+    watchLine({ hung: true, held: ['Tar Pit'], waits: true }),
+    /^Tar Pit stopped .* kept off\. Click or press a key/,
+  );
 });

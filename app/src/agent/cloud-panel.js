@@ -29,6 +29,7 @@ import { css } from '../ui/dom.js';
 import { HOSTED_NAME } from './cloud.js';
 import { freeMove } from './cloud-kind.js';
 import { listDevices } from '../devices/registry.js';
+import { newKitParams } from '../core/newkit.js';
 
 const NOTICE_KEY = 'overdub:cloud:notice-80:';
 // the last checkout opened from Top up, { ref, sku }: the tab that pays lands back on ?plus=done&ref=, which doesn't say
@@ -162,7 +163,7 @@ export function cloudPanel({ app, agent, h, byline, input, grow, push, renderAll
       what = r?.error ? `That didn’t go in: ${r.error}` : r?.status === 'pending' ? `Two readings of “${fm.input.axis}” are up: hold one to hear it, then pick. Free: no credits.` : `${cap(fm.input.axis)}: done on the selected track, free (no credits). Undo takes it out.`;
     } else if (fm.device) {
       const t = store.get().tracks.find((x) => x.id === sel.track);
-      const ops = fm.kind === 'instrument' ? [{ type: 'track.add', track: { name: fm.name, instrument: { device: fm.device } } }] : [{ type: 'insert.add', track: t?.id, insert: { device: fm.device } }];
+      const ops = fm.kind === 'instrument' ? [{ type: 'track.add', track: { name: fm.name, instrument: { device: fm.device, params: newKitParams(fm.device) } } }] : [{ type: 'insert.add', track: t?.id, insert: { device: fm.device } }];
       const r = store.dispatch(ops, { by: 'you', label: `${fm.name}` });
       what = r.ok ? (fm.kind === 'instrument' ? `${fm.name} is on a new track, free (no credits).` : `${fm.name} is on ${t?.name || 'the track'}, free (no credits).`) : `That didn’t go in: ${r.error}`;
     }

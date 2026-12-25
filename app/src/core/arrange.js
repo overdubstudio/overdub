@@ -26,6 +26,7 @@
 import { SCALES, scalePcs, beatsPerBar, chordName, spellPc, spellNote, parseGrid, normNote, } from './music.js';
 import { rng, guessKey, transform, onsets, isDrumDevice } from './transforms.js';
 import { TRACK_COLORS } from './project.js';
+import { newKitParams } from './newkit.js';
 
 const r4 = (x) => Math.round(x * 10000) / 10000;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -723,7 +724,7 @@ export function planArrangement(project, { track, clip, style = 'pop', parts, se
     const name = uniq(R.name);
     const gain = r4(clamp(gains && Number.isFinite(gains[part]) ? gains[part] : S.gain[part], -30, 6));
     const ref = `band_${part}`;
-    ops.push({ type: 'track.add', ref, index: index + i, track: { name, kind: 'instrument', color: pickColor(part, i), instrument: { device: R.device, params: { ...R.params } }, inserts: (R.inserts || []).map((fx) => ({ device: fx.device, params: { ...fx.params }, on: true })), gain, pan: part === 'chords' ? -0.12 : part === 'pad' ? 0.12 : 0 } });
+    ops.push({ type: 'track.add', ref, index: index + i, track: { name, kind: 'instrument', color: pickColor(part, i), instrument: { device: R.device, params: newKitParams(R.device, R.params) }, inserts: (R.inserts || []).map((fx) => ({ device: fx.device, params: { ...fx.params }, on: true })), gain, pan: part === 'chords' ? -0.12 : part === 'pad' ? 0.12 : 0 } });
     ops.push({ type: 'clip.add', track: '$' + ref, ref: ref + '_clip', clip: { kind: 'notes', start: c.start, length: c.length, name: CLIP_NAME[part](S), notes: r.parts[part] } });
     tracks.push({ part, ref, name, device: R.device, gain, notes: r.parts[part].length });
   });

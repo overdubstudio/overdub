@@ -134,6 +134,7 @@ import { createAutorec } from './autorec.js';
 import { snapGentle, tightness, blend, leanOf, placeTake } from './timing.js';
 import { newPartFor } from '../core/sounds.js';
 import { foldRounds } from './rounds.js';
+import { newKitParams } from '../core/newkit.js';
 
 const SAVE = 'overdub:record';
 const EPS = 1e-6, MIN_CLIP = 0.25, MIN_NOTE = 1 / 64;
@@ -286,7 +287,7 @@ export function planTake(p, take) {
     if (!t) {
       if (!part.newTrack) continue;
       const r = ref();
-      ops.push({ type: 'track.add', ref: r, track: { name: part.newTrack.name, kind: part.kind === 'audio' ? 'audio' : 'instrument', ...(part.kind === 'audio' ? {} : { instrument: { device: part.newTrack.device, params: {} } }) } });
+      ops.push({ type: 'track.add', ref: r, track: { name: part.newTrack.name, kind: part.kind === 'audio' ? 'audio' : 'instrument', ...(part.kind === 'audio' ? {} : { instrument: { device: part.newTrack.device, params: newKitParams(part.newTrack.device) } }) } });
       tid = '$' + r;
       t = { id: tid, name: part.newTrack.name, clips: [], kind: part.kind === 'audio' ? 'audio' : 'instrument' };
     }
@@ -659,7 +660,7 @@ export function createRecorder(app, input, opts = {}) {
     const t = targetFor('keys');
     if (t) return t;
     const np = newPartFor('keys', P());
-    const d = store.dispatch({ type: 'track.add', ref: 'k', track: { name: np.name, kind: 'instrument', instrument: { device: np.device, params: {} } } }, { by: 'you', label: `add ${np.name} for the keys` });
+    const d = store.dispatch({ type: 'track.add', ref: 'k', track: { name: np.name, kind: 'instrument', instrument: { device: np.device, params: newKitParams(np.device) } } }, { by: 'you', label: `add ${np.name} for the keys` });
     if (!d.ok) return null;
     const id = d.created.k;
     ownSelect({ track: id, clip: null, notes: [] });
@@ -1101,7 +1102,7 @@ export function createRecorder(app, input, opts = {}) {
   // selected, and its adding is one undo step with the take (store.dispatch join)
   function makePart(kind) {
     const np = newPartFor(kind, P());
-    const d = store.dispatch({ type: 'track.add', ref: 'n', track: { name: np.name, kind: 'instrument', instrument: { device: np.device, params: {} } } }, { by: 'you', label: `add ${np.name} to record on` });
+    const d = store.dispatch({ type: 'track.add', ref: 'n', track: { name: np.name, kind: 'instrument', instrument: { device: np.device, params: newKitParams(np.device) } } }, { by: 'you', label: `add ${np.name} to record on` });
     if (!d.ok) return null;
     ownSelect({ track: d.created.n, clip: null, notes: [] });
     took(kind, d.created.n);   // (the kind's aim is this track now, as a commit would make it)
@@ -1582,7 +1583,7 @@ export function createRecorder(app, input, opts = {}) {
   function ownTrack(s = last?.stacked) {
     const t = s && store.track(s.track), c = t && store.clip(t.id, s.clip);
     if (!c) return { ok: false, error: 'that take isn’t on its track any more' };
-    const np = newPartFor(s.kind, P()), inst = t.instrument ? JSON.parse(JSON.stringify(t.instrument)) : { device: np.device, params: {} };
+    const np = newPartFor(s.kind, P()), inst = t.instrument ? JSON.parse(JSON.stringify(t.instrument)) : { device: np.device, params: newKitParams(np.device) };
     const ops = [
       { type: 'track.add', ref: 'own', index: P().tracks.indexOf(t) + 1, track: { name: np.name, kind: 'instrument', instrument: { device: inst.device, params: inst.params || {} } } },
       { type: 'clip.move', track: t.id, clip: c.id, toTrack: '$own' },

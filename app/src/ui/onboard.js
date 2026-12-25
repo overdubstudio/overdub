@@ -29,6 +29,7 @@
 import { h, css, icon } from './dom.js';
 import { isDrumTrack, leanWords } from '../input/recorder.js';
 import { beatsPerBar } from '../core/music.js';
+import { newKitParams } from '../core/newkit.js';
 
 const KEY = 'overdub:onboard';
 const STEPS = ['listen', 'take', 'keep', 'ask', 'pick', 'done'];
@@ -403,7 +404,7 @@ export default function (app) {
     if (!t) {
       // the song's own drums stay theirs: your beat gets its own track beside them
       const name = p.tracks.some(isDrumTrack) ? 'Taps' : 'Drums';
-      const r = store.dispatch({ type: 'track.add', ref: 'd', track: { name, kind: 'instrument', instrument: { device: 'core.drums', params: {} } } }, { by: 'you', label: `add ${name} to tap a beat on` });
+      const r = store.dispatch({ type: 'track.add', ref: 'd', track: { name, kind: 'instrument', instrument: { device: 'core.drums', params: newKitParams('core.drums') } } }, { by: 'you', label: `add ${name} to tap a beat on` });
       if (!r.ok) { ui.toast('Could not add a drum track: ' + r.error, { kind: 'bad' }); return false; }
       t = store.track(r.created.d);
     }

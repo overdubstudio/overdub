@@ -16,6 +16,7 @@
 
 import { h, css, icon, canvas, clamp, byline } from './dom.js';
 import { palette, resolveColor, rgba, shade, authorKind, authorName, isDrumTrack, trackNotes, touched, flasher, presenceList, drawCrop, roundRect, menu, } from './arrange-kit.js';
+import { newKitParams } from '../core/newkit.js';
 
 const STEP = 0.25;
 const DEFAULT_ROWS = [36, 38, 39, 42, 46, 50, 47, 45, 49];
@@ -89,7 +90,7 @@ export function drawBeat(app, { fresh = false } = {}) {
   const clip = { kind: 'notes', start, length: bpb * 2, name: 'Beat', notes: [] };
   const n = p.tracks.length;
   const ops = t ? [{ type: 'clip.add', track: t.id, clip, ref: 'c' }]
-    : [{ type: 'track.add', track: { kind: 'instrument', name: 'Drums', color: `var(--c-${(n % 8) + 1})`, instrument: { device: 'core.drums', params: {} } }, ref: 'dr' }, { type: 'clip.add', track: '$dr', clip, ref: 'c' }];
+    : [{ type: 'track.add', track: { kind: 'instrument', name: 'Drums', color: `var(--c-${(n % 8) + 1})`, instrument: { device: 'core.drums', params: newKitParams('core.drums') } }, ref: 'dr' }, { type: 'clip.add', track: '$dr', clip, ref: 'c' }];
   const r = store.dispatch(ops, { by: 'you', label: t ? `new beat on ${t.name}` : 'add Drums to draw a beat on' });
   if (!r.ok) { ui.toast(r.error, { kind: 'bad' }); return r; }
   return show(t ? t.id : r.created.dr, r.created.c);

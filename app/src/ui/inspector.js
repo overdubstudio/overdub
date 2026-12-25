@@ -8,6 +8,7 @@ import { authorKind, authorName, authorVar } from './rack.js';
 import { MOD } from './arrange-kit.js';
 import { TRACK_COLORS, clipLengthPatch } from '../core/project.js';
 import { runTransform } from '../core/transforms.js';
+import { newKitParams } from '../core/newkit.js';
 
 export default function (app) {
   const { store, ui, music, devices } = app;
@@ -156,7 +157,7 @@ export default function (app) {
         if (t.kind === 'instrument') {
           const cur = t.instrument?.device;
           const opts = insts.some((d) => d.id === cur) ? insts : [{ id: cur, name: cur }, ...insts];
-          const select = h('select.ew-input.in-in', { 'aria-label': 'Instrument', onchange: (e) => dispatch({ type: 'instrument.set', track: t.id, device: e.target.value }, 'instrument') }, opts.map((d) => h('option', { value: d.id, selected: d.id === cur }, d.name)));
+          const select = h('select.ew-input.in-in', { 'aria-label': 'Instrument', onchange: (e) => dispatch({ type: 'instrument.set', track: t.id, device: e.target.value, params: newKitParams(e.target.value) }, 'instrument') }, opts.map((d) => h('option', { value: d.id, selected: d.id === cur }, d.name)));
           kids.push(row('Instrument', h('div.in-pair', select, h('button.ew-iconbtn', { title: 'Open its face (Devices)', onclick: () => { ui.select({ track: t.id }); ui.show('rack'); } }, icon('knob', { size: 16 })))));
         } else {
           const inp = t.input || { device: 'default', channel: 1 };

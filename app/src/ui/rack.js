@@ -57,6 +57,7 @@ import { popFocus, popLabel, menu as kitMenu, songColor, isHexColor, touchFirst 
 import { laneAt, specFor, valueAt, toPos } from '../core/automation.js';
 import { dataState, onData } from '../kernel/data.js';
 import { planStack } from '../core/stacks.js';
+import { newKitParams } from '../core/newkit.js';
 
 let faces = null; // ui/faces.js (renderFace); FALLBACK below until/unless it loads
 const facesReady = import('./faces.js').then((m) => { faces = m; return m; }).catch((e) => { console.warn('rack: faces.js did not load, using plain faces', e.message); return null; });
@@ -166,12 +167,12 @@ export function addDevice(app, id, { track = currentTrack(app), index, toast = t
   if (def.kind === 'instrument') {
     if (!t || t.kind !== 'instrument') {
       // no instrument track here: the instrument gets a track of its own (nothing is replaced)
-      r = app.store.dispatch({ type: 'track.add', ref: 'n', track: { name: def.name, kind: 'instrument', instrument: { device: id, params: {} } } }, { by, label: `new track: ${def.name}` });
+      r = app.store.dispatch({ type: 'track.add', ref: 'n', track: { name: def.name, kind: 'instrument', instrument: { device: id, params: newKitParams(id) } } }, { by, label: `new track: ${def.name}` });
       if (r.ok) { ui.select({ track: r.created.n, clip: null, insert: null }); msg = `New track with ${def.name}`; }
     } else {
       if (t.instrument?.device === id) { toast && ui.toast(`${t.name} already plays ${def.name}`); return { ok: true, same: true }; }
       const was = app.devices.getDevice(t.instrument?.device)?.name || t.instrument?.device || 'nothing';
-      r = app.store.dispatch({ type: 'instrument.set', track: t.id, device: id }, { by, label: `${t.name}: ${def.name}` });
+      r = app.store.dispatch({ type: 'instrument.set', track: t.id, device: id, params: newKitParams(id) }, { by, label: `${t.name}: ${def.name}` });
       msg = `${t.name} now plays ${def.name} (was ${was})`;
     }
   } else {

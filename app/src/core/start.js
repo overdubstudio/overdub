@@ -10,6 +10,7 @@
 //   planStart(...).ops refer to the new track as '$t' and the clip as ref 'c' (store.dispatch's result.created.c).
 
 import { newPartFor } from './sounds.js';
+import { newKitParams } from './newkit.js';
 
 const r4 = (x) => Math.round(x * 10000) / 10000;
 
@@ -21,7 +22,7 @@ export function planStart(project, { notes = [], bpm = null, length = 8, kind = 
   const tempo = Number.isFinite(bpm) ? Math.max(20, Math.min(400, Math.round(bpm))) : null;
   const ops = [];
   if (blank) ops.push({ type: 'project.set', patch: { ...(tempo ? { tempo } : {}), loop: { on: true, start: 0, end: length } } });
-  ops.push({ type: 'track.add', ref: 't', track: { name: trackName, kind: 'instrument', instrument: { device: dev, params: {} } } });
+  ops.push({ type: 'track.add', ref: 't', track: { name: trackName, kind: 'instrument', instrument: { device: dev, params: newKitParams(dev) } } });
   ops.push({ type: 'clip.add', ref: 'c', track: '$t', clip: { kind: 'notes', start: 0, length, name: kind === 'drums' ? 'Beat' : trackName, notes: notes.map((n) => ({ p: n.p, t: r4(Math.max(0, n.t)), d: n.d || 0.25, v: n.v ?? 0.8 })) } });
   const bars = Math.max(1, Math.round(length / beatsOf(project)));
   const what = kind === 'drums' ? 'your beat' : 'your part';

@@ -22,6 +22,9 @@
 // the studio says so; the kernel then makes silence and nothing else.
 import { defineDevice } from '../registry.js';
 import { kernel } from './lib.js';
+import { NEW_KIT } from '../../core/newkit.js';
+
+const NEW = NEW_KIT['core.drumkit'];   // the presets play the varied strokes too
 
 // The kit this device plays: the SHA-256 of app/kits/<hex>.odk, built by tools/fetch-kits.js. A different kit is a new
 // hash (and a new golden scene); songs carry only this.
@@ -63,15 +66,16 @@ export default defineDevice({
     lvl('toms', 'both toms'),
     lvl('ride', 'the ride and its bell'),
     lvl('crash', 'the crash'),
+    { key: 'strokes', label: 'STROKES', opts: ['ORIGINAL', 'VARIED'], def: 0, role: 'shape', group: 'kit', desc: 'ORIGINAL plays a recorded stroke twice running one time in four; VARIED never does, and moves each one a hair in pitch and level, as a hand does' },
   ],
   presets: [
-    { name: 'Overheads', params: {}, blurb: 'the pair, the kick lifted, snare and hats eased back' },
-    { name: 'As recorded', params: { kick_level: 0, snare_level: 0, hat_level: 0, level: -4 }, blurb: "the overhead pair's own balance" },
-    { name: 'Tight', params: { decay: 45, kick_level: 8, crash_level: -3 }, blurb: 'every stroke gated shorter' },
-    { name: 'Dark', params: { tone: -60, ride_level: -2, crash_level: -3 }, blurb: 'tilted down, the cymbals back' },
-    { name: 'Bright', params: { tone: 50, hat_level: -2 }, blurb: 'tilted up, for a dense mix' },
-    { name: 'Tuned down', params: { tune: -3, kick_level: 8 }, blurb: 'three semitones lower and longer' },
-    { name: 'No cymbals', params: { ride_level: -40, crash_level: -40 }, blurb: 'drums and hats only, for layering' },
+    { name: 'Overheads', params: { ...NEW }, blurb: 'the pair, the kick lifted, snare and hats eased back' },
+    { name: 'As recorded', params: { ...NEW, kick_level: 0, snare_level: 0, hat_level: 0, level: -4 }, blurb: "the overhead pair's own balance" },
+    { name: 'Tight', params: { ...NEW, decay: 45, kick_level: 8, crash_level: -3 }, blurb: 'every stroke gated shorter' },
+    { name: 'Dark', params: { ...NEW, tone: -60, ride_level: -2, crash_level: -3 }, blurb: 'tilted down, the cymbals back' },
+    { name: 'Bright', params: { ...NEW, tone: 50, hat_level: -2 }, blurb: 'tilted up, for a dense mix' },
+    { name: 'Tuned down', params: { ...NEW, tune: -3, kick_level: 8 }, blurb: 'three semitones lower and longer' },
+    { name: 'No cymbals', params: { ...NEW, ride_level: -40, crash_level: -40 }, blurb: 'drums and hats only, for layering' },
   ],
   look: { color: '#3a2f27', ink: '#efe3cc', shape: 'wide', finish: 'wood', knob: 'cream', label: 'plate', led: '#ffb347' },
   tail: 8,
@@ -179,16 +183,19 @@ return {
           else if (lo < L.length - 1 && v > L[lo].top - XF) { const u = (v - (L[lo].top - XF)) / (2 * XF); picks.push([lo, xf(1 - u)], [lo + 1, xf(u)]); }
           else picks.push([lo, 1]);
           const want = levelAt(L, v);
-          const r = draw();
+          const r = draw(), varied = (p.strokes | 0) === 1;
           for (const [li, w] of picks) {
             const lay = L[li], key = piece + ':' + li, n = lay.rr.length;
-            // the stroke: the other one three times in four, from the seeded draw (one draw per note, in note order)
-            let q = last[key] == null ? (r < 0.5 ? 0 : 1) % n : (r < 0.75 ? (last[key] + 1) % n : last[key]);
+            // the stroke: the other one three times in four, from the seeded draw (one draw per note, in note order);
+            // VARIED: always another one
+            let q = last[key] == null ? (r < 0.5 ? 0 : 1) % n : (r < 0.75 || varied ? (last[key] + 1) % n : last[key]);
             last[key] = q;
             const R = rd[nr++];
             R.r = lay.rr[q]; R.g = w * Math.pow(10, (want - lay.peak) / 20); R.pos = R.r.at; R.fi = 0;
           }
           rate = RATE * Math.pow(2, p.tune / 12);
+          // (VARIED: up to 12 cents and half a dB either way, so a stroke that comes round again isn't the same one)
+          if (varied) { rate *= Math.pow(2, (draw() - 0.5) * 0.02); const a = Math.pow(10, (draw() - 0.5) * 0.05); for (let j = 0; j < nr; j++) rd[j].g *= a; }
           // decay: 100% plays the recording out; lower holds part of it, then lets it go exponentially
           const d = p.decay / 100;
           if (d >= 0.999) { hold = Infinity; k = 1; }

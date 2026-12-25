@@ -54,6 +54,7 @@ import { presetParams } from '../../devices/registry.js';
 import { getGroove, partOfName } from '../grooves.js';
 import { FINISHES } from './model.js';
 import { earOf } from './read.js';
+import { newKitParams } from '../newkit.js';
 
 const EPS = 1e-6;
 const pcOf = (p) => ((Math.round(p) % 12) + 12) % 12;
@@ -298,7 +299,7 @@ export function guitarChain(rig, side, tuning) {
 }
 export function bandTracks(place) {
   const P = placeOf(place), D = P.drums, B = P.bass;
-  const drums = track('drums', { instrument: { device: D.kit.device, params: { ...D.kit.params } }, inserts: D.bus ? [{ device: 'core.drumbus', params: preset('core.drumbus', D.bus), on: true }] : [], gain: P.gain.drums });
+  const drums = track('drums', { instrument: { device: D.kit.device, params: newKitParams(D.kit.device, D.kit.params) }, inserts: D.bus ? [{ device: 'core.drumbus', params: preset('core.drumbus', D.bus), on: true }] : [], gain: P.gain.drums });
   const bass = track('bass', { instrument: { device: B.device, params: { ...B.params } }, inserts: B.rig ? [{ device: 'core.bassrig', params: preset('core.bassrig', B.rig, B.rigParams || {}), on: true }] : [], gain: P.gain.bass });
   return { drums, bass };
 }

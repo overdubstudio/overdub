@@ -24,6 +24,9 @@
 import { defineDevice } from '../registry.js';
 import { kernel } from './lib.js';
 import { metalSource } from './metal.js';
+import { NEW_KIT } from '../../core/newkit.js';
+
+const NEW = NEW_KIT['core.drums'];   // the presets play the newer models too
 
 export default defineDevice({
   id: 'core.drums', name: 'Gobo Kit', kind: 'instrument', cat: 'drums', by: 'overdub',
@@ -37,18 +40,18 @@ export default defineDevice({
     { key: 'drive', label: 'DRIVE', min: 0, max: 1, def: 0.15, role: 'drive', desc: 'glue, then crunch' },
     { key: 'width', label: 'WIDTH', min: 0, max: 1, def: 0.6, role: 'width', desc: 'how far the hats, toms and cymbals spread' },
     { key: 'room', label: 'ROOM', min: 0, max: 1, def: 0.3, role: 'mix', desc: 'the room around the kit: dry booth to big live room' },
-    { key: 'hat_model', label: 'HATS', opts: ['ORIGINAL', 'PLATES', 'BANDS', 'SQUARES'], def: 0, role: 'shape', desc: "the hi-hat's model: each kit's original, two struck plates, banded noise, or six squares with a body (a note's mod opens the hats on all but the original)" },
-    { key: 'cym_model', label: 'CYMBALS', opts: ['CLASSIC', 'FDN', 'MODAL'], def: 0, role: 'shape', desc: "the crashes, ride, bell, china and splash: CLASSIC is the kit's own; FDN and MODAL are new models built against real cymbals (808 keeps its own)" },
+    { key: 'hat_model', label: 'HATS', opts: ['ORIGINAL', 'PLATES', 'BANDS', 'SQUARES', 'AUTO'], def: 0, role: 'shape', desc: "the hi-hat's model: each kit's original, two struck plates, banded noise, or six squares with a body; AUTO is PLATES on the acoustic kits and the original on the machines (a note's mod opens the hats on all but the original)" },
+    { key: 'cym_model', label: 'CYMBALS', opts: ['CLASSIC', 'FDN', 'MODAL', 'AUTO'], def: 0, role: 'shape', desc: "the crashes, ride, bell, china and splash: CLASSIC is the kit's own; FDN and MODAL are new models built against real cymbals (808 keeps its own); AUTO is FDN on the acoustic kits and the 909, CLASSIC on the others" },
     // appended (candidates for AJ's ears): 0 is each kit's own snare and clap, exactly as before
-    { key: 'snare_voice', label: 'SNARE', opts: ['KIT', 'MODAL', 'TWO HEADS', 'SNAPPY'], def: 0, role: 'shape', desc: "the snare: the kit's own, a struck head whose wires follow it, two heads with wires that buzz on the bottom one, or a tight tone-and-noise snare" },
+    { key: 'snare_voice', label: 'SNARE', opts: ['KIT', 'MODAL', 'TWO HEADS', 'SNAPPY', 'AUTO'], def: 0, role: 'shape', desc: "the snare: the kit's own, a struck head whose wires follow it, two heads with wires that buzz on the bottom one, or a tight tone-and-noise snare; AUTO is TWO HEADS on the acoustic kits and the machines' own on the others" },
     { key: 'clap_voice', label: 'CLAP', opts: ['KIT', 'HANDS', 'CIRCUIT', 'ROOM'], def: 0, role: 'shape', desc: "the clap: the kit's own, a few people clapping close, the classic machine circuit, or hands in a small room" },
   ],
   presets: [
-    { name: 'Studio kit', params: {} },
-    { name: 'Four on the floor', params: { kit: 4, tone: 0.2, room: 0.15 } },
-    { name: 'Trap', params: { kit: 3, decay: 1.8, room: 0.1 } },
-    { name: 'Boom bap', params: { kit: 2, drive: 0.35, room: 0.2 } },
-    { name: 'Live room', params: { kit: 5, room: 0.6 } },
+    { name: 'Studio kit', params: { ...NEW } },
+    { name: 'Four on the floor', params: { ...NEW, kit: 4, tone: 0.2, room: 0.15 } },
+    { name: 'Trap', params: { ...NEW, kit: 3, decay: 1.8, room: 0.1 } },
+    { name: 'Boom bap', params: { ...NEW, kit: 2, drive: 0.35, room: 0.2 } },
+    { name: 'Live room', params: { ...NEW, kit: 5, room: 0.6 } },
   ],
   look: { color: '#33302b', ink: '#f1dc8a', shape: 'wide', finish: 'sparkle', knob: 'chrome', label: 'block', led: '#ffb347' },
   tail: 4,
@@ -72,6 +75,11 @@ const KITMAP = [null, null, null,
   { [KICK]: K9, [SNARE]: S9, [CLAP]: CP9, [HAT]: H9, [TOM]: T9, [RIM]: RM9 },
   { [HAT]: HM }];
 Object.assign(LEVEL, { [K8]: 1.38, [S8]: 0.95, [CP8]: 0.9, [H8]: 0.6, [T8]: 0.67, [RM8]: 0.56, [CY8]: 0.55, [MA8]: 0.27, [K9]: 1.32, [S9]: 1.2, [CP9]: 0.83, [H9]: 0.6, [T9]: 0.67, [RM9]: 0.56, [HM]: 0.6 });
+// AUTO (the last option of hat_model, cym_model and snare_voice; what a new drum part is given, core/newkit.js): the
+// model that measured nearest recorded drums on the acoustic kits (FIELD, DUST, ACOUSTIC+), the machines' own circuits
+// on the machines (the 909's cymbals were samples of real ones, so they take the new model too)
+const AUTO_HAT = [1, 0, 1, 0, 0, 1], AUTO_CYM = [1, 0, 1, 0, 1, 1], AUTO_SNARE = [2, 0, 2, 0, 0, 2];
+const pick = (v, auto, by, kit) => ((v | 0) === auto ? by[kit] | 0 : v | 0);
 const HAT909 = [317.2, 436.4, 551.6, 697.1, 873.3, 1104.5];
 // The hat models (param hat_model; 0 keeps each kit's original hats, so no old song moves). Fitted to real one-shots by
 // measurement (overdub-private tools/drum-room/hat-models.mjs). Each takes an openness h (0 clamped .. 1 wide open):
@@ -1063,19 +1071,22 @@ return {
             else type = RIM;
             if (kit >= 3 && KITMAP[kit] && KITMAP[kit][type] !== undefined) type = KITMAP[kit][type];
             stereo = false;
-            const hm = P.hat_model | 0;
+            const hm = pick(P.hat_model, 4, AUTO_HAT, kit);
             if (hm > 0 && hm < 4 && (type === HAT || type === H8 || type === H9 || type === HM)) {
               // the hat models: the same plates struck again, so what rang before gives way (a closed stroke stops it)
               type = XHP + hm - 1;
               for (const o of voices) if (o !== me && o.hx) o.choke(open && o.open ? 0.08 : 0.03);
             }
             // the candidates replace the kit's own snare and clap (whatever kit) only when chosen
-            const sv = P.snare_voice | 0, cv = P.clap_voice | 0;
+            const sv = pick(P.snare_voice, 4, AUTO_SNARE, kit), cv = P.clap_voice | 0;
             if (sv > 0 && (type === SNARE || type === S8 || type === S9)) type = SNA + Math.min(sv, 3) - 1;
             else if (cv > 0 && (type === CLAP || type === CP8 || type === CP9)) type = CLA + Math.min(cv, 3) - 1;
             tone = P.tone;
             const bright = kit === 2 ? 0.55 : 1;
             g = LEVEL[type] * Math.pow(vel, 1.4);
+            // TWO HEADS' wires swell on a soft stroke, so its ghosts sit only 9 dB under a backbeat; on AUTO they sit where
+            // the kit's own snare put them (about 16), level at the velocity its loudness was matched at
+            if (type === SNB && (P.snare_voice | 0) === 4) g *= Math.pow(vel / 0.8, 0.6);
             dark = (vel < 0.97 || kit === 2) && kit !== 3 && kit !== 4;
             vlp.set(Math.min(sr * 0.45, (1800 + 17000 * vel * vel) * bright)); vlp.reset();
             // the candidates carry their own brightness with velocity: only DUST's sampler darkens them, by a fixed amount
@@ -1138,7 +1149,7 @@ return {
             } else if (type >= SNA) setupN();
             else if (type >= K8) setupX(p);
             probe = 0;
-            if (type === CYM && (P.cym_model | 0) > 0 && nMp < 64) { probe = 1; pfr = 0; const h = mpend[nMp++]; h.p = p; h.v = v; h.probe = me; }
+            if (type === CYM && pick(P.cym_model, 3, AUTO_CYM, kit) > 0 && nMp < 64) { probe = 1; pfr = 0; const h = mpend[nMp++]; h.p = p; h.v = v; h.probe = me; }
           },
           get pfr() { return pfr; },
           done() { probe = 2; },
@@ -1220,7 +1231,7 @@ return {
       process(L, R, n, P) {
         const kit = P.kit | 0;
         // the new cymbals (cym_model 1, 2), into the kit before the bus
-        const cm = kit === 3 ? 0 : P.cym_model | 0;
+        const cm = kit === 3 ? 0 : pick(P.cym_model, 3, AUTO_CYM, kit);
         if (cm !== metOn) { if (metOn) for (const m of MET[metOn]) m.clear(); metOn = cm; }
         if (cm) {
           const set = MET[cm], tm = Math.pow(2, P.tune / 12) * (kit === 1 ? 1.1 : 1), dm = P.decay;

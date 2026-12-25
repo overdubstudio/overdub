@@ -52,6 +52,7 @@
 import { DRUM_MAP, DRUM_NAMES, beatsPerBar, parsePitch } from './music.js';
 import { rng } from './transforms.js';
 import { TEXTS } from './grooves/index.js';
+import { newKitParams } from './newkit.js';
 
 const EPS = 1e-6;
 const r4 = (x) => Math.round(x * 10000) / 10000;
@@ -684,10 +685,10 @@ export function kitFor(style, { studioA = null, device = null } = {}) {
   if ((kit.kind === 'acoustic' || kit.kind === 'plus' || kit.kind === 'field') && studioA) {
     const presets = typeof studioA === 'object' && Array.isArray(studioA.presets) ? studioA.presets : [];
     const pr = s?.studio ? presets.find((x) => String(x.name).toLowerCase() === s.studio.toLowerCase()) : null;
-    return { device: STUDIO_A, params: pr ? { ...pr.params } : {}, preset: pr ? pr.name : null };
+    return { device: STUDIO_A, params: newKitParams(STUDIO_A, pr?.params), preset: pr ? pr.name : null };
   }
   if (kit.kind === 'club') return { device: CLUB_KIT, params: { ...kit.params }, preset: null };
-  return { device: 'core.drums', params: { kit: KITS[kit.kind] ?? 5, ...kit.params }, preset: null };
+  return { device: 'core.drums', params: newKitParams('core.drums', { kit: KITS[kit.kind] ?? 5, ...kit.params }), preset: null };
 }
 const kitName = (kit) => (kit.device === STUDIO_A ? `Studio A${kit.preset ? ` (${kit.preset})` : ''}` : KIT_NAMES[kit.device] || 'Gobo Kit');
 const isDrumTrack = (t, isDrum) => !!t && t.kind === 'instrument' && !!t.instrument && (isDrum ? isDrum(t) : /drum|studioa|clubkit|metalkit/i.test(t.instrument.device));

@@ -51,6 +51,7 @@ import { isDrumTrack } from './arrange-kit.js';
 import { presetParams } from '../devices/registry.js';
 import { beatsPerBar } from '../core/music.js';
 import { kitHashes, kitState, kitLine, kitAmount, prefetchKit, whenKitReady, instReady } from './kitload.js';
+import { newKitParams } from '../core/newkit.js';
 
 export const TRYING_KEY = 'overdub:sound-trying';
 const REST_MS = 150;          // an arrow key rests this long on a row before it is tried
@@ -222,8 +223,8 @@ function installSounds(app, S) {
     const real = trial ? trial.was : realOf(t);
     if (same({ device, preset }, real)) { if (trial) endTrial('now', { quiet: true }); render(); emit(); return { ok: true, now: true }; }
     releaseHandle();
-    const params = preset ? presetParams(def, preset) : null;
-    const op = { type: 'instrument.set', track, device, ...(params ? { params } : {}) };
+    const params = preset ? presetParams(def, preset) : newKitParams(device);
+    const op = { type: 'instrument.set', track, device, params };
     const hd = store.preview(op, { by: 'you' });
     if (!hd.ok) { if (trial) { trial = null; saveTrying(); } render(); emit(); return { ok: false, error: hd.error }; }
     trial = { track, device, preset, name: nameOf(device, preset), was: real, handle: hd, from: from || card?.from || 'card', suggestedBy, sid, newTrack: false, at: Date.now() };
@@ -242,7 +243,7 @@ function installSounds(app, S) {
     if (!def || def.kind !== 'instrument') return { ok: false, error: `no instrument "${device}"` };
     if (trial && !trial.newTrack) endTrial('switch', { quiet: true });
     const part = newPart(kindOfTakeKind(take));
-    const params = preset ? presetParams(def, preset) || {} : {};
+    const params = preset ? presetParams(def, preset) || {} : newKitParams(device);
     if (newH && !trackOf(newH.track)) newH = null;
     if (!newH) {
       const n = P().tracks.length;
@@ -253,11 +254,11 @@ function installSounds(app, S) {
       // (the same previewed track, its instrument changed under it: one track id for the whole card)
       releaseHandle();
     }
-    const base = { device: part.device, preset: null, name: nameOf(part.device), inst: { device: part.device, params: {} } };
+    const base = { device: part.device, preset: null, name: nameOf(part.device), inst: { device: part.device, params: newKitParams(part.device) } };
     let hd = null;
     const cur = trackOf(newH.track)?.instrument;
     if (cur && (cur.device !== device || preset)) {
-      hd = store.preview({ type: 'instrument.set', track: newH.track, device, ...(preset ? { params } : {}) }, { by: 'you' });
+      hd = store.preview({ type: 'instrument.set', track: newH.track, device, params }, { by: 'you' });
       if (!hd.ok) hd = null;
     }
     trial = same({ device, preset }, base) && !hd ? null : { track: newH.track, device, preset, name: nameOf(device, preset), was: base, handle: hd, from: 'take', suggestedBy, sid, newTrack: true, take, at: Date.now() };
@@ -277,7 +278,7 @@ function installSounds(app, S) {
     const part = newPart(kindOfTakeKind(newH.take));
     const device = tr ? tr.device : part.device, preset = tr ? tr.preset : null;
     const def = dev(device);
-    const out = { name: trackOf(newH.track)?.name || part.name, device, preset, params: preset && def ? presetParams(def, preset) || {} : {}, suggestedBy: tr?.suggestedBy || null };
+    const out = { name: trackOf(newH.track)?.name || part.name, device, preset, params: preset && def ? presetParams(def, preset) || {} : newKitParams(device), suggestedBy: tr?.suggestedBy || null };
     if (tr?.sid && requests.has(tr.sid)) settle(tr.sid, { device, ...(preset ? { preset } : {}), name: tr.name }, true);
     trial = null;
     releaseNew();
@@ -294,7 +295,7 @@ function installSounds(app, S) {
     if (!t) { endTrial('gone'); return null; }
     const tn = t.name;
     const def = dev(tr.device);
-    const params = tr.preset && def ? presetParams(def, tr.preset) : null;
+    const params = tr.preset && def ? presetParams(def, tr.preset) : newKitParams(tr.device);
     const ops = [{ type: 'instrument.set', track: tr.track, device: tr.device, ...(params ? { params } : {}) }];
     // a track still named after its old instrument takes the new one's name in the same step; a name typed is kept
     const rename = t.name === tr.was.name && def && def.name !== t.name;

@@ -36,6 +36,7 @@ import { lexiconSummary } from './lexicon.js';
 import { catalog as transformCatalog } from '../core/transforms.js';
 import { installKeep, keepFirst, itemsText, whoseIds, takenBy, heldCodeFirst, HELD_CODE_FINE, kernelPrint } from './keep.js';
 import { keyChosen } from '../input/hum.js';
+import { NEW_KIT, kitParams, newKitParams } from '../core/newkit.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -103,7 +104,8 @@ function songText(app, opts) {
   if (!gd) return app.summarize(opts);
   const devices = (id) => {
     const d = gd(id);
-    if (!d || d.source === 'project' || typeof d.describe === 'function' || !Array.isArray(d.params) || d.params.length <= BIG_DEVICE) return d;
+    if (!d || d.source === 'project' || typeof d.describe === 'function' || !Array.isArray(d.params)) return d;
+    if (d.params.length <= BIG_DEVICE) return Object.hasOwn(NEW_KIT, d.id) ? { ...d, describe: (params) => JSON.stringify(kitParams(d.id, params)) } : d;
     return { ...d, describe: (params) => paramsBrief(d, params) };
   };
   return summarize(P(app), { ...opts, devices, held: app.devices.heldDevice || null });
@@ -113,13 +115,15 @@ function paramsBrief(d, stored) {
   const num = (p, v) => (typeof v === 'string' && p.opts ? p.opts.findIndex((o) => sameText(o, v)) : Number(v));
   const val = (p) => s[p.key] ?? p.def;
   const off = (base) => d.params.filter((p) => Math.abs(num(p, val(p)) - num(p, base(p))) > 1e-6 * Math.max(1, Math.abs(p.max - p.min)));
-  const json = (list) => JSON.stringify(Object.fromEntries(list.map((p) => [p.key, val(p)])));
+  // (a kit's newer-model params are said even at their defaults: a copy that left them out would start on the new ones)
+  const kit = d.params.filter((p) => Object.hasOwn(kitParams(d.id), p.key));
+  const json = (list) => JSON.stringify(Object.fromEntries([...new Set([...list, ...kit])].map((p) => [p.key, val(p)])));
   const fromDefault = off((p) => p.def);
   let best = null;
   for (const pr of d.presets || []) { const dl = off((p) => pr.params[p.key] ?? p.def); if (!best || dl.length < best.dl.length) best = { pr, dl }; }
-  if (best && !best.dl.length) return `preset "${best.pr.name}"`;
+  if (best && !best.dl.length) return `preset "${best.pr.name}"${kit.length ? ` + ${json([])}` : ''}`;
   if (best && best.dl.length < fromDefault.length && best.dl.length <= 12) return `preset "${best.pr.name}" + ${json(best.dl)}`;
-  return fromDefault.length ? `defaults + ${json(fromDefault)}` : 'defaults';
+  return fromDefault.length || kit.length ? `defaults + ${json(fromDefault)}` : 'defaults';
 }
 function bpbOf(app) { return beatsPerBar(P(app).meter); }
 function barsLabel(app, from, to) {
@@ -1051,7 +1055,7 @@ function selectionInfo(app) {
   const p = P(app);
   const out = {};
   const t = sel.track ? p.tracks.find((x) => x.id === sel.track) : null;
-  if (t) out.track = { id: t.id, name: t.name, kind: t.kind, instrument: t.instrument ? `${t.instrument.device} ${JSON.stringify(t.instrument.params)}` : null, inserts: t.inserts.map((fx) => `${fx.id}=${fx.device}${fx.on ? '' : ' (off)'}`) };
+  if (t) out.track = { id: t.id, name: t.name, kind: t.kind, instrument: t.instrument ? `${t.instrument.device} ${JSON.stringify(kitParams(t.instrument.device, t.instrument.params))}` : null, inserts: t.inserts.map((fx) => `${fx.id}=${fx.device}${fx.on ? '' : ' (off)'}`) };
   const f = sel.clip ? app.store.findClip(sel.clip) : null;
   if (f) {
     const c = f.clip;
@@ -1087,7 +1091,7 @@ function selectionInfo(app) {
     if (tr && tr.device) {
       trying = { track: tr.track ?? null, device: tr.device, ...(tr.preset ? { preset: tr.preset } : {}) };
       const was = tr.was && typeof tr.was === 'object' ? tr.was : tr.was ? { device: tr.was, params: {} } : null;
-      if (was?.device && out.track && out.track.id === tr.track) out.track.instrument = `${was.device} ${JSON.stringify(was.params || {})}`;
+      if (was?.device && out.track && out.track.id === tr.track) out.track.instrument = `${was.device} ${JSON.stringify(kitParams(was.device, was.params))}`;
     }
   } catch { /* a nicety */ }
   out.trying = trying;
@@ -1374,6 +1378,26 @@ function expandPresets(app, ops) {
   }
   return { ops: out, named };
 }
+// A drum kit an agent puts on a track starts as a new one does by hand (core/newkit.js); what the op gives wins. A
+// device already on the track keeps what it has. Run after expandPresets, whose presets name every param.
+function startKits(app, ops) {
+  const on = {};   // a track this call has put a device on ('$ref', its id or its name) -> that device
+  return ops.map((o) => {
+    if (o.type === 'track.add' && isObj(o.track) && isObj(o.track.instrument)) {
+      const inst = o.track.instrument;
+      for (const k of [o.ref && '$' + o.ref, o.track.id, o.track.name]) if (k && !findTrack(app, k)) on[k] = inst.device;
+      if (!Object.hasOwn(NEW_KIT, inst.device)) return o;
+      return { ...o, track: { ...o.track, instrument: { ...inst, params: newKitParams(inst.device, isObj(inst.params) ? inst.params : null) } } };
+    }
+    if (o.type === 'instrument.set' && o.device) {
+      const t = findTrack(app, o.track), k = t?.id || o.track;
+      if (o.device === (on[k] || t?.instrument?.device)) return o;
+      on[k] = o.device;
+      if (Object.hasOwn(NEW_KIT, o.device)) return { ...o, params: newKitParams(o.device, isObj(o.params) ? o.params : null) };
+    }
+    return o;
+  });
+}
 // The presets an apply_ops call set, in words: ['Pad: Light Table, Bokeh (flt_cutoff set on top)']
 function presetsSet(app, named, created) {
   return named.map((x) => {
@@ -1413,7 +1437,7 @@ function applyOps(app, by, ops, label, reason) {
   if (clean.error) return clean;
   const pre = expandPresets(app, clean.ops);
   if (pre.error) return pre;
-  ops = autoRefs(pre.ops);
+  ops = autoRefs(startKits(app, pre.ops));
   const unknown = paramProblems(app, ops) || emptyClear(app, ops);
   if (unknown) return unknown;
   const before = clone(P(app));
@@ -2700,7 +2724,7 @@ async function proposeVariations(app, by, input, ctx, extra = null) {
     if (clean.error) return { ...clean, error: `variation ${i + 1} ("${v.label}"): ${clean.error}`, index: i, nothing_shown: true };
     const pre = expandPresets(app, clean.ops);
     if (pre.error) return { ...pre, error: `variation ${i + 1} ("${v.label}"): ${pre.error}`, index: i, nothing_shown: true };
-    ops = autoRefs(pre.ops);
+    ops = autoRefs(startKits(app, pre.ops));
     const unknown = paramProblems(app, ops);
     if (unknown) return { ...unknown, error: `variation ${i + 1} ("${v.label}"): ${unknown.error}`, index: i, nothing_shown: true };
     const scratch = createStore(clone(P(app)), { getDevice: app.devices.getDevice });

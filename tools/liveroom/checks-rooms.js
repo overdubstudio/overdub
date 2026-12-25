@@ -8,8 +8,8 @@
 //     the guitars, offline in muted Chromium: each stack at its fader reads as the old Half Stack at its own on the room's
 //     reference DI, within half a LU
 //   muted Chromium: each room from its card at the door: the guitar room, one step by you, its amp on the stage, its name
-//     on the kick, its cards; a shuffle's card drawn in twelve; the header at 360 and 390 px; the drummer jams and stops
-//     with nothing in History; the shop's shelf and the talkback; a reload comes back to it; no page errors
+//     on the kick, its cards; a shuffle's card drawn in twelve; the header and the bottom bar at 320, 360 and
+//     390 px; the drummer jams and stops with nothing in History; the shop's shelf and the talkback; a reload comes back to it; no page errors
 import path from 'node:path';
 import { openRoom, press } from './harness.js';
 import { perform } from './band-scene.js';
@@ -129,21 +129,29 @@ export async function run(T, ctx) {
       T.ok(at.minis.join() === want.join() && at.rows.join() === want.join(), `${place}: the cards' little bars in the steps they play (${at.minis.join(', ')}; columns ${at.rows.join(', ')})`);
       await page.screenshot({ path: path.join(ctx.out, `gr-room-${place}.png`) }).catch(() => {});
 
-      // a phone: every button in the header on screen, the way out and the shelf among them, and no sideways scroll
+      // a phone: every button in the header on screen, the way out and the shelf among them, and no sideways scroll; along
+      // the bottom, what's said, Talk to Claude, Riffs and the part line clear of each other
       const was = page.viewportSize(), heads = [];
-      for (const [width, height] of [[360, 740], [390, 844]]) {
+      for (const [width, height] of [[320, 640], [360, 740], [390, 844]]) {
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(300);
         heads.push(await E(() => {
           const bs = [...document.querySelectorAll('.lr-top button')].filter((b) => b.getClientRects().length);
           const off = bs.filter((b) => { const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.left < 0 || r.right > innerWidth + 0.5 || b.scrollWidth > b.clientWidth + 1 || !(t && b.contains(t)); });
-          return { w: innerWidth, n: bs.length, way: !!document.querySelector('.lr-top .lr-glass') && !!document.querySelector('.lr-top .lr-shelf'), off: off.map((b) => b.textContent.trim()), over: document.documentElement.scrollWidth - innerWidth };
+          const strip = [...document.querySelectorAll('.gr-strip button')].filter((b) => b.getClientRects().length).map((b) => ({ t: b.textContent.trim().slice(0, 16), r: b.getBoundingClientRect() }));
+          const hit = [];
+          strip.forEach((a, i) => {
+            if (a.r.left < 0 || a.r.right > innerWidth + 0.5 || a.r.bottom > innerHeight + 0.5) hit.push(`${a.t} off`);
+            for (const b of strip.slice(i + 1)) if (a.r.left < b.r.right - 0.5 && b.r.left < a.r.right - 0.5 && a.r.top < b.r.bottom - 0.5 && b.r.top < a.r.bottom - 0.5) hit.push(`${a.t} over ${b.t}`);
+          });
+          return { strip: strip.map((x) => x.t), hit, said: Math.round(document.querySelector('.gr-strip .lr-talkback')?.getBoundingClientRect().width || 0), w: innerWidth, n: bs.length, way: !!document.querySelector('.lr-top .lr-glass') && !!document.querySelector('.lr-top .lr-shelf'), off: off.map((b) => b.textContent.trim()), over: document.documentElement.scrollWidth - innerWidth };
         }));
         await page.screenshot({ path: path.join(ctx.out, `gr-room-${place}-${width}.png`) }).catch(() => {});
       }
       await page.setViewportSize(was);
       await page.waitForTimeout(300);
       T.ok(heads.every((x) => x.way && x.over <= 0 && !x.off.length), `${place}: the header fits a phone: ${heads.map((x) => `${x.w} px, ${x.n} buttons, ${x.off.length ? `off: ${x.off.join(', ')}` : 'all on screen'}, ${x.over} px over`).join('; ')}`);
+      T.ok(heads.every((x) => x.strip.length >= 3 && !x.hit.length && x.said >= 60), `${place}: the bar along the bottom fits a phone (${heads[0].strip.join(', ')}): ${heads.map((x) => `${x.w} px, ${x.hit.length ? x.hit.join(', ') : 'all apart'}, ${x.said} px for the line`).join('; ')}`);
 
       // the drummer: on and off, nothing kept
       await press(page, 'Space');

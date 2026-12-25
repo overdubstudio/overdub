@@ -40,5 +40,12 @@ export const CSS = `
 .gr-strip-talk { flex: 1 1 auto; min-width: 0; }
 .gr-strip-talk .lr-talkback { width: 100%; margin: 0; }
 .gr-strip-tools { flex: none; display: flex; align-items: center; gap: 8px; }
+/* (a phone: what's said and Talk to Claude on the first line, the riffs and the part line under it) */
+@media (max-width: 600px) {
+  .gr-strip { flex-wrap: wrap; gap: 0 12px; padding-top: 6px; padding-bottom: 6px; }
+  .gr-strip-talk { flex: 1 0 100%; }
+  .gr-strip-tools { flex: 1 0 100%; min-height: 40px; }
+  .gr-strip kbd { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { .gr-fade { transition: none; } .gr-world { transition: none !important; } }
 `;

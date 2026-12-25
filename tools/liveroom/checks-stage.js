@@ -359,6 +359,14 @@ export async function run(T, ctx) {
     await settle(200);
     const fin = (await history(page)).at(-1), on = await E(() => window.overdub.store.get().room.finish);
     await press(page, 'Escape');
+    // a phone's width, the header as full as it gets (Send is up): every button of it whole and on screen
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await settle(200);
+    const top = await E(() => [...document.querySelectorAll('.lr-top button')].filter((b) => b.checkVisibility()).map((b) => { const r = b.getBoundingClientRect(); return { is: b.textContent.trim(), l: Math.round(r.left), r: Math.round(r.right), w: r.width, in: r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }; }));
+    T.ok(top.length >= 3 && top.every((b) => b.in), `at 390 px every button in the room's header is on screen (${top.map((b) => `${b.is} ${b.l}-${b.r}`).join(', ')})`);
+    await page.setViewportSize(size);
+    await settle(200);
     await page.click('.lr-send');
     await settle(200);
     const sent = await E(() => window.overdub.ui.state.liveRoom.screen);

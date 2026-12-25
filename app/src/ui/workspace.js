@@ -426,7 +426,7 @@ export function installWorkspace(ui, app, decision = { view: 'full' }) {
         setTimeout(() => window.removeEventListener('click', eat, true), 500);
       }
     };
-    setTimeout(() => window.addEventListener('pointerdown', away, true), 0);
+    setTimeout(() => { if (findOpen?.el === el) window.addEventListener('pointerdown', away, true); }, 0);   // (shut already: nothing left behind to eat a tap)
     el.addEventListener('focusout', (e) => { const to = e.relatedTarget; if (to && !el.contains(to) && !findBtn.contains(to)) closeFind({ refocus: false }); });
     el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); closeFind(); } });
     window.addEventListener('resize', place);

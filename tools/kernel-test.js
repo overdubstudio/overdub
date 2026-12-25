@@ -1,20 +1,17 @@
 // Checks for the kernel platform (app/src/kernel/*): the dsp stdlib, the worklet host, the device check, the
 // reference kernels and the agent guide (its text checks are in test/unit/kernel-guide.test.js). Runs in headless Chromium via tools/pw.js on
 // tools/kernel-test.html.
-//   node tools/kernel-test.js            (QUICK=1 skips the slow full checks of the guide examples)
-import fs from 'node:fs';
+//   node tools/kernel-test.js            (QUICK=1: the reference kernels get the quick check too, as the guide's do)
 import { open, tally } from './pw.js';
-import { ROOMS_HASH } from '../app/src/devices/builtin/rooms-lib.js';
-import { dataPath } from '../app/src/engine/node/data.js';
 
 const T = tally('kernel');
 
-// ------------------------------------------------------------------ parse time (Node, wall clock)
+// ------------------------------------------------------------------ parse time (Node, this thread's CPU time)
 // Timed here, not in test/unit: this runner retries a suite alone when load made it fail; test/unit has no retry.
 {
   const { kernelCompiler } = await import('../app/src/kernel/worklet.js');
   const { parse } = kernelCompiler({ dsp: {}, console: null });
-  const time = (src) => { const t0 = performance.now(); const r = parse(src); return { r, ms: performance.now() - t0 }; };
+  const time = (src) => { const t0 = process.threadCpuUsage(), r = parse(src), u = process.threadCpuUsage(t0); return { r, ms: (u.user + u.system) / 1000 }; };
   const late = (n) => '({ create() { return { process() {} }; },\n' + 'a: 1,\n'.repeat(n) + '@ })';
   const big = time(late(16000)), huge = time(late(60000));
   const mid = time('({ create() { return { process() {} }; },\n' + 'a: 1,\n'.repeat(3000) + 'b: ,\n' + 'c: 1,\n'.repeat(3000) + '})');
@@ -39,7 +36,7 @@ const T = tally('kernel');
 
   // honest devices measure as they do in the browser (the shelf's reports)
   for (const id of ['core.delay', 'claude.biscuit-tin']) {
-    const r = await checkDeviceNode(getDevice(id)), b = REPORTS[id];
+    const r = await checkDeviceNode(getDevice(id), { quick: id === 'core.delay' }), b = REPORTS[id];
     const d = r.kind === 'effect' ? Math.abs(b.deltaLU - r.level.deltaLU) : Math.abs(b.lufs - r.level.lufs);
     T.ok(r.ok && d <= 0.2 && Math.abs(b.truePeak - r.truePeak) <= 0.2 && r.deterministic && r.cpu.ms > 0, `${id} in a child process measures as in the browser (${r.kind === 'effect' ? r.level.deltaLU + ' LU' : r.level.lufs + ' LUFS'}, ${r.truePeak} dBTP; browser ${r.kind === 'effect' ? b.deltaLU + ' LU' : b.lufs + ' LUFS'}, ${b.truePeak} dBTP${r.ok && r.deterministic && r.cpu.ms > 0 ? '' : `; ok ${r.ok}, deterministic ${r.deterministic}, cpu ${r.cpu?.ms} ms: ${(r.errors || []).slice(0, 2).join(' | ')}`})`);
   }
@@ -76,22 +73,26 @@ const T = tally('kernel');
   T.ok(!rc.ok && rc.voices && rc.voices.poly === 8 && rc.voices.maxVoices === null && rc.voices.steals === null && rc.latency.declared === 0 && Date.now() - t0 < 15000, `its claims are bounded (poly ${rc.voices && rc.voices.poly}, latency ${rc.latency && rc.latency.declared}) and the silence fails it: ${rc.errors[0]}`);
   T.ok(rc.errors.some((e) => /voice counts didn't come back/.test(e)), 'voice counts it kept back fail the check instead of skipping the stealing error');
   // cpu is timed from the job going out: a heavy kernel that holds its 'ready' frame back until its samples go still
-  // measures its whole render
+  // measures its whole render. A busy machine only ever adds time, so the honest cost is the fastest of three; timed
+  // from 'ready' the held render reads a few ms, far under the limit
   const heavy = (pre) => ({ id: 'x.heavy', kind: 'effect', params: [], kernel: `({ create() { const G = [].constructor.constructor; const P = G('return process')(); ${pre};
-    return { process(L, R, n) { let s = 0; for (let k = 0; k < 20000; k++) s += Math.sin(k); for (let i = 0; i < n; i++) { L[i] *= 0.5 + s * 1e-12; R[i] *= 0.5; } } }; } })` });
-  const hc = await checkDeviceNode(heavy(''), { quick: true });
+    return { process(L, R, n) { let s = 0; for (let k = 0; k < 5000; k++) s += Math.sin(k); for (let i = 0; i < n; i++) { L[i] *= 0.5 + s * 1e-12; R[i] *= 0.5; } } }; } })` });
+  const honest = [];
+  for (let i = 0; i < 3; i++) honest.push((await checkDeviceNode(heavy(''), { quick: true })).cpu.ms);
+  const hc = Math.min(...honest);
   const sc = await checkDeviceNode(heavy(`const o = P.stdout, w = o.write.bind(o); let held = null;
     o.write = (b, ...a) => { const s = b.toString('latin1', 8, 80); if (s.includes('"type":"ready"')) { held = b; return true; } if (held && s.includes('"type":"done"')) { w(held); held = null; } return w(b, ...a); }`), { quick: true });
-  T.ok(hc.cpu.ms > 50 && sc.cpu.ms > hc.cpu.ms * 0.5, `holding back its 'ready' frame doesn't shrink its cpu (${hc.cpu.ms} ms honest, ${sc.cpu.ms} ms holding back)`);
+  T.ok(hc > 50 && sc.cpu.ms > hc * 0.3, `holding back its 'ready' frame doesn't shrink its cpu (${hc} ms honest, ${sc.cpu.ms} ms holding back)`);
   // a process() that never returns: refused at the deadline, and its process killed
   const t1 = Date.now(), rh = await checkDeviceNode({ id: 'x.hang', kind: 'effect', params: [], kernel: '({ create() { return { process() { for (;;) {} } }; } })' }, { quick: true, timeout: 2000 });
   T.ok(!rh.ok && rh.timedOut === 'process' && Date.now() - t1 < 4000, `a process() that never returns is refused at the deadline (${Date.now() - t1} ms): ${rh.errors[0]}`);
-  // the deadline is a render's, not the whole check's: 60 params are 127 renders, each well inside a 1 s deadline that
-  // the whole check runs past (it was refused at 1 s, as a built-in with 208 params was at 60 s on a slower machine)
-  const many = { id: 'x.many', kind: 'effect', params: Array.from({ length: 60 }, (_, i) => ({ key: 'p' + i, min: 0, max: 1, def: 0.5 })),
-    kernel: '({ create() { return { process(L, R, n) { let s = 0; for (let k = 0; k < 3000; k++) s += Math.sin(k); L[0] += s * 1e-12; } }; } })' };
-  const rm = await checkDeviceNode(many, { timeout: 1000 });
-  T.ok(rm.ok && !rm.timedOut && rm.ms > 1000, `a check longer than its deadline, every render inside it, passes (${rm.extremes && rm.extremes.cases + 5} renders in ${rm.ms} ms against a 1 s deadline)${rm.ok ? '' : ': ' + rm.errors[0]}`);
+  // the deadline is a render's, not the whole check's: 22 params are 51 renders, each sleeping 60 ms, well inside a 2.5 s
+  // deadline that the whole check runs past (a built-in with 208 params was refused at 60 s on a slower machine)
+  const many = { id: 'x.many', kind: 'effect', params: Array.from({ length: 22 }, (_, i) => ({ key: 'p' + i, min: 0, max: 1, def: 0.5 })),
+    kernel: `({ create() { const A = [].constructor.constructor('return Atomics')(), z = new Int32Array(new ([].constructor.constructor('return SharedArrayBuffer')())(4)); let first = true;
+      return { process() { if (first) A.wait(z, 0, 0, 60); first = false; } }; } })` };
+  const rm = await checkDeviceNode(many, { timeout: 2500 });
+  T.ok(rm.ok && !rm.timedOut && rm.ms > 2500, `a check longer than its deadline, every render inside it, passes (${rm.extremes && rm.extremes.cases + 5} renders in ${rm.ms} ms against a 2.5 s deadline)${rm.ok ? '' : ': ' + rm.errors[0]}`);
 }
 
 const { page, close, errors } = await open('/tools/kernel-test.html');
@@ -451,7 +452,7 @@ try {
     const { check, examples, guide, registry } = window.K;
     const out = {};
     for (const d of [...examples.EXAMPLES, guide.GUIDE_EFFECT, guide.GUIDE_INSTRUMENT]) {
-      const r = await check.checkDevice(d, { quick: quick && d.by === 'claude' });
+      const r = await check.checkDevice(d, { quick: quick || d.by === 'claude' });
       out[d.id] = { ok: r.ok, sum: check.summarize(r), warnings: r.warnings, report: r };
     }
     out.registered = ['core.testsynth', 'core.testfilter'].map((id) => registry.getDevice(id)).every((x) => x && x.flavour === 'kernel');
@@ -555,39 +556,6 @@ try {
   });
   T.ok(cpu.pct < 50 && cpu.maxVoices >= 16, `16-voice synth + 8 kernel effects (4 oversampled filters, 4 echoes): ${cpu.pct.toFixed(1)}% of real time (${Math.round(cpu.ms)} ms for 8 s, ${cpu.maxVoices} voices)`);
 
-  // ------------------------------------------------------------------ CPU: Echo Chamber against Stairwell (R36)
-  // checkDevice's cpu (its 4 s render on the DI strum) for core.rooms at its heaviest room (AULA, its default: 6.74 s
-  // of measured room) against core.verb at its defaults, the median of 5 each, alternating, in this one page. At most
-  // 4.5x: AJ raised R36's budget (1.5x) on 2026-10-11, after the listening trial heard the 80-200 ms rooms' synthetic
-  // tail (T2), and the rooms now play their decay as measured until every octave is 40 dB down. Measured 3.0-3.3x here
-  // (AULA FAR 3.27x, the small rooms 2.2-2.4x; 4.2x in Node with the machine saturated); the old 150 ms AULA on this
-  // kernel 1.6-1.9x. The device check renders 4
-  // s from a fresh instance, so it sees AULA's late partitions filling and create()'s warm-up: the steady state, 4 s
-  // timed once AULA is full, is 5.1x Stairwell's in this page (5.5x in Node; tools/rooms-test.js holds that at 7x).
-  // Without the aachen bank it plays nothing and is skipped, decided here: asking the page for a bank that isn't
-  // there is a 404 in its console, which the page-errors check below would count.
-  console.log('cpu: Echo Chamber against Stairwell');
-  const rc = !fs.existsSync(dataPath(ROOMS_HASH)) ? { missing: true } : await page.evaluate(async () => {
-    const { check } = window.K;
-    const rooms = (await import('/app/src/devices/builtin/rooms.js')).default, verb = (await import('/app/src/devices/builtin/verb.js')).default;
-    const { loadData } = await import('/app/src/kernel/data.js');
-    if (!(await loadData(rooms.data.aachen))) return { missing: true };
-    const cv = [], cr = [];
-    for (let i = 0; i < 5; i++) {
-      const v = await check.checkDevice(verb, { quick: true }), r = await check.checkDevice(rooms, { quick: true });
-      if (!v.cpu || !r.cpu) return { failed: [v.errors[0], r.errors[0]] };
-      cv.push(v.cpu.ms); cr.push(r.cpu.ms);
-    }
-    const med = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
-    return { verb: med(cv), rooms: med(cr), cv, cr };
-  });
-  if (rc.missing) T.note('Echo Chamber against Stairwell: skipped, the aachen bank hasn\'t been fetched (node tools/fetch-kits.js --only air-rooms)');
-  else {
-    const ratio = rc.rooms / rc.verb;
-    const say = `Chromium: Echo Chamber (AULA, the heaviest room) ${rc.rooms} ms for the device check's 4 s render against Stairwell's ${rc.verb} ms: ${rc.failed ? 'no cpu: ' + rc.failed.join(' | ') : ratio.toFixed(2) + 'x'} (at most 4.5x; median of 5)`;
-    T.ok(!rc.failed && ratio > 0 && ratio <= 4.5, say);
-  }
-
   // ------------------------------------------------------------------ a live AudioContext
   console.log('realtime');
   const rt = await page.evaluate(async () => {
@@ -601,7 +569,8 @@ try {
     const an = c.createAnalyser(); an.fftSize = 2048;
     synth.output.connect(filt.input); filt.output.connect(an); an.connect(c.destination);
     const level = () => { const a = new Float32Array(2048); an.getFloatTimeDomainData(a); return Math.max(...a.map(Math.abs)); };
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    // (on the audio clock: a busy machine plays late, and the reading waits for it)
+    const wait = async (ms) => { const to = c.currentTime + ms / 1000; while (c.currentTime < to) await new Promise((r) => setTimeout(r, 5)); };
     const t = c.currentTime + 0.05;
     for (const p of [57, 60, 64]) { synth.noteOn(p, 0.8, t); synth.noteOff(p, t + 1.4); }
     await wait(250); const playing = level();

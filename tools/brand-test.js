@@ -257,8 +257,8 @@ alone('phone', async () => {
 // ---- reduced motion
 side('reduced motion', async () => {
   const { page, errors, close } = await open('/', { width: 1440, height: 900 });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.reload({ waitUntil: 'load' });
+  // (the page reloads itself when the preference changes, site/assets/main.js; a reload of ours would race it)
+  await Promise.all([page.waitForEvent('load'), page.emulateMedia({ reducedMotion: 'reduce' })]);
   await page.waitForFunction(() => window.__overdub_site && window.__overdub_site.ready, null, { timeout: 10000 });
   await page.waitForTimeout(800);
   const f0 = await page.evaluate(() => window.__overdub_site.frames);

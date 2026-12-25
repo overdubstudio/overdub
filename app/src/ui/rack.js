@@ -1271,7 +1271,9 @@ export default async function (app) {
             h('dt', 'Version'), h('dd', String(projDev?.version || def?.version || 1) + (def?.flavour ? `, ${def.flavour === 'kernel' ? 'kernel (DSP in the worklet)' : 'Web Audio graph'}` : '')),
             def?.latency ? [h('dt', 'Latency'), h('dd', fmtLatency(def.latency))] : null,
             h('dt', 'On this track'), h('dd', `placed by ${authorName(app, by) || '—'}`)),
+          def?.light ? h('p.ew-muted', 'This is its lighter version, for phones and tablets: fewer recordings and less memory. The full one is about 49 MB to download, and a phone may close the page.') : null,
           h('div.rk-info-a',
+            def?.light ? h('button.btn', { title: 'Play its full version until this page is closed', onclick: () => { pop.close(); if (app.devices.playFull(devId)) ui.toast(`${def.name}: the full version, until this page is closed`); } }, 'Use the full version') : null,
             projDev ? h('button.btn', { onclick: () => { pop.close(); openCode(devId); } }, 'View code') : null,
             app.devicesIO?.exportable(devId) ? h('button.btn', { title: 'Save this device as a .overdub-device.json file', onclick: () => { pop.close(); app.devicesIO.exportDevice(devId); } }, 'Export device') : null,
             h('button.btn.ew-btn-agent', { onclick: () => { pop.close(); askChange(def, devId); } }, icon('agent', { size: 14 }), projDev ? 'Ask the agent to change it' : 'Ask the agent about it')));

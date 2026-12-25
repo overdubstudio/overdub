@@ -12,7 +12,9 @@ same bytes, so the hash a device pins is also the record of exactly what was shi
 list every file with its hash.
 
 What a set has to be, to ship by default: CC0, verified public domain, or a permissive licence that allows
-redistribution and claims nothing of the songs made with it. Contributed sounds must be CC0
+redistribution and claims nothing of the songs made with it. The two mixed kits, Main Room and Red Light, are the
+exception: CC BY 4.0, which claims a credit and nothing else. Where one is used the studio says which line the song
+owes, in the message when the mix is exported, in the provenance report and in the attribution log. Contributed sounds must be CC0
 ([CONTRIBUTING](../CONTRIBUTING.md)).
 
 ## Virtuosity Drums: Virtuosity Kit (`core.drumkit`)
@@ -50,6 +52,34 @@ redistribution and claims nothing of the songs made with it. Contributed sounds 
 | Modifications | A subset: the stick articulations (kick, snare centre, rimshot and side stick, seven hi-hat strokes, four toms, ride bow, bell and edge, crash, sizzle crash, China, stack and chokes), 176 strokes: 1 to 5 velocity layers of 2 to 4 strokes each. Each stroke mixed from its close mic, panned, and the overhead pair at a gain set by measurement ([`tools/kits/blend.js`](../tools/kits/blend.js)); hats and cymbals high-passed at 100 Hz (the hat pedal at 80), the snare and rimshot at 70, the side stick at 120. Kept at 44.1 kHz and 16 bits. Each tail cut after the last 960-frame window at or above -60 dBFS, then a 480-frame linear fade; the cymbals cut at 1.6-2.0 s, the open hats at 0.9-1.6 s, the toms at 0.9 s and the closed hats at 0.30-0.32 s, each with a fade. Each piece scaled so its loudest stroke peaks at -1 dBFS. Each stroke's start set 1 ms before its attack. |
 | Kit | `sha256-9e0becc0ce4f330d152bb27466130ff581bd4933ea08ed3eaeac18bdc7c5c9aa` |
 | Verified | 2026-10-07 (LICENSE fetched at the pinned commit and its sha256 matched) |
+
+## Naked Drums: Main Room (`core.mainroom`)
+
+| | |
+|---|---|
+| Source | https://github.com/sfzinstruments/WilkinsonAudio.NakedDrums |
+| Pinned | commit `407732a548606ac715ad8f3fbac63d9f4df77c0d`; LICENSE sha256 `9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411`; 970 FLAC files, each by sha256, in [`tools/kits/naked-drums.js`](../tools/kits/naked-drums.js) |
+| Licence | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) (the repository's LICENSE is the full text). **It asks for credit, of the songs made with it as well as of Overdub.** |
+| Credit a song needs | "Drums: Naked Drums by Wilkinson Audio, CC BY 4.0" |
+| Author | Wilkinson Audio, 2016. Brought to SFZ by kinwie. |
+| Modifications | A subset of the strokes. Each stroke mixed to three stereo stems (its own microphones, the overheads, the room), cut from one moment, scaled to -1 dBFS on the loudest, each tail cut after the last 20 ms at or above -72 dBFS (or at the time the recipe gives) with a fade; 24-bit to 16-bit by rounding. Kept at 44.1 kHz. |
+| Kit | `sha256-57bd9a1a44a9f5ff6d22437e23c5fa0cd6b5a899d779e4c651827ead4444898c` |
+| Light kit (phones) | `sha256-0dc1fd15e6aff09ad5ad496513268d6624c820aabac24c7e6cd8e99788e2e16a`, cut from the kit above by `tools/kits/light.js` |
+| Verified | 2026-12-25 |
+
+## DRSKit: Red Light (`core.redlight`)
+
+| | |
+|---|---|
+| Source | https://github.com/sfzinstruments/DrumGizmo.DRSKit |
+| Pinned | commit `b01448990a31f722542f1812e56159a97a6a2a82`; LICENSE sha256 `9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411`; 1078 FLAC files, each by sha256, in [`tools/kits/drskit.js`](../tools/kits/drskit.js) |
+| Licence | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) (the repository's LICENSE is the full text). **It asks for credit, of the songs made with it as well as of Overdub.** DrumGizmo's own page says so for DRSKit: a composition that uses the samples credits them wherever it lists other credits, such as performers. |
+| Credit a song needs | "Drums: DRSKit by the DrumGizmo team, CC BY 4.0" |
+| Author | The DrumGizmo team (Lars Muldjord, Bent Bisballe Nyeng), on a kit made and lent by Jes Eiler of DRSDrums. Brought to SFZ by kinwie. |
+| Modifications | A subset of the strokes. Each stroke mixed to three stereo stems (its own microphones, the overheads, the room), cut from one moment, scaled to -1 dBFS on the loudest, each tail cut after the last 20 ms at or above -72 dBFS (or at the time the recipe gives) with a fade; 24-bit to 16-bit by rounding. Kept at 44.1 kHz. |
+| Kit | `sha256-bb22cacc368b4d743e0485b5f897dfdd45bc7179f5dad21f2b069ed952d7b3e0` |
+| Light kit (phones) | `sha256-04b5b72ea0fb905757332e7cc8c811745909196761bbe65823d4d133a91c7507`, cut from the kit above by `tools/kits/light.js` |
+| Verified | 2026-12-25 |
 
 ## VCSL hand and aux percussion: Hand Crate (`core.handkit`)
 

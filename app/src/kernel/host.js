@@ -44,7 +44,7 @@
 import { kernelCompiler } from './worklet.js';
 import { normParam, paramValues, seedOf } from '../devices/registry.js';
 import { chanExpr } from './expr.js';
-import { loadData, peekData } from './data.js';
+import { loadData, peekData, giveData, isBig, returnData } from './data.js';
 import { normData } from './odk.js';
 import { cosineRamp, LEAD } from '../devices/kit.js';
 
@@ -82,16 +82,27 @@ const isOffline = (c) => typeof c.startRendering === 'function';
 // Which data files each context's worklet has been sent (the first node to need one carries the bytes; the worklet
 // keeps them for every node after, so 30 MB isn't copied per track).
 const sent = new WeakMap();
-// processorOptions.data for these files: { [name]: { hash, bytes? } | null }
-function dataOptions(c, files, have) {
+// processorOptions.data for these files: { [name]: { hash, bytes? } | null }. move: an array that collects the buffers of
+// big files, to be moved to the worklet instead of copied (a live context's 'data' message; the page then forgets them)
+function dataOptions(c, files, have, move = null) {
   let s = sent.get(c);
   if (!s) { s = new Set(); sent.set(c, s); }
   const out = {};
   for (const [k, hash] of Object.entries(files)) {
     const bytes = have[k];
-    if (!bytes) { out[k] = null; continue; }
-    if (s.has(hash)) out[k] = { hash };
-    else { out[k] = { hash, bytes }; s.add(hash); }
+    if (s.has(hash)) { out[k] = { hash }; continue; }
+    if (!bytes || !bytes.byteLength) { out[k] = null; continue; }
+    out[k] = { hash, bytes };
+    s.add(hash);
+    if (move && isBig(bytes)) {
+      move.push(bytes.buffer); giveData(hash);
+      // an offline render hands it back at its end, for the next one (the page keeps it a little while: kernel/data.js)
+      if (isOffline(c)) {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = (e) => { port1.close(); returnData(hash, new Uint8Array(e.data)); };
+        out[k].back = port2; move.push(port2);
+      }
+    }
   }
   return out;
 }
@@ -152,13 +163,24 @@ export async function kernelInstance(c, def, opts = {}) {
   // kernel data: what's here now (an offline render waits for all of it; live, what is still loading comes later)
   const files = normData(def.data);
   const have = {};
-  let waiting = null;
+  let waiting = null, late = false;   // late: an offline render whose big files follow by message, before its first frame
+  // Between a load and here, whoever else waited on it may have moved a big file's bytes away (an export and the live
+  // studio, either way round). A file that went is read again, and the bytes are sent in the same turn they are all seen
+  // whole: so each caller loops on this itself, with nothing awaited after the last look.
+  const taken = () => Object.entries(files).find(([k, hash]) => have[k] instanceof Uint8Array && !have[k].byteLength && !sent.get(c)?.has(hash));
   if (files) {
-    for (const [k, hash] of Object.entries(files)) have[k] = peekData(hash);
+    // (a live context that has a file needs only its name; a big one it hasn't goes by message, so it can be moved there)
+    const there = (hash) => !offline && !!sent.get(c)?.has(hash);
+    for (const [k, hash] of Object.entries(files)) { const b = there(hash) ? null : peekData(hash); have[k] = there(hash) || (b && (offline || !isBig(b)) ? b : null); }
     const missing = Object.entries(files).filter(([k]) => !have[k]);
+    if (offline && !missing.length) late = Object.values(have).some((b) => isBig(b));
     if (missing.length) {
       const all = Promise.all(missing.map(([k, hash]) => loadData(hash).then((b) => { have[k] = b; })));
-      if (offline) await all; else waiting = all;
+      if (offline) {
+        await all;
+        for (let f = taken(); f; f = taken()) have[f[0]] = await loadData(f[1]);
+        late = Object.values(have).some((b) => b !== true && isBig(b));
+      } else waiting = all;
     }
   }
   const dataNow = () => {
@@ -174,10 +196,17 @@ export async function kernelInstance(c, def, opts = {}) {
     numberOfInputs: kind === 'effect' ? (keyed ? 2 : 1) : 0,
     numberOfOutputs: 1,
     outputChannelCount: [2],
-    processorOptions: { source: def.kernel, kind, device: def.id, params: specs, values, poly: def.poly, seed, transport: transport(), idle: !offline, tail: def.tail,
+    processorOptions: { source: def.kernel, kind, device: def.id, params: specs, values, poly: def.poly, seed, transport: transport(), idle: !offline, tail: def.tail, ...(offline ? { frames: c.length } : {}),
       ...(keyed ? { key: true, keyOn: false } : {}),
-      ...(files ? { data: dataOptions(c, files, have) } : {}) },
+      ...(files ? { data: late ? null : dataOptions(c, files, have) } : {}) },
   });
+  const sendData = () => {
+    const move = [];
+    const m = { type: 'data', data: dataOptions(c, files, have, move) };
+    try { node.port.postMessage(m, move); } catch { /* closed */ }
+    for (const k in have) have[k] = have[k] ? true : null;   // (nothing here keeps the bytes)
+  };
+  if (late) sendData();
 
   const listeners = { error: new Set(), log: new Set(), ready: new Set(), stats: new Set(), stuck: new Set(), data: new Set() };
   const emit = (type, d) => { for (const fn of listeners[type] || []) { try { fn(d); } catch (e) { console.error(e); } } };
@@ -202,7 +231,7 @@ export async function kernelInstance(c, def, opts = {}) {
     if (d.type === 'ready') {
       latencySamples = d.latency || 0; version = d.version; inst.version = version; inst.faulted = false; inst.poly = d.poly || 0;
       if (d.id != null && pending.has(d.id)) { pending.get(d.id).resolve(d); pending.delete(d.id); }
-      if (d.version === 1) readyRes(inst);
+      if (d.version === (late ? 2 : 1)) readyRes(inst);   // (late: the kernel that has its samples, and its latency)
       emit('ready', d);
     } else if (d.type === 'error') {
       // (the device is this node's own def, whatever the message says: the worklet stamps it, and a kernel can't)
@@ -438,11 +467,14 @@ export async function kernelInstance(c, def, opts = {}) {
 
   inst.data = dataNow();
   if (waiting) {
-    waiting.then(() => {
+    waiting.then(async () => {
+      for (let f = taken(); f; f = taken()) have[f[0]] = await loadData(f[1]);
       if (!node.port.onmessage) return; // disposed while it loaded
       waiting = null;
       inst.data = dataNow();
-      if (inst.data.state === 'ready') post({ type: 'data', data: dataOptions(c, files, have) });
+      if (inst.data.state === 'ready') {
+        sendData();
+      }
       emit('data', inst.data);
     });
   }

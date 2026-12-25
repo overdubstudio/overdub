@@ -6,6 +6,7 @@
 //   kitHashes(def)        the kit hashes a device names ([] for a synthesized one)
 //   kitState(def)         'ready' | 'loading' | 'missing' | null: null when it names none, or none has been asked for
 //   prefetchKit(def)      start fetching every kit it names (nothing for one already here); a Promise of all ready
+//   lookAhead(def)        the same for a sound only shown or pointed at: a heavy one (def.heavy) waits to be picked
 //   whenKitReady(def, ms) a Promise of true once they're in (at once if they are), false if missing or after ms
 //   kitLine(def, opts)    a small status line, "Loading samples, 2.4 of 6.9 MB", with a hairline that fills; it
 //                         redraws itself as bytes arrive and hides once the samples are in. opts: { short } drops the
@@ -16,19 +17,23 @@
 //   instReady(engine, track, ms)  a Promise of true once the track's live instrument has its samples (at once if it
 //                         names none, or has them), false after ms: what a trial waits on before it plays
 import { h, css } from './dom.js';
-import { loadData, dataState, dataProgress, onData, peekData } from '../kernel/data.js';
+import { loadData, dataState, dataProgress, onData } from '../kernel/data.js';
 
 export const kitHashes = (def) => (def && def.data ? Object.values(def.data).filter((x) => typeof x === 'string' && x.startsWith('sha256-')) : []);
 
 export function kitState(def) {
   const hs = kitHashes(def);
   if (!hs.length) return null;
-  const st = hs.map((x) => (peekData(x) ? 'ready' : dataState(x) || null));
+  const st = hs.map((x) => (dataState(x) || null));
   if (st.includes('missing')) return 'missing';
   if (st.includes('loading')) return 'loading';
   if (st.every((x) => x === 'ready')) return 'ready';
   return null;
 }
+
+// Fetch ahead of a pick, for a sound that is only shown or pointed at: never one its def calls heavy (Main Room and Red
+// Light, 48 to 49 MB each), which waits until it is picked.
+export function lookAhead(def) { if (def && !def.heavy && kitHashes(def).length && kitState(def) == null) prefetchKit(def); }
 
 export function prefetchKit(def) {
   const hs = kitHashes(def);
@@ -60,7 +65,7 @@ const mb = (b) => (b / 1e6).toFixed(1);
 function progressOf(def) {
   let got = 0, total = 0, known = true;
   for (const x of kitHashes(def)) {
-    if (peekData(x)) continue;
+    if (dataState(x) === 'ready') continue;
     const p = dataProgress(x);
     if (!p) { known = false; continue; }
     got += p.got;

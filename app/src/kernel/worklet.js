@@ -528,7 +528,8 @@ export function kernelCore(SR, dsp, kernelCompiler) {
           this.mapI = 0;
           break;
         case 'code': this.load(d.source, d.id); break;
-        case 'data': this.data = d.data || null; if (this.source != null) this.load(this.source, null); break;
+        // (samples that land before the first block, as an export's do: the kernel starts with them, nothing fades in)
+        case 'data': this.data = d.data || null; if (!this.ran) this.cur = null; if (this.source != null) this.load(this.source, null); break;
         case 'sleep': this.sleeping = !!d.on; break;
         case 'key': if (this.keyed) this.t.key.on = !!d.on; break;
         case 'stats':
@@ -608,6 +609,7 @@ export function kernelCore(SR, dsp, kernelCompiler) {
       this.post({ type: 'error', stage: 'process', message, line });
     }
     block(iL, iR, L, R, f0, kL, kR) {
+      this.ran = true;
       if (this.ended) return false;
       const n = L.length;
       if (this.sL.length < n) { this.sL = new Float32Array(n); this.sR = new Float32Array(n); this.fL = new Float32Array(n); this.fR = new Float32Array(n); }
@@ -785,12 +787,24 @@ export function overdubKernelWorklet(overdubDsp, kernelCompiler, kernelCore) {
       const v = d[k];
       if (!v || typeof v.hash !== 'string') { out[k] = null; continue; }
       if (!DATA.has(v.hash)) {
-        if (v.bytes) { let x = null; try { x = decodeOdk(v.bytes); } catch { /* not a kit file: nothing */ } DATA.set(v.hash, x); fresh.push(v.hash); }
+        if (v.bytes) { let x = null; try { x = decodeOdk(v.bytes); } catch { /* not a kit file: nothing */ } DATA.set(v.hash, x); fresh.push(v.hash); if (v.back) LENT.set(v.hash, { users: new Set(), back: v.back, buffer: v.bytes.buffer }); }
         else if (proc) { let w = WAIT.get(v.hash); if (!w) WAIT.set(v.hash, (w = new Set())); w.add(proc); }
       }
       out[k] = DATA.get(v.hash) || null;
+      if (proc && LENT.has(v.hash)) LENT.get(v.hash).users.add(proc);
     }
     return { out, fresh };
+  };
+  // A big file in an offline render was moved here, not copied, and goes back to the page when the last block of the
+  // last processor using it is done ({ back }: a port for it), so render after render uses the same bytes.
+  // hash -> { users: the processors, back, buffer }
+  const LENT = new Map();
+  const done = (proc) => {
+    for (const [h, x] of LENT) {
+      if (!x.users.delete(proc) || x.users.size) continue;
+      LENT.delete(h); DATA.delete(h);
+      try { x.back.postMessage(x.buffer, [x.buffer]); } catch { /* the page has gone */ }
+    }
   };
   const landed = (hashes) => {
     for (const h of hashes) {
@@ -806,6 +820,7 @@ export function overdubKernelWorklet(overdubDsp, kernelCompiler, kernelCore) {
       const port = this.port;
       const o = (options && options.processorOptions) || {};
       this.raw = o.data || null;
+      this.frames = +o.frames || 0;   // (an offline render's length)
       const r = o.data ? open(o.data, this) : null;
       const device = typeof o.device === 'string' ? o.device : null;
       const post = (/** @type {any} */ m) => {
@@ -826,11 +841,13 @@ export function overdubKernelWorklet(overdubDsp, kernelCompiler, kernelCore) {
     }
     process(inputs, outputs) {
       const core = this.core;
-      if (core.ended) return false;
+      if (core.ended) { if (LENT.size) done(this); return false; }
       const out = outputs[0];
       if (!out || !out.length) return true;
       const inp = inputs[0], key = core.keyed ? inputs[1] : null;
-      return core.block(inp && inp[0], inp && (inp[1] || inp[0]), out[0], out[1] || out[0], currentFrame, key && key[0], key && (key[1] || key[0]));
+      const more = core.block(inp && inp[0], inp && (inp[1] || inp[0]), out[0], out[1] || out[0], currentFrame, key && key[0], key && (key[1] || key[0]));
+      if (this.frames && LENT.size && currentFrame + out[0].length >= this.frames) done(this);
+      return more;
     }
   }
   registerProcessor('overdub-kernel', OverdubKernel);

@@ -18,7 +18,7 @@
 // is only sometimes there adds its own Do row while it is: ui.workspace.addFind({ title, purpose, aliases, run }) -> off.
 
 import { h, css, byline, authorOf } from './dom.js';
-import { kitHashes, kitState, kitLine, prefetchKit } from './kitload.js';
+import { kitHashes, kitState, kitLine, lookAhead } from './kitload.js';
 import { WORKSPACE_KEY, VIEWS, readSaved } from './workspace-view.js';
 
 // The registry. Ids are forever. Copy is final (docs/BRAND.md voice): the purpose is what More says, in a musician's
@@ -518,7 +518,7 @@ export function installWorkspace(ui, app, decision = { view: 'full' }) {
     early(findOpen.rows?.[at]);
   }
   // the sound the arrows or the pointer rest on: a sampled one's samples start coming, so trying it is heard at once
-  function early(it) { if (it && it.kind === 'sound' && it.def.kind === 'instrument' && kitHashes(it.def).length && kitState(it.def) == null) prefetchKit(it.def); }
+  function early(it) { if (it && it.kind === 'sound' && it.def.kind === 'instrument') lookAhead(it.def); }
   function renderFind() {
     if (!findOpen) return;
     const { list, foot, find } = findOpen;

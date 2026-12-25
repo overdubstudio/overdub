@@ -54,7 +54,7 @@
 import { beatsPerBar } from '../../core/music.js';
 import { roomOf } from '../../core/liveroom/model.js';
 import { instReady, kitHashes } from '../kitload.js';
-import { dataProgress, peekData } from '../../kernel/data.js';
+import { dataProgress, dataState } from '../../kernel/data.js';
 
 const EPS = 1e-6;
 const QUIET = -50, KEEP = -42;   // dBFS: a bar at the head under QUIET is dropped (the first part); under a bar over KEEP isn't kept
@@ -116,7 +116,7 @@ export function createDeck(app) {
   }
   function kitPct(def) {
     let got = 0, total = 0;
-    for (const x of kitHashes(def)) { if (peekData(x)) continue; const p = dataProgress(x); if (p) { got += p.got; total += p.total || 0; } }
+    for (const x of kitHashes(def)) { if (dataState(x) === 'ready') continue; const p = dataProgress(x); if (p) { got += p.got; total += p.total || 0; } }
     return total ? Math.round((100 * got) / total) : null;
   }
   async function waitKit() {

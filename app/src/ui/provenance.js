@@ -77,6 +77,12 @@ function placements(p) {
   return out;
 }
 
+// The credits this song's recorded sounds ask for (a device's `credit`: Main Room and Red Light, docs/SOUNDS.md), each
+// once. A song that uses one names its makers wherever it names anyone.
+export function soundCredits(p, getDevice) {
+  return [...new Set([...placements(p).keys()].map((id) => getDevice(id)?.credit).filter(Boolean))];
+}
+
 export function provenanceModel(p, { history = [], author = null, getDevice = () => null, held = () => null, checks = {}, session = {}, now = Date.now() } = {}) {
   const who = (id) => { const a = (author ? author(id) : defaultAuthor(id, p)) || defaultAuthor(id, p); return { kind: a.kind || 'human', name: a.name || String(id) }; };
   const tempo = Number(p.tempo) || 120;
@@ -208,6 +214,7 @@ export function provenanceModel(p, { history = [], author = null, getDevice = ()
     byKind,
     tracks,
     devices,
+    soundCredits: soundCredits(p, getDevice),
     timeline: { runs, truncated: history.length >= HISTORY_MAX, first: history[0]?.at || null, last: history[history.length - 1]?.at || null },
   };
 }
@@ -410,6 +417,12 @@ export function provenanceHtml(m, { logo = null, wordmark = null, fonts = '', fo
     ${head('Track by track', plural(m.tracks.length, 'track'))}
     <div class="tracks">${trackCards || '<p class="muted">No tracks yet.</p>'}</div>
   </section>
+
+  ${m.soundCredits?.length ? `<section>
+    ${head('Sounds to credit')}
+    <p class="note">These recordings are Creative Commons BY: a song that uses them credits their makers. Copy ${m.soundCredits.length === 1 ? 'this line' : 'these lines'} into the song’s credits when you release it.</p>
+    ${m.soundCredits.map((c) => `<p>${E(c)}</p>`).join('')}
+  </section>` : ''}
 
   <section>
     ${head('Devices an agent wrote', agentDevs.length ? plural(agentDevs.length, 'device') : '')}

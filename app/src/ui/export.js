@@ -46,7 +46,7 @@ import { guardDevices } from '../core/share.js';
 import { DEMOS, demoById } from '../core/demo.js';
 import { dawprojectFiles } from '../core/dawproject.js';
 import { hasTempoMap, mapSec, mapTempo } from '../core/music.js';
-import { installProvenance, openProvenanceReport } from './provenance.js';
+import { installProvenance, openProvenanceReport, soundCredits } from './provenance.js';
 import { lufs, truePeak } from '../audio/measure.js';
 
 /* ================================================================ WAV */
@@ -302,6 +302,7 @@ export function songAssets(p) {
 export function provenance(app) {
   const { store } = app;
   const p = store.get();
+  const credits = soundCredits(p, (id) => app.devices?.getDevice(id));
   const byAuthor = {}, byKind = { human: 0, agent: 0, house: 0 };
   const clipsBy = {}, tracksBy = {}, fxBy = {};
   for (const t of p.tracks) {
@@ -326,6 +327,8 @@ export function provenance(app) {
     song: { id: p.id, title: p.title, tempo: p.tempo, meter: p.meter, key: p.key, created: p.meta?.created, modified: p.meta?.modified, ...(p.meta?.forkedFrom ? { forkedFrom: p.meta.forkedFrom } : {}) },
     ...(p.meta?.forkedFrom ? { origin: `Forked from “${p.meta.forkedFrom.title}” (${(p.meta.forkedFrom.authors || []).map((a) => `${a.name}, ${a.kind}`).join('; ') || 'no authors named'}) on ${p.meta.forkedFrom.at}. Parts from the original keep their authors; the history below starts at the fork.` } : {}),
     authors,
+    // what its recorded sounds ask a release to print (docs/SOUNDS.md)
+    ...(credits.length ? { soundCredits: credits } : {}),
     summary: {
       notes: { total: Object.values(byAuthor).reduce((a, b) => a + b, 0), byAuthor, byKind, share: Object.fromEntries(Object.entries(byKind).map(([k, v]) => [k, Math.round((v / total) * 1000) / 10])) },
       clips: clipsBy, tracks: tracksBy, effects: fxBy,
@@ -607,6 +610,16 @@ export default function (app) {
     const names = held.map((d) => d.name);
     return ` Left out: ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`}, kept off on this computer.`;
   }
+  // What the song's recorded sounds ask it to print (a device's `credit`), said when there is a file to put it on
+  function toCredit() {
+    const c = soundCredits(store.get(), (id) => app.devices?.getDevice(id));
+    return lightKits() + (c.length ? ` When you release it, credit: ${c.join('; ')}.` : '');
+  }
+  // on a phone or a tablet the big drum kits play their light version (kernel/light.js), and so does what is rendered here
+  function lightKits() {
+    const names = [...new Set(store.get().tracks.filter((t) => t.clips.length).map((t) => app.devices?.getDevice(t.instrument?.device)).filter((d) => d?.light).map((d) => d.name))];
+    return names.length ? ` This has the lighter version of ${names.join(' and ')}, for phones and tablets. For the full kit${names.length > 1 ? 's' : ''}, open the song on a computer, or choose the full version under About this device.` : '';
+  }
   async function exportMix() {
     if (busy) return ui.toast('Already exporting…');
     const p = store.get();
@@ -615,8 +628,8 @@ export default function (app) {
       const buf = await render({});
       const wav = encodeWav(buf, { bits: 24 });
       download(`${safeName(p.title)}.wav`, wav, 'audio/wav');
-      const out = leftOut();
-      ui.toast(`Exported ${safeName(p.title)}.wav · 24-bit, ${buf.sampleRate / 1000} kHz, ${dur(buf.duration)}${out ? `.${out}` : ''}`, { kind: out ? 'info' : 'ok', ms: out ? 7000 : 3200 });
+      const out = leftOut(), owed = toCredit();
+      ui.toast(`Exported ${safeName(p.title)}.wav · 24-bit, ${buf.sampleRate / 1000} kHz, ${dur(buf.duration)}${out || owed ? `.${out}${owed}` : ''}`, { kind: out ? 'info' : 'ok', ms: owed ? 12000 : out ? 7000 : 3200 });
       return wav;
     } catch (e) { console.error(e); ui.toast('Could not export the mix: ' + e.message, { kind: 'bad' }); return null; } finally { setBusy(null); }
   }
@@ -631,7 +644,7 @@ export default function (app) {
     const seconds = cut.channels[0].length / cut.sampleRate;
     if (!seconds) return { error: 'silent' };
     const wav = encodeWav(cut, { bits });
-    return { wav, seconds, lufs: lufs(cut), peak: truePeak(cut), bytes: wav.length, sampleRate: cut.sampleRate, name: safeName(p.title), out: leftOut() };
+    return { wav, seconds, lufs: lufs(cut), peak: truePeak(cut), bytes: wav.length, sampleRate: cut.sampleRate, name: safeName(p.title), out: leftOut(), owed: toCredit() };
   }
   // The song and its recordings as one zip (SONG_ZIP): the project's JSON and every recording it names, each a 32-bit
   // float WAV, the way the asset store keeps it. -> { zip, name, recordings, missing, bytes }
@@ -664,9 +677,9 @@ export default function (app) {
       const m = { seconds, lufs: lufs(cut), peak: truePeak(cut) };
       const wav = encodeWav(cut, { bits: 24 });
       download(`${safeName(p.title)} (release).wav`, wav, 'audio/wav');
-      const out = leftOut();
+      const out = leftOut(), owed = toCredit();
       const line = releaseLine(m);
-      ui.toast(`${line}. ${safeName(p.title)} (release).wav, 24-bit, ${cut.sampleRate / 1000} kHz.${out}`, { kind: out ? 'info' : 'ok', ms: 9000 });
+      ui.toast(`${line}. ${safeName(p.title)} (release).wav, 24-bit, ${cut.sampleRate / 1000} kHz.${out}${owed}`, { kind: out ? 'info' : 'ok', ms: owed ? 14000 : 9000 });
       lastRelease = { ...m, line, bytes: wav.length };
       return wav;
     } catch (e) { console.error(e); ui.toast('Could not export the release: ' + e.message, { kind: 'bad' }); return null; } finally { setBusy(null); }
@@ -690,8 +703,8 @@ export default function (app) {
       }
       const zip = zipStore(files);
       download(`${safeName(p.title)} stems.zip`, zip, 'application/zip');
-      const out = leftOut(tracks.map((t) => t.id));
-      ui.toast(`Exported ${files.length} stems (24-bit WAV) in “${safeName(p.title)} stems.zip”${out ? `.${out}` : ''}`, { kind: out ? 'info' : 'ok', ms: out ? 7000 : 3200 });
+      const out = leftOut(tracks.map((t) => t.id)), owed = toCredit();
+      ui.toast(`Exported ${files.length} stems (24-bit WAV) in “${safeName(p.title)} stems.zip”${out || owed ? `.${out}${owed}` : ''}`, { kind: out ? 'info' : 'ok', ms: owed ? 12000 : out ? 7000 : 3200 });
       return zip;
     } catch (e) { console.error(e); ui.toast('Could not export the stems: ' + e.message, { kind: 'bad' }); return null; } finally { setBusy(null); }
   }

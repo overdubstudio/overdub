@@ -36,6 +36,7 @@
 // Ids are forever: songs name them. Built-ins are namespaced ('core.poly', 'pedal.clamwah', 'amp.punk'); project
 // devices (written in a session, stored in project.devices) are '<author>.<slug>' ('claude.tidal-verb').
 
+import { LIGHT } from '../kernel/light.js';
 import { normData } from '../kernel/odk.js';
 
 const DEFS = new Map();
@@ -174,7 +175,10 @@ export function defineDevice(def, { replace = false } = {}) {
   // kernel data (docs/DEVICES.md "Kernel data"): only { name: 'sha256-<hex>' } survives; a song carries the hash, never the file
   const data = normData(def.data);
   if (data) norm.data = data; else delete norm.data;
-  for (const k of ['nod', 'kindLabel', 'claimedBy', 'via']) if (k in norm) { if (text(norm[k], '')) norm[k] = text(norm[k], ''); else delete norm[k]; }
+  // a phone plays the light files a device of ours names (kernel/light.js); its hash above stays the full kit's
+  const light = builtin && data ? normData(def.light) : null;
+  if (light && LIGHT) { norm.data = light; norm.light = true; norm.full = data; } else { delete norm.light; delete norm.full; }
+  for (const k of ['nod', 'credit', 'kindLabel', 'claimedBy', 'via']) if (k in norm) { if (text(norm[k], '')) norm[k] = text(norm[k], ''); else delete norm[k]; }
   if (prev && prev.source !== 'project' && norm.source === 'project' && !SHADOWED.has(id)) SHADOWED.set(id, prev);
   if (!prev) LIST.push(norm); else LIST[LIST.indexOf(prev)] = norm;
   DEFS.set(id, norm);
@@ -256,6 +260,13 @@ export function presetsTagged(tag) {
   const out = [];
   for (const d of LIST) for (const pr of d.presets || []) if (pr.tags && pr.tags.includes(tag)) out.push({ def: d, preset: pr });
   return out;
+}
+
+// A device playing its light files (kernel/light.js) takes up its full ones, until the page is closed. Its version goes
+// up, so every track that has it is built again. -> the device, or null when it has them already
+export function playFull(id) {
+  const d = DEFS.get(id);
+  return d?.full ? defineDevice({ ...d, data: d.full, light: undefined }, { replace: true }) : null;
 }
 
 export function onDevices(fn) { listeners.add(fn); return () => listeners.delete(fn); }

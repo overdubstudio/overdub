@@ -65,7 +65,7 @@ export async function sendMix(app) {
     if (can) {
       try {
         await navigator.share({ files: [file], title: r.name });
-        tell(app, line('send.shared', vars) + (r.out || ''));
+        tell(app, line('send.shared', vars) + (r.out || '') + (r.owed || ''));
         return { ok: true, via: 'share', ...out };
       } catch (e) {
         if (e && e.name === 'AbortError') return { ok: false, cancelled: true, ...out };
@@ -73,7 +73,7 @@ export async function sendMix(app) {
       }
     }
     download(name, r.wav, 'audio/wav');
-    tell(app, line('send.saved', vars) + (r.out || ''));
+    tell(app, line('send.saved', vars) + (r.out || '') + (r.owed || ''));
     return { ok: true, via: 'download', ...out };
   } finally { sending = null; }
 }

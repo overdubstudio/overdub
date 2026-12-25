@@ -265,6 +265,8 @@ async function studio(b, base, tag) {
   });
   T.ok(kern.ok, `${tag}: a new kernel compiles through define_device, onto a track${kern.e ? ': ' + kern.e : ''}`);
 
+  // (Seen twice in Chromium on a very busy machine: beat 0.00 and an empty take with the meter up. An output latency
+  // reported seconds too long does exactly that, so the line says what was reported.)
   // live: the song plays, heard on its meter, while the input's worklet (src/input/cap-worklet.js) records the fake mic
   const live = await E(async () => {
     const o = window.overdub, out = {}, w = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -276,7 +278,8 @@ async function studio(b, base, tag) {
       let got = 0;
       const off = o.input.audio.listen((m) => { got += m.d?.[0]?.length || 0; }), t0 = performance.now();
       // (till 1.8 s has come in from the input: a take is as long as what arrived, however busy the machine is)
-      while (got < 1.8 * o.engine.ctx.sampleRate && performance.now() - t0 < 20000) { await w(50); out.peak = Math.max(out.peak, o.engine.meters.master.peak); }
+      while (got < 1.8 * o.engine.ctx.sampleRate && performance.now() - t0 < 20000) { await w(50); out.late = Math.max(out.late || 0, o.engine.ctx.outputLatency || 0); out.peak = Math.max(out.peak, o.engine.meters.master.peak); }
+      out.took = Math.round(performance.now() - t0); out.got = got;
       out.playing = o.engine.playing; out.beat = o.engine.beat;
       out.missing = o.store.get().tracks.flatMap((x) => [...(x.instrument && !o.engine.instance(x.id, 'instrument') ? [`${x.name}: its instrument`] : []), ...x.inserts.filter((f) => !o.engine.instance(x.id, f.id)).map((f) => `${x.name}: ${f.device}`)]);
       const res = await o.input.audio.stopRecord();
@@ -289,7 +292,7 @@ async function studio(b, base, tag) {
   });
   const heard = (asset) => E(async (a) => { const buf = a && await window.overdub.engine.assets.get(a); if (!buf) return { secs: 0, db: -200 }; let pk = 0; for (let c = 0; c < buf.numberOfChannels; c++) for (const v of buf.getChannelData(c)) pk = Math.max(pk, Math.abs(v)); return { secs: buf.duration, db: pk > 0 ? 20 * Math.log10(pk) : -200 }; }, asset);
   const take = await heard(live.asset);
-  T.ok(live.playing && live.beat > 1 && live.peak > -50 && !live.missing.length, `${tag}: the song plays live, every device in it up (beat ${live.beat?.toFixed(2)}, master peak ${live.peak?.toFixed(1)} dBFS)${list(live.missing || [])}${live.err ? ' ' + live.err : ''}`);
+  T.ok(live.playing && live.beat > 1 && live.peak > -50 && !live.missing.length, `${tag}: the song plays live, every device in it up (beat ${live.beat?.toFixed(2)}, master peak ${live.peak?.toFixed(1)} dBFS; output latency up to ${Math.round((live.late || 0) * 1000)} ms, ${live.got} samples in from the input in ${live.took} ms)${list(live.missing || [])}${live.err ? ' ' + live.err : ''}`);
   T.ok(take.secs > 1.5 && take.db > -60, `${tag}: and a take records from the fake input beside it (${take.secs.toFixed(1)} s, peak ${take.db.toFixed(1)} dBFS)${live.said ? ' (says: ' + live.said + ')' : ''}`);
 
   // every pane opens; Sketch's Play it says what to do where the browser has no Web MIDI (Safari)

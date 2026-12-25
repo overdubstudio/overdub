@@ -552,6 +552,7 @@ function mountRoll(el, app) {
     if (!ids.length) return;
     store.dispatch({ type: 'notes.remove', track: cur.t.id, clip: cur.c.id, ids }, { by: 'you', label: ids.length > 1 ? `delete ${ids.length} notes` : 'delete note' });
     setSel([]);
+    say(`${plural(ids.length)} deleted, ${plural(cur?.c.notes.length || 0)} left.`);
   }
   function transpose(dir, octave) {
     const ns = selected();
@@ -567,6 +568,7 @@ function mountRoll(el, app) {
     store.dispatch({ type: 'notes.set', track: cur.t.id, clip: cur.c.id, notes: patch }, { by: 'you', label: octave ? `octave ${dir > 0 ? 'up' : 'down'}` : `transpose ${dir > 0 ? 'up' : 'down'}`, coalesce: 'transpose:' + cur.c.id });
     if (patch.length <= 4) audition(patch[0].p);
     else audition(Math.max(...patch.map((x) => x.p)));
+    sayNotes(patch.map((x) => x.id));
   }
   function nudge(dir, big) {
     const ns = selected();
@@ -576,6 +578,7 @@ function mountRoll(el, app) {
     const dt = Math.max(dir * g, -minT);
     if (!dt) return;
     store.dispatch({ type: 'notes.set', track: cur.t.id, clip: cur.c.id, notes: ns.map((n) => ({ id: n.id, t: n.t + dt })) }, { by: 'you', label: 'nudge notes', coalesce: 'nudge:' + cur.c.id });
+    sayNotes(ns.map((n) => n.id));
   }
   function quantize() {
     const ns = target();
@@ -660,7 +663,7 @@ function mountRoll(el, app) {
     const t0 = Math.min(...ns.map((n) => n.t)), t1 = Math.max(...ns.map((n) => n.t + n.d));
     const span = Math.ceil((t1 - t0) / (st.snap || 0.25) - 1e-9) * (st.snap || 0.25);
     const r = store.dispatch({ type: 'notes.add', track: cur.t.id, clip: cur.c.id, notes: ns.map((n) => ({ p: n.p, t: n.t + span, d: n.d, v: n.v })) }, { by: 'you', label: 'duplicate notes' });
-    if (r.ok) setSel(r.created.notes || []);
+    if (r.ok) { setSel(r.created.notes || []); sayNotes(r.created.notes || [], 'Copied: '); }
   }
 
   // a note cursor for the keyboard: Alt+←/→ picks the previous / next note in time (Shift keeps the others selected),
@@ -680,9 +683,15 @@ function mountRoll(el, app) {
     lastPick = next.id;
     setSel(add ? [...ids, next.id] : [next.id]);
     revealNote(next);
-    const vv = Math.round((next.v ?? 0.8) * 127);
-    said.textContent = '';
-    setTimeout(() => { said.textContent = `${nameOf(next.p)}, beat ${+(next.t + 1).toFixed(2)}, ${+next.d.toFixed(2)} beat${next.d === 1 ? '' : 's'} long, velocity ${vv}${add ? `, ${sel().size} selected` : ''}.`; }, 30);
+    say(`${describe(next)}, velocity ${Math.round((next.v ?? 0.8) * 127)}${add ? `, ${sel().size} selected` : ''}.`);
+  }
+  function say(text) { said.textContent = ''; setTimeout(() => { said.textContent = text; }, 30); }
+  const plural = (n) => `${n} note${n === 1 ? '' : 's'}`;
+  const describe = (n) => `${nameOf(n.p)}, beat ${+(n.t + 1).toFixed(2)}, ${+n.d.toFixed(2)} beat${n.d === 1 ? '' : 's'} long`;
+  // where the notes an arrow key moved are now
+  function sayNotes(ids, lead = '') {
+    const ns = (store.findClip(cur?.c.id)?.clip.notes || []).filter((n) => ids.includes(n.id)).sort((x, y) => x.t - y.t || x.p - y.p);
+    if (ns.length) say(`${lead}${ns.length === 1 ? describe(ns[0]) : `${plural(ns.length)}, the first ${describe(ns[0])}`}.`);
   }
   let lastPick = null;
   function revealNote(n) {
@@ -715,6 +724,8 @@ function mountRoll(el, app) {
     ui.keys.add({ key: 'KeyC', mod: 'mod', when: mine, run: copy, label: 'Copy notes', group: 'Notes' }),
     ui.keys.add({ key: 'KeyV', mod: 'mod', when: () => mine() && !!clipboard, run: paste, label: 'Paste notes at the playhead', group: 'Notes' }),
     ui.keys.add({ key: 'KeyD', mod: 'mod', when: mine, run: duplicate, label: 'Duplicate notes after themselves', group: 'Notes' }),
+    // (opened from the arranger by Enter: with nothing picked, Esc goes back to it)
+    ui.keys.add({ key: 'Escape', when: () => mine() && !sel().size && document.activeElement === scroller, run: () => document.querySelector('.ar-scroll')?.focus(), label: 'Back to the arrangement', group: 'Notes', hidden: true }),
     ui.keys.add({ key: 'Escape', when: () => mine() && sel().size > 0, run: () => setSel([]), label: 'Clear the note selection', group: 'Notes' }),
     ui.keys.add({ key: 'Digit1', when: mine, run: () => setTool('select'), label: 'Select tool', group: 'Notes' }),
     ui.keys.add({ key: 'Digit2', when: mine, run: () => setTool('draw'), label: 'Draw tool', group: 'Notes' }),

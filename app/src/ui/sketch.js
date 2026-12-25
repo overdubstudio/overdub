@@ -1983,6 +1983,7 @@ function mount(el, app) {
     ideasCount.title = `${mine.length} in this song${others.length ? `, ${others.length} from other songs` : ''}`;
     if (!list.length) {
       const next = mode === 'tap' ? ['hum', 'Hum a tune'] : ['tap', 'Tap a beat'];
+      ideasList.removeAttribute('role');   // (a sentence and a button, not a list)
       ideasList.replaceChildren(h('div.sk-ideas-empty.empty', h('p', 'No takes yet. Hum, tap or play, and every take lands here and stays.'), h('button.btn', { type: 'button', onclick: () => setMode(next[0]) }, next[1])));
       return;
     }
@@ -1994,6 +1995,7 @@ function mount(el, app) {
     const cards = [...mine.map((p, i) => ideaCard(p, mine.length - i, i === 0)), ...others.map((p, i) => ideaCard(p, others.length - i, false))];
     if (others.length) cards.splice(mine.length, 0, h('div.sk-older.sk-other-h', { title: 'Takes made in other songs: still kept, never wiped. Keep one to bring it into this song.' }, mine.length ? 'From other songs' : 'No takes in this song yet. From other songs'));
     if (recent < mine.length && recent > 0) cards.splice(recent, 0, h('div.sk-older', 'Earlier'));
+    ideasList.setAttribute('role', 'list');
     ideasList.replaceChildren(...cards);
     if (was && !ideasList.contains(document.activeElement)) {
       const c = cards.find((x) => x.dataset?.id === fid);

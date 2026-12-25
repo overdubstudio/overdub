@@ -427,3 +427,10 @@ kbd { display: inline-block; font-family: var(--font-mono); font-size: 10.5px; l
 @media (pointer: coarse) and (min-height: 501px) {
   .ew-shell .tp-g-play .tp-btn:not(.tp-play) { width: 44px; }
 }
+
+/* Windows' high contrast (forced colours) paints every ground the same, so what's chosen, on or held says it with an
+   edge in the system's own highlight instead */
+@media (forced-colors: active) {
+  .ew-tab:not(.on), [role="tab"][aria-selected="false"] { border-color: Canvas !important; box-shadow: none !important; }
+  .ew-tab.on, [role="tab"][aria-selected="true"], [aria-pressed="true"], [role="radio"][aria-checked="true"], [role="option"][aria-selected="true"] { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
+}

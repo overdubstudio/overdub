@@ -106,7 +106,7 @@ export function createShell(root, app) {
   // takes no room). Start a song's coach strip docks here (ui/coach-strip.js)
   ui.dock = h('div.ew-dock');
   center.box.append(ui.dock);
-  const main = h('div.ew-main', center.box, splitV, bottom.box);
+  const main = h('div.ew-main', { role: 'main' }, h('h1.sr-only', 'Overdub studio'), center.box, splitV, bottom.box);
   const body = h('div.ew-body', left.box, splitL, main, splitR, right.box);
   const toasts = h('div.ew-toasts', { role: 'status', 'aria-live': 'polite' });
   // ui.announce(text): one line for screen readers only (what an agent just did while its tab is out of sight)
@@ -137,7 +137,7 @@ export function createShell(root, app) {
     const content = h('div.ew-content', h('div.ew-loading', region === 'center' ? { role: 'status' } : { 'aria-hidden': 'true' }, 'Setting up the room…'));
     // a side pane on a phone is a full-height sheet: this closes it (hidden on a wide screen, where the toggles do)
     const shut = region === 'left' || region === 'right' ? h('button.ew-sheet-x', { type: 'button', title: 'Close (Esc)', 'aria-label': region === 'left' ? 'Close the browser' : 'Close the agent', onclick: () => setOpen(region, false) }, icon('x', { size: 20 })) : null;
-    const box = h(`section.ew-region.ew-region-${region}`, { dataset: { region } }, tabs, shut, content);
+    const box = h(`section.ew-region.ew-region-${region}`, { 'aria-label': { left: 'Browser', center: 'Arrange', bottom: 'Detail', right: 'Agent' }[region], dataset: { region } }, tabs, shut, content);
     ui.regions[region] = content;
     return { box, tabs, content };
   }

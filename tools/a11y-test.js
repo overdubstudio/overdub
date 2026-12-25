@@ -8,7 +8,8 @@
 // announces each step and fits a phone. Also: the panels' modules are fetched together, not one after another. And the
 // studio's Find anything: every control on its first screen has a name, its note is a status line, and Find opens
 // from the keyboard with focus inside, a combobox over a named listbox, and gives focus back on Esc, on a desktop and a
-// phone.
+// phone. And edits without a mouse or a screen: the Beat grid's squares and the piano roll's notes, from the arranger and
+// back, each change said.
 //   node tools/a11y-test.js      (screenshots: tools/.out/a11y-*.png)
 import path from 'node:path';
 import { open, tally, OUTDIR } from './pw.js';
@@ -20,7 +21,7 @@ const ignorable = (e) => /Failed to load resource|favicon|net::ERR|fonts\.g|Audi
 // four lanes at once, one after another in a lane (the space block, the longest, in one of its own): each block's lines
 // are held and said in the file's order at the end.
 const blocks = [];
-const LANES = [[5], [0, 3, 1], [2, 6], [4]];   // desktop, coach, coach by keyboard, band picker, phone, space, find
+const LANES = [[5], [0, 3, 1], [2, 6], [4, 7]];   // desktop, coach, coach by keyboard, band picker, phone, space, find, edits
 
 /* ======================================================================== desktop: keyboard */
 blocks.push(async (T) => {
@@ -833,6 +834,42 @@ blocks.push(async (T) => {
   await pg.screenshot({ path: path.join(OUTDIR, 'a11y-find-phone.png') }).catch(() => {});
   T.ok(!perr.length, `find phone: no page errors${perr.length ? ': ' + perr.slice(0, 3).join(' | ') : ''}`);
   await ctx.close();
+  await s.close();
+});
+
+/* ======================================================================== edits by keyboard, each one said */
+blocks.push(async (T) => {
+  const s = await open('/app/', { query: 'demo' });
+  const { page, errors } = s;
+  await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
+  await sleep(400);
+  const E = (fn, arg) => page.evaluate(fn, arg);
+  await E(() => { document.querySelector('.ar-welcome-x')?.click(); document.querySelector('.ar-scroll').focus(); });
+  const press = async (...keys) => { for (const k of keys) { await page.keyboard.press(k); await sleep(120); } };
+  const now = () => E(() => {
+    const f = document.activeElement, c = overdub.store.get().tracks[0].clips[0];
+    const live = f.closest('.dg, .pr, .ar')?.querySelector('.sr-only[aria-live]') || document.querySelector('.sr-only[aria-live]');
+    return { focus: f.className, drums: c.notes.length, notes: overdub.store.get().tracks[1].clips[0].notes.map((n) => n.p).join(), said: live?.textContent || '' };
+  });
+  await press('ArrowRight', 'Enter', 'ArrowRight');
+  const a = await now();
+  T.ok(/dg-cellwrap/.test(a.focus) && /bar 1, beat 1, sixteenth 2: empty/.test(a.said), `edits: Enter on a drum clip goes to its squares, and the arrows say each one (${JSON.stringify(a.said)})`);
+  await press('Enter');
+  const b = await now();
+  await press('Shift+Enter');
+  const c = await now();
+  await press('Delete');
+  const d = await now();
+  T.ok(b.drums === a.drums + 1 && /: hit\./.test(b.said) && c.drums === b.drums && /: (ghost|accent)\./.test(c.said) && d.drums === a.drums && /: empty\./.test(d.said), `edits: Enter adds a hit, Shift+Enter changes its level, Delete clears it, each said (${[b, c, d].map((x) => x.said).join(' ')})`);
+  await press('Escape', 'ArrowDown', 'Enter', 'Alt+ArrowRight');
+  const e = await now();
+  await press('ArrowUp');
+  const f = await now();
+  T.ok(/pr-scroll/.test(f.focus) && f.notes !== e.notes && /beat/.test(f.said) && f.said !== e.said, `edits: Esc goes back to the arrangement; a note picked in the next clip and moved up is said where it lands (${JSON.stringify([e.said, f.said])})`);
+  const names = await E(async () => { overdub.ui.show('mixer'); await new Promise((r) => setTimeout(r, 300)); return [...document.querySelectorAll('.mx-b')].map((x) => x.getAttribute('aria-label')); });
+  T.ok(names.length > 3 && new Set(names).size === names.length, `edits: every mute, solo and arm in the mixer names its track (${names.slice(0, 3).join(' | ')})`);
+  const errs = errors.filter((x) => !ignorable(x));
+  T.ok(!errs.length, `edits: no page errors${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
   await s.close();
 });
 

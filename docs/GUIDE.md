@@ -929,6 +929,12 @@ The Song menu's **Export** section:
 `?` shows every key in the studio, grouped, and has a switch for single-key shortcuts: off, keys like `R` and `H` do
 nothing, so dictation or a stray key can't start a take or open the mic. The ones to learn first:
 
+**Without a mouse.** `Tab` reaches every panel. In the song, `↑` `↓` pick a track, `←` `→` a clip, and `Enter` opens the
+clip with its editor ready for keys; `Esc` comes back. On the Beat grid's squares the arrows move a square at a time,
+`Enter` adds or clears a hit, `⇧Enter` changes how hard it is, and `Page Up` and `Page Down` turn the page. In the piano
+roll `⌥←` and `⌥→` pick a note, and the arrows move it. A screen reader says each square, note and clip as you reach it,
+and what changed when you edit it.
+
 | key | does |
 |---|---|
 | `Space` | play from the marker, and stop (back to the marker) |

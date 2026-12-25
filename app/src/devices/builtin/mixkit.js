@@ -19,6 +19,10 @@
 // opts: note      MIDI note -> piece
 //       pieces    piece -> { bus (kick snare toms hat ride, or null: no close microphone), pan, exp, db, level (its level
 //                 param), choke? [group, ms], gate? [hold s, T60 s] (its close microphones, at DAMP 50) }
+//       hats      [[openness, piece, T30 s, dB], ...], tight to open: what a hat note's mod (0..1) chooses from. It plays the
+//                 next recording at least that open, closed down to the ring that openness asks for (T30: the seconds
+//                 that recording takes to fall 30 dB; dB: how loud it plays at one velocity. Both measured, so neither
+//                 the ring nor the level jumps where one recording hands over to the next)
 //       second    { kick, snare }: the gain of the second close microphone (outside, bottom) at its fader's 0
 //       cal       bus -> dB: what brings the kit's hard strokes to the level the mix expects
 //       eq        bus -> [[type, Hz, dB, Q], ...]
@@ -90,17 +94,32 @@ return {
 
     // ---- the strokes that are ringing
     const pool = [];
-    for (let i = 0; i < STROKES; i++) pool.push({ on: false, age: 0, piece: '', o: null, q: null, pos: 0, rate: 1, g: 0, t: 0, blk: -1, seen: 0, fade: 0, fadeN: 0, eh: 0, ek: 1, env: 1, hard: false, gh: 0, gk: 1, gate: 1 });
+    for (let i = 0; i < STROKES; i++) pool.push({ on: false, age: 0, piece: '', o: null, q: null, pos: 0, rate: 1, g: 0, t: 0, blk: -1, seen: 0, fade: 0, fadeN: 0, eh: 0, ek: 1, env: 1, hard: false, gh: 0, gk: 1, gate: 1, shut: 1, sk: 1 });
     let age = 0, blk = 0;
     const choke = (s, ms) => { const n = Math.max(1, Math.round(ms * 0.001 * sr)); if (!s.fadeN || n < s.fade) { s.fade = n; s.fadeN = n; } };
-    function hit(pitch, vel, p) {
-      const piece = O.note[pitch], o = O.pieces[piece], k = K[piece];
+    // a hat note's openness: the recording at least that open, how much faster it must close (a gain a frame), and the dB
+    // that brings it to the level between its neighbour's and its own
+    const HATS = (O.hats || []).filter((h) => K[h[1]]), isHat = {};
+    for (const h of HATS) isHat[h[1]] = true;
+    function foot(w) {
+      let i = 0;
+      while (i < HATS.length - 1 && HATS[i][0] < w) i++;
+      const b = HATS[i], a = HATS[i - 1] || b, u = b[0] > a[0] ? Math.min(1, Math.max(0, (w - a[0]) / (b[0] - a[0]))) : 1;
+      const t = a[2] * Math.pow(b[2] / a[2], u);
+      // (the 0.6: what closing it takes off the stroke's first 20 ms, given back, so only the ring is shorter)
+      const c = 1 / t - 1 / b[2];
+      return [b[1], Math.pow(10, (-1.5 * c) / sr), (a[3] - b[3]) * (1 - u) + 0.6 * c];
+    }
+    // (into, open: the same stroke again, now that its openness is known)
+    function hit(pitch, vel, p, into, open) {
+      const f = into ? foot(open) : null, piece = f ? f[0] : O.note[pitch], o = O.pieces[piece], k = K[piece];
       if (!o || !k) return null;
       const x = vel < 0.008 ? 0.008 : vel > 1 ? 1 : vel;
       const q = pick(k, x * 127);
-      let s = null, same = 0, old = null;
+      let s = into || null, same = 0, old = null;
       for (let i = 0; i < STROKES; i++) {
         const r = pool[i];
+        if (into && r === into) continue;
         if (!r.on) { if (!s) s = r; continue; }
         if (!old || r.age < old.age) old = r;
         if (o.choke && r.o.choke && r.o.choke[0] === o.choke[0]) choke(r, o.choke[1]);
@@ -108,8 +127,8 @@ return {
       }
       if (!s) s = old;
       const want = k.top + (20 * o.exp * Math.log10(x) * p.dynamics) / 100;
-      let gain = want - q.lv + (o.db || 0) + 0.3 * (2 * draw() - 1);
-      s.on = true; s.age = ++age; s.piece = piece; s.o = o; s.q = q; s.pos = 0; s.t = 0; s.blk = blk; s.seen = 0; s.fade = 0; s.fadeN = 0;
+      let gain = want - q.lv + (o.db || 0) + (f ? f[2] : 0) + 0.3 * (2 * draw() - 1);
+      s.on = true; s.age = ++age; s.piece = piece; s.o = o; s.q = q; s.pos = 0; s.t = 0; s.blk = blk; s.seen = 0; s.fade = 0; s.fadeN = 0; s.shut = 1; s.sk = f ? f[1] : 1;
       s.hard = x > 0.35 && (o.bus === 'kick' || o.bus === 'snare' || o.bus === 'toms');
       s.g = q.back * db(gain);
       s.rate = (kit.sr / sr) * Math.pow(2, p.tune / 12 + (3 * (2 * draw() - 1)) / 1200);
@@ -124,7 +143,7 @@ return {
     // one stem of one stroke into a bus (a: the block's first frame it plays on)
     function play(s, x, B, a, n, gl, gr, el, er, gated) {
       const { L, R } = x, N = x.n, r = s.rate, BL = B[0], BR = B[1];
-      let pos = s.pos, env = s.env, gate = s.gate, f = s.fade;
+      let pos = s.pos, env = s.env, gate = s.gate, shut = s.shut, f = s.fade;
       for (let i = a; i < n; i++, pos += r) {
         const ip = Math.floor(pos);
         if (ip - 3 >= N) break;
@@ -140,6 +159,7 @@ return {
         let e = 1;
         if (t >= s.eh) { env *= s.ek; e = env; }
         if (gated && t >= s.gh) { gate *= s.gk; e *= gate; }
+        if (s.sk < 1) { shut *= s.sk; e *= shut; }
         if (s.fadeN) { if (f <= 0) break; const z = f / s.fadeN; e *= z * z; f--; }
         BL[i] += (l * gl + m * el) * e; BR[i] += (l * er + m * gr) * e;
       }
@@ -218,12 +238,19 @@ return {
     return {
       latency: LA,
       voice() {
-        let s = null, b = -1;
+        let s = null, b = -1, pi = 0, ve = 0;
         return {
-          start(pitch, vel, p) { s = hit(pitch, vel, p); b = blk; },
+          start(pitch, vel, p) { s = hit(pitch, vel, p); b = blk; pi = pitch; ve = vel; },
           release() {},
           stop() {},
-          render(L, R, n) { if (b !== blk) return false; if (s && s.blk === blk) s.seen += n; return true; },
+          render(L, R, n, p, t) {
+            if (b !== blk) return false;
+            if (!s || s.blk !== blk) return true;
+            // (a note's mod is only told here, before its first frame; a wheel resting a hair off 0 isn't one)
+            if (!s.seen && t && t.mod > 0.02 && isHat[s.piece]) hit(pi, ve, p, s, t.mod);
+            s.seen += n;
+            return true;
+          },
         };
       },
       process(L, R, n, p) {
@@ -258,6 +285,7 @@ return {
           const m = n - a, t1 = s.t + m;
           if (t1 > s.eh) s.env *= Math.pow(s.ek, t1 - Math.max(s.eh, s.t));
           if (t1 > s.gh) s.gate *= Math.pow(s.gk, t1 - Math.max(s.gh, s.t));
+          if (s.sk < 1) { s.shut *= Math.pow(s.sk, m); if (s.shut < 1e-4) more = false; }
           s.pos += m * s.rate; s.t = t1;
           if (s.fadeN) { s.fade -= m; if (s.fade <= 0) more = false; }
           if (s.env < 1e-4) more = false;

@@ -128,6 +128,19 @@ const desk = (async (T) => {
     return { during, after: drums.map((id) => o.store.get().tracks.find((t) => t.id === id).mute) };
   });
   T.ok(withSong.during.length && withSong.during.every(Boolean) && withSong.after.every((m) => !m), `with the song, its drum track is muted while the groove plays in its place, and comes back (${withSong.during.length} track)`);
+  // what is heard is what Put writes
+  const same = await E(async () => {
+    const o = window.overdub, line = (notes, len) => notes.filter((n) => n.t < len).map((n) => `${n.p}@${n.t}*${n.v}`).sort().join(' '), out = [];
+    for (const id of ['funk/ghost-notes', 'rock/straight-eighths']) {
+      await o.grooves.hear(id);
+      const heard = o.store.track(o.grooves.hearing().track).clips[0];
+      const r = o.grooves.put(id), c = o.store.findClip(r.clip).clip, len = Math.min(heard.length, c.length) - 0.1;
+      out.push({ id, ok: heard.start === c.start && line(heard.notes, len) === line(c.notes, len), n: c.notes.length });
+      o.store.undo({ by: 'you' });
+    }
+    return out;
+  });
+  T.ok(same.every((x) => x.ok && x.n > 8), `Put writes the notes Hear played (${same.map((x) => `${x.id} ${x.ok}`).join(', ')})`);
   // Escape stops hearing
   await E(async () => { await window.overdub.grooves.hear('funk/ghost-notes'); });
   await page.waitForTimeout(150);

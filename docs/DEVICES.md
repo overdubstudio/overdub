@@ -703,6 +703,12 @@ too ([SOUNDS.md](SOUNDS.md)). One kernel plays both (`app/src/devices/builtin/mi
 - **Strokes.** A velocity asks for a level; the strokes recorded nearest that velocity can answer, never either of the
   piece's last two, and one is drawn from the seed and brought to the level, with 0.3 dB and 3 cents of its own.
   DYNAMICS says how far soft notes fall; a soft note plays a softly hit drum whatever it says.
+- **The hats.** A hat note's `mod` (0 to 1) says how open the hats are for that stroke, as on Studio A. The kernel plays
+  the next recording at least that open (tight, closed, half, open: `hats` in each kit's file) and closes it down to the
+  ring that openness asks for, so the ring grows from about 0.2 s to 2 s (to fall 30 dB) without a jump. A hat note
+  without `mod` plays its own recording as it is.
+- **No rimshot.** Neither library has a stroke marked as one (head and rim together). 37 is the side stick; a rimshot
+  written for another kit (40) plays Main Room's second snare and Red Light's ordinary one.
 - **The microphones.** Each stroke is up to three stems cut from one moment: the drum's own microphones, the overheads
   and the room, so they add up in the time and the phase they were recorded in. The kick and the snare each have two (KICK
   and BEATER, SNARE and WIRES). -40 is off. Bleed is what the overheads and the room heard; what one drum left in another's
@@ -713,11 +719,12 @@ too ([SOUNDS.md](SOUNDS.md)). One kernel plays both (`app/src/devices/builtin/mi
   the close microphones let go of a drum.
 - **Levels.** The drum phrase measures -17.5 LUFS on Main Room and -16.9 on Red Light, under -1 dBTP. The limiter's
   1.5 ms look-ahead is declared as latency.
-- **On a phone.** The light kits, cut from the full ones (`tools/kits/light.js`): fewer strokes a drum, shorter tails, every
+- **On a phone or a tablet.** The light kits, cut from the full ones (`tools/kits/light.js`): fewer strokes a drum, shorter tails, every
   microphone. A device names both, `data` and `light`, and `kernel/light.js` says which this browser plays; the song
   only names the device, so one made on a phone has the full kit on a computer. On two grooves each measures within
-  0.3 LU and 0.2 dB of crest of the full kit. An export or a Send from a phone says it used the light one.
-  `?kits=full` and `?kits=light` in the address choose for a session.
+  0.3 LU and 0.2 dB of crest of the full kit. An export or a Send says when it used the light one. **Use
+  the full version**, in the rack's About this device, swaps a kit until the page is closed (`playFull` in
+  `devices/registry.js`); a tablet that says it has more than 4 GB of memory has the full one from the start.
 - **Memory.** Unpacked, a kit is moved between the page and the audio thread, never copied: the live studio holds one, and
   each export borrows one and gives it back (`kernel/data.js`, any file over 64 MB, 16 on a phone). `heavy: true` on the device keeps the
   sound lists from fetching it before someone picks it.

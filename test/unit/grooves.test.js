@@ -415,11 +415,12 @@ test('Studio A, kits and the metal families', () => {
       afrobeat: 'f648ab2b97fdedd0',
     };
     const fixed = { ...createProject(), tempo: 120 };
+    // (rules null: as the book has always been read; what a drummer adds is tested in groove-feel.test.js)
     const moved = [];
     for (const [id, want] of Object.entries(MAIN)) {
       const h = crypto.createHash('sha256');
       for (const sa of [fakeA, null])
-        h.update(JSON.stringify(G.planDrumTrack(fixed, { style: id, seed: 7, studioA: sa }).ops));
+        h.update(JSON.stringify(G.planDrumTrack(fixed, { style: id, seed: 7, studioA: sa, rules: null }).ops));
       if (h.digest('hex').slice(0, 16) !== want) moved.push(id);
     }
     assert.ok(

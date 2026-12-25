@@ -488,7 +488,7 @@ yours to pick by ear:
   **FINISH** is how much of the mix is on: all the way down is the bare microphones, for mixing yourself. Its presets
   are finished mixes at one loudness: **Record**, **Dry and tight**, **Big rock room**, **Warm and vintage**, **Gated**,
   **Crunch** and **Small club**. Each kit is a 48 or 49 MB download, once; a phone
-  gets a lighter version of about 14 MB, and the same song has the full kit when you open it on a computer. Their recordings are Creative Commons BY, so a song
+  or a tablet gets a lighter version of about 14 MB, and the same song has the full kit when you open it on a computer. Their recordings are Creative Commons BY, so a song
   you release with one has to credit its makers: docs/SOUNDS.md has the line.
 - **A synth to dig into.** Light Table is a wavetable synth. Each of its two oscillators sweeps through a table of
   waves (vowels, bells, organ drawbars, eight-bit pulses and more) as you turn its **POS** knob. Twelve more tables
@@ -560,7 +560,8 @@ and gospel. Each has grooves for the parts of a song: intro, verse, chorus, brid
 fills of a beat, two beats and a bar, and an ending. **Dubstep** plays half-time at 140 on **Sandbag**, the club kit
 (kick on one, snare on three, riddim's triplet kicks, a four-bar build roll from quarters to 32nds). Each groove is drawn as a picture of its hits: the bigger the
 mark, the harder the hit, and a hollow mark is a ghost note. They play with a feel, not on a grid: swing that tightens
-as the tempo rises, a neo-soul snare a little behind the beat, punk hats a hair ahead, and a drummer's small drift.
+as the tempo rises, a neo-soul snare a little behind the beat, punk hats a hair ahead, and a drummer's small drift. Every four bars is a phrase: the
+first bar as drawn, then small changes, with the biggest in the fourth. Fills go from hand to hand and build.
 
 - **Hear** plays the groove you picked at the song's tempo, from the bar in the **Put it at bar** box: alone, or
   **with the song** in place of its drums. Stop, Space or `Esc` ends it. Nothing goes into the song.

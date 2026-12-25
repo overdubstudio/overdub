@@ -164,6 +164,10 @@ export async function kernelInstance(c, def, opts = {}) {
   const files = normData(def.data);
   const have = {};
   let waiting = null, late = false;   // late: an offline render whose big files follow by message, before its first frame
+  // Between a load and here, whoever else waited on it may have moved a big file's bytes away (an export and the live
+  // studio, either way round). A file that went is read again, and the bytes are sent in the same turn they are all seen
+  // whole: so each caller loops on this itself, with nothing awaited after the last look.
+  const taken = () => Object.entries(files).find(([k, hash]) => have[k] instanceof Uint8Array && !have[k].byteLength && !sent.get(c)?.has(hash));
   if (files) {
     // (a live context that has a file needs only its name; a big one it hasn't goes by message, so it can be moved there)
     const there = (hash) => !offline && !!sent.get(c)?.has(hash);
@@ -174,8 +178,7 @@ export async function kernelInstance(c, def, opts = {}) {
       const all = Promise.all(missing.map(([k, hash]) => loadData(hash).then((b) => { have[k] = b; })));
       if (offline) {
         await all;
-        // (its bytes went to the live studio between the promise and here: read them again)
-        for (const [k, hash] of missing) while (have[k] && !have[k].byteLength) have[k] = await loadData(hash);
+        for (let f = taken(); f; f = taken()) have[f[0]] = await loadData(f[1]);
         late = Object.values(have).some((b) => b !== true && isBig(b));
       } else waiting = all;
     }
@@ -464,7 +467,8 @@ export async function kernelInstance(c, def, opts = {}) {
 
   inst.data = dataNow();
   if (waiting) {
-    waiting.then(() => {
+    waiting.then(async () => {
+      for (let f = taken(); f; f = taken()) have[f[0]] = await loadData(f[1]);
       if (!node.port.onmessage) return; // disposed while it loaded
       waiting = null;
       inst.data = dataNow();

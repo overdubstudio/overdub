@@ -15,12 +15,19 @@ const win = ({ coarse = false, w = 1440, h = 900, memory, search = '' }) => ({
   location: { search },
 });
 
-test('a phone gets the light kits; a computer, a tablet with room and Node get the full ones', () => {
+test('a phone gets the light kits; so does an iPad; a computer, a tablet with room and Node get the full ones', () => {
   assert.equal(isPhone(win({ coarse: true, w: 390, h: 844 })), true);
   assert.equal(isPhone(win({ coarse: true, w: 932, h: 430 })), true, 'on its side');
   assert.equal(isPhone(win({})), false);
   assert.equal(isPhone(win({ w: 500, h: 500 })), false, 'a small window with a mouse');
-  assert.equal(isPhone(win({ coarse: true, w: 1024, h: 1366 })), false);
+  assert.equal(isPhone(win({ coarse: true, w: 1024, h: 1366 })), true, 'an iPad, which says nothing of its memory');
+  assert.equal(
+    isPhone({ ...win({ w: 1366, h: 1024 }), navigator: { platform: 'MacIntel', maxTouchPoints: 5 } }),
+    true,
+    'an iPad with a trackpad',
+  );
+  assert.equal(isPhone({ ...win({}), navigator: { platform: 'MacIntel', maxTouchPoints: 0 } }), false, 'a Mac');
+  assert.equal(isPhone(win({ coarse: true, w: 800, h: 1280, memory: 8 })), false);
   assert.equal(isPhone(win({ coarse: true, w: 800, h: 1280, memory: 4 })), true);
   assert.equal(isPhone(win({ coarse: true, w: 390, h: 844, search: '?kits=full' })), false);
   assert.equal(isPhone(win({ search: '?kits=light' })), true);

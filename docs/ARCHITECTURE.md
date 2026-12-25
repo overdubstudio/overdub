@@ -1021,7 +1021,7 @@ analyze({ sr, mix?, stems?: { vocals?, drums?, bass?, other? } }, { onProgress? 
 }
 analyzeAudio(input, { onProgress, signal, cache }) → Promise<{ result, key, cached, ms }>   // client.js
 resultToOps(p, result, reading, { clips }) → ops      // toOps.js: what the song keeps (house-signed, one step)
-readingOps(p, result, reading, { clips }) → ops       // the grid alone: picking another reading
+readingOps(p, result, reading, { clips }) → ops       // picking another reading: the grid, and all on it
 ```
 
 - **Inputs, in order.** The beat from the drum stem, else the non-vocal stems summed, else the mix; the vocal alone only
@@ -1036,7 +1036,9 @@ readingOps(p, result, reading, { clips }) → ops       // the grid alone: picki
   the first choice wins a near tie. Then each beat moved onto its attack; a median and a two-bar line
   through the intervals. A record made to a click is one straight line instead (`steadyBeats`, `steady` in the result):
   taken when one period and phase score at least 0.7 of the free path, so loud offbeats can't pull
-  the beat over, and not when the line stops meeting attacks near the end or for 28 beats (a song that changes speed).
+  the beat over, and not when the line misses the attacks in the first
+  or last 16 beats, or drifts round them in between (a song that changes speed); a breakdown on the offbeats, with the
+  beat where it was after, keeps the line.
   Where the tempogram's salience is low or the beats have nothing under them the time is
   **free**: no beats, no anchors, the grid straight between its neighbours.
 - **Downbeats and the map** (`downbeats.js`, `map.js`): at each beat, how hard the lows and the
@@ -1343,8 +1345,8 @@ from <name>" (`resultToOps` on every clip of the flip, the original the conforme
 landed ("Flip: Night Bus is in. Grid follows the recording, 95.9 BPM, drifting 94.4–97.0. Key B major. 4 sections."),
 with **Other readings**. When the analysis is unsure (`result.sure` false) the readings step opens by itself
 (`app.start.choose`): "Which one nods along with the vocal?", each reading played from the bar before its first
-downbeat with the click on; picks are `readingOps` by `'you'` joined into one step; Back undoes them (or puts the
-found grid back when something came between). The progress line is the arranger's (`syncJob` in its `frame`:
+downbeat with the click on; picks are `readingOps` by `'you'`, each in place of the last, so one step; everything played to
+the recording goes with it. Back undoes it (or puts the found grid back when something came between). The progress line is the arranger's (`syncJob` in its `frame`:
 `app.flip.line()`): one sentence ("Splitting… 40%. About 7 s on this computer's graphics card.", "Finding the
 beat…", "Marking sections…"), a hairline that fills while the split measures, and its actions (Cancel). An undo of
 the import ends the chores quietly. The analysis, its ops and the job layer load on the first flip, not with the

@@ -11,6 +11,8 @@
 //     track at the count-in, its hits at the stop) undoes in one step. Otherwise it is a transaction of its own.
 //   store.guard = (ops, { by, label, reason, as }) -> null | { error, hold }   a hold: the change isn't applied (kept
 //     skips it); as: [op], what the ops are as one op (an arrangement move dispatched as its plan), for the guard to read
+//     (undo passes over a step someone else in a live session has since changed or built on, and says so: passed, the
+//     step, or an error the first time)
 //   store.undo({ by?, id?, redo? }) / store.redo() / store.canUndo() / store.canRedo()
 //   store.on('change', fn)  fn({ txn, ops, by, kind: 'do' | 'undo' | 'redo' | 'load' | 'preview' | 'remote', again? })
 //   store.live              what a live session stands on (core/live.js): hearing each change as exact ops, applying
@@ -74,6 +76,11 @@ export function createStore(project, { getDevice = null } = {}) {
   // restore: undo, redo and reverts put back what was there, so they don't re-check devices (a song may hold devices
   // this browser hasn't loaded: they're kept, and deleting one must be undoable).
   // capped: a restore held to the size limits all the same (someone else's change, core/live.js).
+  const backTo = (before) => {
+    if (JSON.stringify(doc) === before) return;
+    for (const k of Object.keys(doc)) delete doc[k];
+    Object.assign(doc, JSON.parse(before)); // (the same doc object: store.get() and ctx.doc hand it out)
+  };
   function run(ops, by, { restore = false, capped = !restore } = {}) {
     const ctx = { by, refs: {}, getDevice, doc, restore, noteSeq };
     const inverse = [];
@@ -94,11 +101,7 @@ export function createStore(project, { getDevice = null } = {}) {
     } catch (e) {
       const rb = { by, refs: {}, getDevice: null, restore: true, noteSeq };
       for (const inv of inverse) { try { applyOp(doc, inv, rb); } catch { /* the snapshot below puts it right */ } }
-      if (JSON.stringify(doc) !== before) {
-        const snap = JSON.parse(before);
-        for (const k of Object.keys(doc)) delete doc[k];
-        Object.assign(doc, snap); // (the same doc object: store.get() and ctx.doc hand it out)
-      }
+      backTo(before);
       const i = applied.length;
       const err = /** @type {Error & { index?: number }} */ (new Error(`op ${i + 1} of ${ops.length} (${ops[i]?.type}) failed: ${e.message} — nothing was changed${i ? ` (the ${i} op${i > 1 ? 's' : ''} before it ${i > 1 ? 'were' : 'was'} rolled back)` : ''}`));
       err.index = i;
@@ -157,7 +160,8 @@ export function createStore(project, { getDevice = null } = {}) {
     const left = since.size ? txn.inverse.map((op) => withoutFields(op, since)).filter(Boolean) : txn.inverse;
     return held.size ? left.filter((op) => !held.has(takesOut(op))) : left;
   }
-  const spent = (i) => done[i].inverse.length > 0 && !takesBack(i).length;   // (nothing of it is this author's any more)
+  const stuck = new WeakSet();   // steps someone else's change stands in the way of: said once, then passed over
+  const spent = (i) => stuck.has(done[i]) || (done[i].inverse.length > 0 && !takesBack(i).length);   // (nothing of it is this author's any more)
 
   // A step put back by a redo: the same step, with the inverse that undoes it now. It keeps why it was made (reason) and
   // that it was an audition, so History and the agents read a redone step as they read the step itself.
@@ -318,14 +322,18 @@ export function createStore(project, { getDevice = null } = {}) {
     // without leaving it to redo (a call rolled back to go to the person as one card: agent/tools.js). forward: the
     // ops that put it back exactly, ids and authors included.
     undo({ by = null, id = null, redo = true } = {}) {
-      let i = done.length - 1;
+      let i = done.length - 1, passed = null;
       if (id) i = done.findIndex((t) => t.id === id);
-      else while (i >= 0 && ((by ? done[i].by !== by || theirs(done[i], by) : done[i].who) || spent(i))) i--;
+      else while (i >= 0 && ((by ? done[i].by !== by || theirs(done[i], by) : done[i].who) || spent(i))) { if (done[i].by === (by || 'you') && !done[i].who && !stuck.has(done[i])) { passed = passed || done[i]; stuck.add(done[i]); } i--; }
       if (i < 0) return { ok: false, error: id ? `no change ${id} to undo` : by ? `nothing by ${by} to undo` : 'nothing to undo' };
-      if (spent(i)) return { ok: false, error: 'someone has changed or built on that since' };
-      const txn = done[i], ops = takesBack(i);
+      const txn = done[i], ops = takesBack(i), others = done.slice(i + 1).some((t) => t.who !== txn.who);
+      if (txn.inverse.length && !ops.length) return { ok: false, error: 'someone has changed or built on that since' };
       let r;
-      try { r = run(ops, txn.by, { restore: true }); } catch (e) { return { ok: false, error: 'could not undo: ' + e.message }; }
+      try { r = run(ops, txn.by, { restore: true }); } catch (e) {
+        if (!others) return { ok: false, error: 'could not undo: ' + e.message };
+        stuck.add(txn);
+        return { ok: false, error: `“${txn.label}” stays: someone here has changed it since${id ? '' : '. Undo again for the one before it'}` };
+      }
       done.splice(i, 1);
       // redoing re-applies exactly what was undone (with the same ids): the inverse of the inverse. An undo out of order
       // (one author's latest, History's Undo, with later edits kept) redoes too: redo is last in, first out, and any new
@@ -334,7 +342,7 @@ export function createStore(project, { getDevice = null } = {}) {
       tell({ ops, inverse: r.inverse, by: txn.by, label: `undid ${txn.label}`, txn: 'u' + txn.id });
       touch(txn.by);
       emit('change', { txn, ops, by: txn.by, kind: 'undo' });
-      return { ok: true, txn, forward: r.inverse };
+      return { ok: true, txn, forward: r.inverse, ...(passed ? { passed } : {}) };
     },
 
     redo() {
@@ -379,14 +387,14 @@ export function createStore(project, { getDevice = null } = {}) {
         // (what's being auditioned is on top of everything: it comes out first and goes back last)
         for (const v of previews.slice().reverse()) { try { v.ops = run(v.inverse, v.by, { restore: true }).inverse; } catch { for (const op of v.inverse) { try { run([op], v.by, { restore: true }); } catch { /* its place is gone */ } } } }
         try { for (const p of pending.slice().reverse()) run(p.inverse, p.by, { restore: true }); } catch (e) { rehear(); return { ok: false, broken: true, error: e.message, lost: [] }; }
-        const lost = [];
+        const lost = [], before = change ? JSON.stringify(doc) : '';
         let error = null, txn = null;
         const ops = change ? clone(change.ops) : [];
         if (change) {
           try {
             const r = run(ops, change.by, { restore: true, capped: true });
             error = check ? check(doc) : null;
-            if (error) run(r.inverse, change.by, { restore: true });
+            if (error) backTo(before);
             else {
               const last = done[done.length - 1];
               if (change.key && last && last.key === change.key) { last.ops.push(...ops); last.inverse = [...r.inverse, ...last.inverse]; last.at = Date.now(); txn = last; } else {
@@ -395,7 +403,7 @@ export function createStore(project, { getDevice = null } = {}) {
               }
               touch(change.by);
             }
-          } catch (e) { error = e.message; }
+          } catch (e) { error = e.message; backTo(before); }
         }
         const back = drop ? pending.slice(1) : pending;
         if (drop && pending[0]) lost.push(pending[0]);

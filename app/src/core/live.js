@@ -12,7 +12,8 @@
 //     me.id: 'guest:<name>-<browser>', how the others see you (core/share.js guestId)
 //     fromHost(peer): is this studio the one the link names; proves(peer, id): may this studio go by that id. (A message's
 //     peer is made from the key it's signed with, so the wire vouches for it: core/live-wire.js)
-//     taken: a host's, from before its page was reloaded: live.taken, as it was when the song was last saved
+//     taken, owners: a host's, from before its page was reloaded: live.taken and live.owners, as they were when the song
+//     was last saved
 //     send(msg): to everyone else in the room.
 //     on(type, detail): 'song' | 'people' | 'edit' | 'lost' | 'refused' | 'away' (the host dropped out) | 'end'
 //       'move' (the host has a new room: { box }, sealed for this studio alone)
@@ -20,7 +21,7 @@
 //   live.connected()      the connection is up (again): a guest asks for the song, a host says it's here
 //   live.flush()          send what's waiting (the wire calls it, about eight times a second at most)
 //   live.gone(peer)       a studio dropped out
-//   live.expel(id)        host: takes a person out -> [{ peer, pk }], the studios that stay. They all have to move to a
+//   live.expel(id)        host: takes a person out, by every name their browser joined under -> [{ peer, pk }], the studios that stay. They all have to move to a
 //                         new room, since whoever's out still has this one's link (ui/live.js remove)
 //   live.stop()           leave: the song stays as it is
 //
@@ -48,6 +49,7 @@ import { guardDevices, isHouseId, isAgentId, isGuestId, nestsPast, MAX_DEPTH, MA
 
 export const LANES = 16; // note id lanes: the host's is 0
 export const MAX_PEOPLE = 8;
+const EACH = 3;                 // tabs of one browser in a session
 const MOVE_MS = 30000; // how long the others have to turn up in the new room
 const PER_EDIT = 5000; // ops in one change
 const TYPES = new Set([...OP_TYPES, 'notes.restore']); // (notes.restore: an undo putting deleted notes back, core/ops.js)
@@ -136,6 +138,7 @@ export function uncleanParts(doc) {
 export function refuseOps(ops) {
   if (!Array.isArray(ops) || !ops.length || ops.length > PER_EDIT) return 'it isn’t a change to a song';
   if (nestsPast(ops, MAX_DEPTH)) return 'it’s nested deeper than any song';
+  if (oddlySigned(ops)) return 'part of it is signed by nobody';
   for (const op of ops) {
     if (!isObj(op) || !TYPES.has(op.type) || op.type === 'reference.set') return 'it isn’t a change to a song';
     if (op.type === 'device.define') {
@@ -147,41 +150,54 @@ export function refuseOps(ops) {
   return null;
 }
 const keyOf = (peer) => String(peer).slice(0, 22);   // (which key a studio signs with: the rest of its id is the tab)
-// What a signature is on, near enough to know the same part again when it's put back, copied or split
-function kindOf(x) {
-  if (typeof x.type === 'string') return `op ${x.type.split('.')[0]}`;
-  if ('p' in x && 't' in x) return `note ${x.p}`;
-  if ('v' in x && 't' in x) return 'point';   // (a copied stretch of a lane has new points at its ends)
-  if ('start' in x && 'length' in x) return `clip ${x.asset || x.name || ''}`;
-  if ('clips' in x) return `track ${x.name || ''}`;
-  if ('kernel' in x) return `device ${x.id}`;
-  return x.device ? `insert ${x.device}` : 'something';
-}
-// Every signature in a song or in ops: found(who, what it's on) -> who signs it instead, or nothing
-function signatures(x, found) {
-  if (Array.isArray(x)) for (const v of x) signatures(v, found);
-  else if (isObj(x)) {
-    for (const k of Object.keys(x)) {
-      if (!SIGNS.has(k)) signatures(x[k], found);
-      // (notes.remove's by says whose the notes were: it signs nothing)
-      else if (typeof x[k] === 'string' && x.type !== 'notes.remove') x[k] = found(x[k], kindOf(x)) || x[k];
-    }
+// What a signature is on, near enough to know the same part again when it's put back, copied or split: a list of names
+// for it, any of which will do. It goes by where the part sits (at: the key it hangs from; under: what it's in), never by
+// what the part says it is. What says something in someone's name (a device's code, a line's words) is known whole.
+const PARTS = {
+  note: (x, under) => [...('p' in x ? [`note ${x.p}`] : x.id ? [`note ${under} ${x.id}`] : [])],
+  point: (x) => [`point ${x.v}`],
+  clip: (x) => [`clip ${x.asset || x.name || ''}`],
+  track: (x) => [`track ${x.name || ''}`],
+  insert: (x) => [`insert ${x.device}`],
+  instrument: (x) => [`instrument ${x.device}`],
+  section: (x) => [`section ${x.name || ''}`],
+  line: (x) => [`line ${x.text}`],
+  device: (x) => [`device ${x.id} ${x.kernel}`],
+  lane: (_x, under) => [`lane ${under}`],
+};
+const LISTS = { notes: 'note', points: 'point', clips: 'clip', tracks: 'track', inserts: 'insert', sections: 'section', lines: 'line' };
+const RESTORES = { 'notes.replace': 'note', 'instrument.set': 'instrument', 'device.define': 'device' };
+// Every signature in a song or in ops: found(who, names for what it's on) -> who signs it instead, or nothing
+function signatures(x, found, what = '', under = '') {
+  if (Array.isArray(x)) { for (const v of x) signatures(v, found, what, under); return; }
+  if (!isObj(x)) return;
+  const op = what === 'op' ? x.type : '';
+  const names = op ? (op === 'sheet.line.set' ? [`line ${x.patch?.text}`] : op.startsWith('auto.') ? [`lane ${x.param}`] : []) : PARTS[what]?.(x, under) || [];
+  for (const k of Object.keys(x)) {
+    if (k === 'params') continue;
+    // (_byIf is only compared, and notes.remove's by says whose the notes were: they sign nothing)
+    if (SIGNS.has(k) || (k === 'via' && what === 'device')) { if (typeof x[k] === 'string' && k !== '_byIf' && op !== 'notes.remove') x[k] = found(x[k], k === 'via' ? names.map((n) => `via ${n}`) : names) || x[k]; continue; }
+    if (k === 'auto' || k === 'devices') { for (const [id, v] of Object.entries(isObj(x[k]) ? x[k] : {})) signatures(v, found, k === 'auto' ? 'lane' : 'device', id); continue; }
+    // (a part in an op hangs from its own name: op.clip, op.track; what an op puts back, from _restore)
+    signatures(x[k], found, LISTS[k] || (op && k === '_restore' ? RESTORES[op] : op && PARTS[k] ? k : ''), what === 'clip' ? x.id : op ? x.clip : '');
   }
 }
+// (a signature is a name, or there's none: anything else would read as the person whose studio it lands in)
+const oddlySigned = (x) => (Array.isArray(x) ? x.some(oddlySigned) : isObj(x) && Object.keys(x).some((k) => (k === 'params' ? false : SIGNS.has(k) || k === 'via' ? !(typeof x[k] === 'string' || x[k] == null || x[k] === false) : oddlySigned(x[k]))));
 const personOf = (w) => (isObj(w) && isGuestId(w.id) ? { id: w.id, name: cleanName(w.name, 'Guest', 40) } : null);
 
 /* ---------------------------------------------------------------- a session */
 /**
- * @param {{ store: any, host: boolean, me: { id: string, name: string }, peer: string, pk?: string | null, fromHost?: (peer: string) => boolean, proves?: (peer: string, id: string) => boolean, taken?: [string, number][], send: (msg: object) => void, on?: (type: string, detail?: any) => void }} o
+ * @param {{ store: any, host: boolean, me: { id: string, name: string }, peer: string, pk?: string | null, fromHost?: (peer: string) => boolean, proves?: (peer: string, id: string) => boolean, taken?: [string, number][], owners?: [string, string][], send: (msg: object) => void, on?: (type: string, detail?: any) => void }} o
  */
-export function createLive({ store, host, me, peer, pk = null, fromHost = () => false, proves = () => true, taken: before = [], send, on = (_type, _detail) => {} }) {
+export function createLive({ store, host, me, peer, pk = null, fromHost = () => false, proves = () => true, taken: before = [], owners = [], send, on = (_type, _detail) => {} }) {
   let open = true, joined = host, ep = host ? `${peer}:${newId('e')}` : null, hostPeer = host ? peer : null, seq = 0, n = 0, joining = false, doubted = false, summed = -1;
   let out = [];       // changes made here and not sent yet
   let pending = [];   // guest: changes sent or waiting, not back in the host's order yet, oldest first (out is its tail)
   let people = [{ ...me, host: !!host }];
   const peers = new Map(); // host: peer -> { who, pk (its box, live-wire.js), here, last (the newest n taken from them), lane }
   const lanes = new Map(); // host: person id -> lane
-  const owner = new Map([[me.id, keyOf(peer)]]); // host: person id -> the key that has it, for as long as the session lasts
+  const owner = new Map([...owners, [me.id, keyOf(peer)]]); // host: person id -> the key that has it, for as long as the session lasts
   const taken = new Map(before); // host: peer -> the newest n taken from them, kept when they drop out and come back
   let moved = 0;           // host: when everyone was asked to another room, until they've had time to get there
   let asked = 0;           // when a guest last asked, or sent, without an answer yet
@@ -198,6 +214,7 @@ export function createLive({ store, host, me, peer, pk = null, fromHost = () => 
     if (!open || !joined) return;
     if (!change) { if (host) sendSong(null); else ask(); return; }
     unclean = null;
+    if (host) remember(resign(clone([change.ops, change.inverse]), 'you', me.id), 'op');
     const ops = change.ops.map(crossing).filter(Boolean);
     if (!ops.length) return;
     const last = out[out.length - 1];
@@ -242,12 +259,11 @@ export function createLive({ store, host, me, peer, pk = null, fromHost = () => 
       const who = personOf(m.who);
       // (an id belongs to the first key that came with it: nobody joins as the host, or as someone who's here)
       if (!who || !proves(m.peer, who.id) || (owner.get(who.id) || keyOf(m.peer)) !== keyOf(m.peer)) return;
-      owner.set(who.id, keyOf(m.peer));
       let p = peers.get(m.peer);
       if (p && p.who.id !== who.id) return;
       const known = !!p;
       if (!p) {
-        if (peers.size >= MAX_PEOPLE - 1) { post({ t: 'full', to: m.peer }); return; }
+        if (peers.size >= MAX_PEOPLE - 1 || [...peers.keys()].filter((x) => keyOf(x) === keyOf(m.peer)).length >= EACH) { post({ t: 'full', to: m.peer }); return; }
         if (!lanes.has(who.id)) lanes.set(who.id, 1 + (lanes.size % (LANES - 1)));
         // (two people under one name read apart)
         const named = [me, ...[...peers.values()].map((x) => x.who)], alike = (n) => named.some((x) => x.id !== who.id && x.name.toLowerCase() === n.toLowerCase());
@@ -255,6 +271,7 @@ export function createLive({ store, host, me, peer, pk = null, fromHost = () => 
         // (the same person in two tabs: a lane each)
         let lane = lanes.get(who.id);
         while ([...peers.values()].some((x) => x.lane === lane)) lane = 1 + (lane % (LANES - 1));
+        owner.set(who.id, keyOf(m.peer));
         p = { who, pk: typeof m.pk === 'string' && m.pk.length < 200 ? m.pk : null, here: true, last: taken.get(m.peer) || 0, lane };
         peers.set(m.peer, p);
         learn([who]);
@@ -286,15 +303,16 @@ export function createLive({ store, host, me, peer, pk = null, fromHost = () => 
   // parts may come back under their name (an undo, a copy, a split): who has signed what in this song is remembered.
   // -> how many signatures were changed
   const signed = new Set();
+  const remember = (x, what = '') => signatures(x, (who, names) => { for (const n of names) signed.add(`${who}|${n}`); }, what);
   function resignForged(ops, from) {
-    signatures(sharedSong(store.live.settled(), me), (who, what) => { signed.add(`${who}|${what}`); signed.add(`${who}|something`); });
+    remember(sharedSong(store.live.settled(), me));
     let n = 0;
-    signatures(ops, (who, what) => {
+    signatures(ops, (who, names) => {
       const by = who === 'you' ? from : who;
-      if (by === from || isAgentId(by) || signed.has(`${by}|${/^op /.test(what) ? 'something' : what}`)) return;
+      if (by === from || isAgentId(by) || names.some((x) => signed.has(`${by}|${x}`))) return;
       n++;
       return from;
-    });
+    }, 'op');
     return n;
   }
 
@@ -409,7 +427,8 @@ export function createLive({ store, host, me, peer, pk = null, fromHost = () => 
   function expel(id) {
     if (!host || !open) return [];
     flush();
-    for (const [p, x] of peers) if (x.who.id === id) { post({ t: 'out', to: p }); peers.delete(p); }
+    const keys = new Set([...peers].filter(([, x]) => x.who.id === id).map(([p]) => keyOf(p)));
+    for (const p of [...peers.keys()]) if (keys.has(keyOf(p))) { post({ t: 'out', to: p }); peers.delete(p); }
     for (const x of peers.values()) x.here = false;
     moved = Date.now();
     sayPeople();
@@ -422,11 +441,11 @@ export function createLive({ store, host, me, peer, pk = null, fromHost = () => 
     open = false;
     store.live.tap(null);
   }
-  if (host) store.live.tap(made, [0, LANES]);
+  if (host) { remember(sharedSong(store.live.settled(), me)); store.live.tap(made, [0, LANES]); }
 
   return {
     get open() { return open; }, get joined() { return joined; }, get people() { return people; }, get host() { return host; },
-    get waiting() { return out.length > 0; }, get pending() { return pending.length; }, get seq() { return seq; }, get taken() { return [...taken]; }, me, peer,
+    get waiting() { return out.length > 0; }, get pending() { return pending.length; }, get seq() { return seq; }, get taken() { return [...taken]; }, get owners() { return [...owner]; }, me, peer,
     receive(m) { if (open && isObj(m) && typeof m.peer === 'string' && m.peer !== peer) (host ? hostGets : guestGets)(m); },
     connected() { if (host) { flush(); post({ t: 'here', ep, seq }); } else ask(); },
     // Now and then (the wire's timer): the host says what the song should hash to, once it's been quiet; a guest whose
@@ -437,6 +456,8 @@ export function createLive({ store, host, me, peer, pk = null, fromHost = () => 
       if (moved && Date.now() - moved > MOVE_MS) { moved = 0; for (const [p, x] of peers) if (!x.here) gone(p); }
       if (peers.size && !out.length && summed !== seq) { summed = seq; post({ t: 'sum', ep, seq, sum: songSum(store.live.settled(), me) }); }
     },
+    // the host's peer
+    get hostPeer() { return hostPeer; },
     // host: still on their way to the new room after someone was taken out
     awaited: (p) => !!peers.get(p) && !peers.get(p).here,
     flush, gone, expel, stop,

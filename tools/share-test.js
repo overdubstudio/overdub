@@ -36,10 +36,8 @@ const WATCH = () => {
   Worklet.prototype.addModule = function (url, ...rest) { note(String(url)); return add.call(this, url, ...rest); };
 };
 // what a browser had before this visit, put there once
-const BEFORE = ([song, watch]) => {
-  if (!localStorage.getItem('test:before')) { localStorage.setItem('test:before', '1'); localStorage.setItem('overdub:project', song); }
-  (0, eval)(`(${watch})`)();
-};
+const before = (song) => `if (!localStorage.getItem('test:before')) { localStorage.setItem('test:before', '1'); localStorage.setItem('overdub:project', ${JSON.stringify(JSON.stringify(song))}); }
+(${WATCH})();`;
 // Late Bus: a song with every kind of author, and two devices Sam wrote: an instrument on the Keys, and an effect that
 // halves the level, alone on the Hook (no master chain, and the Hook well under the soft clip, so it measures as itself)
 function lateBus() {
@@ -90,7 +88,7 @@ const probe = (page) => E(page, async () => {
 try {
   /* ================================================================ 1. the sender */
   const old = mine('Before', 'you.old', 'OLD');
-  const A = await Studio.fresh('fast', { init: [BEFORE, [JSON.stringify(old), String(WATCH)]] });
+  const A = await Studio.fresh('fast', { init: before(old) });
   const a = A.page;
   const mig = await E(a, () => ({ title: window.overdub.store.get().title, held: window.overdub.trust.held().length, reg: window.overdub.devices.getDevice('you.old')?.source, stored: JSON.parse(localStorage.getItem('overdub:trusted-kernels') || '{}').sha256 || [], coach: window.overdub.onboard.active || !!document.querySelector('.ob') }));
   T.ok(mig.title === 'Before' && !mig.held && mig.reg === 'project' && mig.stored.includes(sha(old.devices['you.old'].kernel)), `a browser from before the trusted set trusts the songs it kept, once: its own device plays, nothing asks (${mig.reg}, ${mig.stored.length} stored)`);
@@ -205,7 +203,7 @@ try {
 
   /* ================================================================ 2. the listener */
   // (their own song is saved here, and their trusted set has begun)
-  const B = await Studio.fresh('', { init: [BEFORE, [JSON.stringify(mine('MY OWN SONG', 'you.mine', 'MINE')), String(WATCH)]], hash: link.slice(link.indexOf('#')) });
+  const B = await Studio.fresh('', { init: before(mine('MY OWN SONG', 'you.mine', 'MINE')), hash: link.slice(link.indexOf('#')) });
   const b = B.page;
   await b.waitForSelector('.sh-banner');
   const st = await E(b, () => ({ listening: window.overdub.share.listening, banner: document.querySelector('.sh-banner').textContent, who: [...document.querySelectorAll('.sh-banner .sh-who')].map((e) => `${e.textContent} ${/k-(\w+)/.exec(e.className)?.[1]}`), song: JSON.parse(JSON.stringify(window.overdub.store.get())), renamed: window.overdub.share.incoming.devices?.renamed || {} }));

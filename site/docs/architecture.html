@@ -985,9 +985,12 @@ readingOps(p, result, reading, { clips }) → ops       <span class="c">// the g
 when nothing else exists, and then the result is low confidence. The harmony from the bass and other stems (else the
 mix). Everything is downmixed and resampled to 22,050 Hz (<code>resample.js</code>); chroma reads 11,025 Hz and the bass
 2,756.25 Hz.</li>
-<li><strong>Beats</strong> (<code>onset.js</code>, <code>tempo.js</code>, <code>beats.js</code>): log spectral flux in four bands (STFT 2,048 / hop 256); a tempogram
+<li><strong>Beats</strong> (<code>onset.js</code>, <code>tempo.js</code>, <code>pulse.js</code>, <code>beats.js</code>): log spectral flux in four bands (STFT 2,048 / hop 256); a tempogram
 (8 s windows every 1 s, 50–220 BPM, a log-Gaussian prior at 120) whose period is a Viterbi path over the windows;
-Ellis's dynamic-programming beats held to that period; each beat moved onto its attack; a median and a two-bar line
+Ellis's dynamic-programming beats held to that period. The strongest period is often a dotted one, or half or twice
+the beat, so <code>pulse.js</code> also tries the likely multiples of it (48–215 BPM), folds each one's beats into bars as below,
+and keeps the tempo whose bar repeats most plainly, weighed with the pulse's strength and its distance from 115 BPM;
+the first choice wins a near tie. Then each beat moved onto its attack; a median and a two-bar line
 through the intervals. A record made to a click is one straight line instead (<code>steadyBeats</code>, <code>steady</code> in the result):
 taken when one period and phase score at least 0.7 of the free path, so loud offbeats can't pull
 the beat over, and not when the line stops meeting attacks near the end or for 28 beats (a song that changes speed).

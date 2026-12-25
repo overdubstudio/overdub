@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import { tally, open } from '../pw.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
-import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { checkDeviceNode } from '../lab-cost.js';
 import { dataPath } from '../../app/src/engine/node/data.js';
 import { sha256 } from '../../app/src/engine/node/io.js';
 import { measure } from '../../app/src/audio/measure.js';

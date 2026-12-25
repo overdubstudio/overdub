@@ -112,7 +112,7 @@ console.log('the master');
 
 console.log('the device check (a child process)');
 const chk = await (async () => {
-  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
+  const { checkDeviceNode } = await import('../lab-cost.js');
   const d = getDevice('core.clipper');
   const r0 = await checkDeviceNode(d, {});
   const pre = [];

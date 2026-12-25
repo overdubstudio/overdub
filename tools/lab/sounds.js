@@ -18,6 +18,7 @@ import { measure, lufs, truePeak, spectrogram } from '../../app/src/audio/measur
 import * as T from '../../app/src/audio/testsignals.js';
 import { SAMPLED } from '../../app/src/devices/builtin/index.js';
 import { dataPath } from '../../app/src/engine/node/data.js';
+import { msOf } from '../lab-cost.js';
 
 const SOUNDS = path.join(OUTDIR, 'sounds');
 fs.mkdirSync(SOUNDS, { recursive: true });
@@ -73,7 +74,7 @@ console.log('measure.js');
   fs.writeFileSync(path.join(SOUNDS, 'program-spectrogram.png'), Buffer.from(png.split(',')[1], 'base64'));
   // speed: three minutes of stereo
   const big = new Float32Array(SR * 180); for (let i = 0; i < big.length; i++) big[i] = 0.3 * Math.sin(i * 0.05) * Math.sin(i * 0.0001);
-  const t0 = process.threadCpuUsage(); measure({ sr: SR, channels: [big, big] }); const u = process.threadCpuUsage(t0), ms = (u.user + u.system) / 1000;
+  const ms = msOf(() => measure({ sr: SR, channels: [big, big] }));
   t.ok(ms < 4000, `measure() of a 3-minute stereo song takes ${ms.toFixed(0)} ms`);
 }
 

@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { tally, open } from '../pw.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
 import { dataPath } from '../../app/src/engine/node/data.js';
-import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { checkDeviceNode } from '../lab-cost.js';
 import { sha256 } from '../../app/src/engine/node/io.js';
 import { measure } from '../../app/src/audio/measure.js';
 import { defineDevice } from '../../app/src/devices/registry.js';

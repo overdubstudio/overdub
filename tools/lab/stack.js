@@ -25,7 +25,7 @@ import { makeDsp } from '../../app/src/kernel/dsp.js';
 import { dataFor } from '../../app/src/engine/node/data.js';
 import { lufs, truePeak } from '../../app/src/audio/measure.js';
 import * as TS from '../../app/src/audio/testsignals.js';
-import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { checkDeviceNode } from '../lab-cost.js';
 import { summarize } from '../../app/src/kernel/check.js';
 import { SR, run, metalDI, psd, band, guitarBands, aliasing, goldenChecks } from '../amp-scenes.js';
 import { writeWav } from '../../app/src/engine/node/io.js';

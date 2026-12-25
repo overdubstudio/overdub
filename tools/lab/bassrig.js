@@ -16,7 +16,7 @@ import { CABS_HASH, CAB_OFF } from '../../app/src/devices/builtin/amp-lib.js';
 import { presetParams } from '../../app/src/devices/registry.js';
 import { lufs, truePeak } from '../../app/src/audio/measure.js';
 import * as TS from '../../app/src/audio/testsignals.js';
-import { checkDeviceNode } from '../../app/src/engine/node/check.js';
+import { checkDeviceNode } from '../lab-cost.js';
 import { summarize } from '../../app/src/kernel/check.js';
 import { SR, run, metalDI, psd, band, fft, goldenChecks } from '../amp-scenes.js';
 

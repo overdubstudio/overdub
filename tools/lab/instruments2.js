@@ -29,6 +29,7 @@ import { createProject } from '../../app/src/core/project.js';
 import { measure } from '../../app/src/audio/measure.js';
 import { phrase, drumPhrase, PHRASE_BEATS, DRUM_PHRASE_BEATS } from '../../app/src/audio/testsignals.js';
 import { INSTRUMENTS } from '../../app/src/devices/builtin/index.js';
+import { checkDeviceNode, songCost } from '../lab-cost.js';
 
 const t = tally('instruments2');
 // (the device checks, run as a child of this file: see "the device check" below)
@@ -143,14 +144,10 @@ function hfEnergy(x, a, b, fc = 3000) {
 const energy = (x, a, b) => { let s = 0; for (let i = a; i < b; i++) s += x[i] * x[i]; return s; };
 const sha = (r) => { const h = crypto.createHash('sha256'); for (const c of r.channels) h.update(Buffer.from(c.buffer, c.byteOffset, c.byteLength)); return h.digest('hex').slice(0, 16); };
 
-// CPU: wall time on a shared machine moves with everything else running, so each instrument is timed next to a
-// reference (Lamp Tines' GRAND, 16 voices: 3.3% of real time on an idle Apple Silicon core) and reported as the share
-// it would take on that idle machine. Best of three runs each. The roadmap's budget is 6% at 16 voices.
-const REF_IDLE = 2.1, BUDGET = 6;   // it was 3.3% until the 2026-10-01 performance pass made GRAND about 44% cheaper, bit-exact; recalibrated to 2.1% measured on a quiet machine
+// CPU: a share of a quiet machine's core (tools/lab-cost.js). The roadmap's budget is 6% at 16 voices.
+const BUDGET = 6;
 const sixteen = (base = 36) => Array.from({ length: 16 }, (_, k) => ({ p: base + k * 3, v: 0.8, t: 0, d: 4 }));
-function cpuPct(id, params, notes) { let best = Infinity; for (let i = 0; i < 3; i++) { const r = play(id, notes, params, 4, 0); best = Math.min(best, r.ms / (r.length / r.sr * 1000) * 100); } return best; }
-const refPct = () => cpuPct('core.keys', { voice: 1 }, sixteen());
-function idleCpu(id, params, notes = sixteen()) { const ref = refPct(), me = cpuPct(id, params, notes), ref2 = refPct(); const rf = Math.min(ref, ref2); return { idle: me * REF_IDLE / rf, raw: me, ref: rf }; }
+const idleCpu = (id, params) => songCost(() => play(id, sixteen(), params, 4, 0));
 
 // the house rules for one setting of one instrument
 const table = [];
@@ -181,7 +178,7 @@ if (defs['core.ep']) {
   for (let v = 0; v < 3; v++) {
     const m = houseRules(ID, `ep ${VOICES[v]}`, { voice: v });
     const cpu = idleCpu(ID, { voice: v });
-    t.ok(cpu.idle <= BUDGET, `ep ${VOICES[v]}: 16 notes held for 4 s at ${fmt(cpu.idle)}% of an idle core (budget ${BUDGET}%; ${fmt(cpu.raw)}% now, reference ${fmt(cpu.ref)}%)`);
+    t.ok(cpu <= BUDGET, `ep ${VOICES[v]}: 16 notes held for 4 s at ${fmt(cpu)}% of an idle core (budget ${BUDGET}%)`);
     // the register at equal velocity
     const reg = [36, 48, 60, 72, 84, 96].map((p) => dB(peak(mono(play(ID, [{ p, v: 0.7, t: 0, d: 1 }], { voice: v, trem: 0 }, 1.5, 0.2)))));
     const span = Math.max(...reg) - Math.min(...reg);
@@ -196,8 +193,8 @@ if (defs['core.ep']) {
       t.ok(c[2] / c[0] >= want && c[1] > c[0], `ep ${VOICES[v]}: harder is brighter: c0/f0 at C4 ${c.map((x) => fmt(x, 2)).join(' / ')} (x${fmt(c[2] / c[0], 2)}, want x${want})`);
     }
     t.ok(lv[1] - lv[0] >= 10, `ep ${VOICES[v]}: and louder: ${fmt(lv[1] - lv[0])} dB from velocity 0.3 to 1.0`);
-    t.note(`ep ${VOICES[v]}: ${m.lufs} LUFS, centroid ${m.centroid} Hz, cpu ${fmt(cpu.idle)}% idle-equivalent`);
-    table.push([ID, VOICES[v], m.lufs, m.truePeak, c.map((x) => fmt(x, 2)).join('/'), fmt(span), fmt(cpu.idle) + '%']);
+    t.note(`ep ${VOICES[v]}: ${m.lufs} LUFS, centroid ${m.centroid} Hz, cpu ${fmt(cpu)}% idle-equivalent`);
+    table.push([ID, VOICES[v], m.lufs, m.truePeak, c.map((x) => fmt(x, 2)).join('/'), fmt(span), fmt(cpu) + '%']);
   }
   // VOICING moves the 2nd harmonic (TINE, C4, velocity 0.8, 0.1-0.3 s)
   const h2 = [0, 0.25, 0.5, 0.75, 1].map((voicing) => { const x = mono(play(ID, [{ p: 60, v: 0.8, t: 0, d: 2 }], { voicing, trem: 0 }, 2, 0.2)), f0 = mtof(60); return dB(goertzel(x, 4800, 9600, 2 * f0)) - dB(goertzel(x, 4800, 9600, f0)); });
@@ -251,8 +248,8 @@ if (defs['core.mallets']) {
     t.ok(c[1][1] <= c[1][0] && c[0][1] <= c[0][0] + 1, `mallets ${BARS[b]}: the overtones die first: c300 ${Math.round(c[1][1])} <= c0 ${Math.round(c[1][0])} Hz (hard), ${Math.round(c[0][1])} <= ${Math.round(c[0][0])} (soft)`);
     if (b === 0) {
       const cpu = idleCpu(ID, { bar: 1 });
-      t.ok(cpu.idle <= BUDGET, `mallets: 16 notes held for 4 s at ${fmt(cpu.idle)}% of an idle core (VIBES with its motor; budget ${BUDGET}%; ${fmt(cpu.raw)}% now)`);
-      table.push([ID, '(cpu, VIBES)', '', '', '', '', fmt(cpu.idle) + '%']);
+      t.ok(cpu <= BUDGET, `mallets: 16 notes held for 4 s at ${fmt(cpu)}% of an idle core (VIBES with its motor; budget ${BUDGET}%)`);
+      table.push([ID, '(cpu, VIBES)', '', '', '', '', fmt(cpu) + '%']);
     }
     table.push([ID, BARS[b], m.lufs, m.truePeak, `${Math.round(c[0][0])}/${Math.round(c[1][0])}`, fmt(span), '']);
   }
@@ -399,7 +396,6 @@ console.log('\n  ' + ['id', 'setting', 'LUFS', 'dBTP', 'colour', 'register / hat
 // (the checks themselves, two at a time: each renders in a process of its own, and they're reported in this order)
 async function deviceChecks() {
   console.log('checkDevice in a child process (full mode)');
-  const { checkDeviceNode } = await import('../../app/src/engine/node/check.js');
   const { summarize } = await import('../../app/src/kernel/check.js');
   const { getDevice } = await import('../../app/src/devices/registry.js');
   // the two new instruments, and the kit with each new option as its default (a def under a test id)

@@ -410,26 +410,45 @@ async function rigRows(page, ids) {
         for (let i = 0; i < x2.length; i++) { const q = o.getChannelData(0)[i] - a[0][i]; ds += q * q; e += (a[0][i] - x2[i]) ** 2; }
         out.det.push({ id, d: dd, seeds: 10 * Math.log10(ds / (e + 1e-30) + 1e-30) });
       }
-      // what one costs, offline: 10 s of the strum through it, less a bare render (best of three); and on, with nothing
-      // coming in and nothing ringing. Against what they were, measured alongside (the machine may be busy): a
-      // ConvolverNode on a 4.5 s stereo room (kit.ir), Kraken Hall's at its defaults
-      const x10 = input('di', 10), z = new Float32Array(x10.length), blocks = x10.length / 128;
-      const time = async (chain, x) => { const t0 = performance.now(); await render(chain, x); return performance.now() - t0; };
-      const conv = async () => {
-        const t0 = performance.now(), c = new OfflineAudioContext(2, x10.length, SR), src = c.createBufferSource(), b = c.createBuffer(1, x10.length, SR);
+      // what one costs, offline: 10 s of the strum through it, less a bare render; and on, with nothing coming in and
+      // nothing ringing. Against what they were: a ConvolverNode on a 4.5 s stereo room (kit.ir), Kraken Hall's at its
+      // defaults. Everything is counted against fixed work in a worklet, played in turn with it (REF µs a block on a
+      // quiet machine: tools/pins.js costOf's, twice through a block), so a busy machine slows both; the best of each
+      // over four rounds
+      const REF = 19, x10 = input('di', 10), z = new Float32Array(x10.length), blocks = x10.length / 128;
+      const FIXED = `registerProcessor('lab-fixed', class extends AudioWorkletProcessor {
+        constructor() { super(); this.d = new Float32Array(48000); this.s = [0, 0, 0, 0]; }
+        process(i, o) { const d = this.d, y = o[0][0]; let [ph, a, b, w] = this.s;
+          for (let k = 0; k < 16; k++) { for (let i = 0; i < 128; i++) { ph += 0.031 + (k % 8) * 1e-3; if (ph > 2 * Math.PI) ph -= 2 * Math.PI;
+            const x = Math.sin(ph) + 0.3 * d[(w + i * 37) % 48000]; a += 0.2 * (x - a); b += 0.1 * (a - b); d[(w + i) % 48000] = 0.5 * b; } w = (w + 16) % 48000; }
+          y[0] = b; this.s = [ph, a, b, w]; return true; } });`;
+      const timed = async (build) => {
+        const c = new OfflineAudioContext(2, x10.length, SR), src = c.createBufferSource(), b = c.createBuffer(1, x10.length, SR);
         b.copyToChannel(x10, 0); src.buffer = b;
-        const { makeKit } = await import('/app/src/devices/kit.js'), k = makeKit(c, { uid: 'ref' }), cv = k.convolver(k.ir({ secs: 4.5, pre: 0.03 }));
-        src.connect(cv); cv.connect(c.destination); src.start(0);
-        await c.startRendering(); k.release();
-        return performance.now() - t0;
+        const done = await build(c, src);
+        src.start(0);
+        const t0 = performance.now(); await c.startRendering(); const ms = performance.now() - t0;
+        done?.();
+        return (ms * 1000) / blocks;
       };
-      let ref = Infinity;
-      for (const id of ids) {
-        let bare = Infinity, on = Infinity, idle = Infinity;
-        for (let k = 0; k < 3; k++) { bare = Math.min(bare, await time([], x10)); ref = Math.min(ref, ((await conv()) - bare) * 1000 / blocks); on = Math.min(on, await time([{ device: 'pedal.' + id }], x10)); idle = Math.min(idle, await time([{ device: 'pedal.' + id }], z)); }
-        out.cost.push({ id, us: ((on - bare) * 1000) / blocks, idle: ((idle - bare) * 1000) / blocks });
-      }
-      out.ref = ref;
+      const { makeKit } = await import('/app/src/devices/kit.js');
+      const RUNS = {
+        bare: () => timed((c, src) => { src.connect(c.destination); }),
+        fixed: () => timed(async (c, src) => { await c.audioWorklet.addModule('data:text/javascript,' + encodeURIComponent(FIXED)); const n = new AudioWorkletNode(c, 'lab-fixed'); src.connect(n); n.connect(c.destination); }),
+        conv: () => timed((c, src) => { const k = makeKit(c, { uid: 'ref' }), cv = k.convolver(k.ir({ secs: 4.5, pre: 0.03 })); src.connect(cv); cv.connect(c.destination); return () => k.release(); }),
+      };
+      const pedal = (id, x) => () => timed(async (c, src) => {
+        src.buffer = null; const b = c.createBuffer(1, x.length, SR); b.copyToChannel(x, 0); const s2 = c.createBufferSource(); s2.buffer = b;
+        const inst = await R.instantiate(c, 'pedal.' + id, { uid: 'u0-pedal.' + id, on: true }); await inst.ready;
+        s2.connect(inst.input); inst.output.connect(c.destination); s2.start(0);
+        return () => inst.dispose();
+      });
+      for (const id of ids) { RUNS[id] = pedal(id, x10); RUNS[id + ' idle'] = pedal(id, z); }
+      const best = Object.fromEntries(Object.keys(RUNS).map((k) => [k, Infinity]));
+      const us = (k) => ((best[k] - best.bare) * REF) / (best.fixed - best.bare);
+      for (let k = 0; k < 4; k++) for (const n of Object.keys(RUNS)) best[n] = Math.min(best[n], await RUNS[n]());
+      for (const id of ids) out.cost.push({ id, us: us(id), idle: us(id + ' idle') });
+      out.ref = us('conv');
       // everything up: Halo Jelly's shimmer at 10 with DECAY and MIX at 10 (the convolver's ran away to +3 dBFS) blooms
       // and dies; Frostbite's HOLD holds what was ringing
       const tailDb = (y, a, b) => { let s = 0; for (let ch = 0; ch < 2; ch++) for (let i = Math.round(a * SR); i < Math.round(b * SR); i++) s += y[ch][i] * y[ch][i]; return 10 * Math.log10(s / ((b - a) * SR) + 1e-30); };
@@ -469,7 +488,7 @@ async function rigRows(page, ids) {
       for (const l of rv.level) t.ok(Math.abs(l.got - l.was) <= 0.75, `${('pedal.' + l.id).padEnd(18)} wet at ${l.at}: ${l.got.toFixed(1)} LUFS, the convolver's ${l.was.toFixed(1)} (±0.75 LU)`);
       t.ok(rv.det.every((d) => d.d === 0 && d.seeds > -40), `the reverbs play the same every time, sample for sample, and two copies don't move in lockstep (another seed differs by about as much as the wet itself: ${rv.det.map((d) => d.id + ' ' + d.seeds.toFixed(0) + ' dB').join(', ')})${rv.det.some((d) => d.d) ? '; not exact: ' + rv.det.filter((d) => d.d).map((d) => d.id + ' ' + d.d.toExponential(1)).join(' ') : ''}`);
       // (a block is 2667 µs of sound at 48 kHz; on a quiet machine the convolvers cost 15 to 31 µs, the tanks 12 to 18)
-      t.ok(rv.cost.every((c) => c.us <= 1.25 * rv.ref && c.idle <= 0.5 * rv.ref), `each reverb costs at most a quarter more than a convolver on a 4.5 s room (${rv.ref.toFixed(1)} µs a 128-frame block offline, measured alongside), and at most half of it with nothing ringing: ${rv.cost.map((c) => `${c.id} ${c.us.toFixed(1)} (${c.idle.toFixed(1)})`).join(', ')}`);
+      t.ok(rv.cost.every((c) => c.us <= 1.25 * rv.ref && c.idle <= 0.5 * rv.ref), `each reverb costs at most a quarter more than a convolver on a 4.5 s room (${rv.ref.toFixed(1)} µs a 128-frame block offline, on a quiet machine), and at most half of it with nothing ringing: ${rv.cost.map((c) => `${c.id} ${c.us.toFixed(1)} (${c.idle.toFixed(1)})`).join(', ')}`);
       for (const l of rv.loud) t.ok(!l.bad && l.peak < -1 && l.fall >= 30, `${l.id}: peaks at ${l.peak.toFixed(1)} dBFS and dies (${l.fall.toFixed(0)} dB down 21 s after the strum)`);
       if (rv.freeze) t.ok(Math.abs(rv.freeze.held) < 3 && rv.freeze.free < -40, `Frostbite's HOLD, pressed while a chord rings, holds it (from 6 s to 12 s, ${rv.freeze.held >= 0 ? '+' : ''}${rv.freeze.held.toFixed(1)} dB; never pressed, it's gone by then: ${Math.max(-120, rv.freeze.free).toFixed(0)} dB)`);
     }
@@ -702,7 +721,8 @@ return { create({ sr, dsp, data }) { const cab = makeAmpCab(sr, dsp, data && dat
       const REC = `class GtRec4 extends AudioWorkletProcessor { constructor() { super(); this.on = true; this.port.onmessage = () => { this.on = false; }; }
         process(i) { const a = i[0] && i[0][0], b = i[0] && i[0][1]; if (a && this.on) this.port.postMessage([a.slice(0), (b || a).slice(0)]); return this.on; } } registerProcessor('gt-rec4', GtRec4);`;
       await c.audioWorklet.addModule('data:text/javascript,' + encodeURIComponent(REC));
-      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      // (on the audio clock: a busy machine plays late, and the moves wait for it)
+      const sleep = async (ms) => { const to = c.currentTime + ms / 1000; while (c.currentTime < to) await new Promise((r) => setTimeout(r, 5)); };
       const res = [];
       for (const id of ids) {
         const d = R.getDevice('pedal.' + id), key = id === 'krakenhall' ? 'size' : 'decay';
@@ -741,7 +761,7 @@ return { create({ sr, dsp, data }) { const cab = makeAmpCab(sr, dsp, data && dat
     const REC = `class GtRec4 extends AudioWorkletProcessor { constructor() { super(); this.on = true; this.port.onmessage = () => { this.on = false; }; }
       process(i) { const x = i[0] && i[0][0]; if (x && this.on) this.port.postMessage(x.slice(0)); return this.on; } } registerProcessor('gt-rec4', GtRec4);`;
     await c.audioWorklet.addModule('data:text/javascript,' + encodeURIComponent(REC));
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), ix = (id) => G.CAB_IDS.indexOf(id), res = [];
+    const sleep = async (ms) => { const to = c.currentTime + ms / 1000; while (c.currentTime < to) await new Promise((r) => setTimeout(r, 5)); }, ix = (id) => G.CAB_IDS.indexOf(id), res = [];
     for (const id of KA) {
       const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 196; g.gain.value = 0.25; o.connect(g);
       const inst = await R.instantiate(c, 'amp.' + id, { uid: 'k-live-' + id, on: true }); await inst.ready;
@@ -773,6 +793,7 @@ return { create({ sr, dsp, data }) { const cab = makeAmpCab(sr, dsp, data && dat
   // 6. live: click-free stomps
   const live = await page.evaluate(async () => {
     const { R } = window.__gt, c = new AudioContext({ sampleRate: 48000 });
+    const sleep = async (ms) => { const to = c.currentTime + ms / 1000; while (c.currentTime < to) await new Promise((r) => setTimeout(r, 5)); };
     await c.resume();
     const REC = `class GtRec extends AudioWorkletProcessor { constructor() { super(); this.on = true; this.port.onmessage = (e) => { this.on = false; }; }
       process(i) { const x = i[0] && i[0][0]; if (x && this.on) this.port.postMessage(x.slice(0)); return this.on; } } registerProcessor('gt-rec', GtRec);`;
@@ -786,9 +807,9 @@ return { create({ sr, dsp, data }) { const cab = makeAmpCab(sr, dsp, data && dat
       g.connect(inst.input); inst.output.connect(rec); rec.connect(c.destination); o.start();
       const marks = [];
       const t0 = c.currentTime;
-      await new Promise((r) => setTimeout(r, 300));
-      for (let k = 0; k < 6; k++) { const at = c.currentTime + 0.05; marks.push(at - t0); inst.setOn(k % 2 === 0, at); await new Promise((r) => setTimeout(r, 260)); }
-      rec.port.postMessage('stop'); o.stop(); await new Promise((r) => setTimeout(r, 60));
+      await sleep(300);
+      for (let k = 0; k < 6; k++) { const at = c.currentTime + 0.05; marks.push(at - t0); inst.setOn(k % 2 === 0, at); await sleep(260); }
+      rec.port.postMessage('stop'); o.stop(); await sleep(60);
       inst.dispose(); g.disconnect(); rec.disconnect();
       const n = blocks.reduce((s, b) => s + b.length, 0), y = new Float32Array(n); let p = 0; for (const b of blocks) { y.set(b, p); p += b.length; }
       // the second difference: a click is a jump it can't hide; a crossfade between two tones stays within theirs
@@ -812,6 +833,7 @@ return { create({ sr, dsp, data }) { const cab = makeAmpCab(sr, dsp, data && dat
   // (Chromium 151, the one tools/pw.js finds, landed the curve: CHROMIUM=<a Chrome 155 or later> makes this one bite.)
   const late = await page.evaluate(async () => {
     const { R } = window.__gt, c = new AudioContext({ sampleRate: 48000 });
+    const sleep = async (ms) => { const to = c.currentTime + ms / 1000; while (c.currentTime < to) await new Promise((r) => setTimeout(r, 5)); };
     await c.resume();
     const REC = `class GtRec2 extends AudioWorkletProcessor { constructor() { super(); this.on = true; this.port.onmessage = () => { this.on = false; }; }
       process(i) { const a = i[0] && i[0][0], b = i[1] && i[1][0]; if (a && b && this.on) this.port.postMessage([a.slice(0), b.slice(0)]); return this.on; } } registerProcessor('gt-rec2', GtRec2);`;
@@ -819,13 +841,13 @@ return { create({ sr, dsp, data }) { const cab = makeAmpCab(sr, dsp, data && dat
     const res = [];
     for (const id of ['pedal.drive', 'amp.recto']) {
       const inst = await R.instantiate(c, id, { uid: 'late-' + id, on: true }); await inst.ready;
-      await new Promise((r) => setTimeout(r, 80));
+      await sleep(80);
       const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 196; g.gain.value = 0.25; o.connect(g);
       const rec = new AudioWorkletNode(c, 'gt-rec2', { numberOfInputs: 2 }), blocks = [];
       rec.port.onmessage = (e) => blocks.push(e.data);
       g.connect(rec, 0, 0); g.connect(inst.input); inst.output.connect(rec, 0, 1); rec.connect(c.destination); o.start();
-      await new Promise((r) => setTimeout(r, 400));
-      rec.port.postMessage('stop'); o.stop(); await new Promise((r) => setTimeout(r, 60));
+      await sleep(400);
+      rec.port.postMessage('stop'); o.stop(); await sleep(60);
       inst.dispose(); g.disconnect(); rec.disconnect();
       // how far what comes out is from the dry signal, over the last 200 ms: off, it's the dry exactly (-inf)
       const tail = blocks.slice(-Math.round((0.2 * c.sampleRate) / 128));
@@ -846,7 +868,7 @@ return { create({ sr, dsp, data }) { const cab = makeAmpCab(sr, dsp, data && dat
   const life = await page.evaluate(async () => {
     const { R } = window.__gt, c = new AudioContext({ sampleRate: 48000 });
     await c.resume();
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const sleep = async (ms) => { const to = c.currentTime + ms / 1000; while (c.currentTime < to) await new Promise((r) => setTimeout(r, 5)); };
     const real = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'currentTime').get;
     let reads = 0;
     Object.defineProperty(c, 'currentTime', { configurable: true, get() { const t = real.call(c); return reads++ % 2 ? t : Math.max(0, t - 0.0116); } });

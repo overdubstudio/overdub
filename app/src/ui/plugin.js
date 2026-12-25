@@ -1079,7 +1079,7 @@ const CSS = `
 .pw-plate { position: relative; flex: none; display: inline-flex; align-items: center; gap: 10px; max-width: min(46%, 380px); min-height: 46px; padding: 6px 16px 6px 12px; background: var(--pw-pc); color: var(--pw-pi); }
 .pw-plate-t { display: grid; min-width: 0; }
 .pw-name { font-family: var(--font-display); font-style: italic; font-weight: 800; font-stretch: 112%; font-variation-settings: 'wdth' 112; font-size: 21px; line-height: 1.05; letter-spacing: -.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pw-kind { font: 600 9.5px/1.3 var(--font-mono); letter-spacing: .06em; opacity: .78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pw-kind { font: 600 9.5px/1.3 var(--font-mono); letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pw-led { flex: none; width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--pw-led) 22%, #121110); box-shadow: inset 0 1px 1px rgba(0,0,0,.5); }
 .pw:not(.pw-off) .pw-led { background: var(--pw-led); box-shadow: 0 0 calc(2px + 9px * var(--pw-lv, 0)) color-mix(in srgb, var(--pw-led) 70%, transparent); }
 /* (who made it keeps its room: the scope beside it gives way first) */

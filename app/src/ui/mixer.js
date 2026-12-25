@@ -128,7 +128,7 @@ export default function (app) {
             onMenu: (a) => controlMenu(app, a, { track: id, param: 'pan' }, { name: 'Pan' }) });
           pan.style.setProperty('--mk-c', color);
         }
-        const btn = (k, label, tip) => h('button.mx-b.mx-' + k, { title: tip, 'aria-pressed': 'false', onclick: (e) => toggle(id, k, e) }, label);
+        const btn = (k, label, tip) => h('button.mx-b.mx-' + k, { title: tip, 'aria-label': `${tip.replace(/ \(.*/, '')}: ${t.name}`, 'aria-pressed': 'false', onclick: (e) => toggle(id, k, e) }, label);
         // the master's loudness: what the meter measures, in words (K-weighted over the last 400 ms, as a loudness meter's
         // momentary reading is; worked out here, so close to one, not certified)
         const btns = t ? h('div.mx-btns', btn('mute', 'M', 'Mute (M)'), btn('solo', 'S', 'Solo (S; Alt-click: solo only this)'), btn('arm', icon('record', { size: 11 }), 'Arm to record'))

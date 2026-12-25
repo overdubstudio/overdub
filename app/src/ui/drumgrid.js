@@ -1,7 +1,9 @@
 // The beat grid [ui-arrange]: the "Beat" tab. A step sequencer for a clip on a drum track. Rows are the kit's voices,
 // 16 steps per bar (in 4/4), bars paged to fit. Click toggles, drag paints or erases (a finger: tap toggles, a drag
 // scrolls, hold then drag paints), shift-click cycles accent → hit →
-// ghost. Every gesture is one transaction of notes.* ops by 'you'. Swing delays the off-beat 16ths (notes.set).
+// ghost. From the keyboard (Tab to the squares): arrows move from square to square, Enter adds or clears the hit,
+// Shift+Enter cycles its level, Delete clears it, Page Up and Page Down turn the page; each square is said as it's
+// reached. Every gesture is one transaction of notes.* ops by 'you'. Swing delays the off-beat 16ths (notes.set).
 //
 // Also routes drum clips here: selecting one shows this tab when the editor area is showing Notes (unless you picked
 // Notes for that clip), and double-clicking one in the arranger opens it here.
@@ -122,10 +124,11 @@ function mountGrid(el, app) {
   const overWrap = h('div.dg-overwrap', over.cv, hint);
   const labels = h('div.dg-labels');
   const cells = canvas('dg-cells');
-  const cellWrap = h('div.dg-cellwrap', cells.cv);
+  const cellWrap = h('div.dg-cellwrap', { tabindex: 0, role: 'application', 'aria-roledescription': 'beat grid', 'aria-label': 'Beat grid: a row for each drum, a square for each sixteenth. Arrow keys move, Enter adds or clears a hit, Shift+Enter makes it louder or softer, Page Up and Page Down turn the page.' }, cells.cv);
+  const said = h('p.sr-only', { 'aria-live': 'polite', 'aria-atomic': 'true' });
   const main = h('div.dg-main', labels, cellWrap);
   const empty = h('div.dg-empty');
-  const root = h('div.dg', bar, overWrap, main, empty);
+  const root = h('div.dg', bar, overWrap, main, empty, said);
   el.append(root);
 
   /* ======================================================= state */
@@ -139,6 +142,8 @@ function mountGrid(el, app) {
   let page = 0, perPage = 2, focusBar = 0;
   let paint = null;             // { mode: 'add'|'remove', v, cells: Map key -> {p,i} }
   let dirty = true, hover = null;
+  let at = { p: null, i: 0 };   // the keyboard's square: its row's note, its step in the clip
+  let keyed = false;            // the squares are being used from the keyboard: the square is drawn, and Delete is its
   let barClip = null;
   const flash = flasher(1300);
   const bpb = () => music.beatsPerBar(store.get().meter);
@@ -155,7 +160,7 @@ function mountGrid(el, app) {
     const was = cur?.c.id;
     cur = isDrumClip(app, f) ? { t: f.track, c: f.clip } : null;
     names = cur ? trackNotes(app, cur.t) : null;
-    if (cur?.c.id !== was) { page = 0; focusBar = 0; }
+    if (cur?.c.id !== was) { page = 0; focusBar = 0; at = { p: null, i: 0 }; }
     rebuild();
   }
   function rebuild() {
@@ -184,6 +189,7 @@ function mountGrid(el, app) {
     labels.replaceChildren(h('div.dg-lhead', h('span', 'Voices'), moreB), ...rows.map((p) => h('button.dg-row' + (counts.get(p) ? '.used' : ''), {
       title: `Hear the ${rowName(p)} (MIDI ${p})`,
       onpointerdown: (e) => { e.preventDefault(); audition(p, 0.9); },
+      onclick: (e) => { if (!e.detail) audition(p, 0.9); },   // (Enter, or a screen reader's press: no pointer went down)
       style: { '--tc': col },
       dataset: { p: String(p) },
     }, h('span.dg-rowdot'), h('span.dg-rowname', rowName(p)), counts.get(p) ? h('span.dg-rowcount', String(counts.get(p))) : null)));
@@ -380,13 +386,14 @@ function mountGrid(el, app) {
   }
   cellWrap.addEventListener('pointerdown', (e) => {
     if (!cur || e.button !== 0) return;
-    ui.state.focus = 'drumgrid';
+    ui.state.focus = 'drumgrid'; keyed = false;
     const r = cellWrap.getBoundingClientRect();
     const c = cellAt(e.clientX - r.left, e.clientY - r.top);
     if (!c) return;
     focusBar = clamp(c.bar, 0, bars() - 1);
     syncBar();
-    if (c.header) { dirty = true; return; }
+    if (c.header) { at.i = focusBar * spb(); dirty = true; return; }
+    at = { p: c.p, i: c.i };
     if (e.pointerType === 'touch') {
       cancelHold();
       touchG = { id: e.pointerId, x: e.clientX, y: e.clientY, st: main.scrollTop, c, pan: false, timer: 0 };
@@ -481,8 +488,74 @@ function mountGrid(el, app) {
     setPage(Math.floor(focusBar / perPage));
   });
 
+  /* ======================================================= keyboard: a square at a time */
+  const onCells = () => !!cur && document.activeElement === cellWrap && ui.visible('drumgrid');
+  const lastStep = () => Math.max(0, Math.ceil(cur.c.length / STEP - 1e-9) - 1);
+  const levelWord = (v) => (v >= 0.95 ? 'accent' : v >= 0.6 ? 'hit' : 'ghost');
+  const hitAt = () => index.get(at.p + ':' + at.i);
+  function say(text) { said.textContent = ''; setTimeout(() => { said.textContent = text; }, 30); }
+  function sayCell() {
+    const s = at.i % spb(), n = hitAt(), sub = s % 4;
+    say(`${rowName(at.p)}, bar ${songBar(Math.floor(at.i / spb()))}, beat ${Math.floor(s / 4) + 1}${sub ? `, sixteenth ${sub + 1}` : ''}: ${n ? levelWord(n.v) : 'empty'}.`);
+  }
+  // the square kept on a row that's there, inside the clip, on the page and in view
+  function keepCell() {
+    if (!rows.includes(at.p)) at.p = rows[0];
+    at.i = clamp(at.i, 0, lastStep());
+    focusBar = Math.floor(at.i / spb());
+    setPage(Math.floor(focusBar / perPage));
+    const g = geo(), y = g.head + rows.indexOf(at.p) * g.rh;
+    if (y < main.scrollTop + g.head) main.scrollTop = Math.max(0, y - g.head);
+    else if (y + g.rh > main.scrollTop + main.clientHeight) main.scrollTop = y + g.rh - main.clientHeight;
+  }
+  function moveCell(dr, di) {
+    keyed = true;
+    keepCell();
+    at = { p: rows[clamp(rows.indexOf(at.p) + dr, 0, rows.length - 1)], i: clamp(at.i + di, 0, lastStep()) };
+    keepCell(); sayCell();
+  }
+  function setCell(level) {
+    keyed = true;
+    keepCell();
+    const n = hitAt(), cells1 = new Map([[at.p + ':' + at.i, { p: at.p, i: at.i }]]);
+    if (level && n) {
+      const k = LEVELS.findIndex((v) => Math.abs(v - n.v) < 0.08), v = LEVELS[(k + 1) % LEVELS.length];
+      store.dispatch({ type: 'notes.set', track: cur.t.id, clip: cur.c.id, notes: [{ id: n.id, v }] }, { by: 'you', label: `${levelWord(v)} ${rowName(at.p)}` });
+      audition(at.p, v);
+    } else {
+      commit({ mode: n ? 'remove' : 'add', v: level ? 1 : 0.8, cells: cells1 });
+      if (!n) audition(at.p, level ? 1 : 0.8);
+    }
+    sayCell();
+  }
+  // Delete on a square clears its hit; after a click on a bar's number or a square it clears the bar, as it always has
+  function deleteCell() {
+    if (!keyed) { clearBar(); return; }
+    if (hitAt()) setCell(false); else sayCell();
+  }
+  // (a click's focus moves nothing: the click said which bar; from the keyboard it's the bar last picked)
+  cellWrap.addEventListener('focus', () => {
+    keyed = !!cur && cellWrap.matches(':focus-visible');
+    if (!keyed) return;
+    ui.state.focus = 'drumgrid';
+    if (Math.floor(at.i / spb()) !== focusBar) at.i = focusBar * spb();
+    keepCell(); sayCell();
+  });
+  cellWrap.addEventListener('blur', () => { keyed = false; dirty = true; });
+
   const mine = () => ui.state.focus === 'drumgrid' && !!cur && ui.visible('drumgrid');
   const offs = [
+    ui.keys.add({ key: 'ArrowRight', when: onCells, run: () => moveCell(0, 1), label: 'The next square (the squares focused)', group: 'Beat' }),
+    ui.keys.add({ key: 'ArrowLeft', when: onCells, run: () => moveCell(0, -1), label: 'The square before', group: 'Beat' }),
+    ui.keys.add({ key: 'ArrowDown', when: onCells, run: () => moveCell(1, 0), label: 'The drum below', group: 'Beat' }),
+    ui.keys.add({ key: 'ArrowUp', when: onCells, run: () => moveCell(-1, 0), label: 'The drum above', group: 'Beat' }),
+    ui.keys.add({ key: 'PageDown', when: onCells, run: () => moveCell(0, perPage * spb()), label: 'The page after', group: 'Beat', hidden: true }),
+    ui.keys.add({ key: 'PageUp', when: onCells, run: () => moveCell(0, -perPage * spb()), label: 'The page before', group: 'Beat', hidden: true }),
+    ui.keys.add({ key: 'Enter', when: onCells, run: () => setCell(false), label: 'Add or clear the hit', group: 'Beat', first: true }),
+    ui.keys.add({ key: 'Enter', mod: 'shift', when: onCells, run: () => setCell(true), label: 'Accent, hit or ghost', group: 'Beat', first: true }),
+    ui.keys.add({ key: 'Escape', when: onCells, run: () => document.querySelector('.ar-scroll')?.focus(), label: 'Back to the arrangement', group: 'Beat', hidden: true }),
+    ui.keys.add({ key: 'Delete', when: onCells, run: deleteCell, label: 'Clear the hit', group: 'Beat' }),
+    ui.keys.add({ key: 'Backspace', when: onCells, run: deleteCell, label: 'Clear the hit', group: 'Beat', hidden: true }),
     ui.keys.add({ key: 'ArrowRight', when: mine, run: () => setPage(page + 1), label: 'Later bars', group: 'Beat' }),
     ui.keys.add({ key: 'ArrowLeft', when: mine, run: () => setPage(page - 1), label: 'Earlier bars', group: 'Beat' }),
     ui.keys.add({ key: 'KeyC', mod: 'mod', when: mine, run: copyBar, label: 'Copy the focused bar', group: 'Beat' }),
@@ -558,6 +631,11 @@ function mountGrid(el, app) {
           }
         });
       }
+    }
+    // the keyboard's square, while the squares have focus
+    if (keyed && document.activeElement === cellWrap && rows.includes(at.p)) {
+      const k = Math.floor(at.i / G.steps) - page * perPage;
+      if (k >= 0 && k < G.nb) { g.strokeStyle = pal.accent2; g.lineWidth = 2; g.strokeRect(k * (G.barW + G.gap) + (at.i % G.steps) * G.cw + 1, G.head + rows.indexOf(at.p) * G.rh + 1, G.cw - 2, G.rh - 2); }
     }
     // the agent pointing at this clip (or bars of it): crop marks round the grid and one line, "Claude: <note>", over
     // its top right corner, as the arranger draws it
@@ -695,6 +773,8 @@ const CSS = `
 .dg-rowname { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dg-rowcount { font: 600 10px var(--font-mono); color: var(--text-3); }
 .dg-cellwrap { position: relative; min-width: 0; min-height: 0; touch-action: none; }
+.dg-cellwrap:focus { outline: none; }
+.dg-cellwrap:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
 .dg-cells { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* a touch screen: squares a finger can hit (ROW_TOUCH px), and the rows scroll under a drag */
 .dg-touch .dg-main, .dg-scroll .dg-main { overflow: hidden auto; overscroll-behavior: contain; }

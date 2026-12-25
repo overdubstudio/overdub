@@ -56,7 +56,7 @@ export default async function (app) {
       let genre = ui.state.browserGenre || '';
       const gbtns = GENRE_FILTERS.map(([tag, label]) => h('button.br-g', { type: 'button', 'aria-pressed': String(tag === genre), dataset: { genre: tag }, onclick: () => { genre = tag; ui.state.browserGenre = tag; for (const b of gbtns) b.setAttribute('aria-pressed', String(b.dataset.genre === genre)); render(); } }, label));
       const gfilter = h('div.br-genres', { role: 'group', 'aria-label': 'Genre' }, ...gbtns);
-      const list = h('div.br-list', { role: 'listbox', 'aria-label': 'Devices' });
+      const list = h('div.br-list', { role: 'region', 'aria-label': 'Devices' });
       el.append(h('div.br', h('label.br-search', icon('search', { size: 15 }), q, h('kbd', '/')), gfilter, target, list));
       let rows = [];   // the visible, pickable rows in order: { el, kind: 'device' | 'rig', item }
       let at = -1;
@@ -228,7 +228,19 @@ export default async function (app) {
         const closed = open ? false : !!prefs.closed[key];
         const head = h('button.br-sec', { 'aria-expanded': String(!closed), onclick: () => { prefs.closed[key] = !prefs.closed[key]; savePrefs(); render(); } },
           icon('chevron', { size: 13 }), h('span', title), badge || null, h('em', String(count)));
-        return h('div.br-group' + (closed ? '.closed' : ''), head, closed ? null : h('div.br-rows', kids));
+        return h('div.br-group' + (closed ? '.closed' : ''), head, closed ? null : h('div.br-rows', runs(kids, title)));
+      }
+      // Each run of rows is a listbox of its own: the headings between them are buttons, which a listbox can't hold.
+      function runs(kids, label) {
+        const out = [];
+        let box = null;
+        for (const el of [kids].flat(Infinity)) {
+          if (!el) continue;
+          if (el.getAttribute?.('role') !== 'option') { box = null; out.push(el); continue; }
+          if (!box) { box = h('div.br-run', { role: 'listbox', 'aria-label': label }); out.push(box); }
+          box.append(el);
+        }
+        return out;
       }
 
       function render() {
@@ -279,7 +291,7 @@ export default async function (app) {
             const closed = !searching && !!prefs.closed[key];
             kids.push(h('div.br-sub' + (closed ? '.closed' : ''),
               h('button.br-subh', { 'aria-expanded': String(!closed), onclick: () => { prefs.closed[key] = !prefs.closed[key]; savePrefs(); render(); } }, icon('chevron', { size: 11 }), catName(c), h('em', String(list2.length))),
-              closed ? null : list2.map((d) => row(d, { tag: kind === 'effect' ? (d.kindLabel || '') : '' }))));
+              closed ? null : runs(list2.map((d) => row(d, { tag: kind === 'effect' ? (d.kindLabel || '') : '' })), catName(c))));
           }
           if (!ds.length) kids.push(h('div.br-none', kind === 'instrument' ? 'The instruments are still loading…' : 'No effects loaded yet.'));
           out.push(section(pre, title, ds.length, kids, { open: searching }));
@@ -299,13 +311,13 @@ export default async function (app) {
             const closed = !searching && prefs.closed[key] !== false;
             kids.push(h('div.br-sub' + (closed ? '.closed' : ''),
               h('button.br-subh', { 'aria-expanded': String(!closed), title: b.blurb, onclick: () => { prefs.closed[key] = !closed; savePrefs(); render(); } }, icon('chevron', { size: 11 }), h('i.br-bank', { style: { background: b.color } }), b.name, h('em', String(rs.length))),
-              closed ? null : rs.map(rigRow)));
+              closed ? null : runs(rs.map(rigRow), b.name || b.label || 'Guitar rigs')));
           }
           if (n || !searching) out.push(section('rigs', 'Guitar rigs', n, kids, { open: searching, badge: h('span.br-new', 'whole boards') }));
         }
         if (searching && !rows.length) out.push(h('div.br-none.br-miss', h('b', `No “${q.value}” here yet.`), h('span', 'Your agent can build it: describe how it should sound.'),
           h('button.btn.br-ask', { onclick: () => ui.emit('agent:compose', { text: `Build me ${/synth|keys|bass|drum|pad|lead|pluck/i.test(q.value) ? 'an instrument' : 'an effect'}: ${q.value}`, attach: { track: currentTrack(app) } }) }, icon('agent', { size: 13 }), `Ask for “${q.value}”`)));
-        list.replaceChildren(...out);
+        list.replaceChildren(...runs(out, 'Devices'));
         at = searching && rows.length ? 0 : Math.min(at, rows.length - 1);
         highlight(false);
         renderTarget();
@@ -552,6 +564,7 @@ const BROWSER_CSS = `
 .br-trial-acts { display: inline-flex; align-items: center; gap: 12px; }
 .br-open { margin-left: 4px; }
 @media (max-width: 900px) { .br-target-more { font-size: 12px; } .br-target { min-height: 84px; } }
+.br-run { display: contents; }
 .br-list { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 24px; }
 .br-group { margin-top: 2px; }
 /* section heads are plain words, sentence case, with the count in mono at the right */

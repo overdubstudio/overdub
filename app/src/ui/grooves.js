@@ -88,7 +88,7 @@ function mountGrooves(el, app) {
   // the tap pad
   const strip = canvas('gv-strip');
   const tapSay = h('p.gv-tapsay.t3');
-  const pads = h('div.gv-pads', PAD.map((pd) => h('button.gv-pad', { type: 'button', dataset: { voice: pd.voice }, 'aria-label': `${pd.label} pad (${pd.hint})`, onpointerdown: (e) => { e.preventDefault(); tap(pd.voice, e.timeStamp); } }, h('span.gv-padname', pd.label), h('kbd', pd.hint))));
+  const pads = h('div.gv-pads', PAD.map((pd) => h('button.gv-pad', { type: 'button', dataset: { voice: pd.voice }, 'aria-label': `${pd.label} pad (${pd.hint})`, onpointerdown: (e) => { e.preventDefault(); tap(pd.voice, e.timeStamp); }, onclick: (e) => { if (!e.detail) tap(pd.voice, e.timeStamp); } }, h('span.gv-padname', pd.label), h('kbd', pd.hint))));
   const findB = h('button.btn.gv-find', { type: 'button', onclick: () => find() }, 'Find');
   const clearB = h('button.btn.btn-txt.gv-clear', { type: 'button', onclick: () => clearTaps() }, 'Clear');
   const buildB = h('button.btn.gv-build', { type: 'button', onclick: () => showPlan() }, 'Build drums for the song');

@@ -1517,7 +1517,7 @@ function mountArranger(el, app) {
       plays.push(next.name || st.track.name);
     }
     const r = store.dispatch(ops, { by: 'you', label: list.length > 1 ? `delete ${list.length} clips` : `delete clip ${list[0].c.name || ''}`.trim() });
-    if (r.ok) { selClips.clear(); ui.select({ clip: null, notes: [] }); if (plays.length) say(`${plays.join(', ')} ${plays.length > 1 ? 'play' : 'plays'} in ${plays.length > 1 ? 'their' : 'its'} place.`); }
+    if (r.ok) { selClips.clear(); ui.select({ clip: null, notes: [] }); say(`${list.length > 1 ? `${list.length} clips` : `Clip ${list[0].c.name || list[0].t.name}`} deleted.${plays.length ? ` ${plays.join(', ')} ${plays.length > 1 ? 'play' : 'plays'} in ${plays.length > 1 ? 'their' : 'its'} place.` : ''}`); }
     else ui.toast(r.error, { kind: 'bad' });
     return true;
   }
@@ -1544,6 +1544,8 @@ function mountArranger(el, app) {
     const first = list[0];
     ui.select({ track: first.t.id, clip: r.created.d0, notes: [] });
     reveal(to + span * 0.5);
+    const made = store.findClip(r.created.d0);
+    if (made) say(`${list.length > 1 ? `${list.length} clips duplicated, the first: ` : 'Duplicated: '}${describe(made.track, made.clip)}`);
   }
   // The clips a menu acts on: the selection when the clip is in it, else that clip alone.
   function targetsFor(t, c) {
@@ -2531,7 +2533,7 @@ function mountArranger(el, app) {
     ui.keys.add({ key: 'ArrowLeft', when: lanesFocused, run: () => stepClip(-1), label: 'The previous clip on the track', group: 'Arrange' }),
     ui.keys.add({ key: 'ArrowDown', when: lanesFocused, run: () => stepTrack(1), label: 'The track below', group: 'Arrange' }),
     ui.keys.add({ key: 'ArrowUp', when: lanesFocused, run: () => stepTrack(-1), label: 'The track above', group: 'Arrange' }),
-    ui.keys.add({ key: 'Enter', when: () => lanesFocused() && !!cursor()?.c, run: () => { const c = cursor(); editClip(c.t.id, c.c.id); }, label: 'Open the clip in its editor', group: 'Arrange' }),
+    ui.keys.add({ key: 'Enter', when: () => lanesFocused() && !!cursor()?.c, run: () => { const c = cursor(); if (c.c.kind !== 'notes') { say('A recording is edited here, in the arrangement.'); return; } editClip(c.t.id, c.c.id); requestAnimationFrame(() => [...document.querySelectorAll('.pr-scroll, .dg-cellwrap')].find((x) => x.getClientRects().length)?.focus()); }, label: 'Open the clip in its editor (Esc comes back)', group: 'Arrange' }),
     ui.keys.add({ key: 'F2', when: () => lanesFocused() && !!cursor(), run: () => { const c = cursor(); if (c.c) renameClip(c.t, c.c); else { const n = headsInner.querySelector(`[data-track="${c.t.id}"] .ar-hname`); if (n) renameTrack(c.t, n); } }, label: 'Rename the clip (or track)', group: 'Arrange' }),
     ui.keys.add({ key: 'F10', mod: 'shift', when: () => lanesFocused() && laneSel(), run: laneKeyMenu, label: 'The lane point’s menu: its curve, shapes', group: 'Arrange' }),
     ui.keys.add({ key: 'ContextMenu', when: () => lanesFocused() && laneSel(), run: laneKeyMenu, label: 'The lane point’s menu', group: 'Arrange', hidden: true }),
@@ -3757,6 +3759,7 @@ const CSS = `
 .ar-hinput { width: 100%; min-width: 0; height: 22px; padding: 0 6px; border: 1px solid var(--accent-2); border-radius: var(--r-press); background: var(--bg); color: var(--text); font: 600 13px var(--font-ui); outline: none; }
 .ar-hsub { display: flex; align-items: center; gap: 0; min-width: 0; font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
 /* the swatch: the track's colour as an 8 px square (a DAW's own idiom, kept, but not a bar); its button is bigger */
+.ar-swatch::after { content: ''; position: absolute; inset: -5px; }   /* (24 px to click) */
 .ar-swatch { position: relative; flex: none; width: 14px; height: 14px; margin: 0 2px 0 -3px; padding: 0; border: 0; border-radius: var(--r-press); background: none; cursor: pointer; }
 .ar-swatch::before, .ar-hsw { content: ''; display: block; width: 8px; height: 8px; margin: 3px; background: var(--tc); }
 .ar-swatch:hover::before { outline: 1px solid var(--text-3); outline-offset: 1px; }
@@ -3820,7 +3823,8 @@ const CSS = `
 .ar-tkby { flex: none; }
 .ar-tkwhere { min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: auto; color: var(--text-3); font: 400 10.5px var(--font-mono); }
 .ar-hbtns { flex: none; display: flex; align-items: center; gap: 2px; padding: 0 10px 0 2px; }
-.ar-hb { display: inline-grid; place-items: center; width: 19px; height: 19px; border: var(--rule-2); border-radius: var(--r-press); background: transparent; color: var(--text-3); font: 600 10px/1 var(--font-mono); cursor: pointer; padding: 0; }
+.ar-hb::after { content: ''; position: absolute; inset: -4px -1px; }   /* (a little more to click than is drawn) */
+.ar-hb { position: relative; display: inline-grid; place-items: center; width: 19px; height: 19px; border: var(--rule-2); border-radius: var(--r-press); background: transparent; color: var(--text-3); font: 600 10px/1 var(--font-mono); cursor: pointer; padding: 0; }
 .ar-hb:hover { color: var(--text); border-color: var(--text-3); }
 .ar-hb-arm { color: var(--rec); }
 /* a key that is on is lit: mute in grease pencil, solo in cream, arm in record red */
@@ -3960,7 +3964,7 @@ const CSS = `
   .ew-shell .ar-head:not(.pending) .ar-hsounds { display: none; }
   .ar-head.pending .ar-hsub { display: none; }
   .ar-hsw { display: block; }
-  .ar-hbtns { padding: 0 3px; gap: 2px; } .ar-hb { width: 19px; }
+  .ar-hbtns { padding: 0 3px; gap: 2px; }
   .ar-corner-row { padding: 0 4px 0 10px; }
   .ar-welcome-x { min-width: 44px; min-height: 40px; top: 4px; right: 6px; }
   .ar-welcome-h { margin-right: 52px; }

@@ -171,7 +171,9 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
   const ev = emitter();
   const P = () => store.get();
   let ctx = null, starting = null, disposed = false;
-  const offs = [];                   // listeners to let go on dispose
+  let restarting = null;
+  const retired = [];                // contexts whose audio thread hung (restart): kept, never closed
+  const offs = [], ctxOffs = [];     // listeners to let go on dispose; and with the context (restart)
   let master = null;
   const strips = new Map();          // track id -> Strip
   let stopTick = null, meterIv = null;
@@ -410,9 +412,23 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
   // resume() stays pending until the page has had a user gesture; never let that hang the engine
   const wakeCtx = (c) => Promise.race([c.resume().catch(() => {}), sleep(250)]);
 
+  // A touch isn't a gesture that lets audio start until the finger lifts, so a context made or resumed as it lands
+  // stays suspended; and a phone pauses it for a call. Every gesture's end asks again while it isn't running.
+  let gestures = false;
+  function wakeOnGesture() {
+    if (gestures || typeof window === 'undefined' || !window.addEventListener) return;
+    gestures = true;
+    const wake = () => { if (ctx && !disposed && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); };
+    for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
+      window.addEventListener(type, wake, { capture: true, passive: true });
+      offs.push(() => window.removeEventListener(type, wake, { capture: true }));
+    }
+  }
+
   async function start() {
     if (disposed) throw new Error('engine: disposed');
     if (starting) { await starting; if (ctx.state !== 'running') await wakeCtx(ctx); return api; }
+    wakeOnGesture();
     starting = (async () => {
       const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
       const c = new AC({ latencyHint: 'interactive' });
@@ -423,16 +439,55 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
       clickBus = c.createGain(); clickBus.gain.value = dbToGain(click.level); clickBus.connect(master.monIn);
       lastTempo = bpmNow();
       reconcile();
-      offs.push(store.on('change', (evt) => { lastEnd = null; if (touchesNotes(evt)) needRevise = true; queueReconcile(); }));
-      offs.push(onDevices(() => queueReconcile())); // a device defined (or re-defined) late: swap the stand-ins for it
+      ctxOffs.push(store.on('change', (evt) => { lastEnd = null; if (touchesNotes(evt)) needRevise = true; queueReconcile(); }));
+      ctxOffs.push(onDevices(() => queueReconcile())); // a device defined (or re-defined) late: swap the stand-ins for it
       stopTick = ticker(tick, TICK_MS);
       meterIv = setInterval(readMeters, METER_MS);
       await wakeCtx(c); // (suspended until a gesture: play() and live notes try again)
-      c.addEventListener('statechange', () => { clockPairs = []; transportEvt('context'); });
+      c.addEventListener('statechange', () => { if (c !== ctx) return; clockPairs = []; transportEvt('context'); });
       await settled();
       return api;
     })();
     return starting;
+  }
+
+  // Start again on a new audio context (engine/watch.js decides when). The old one's audio thread may be stuck for good
+  // in a device's code: closing or suspending it would wait for that thread and take the page with it, so it is let go
+  // of, unwired from the speakers, and kept (collected, it would be closed). The transport stops where it was heard
+  // ('stop', so a take in progress goes in), the graph is built again from the song, and 'restart' is emitted once it's
+  // up. before(): run with no graph standing (the device to blame is held there).
+  function restart({ before = null } = {}) {
+    if (restarting) return restarting;
+    if (!ctx || disposed) return Promise.resolve(api);
+    restarting = (async () => {
+      hush++; playReq++;
+      if (T.playing) T.cursor = restAt();
+      T.playing = false;
+      calmCancel();
+      halt(null);
+      transportEvt('stop');
+      T.count = null;
+      endTake();
+      const old = { ctx, master, clickBus, kill, strips: [...strips.values()] };
+      retired.push(old);
+      for (const off of ctxOffs.splice(0)) { try { off(); } catch { /* ok */ } }
+      stopTick?.(); stopTick = null;
+      clearInterval(meterIv);
+      try { kill.disconnect(); } catch { /* ok */ }
+      for (const s of old.strips) { try { s.dispose(); } catch { /* gone */ } }
+      try { old.master.dispose(); } catch { /* gone */ }
+      strips.clear(); keyLinks.clear(); liveHeld.clear(); liveWait.clear(); liveLate.clear(); liveTok.clear();
+      T.scheduled.clear(); T.anchors = []; T.segs = [];
+      pendingOffs = []; clockPairs = [];
+      ctx = null; master = null; clickBus = null; kill = null; starting = null; renewing = null; calm = null; reconcileQueued = false;
+      Object.assign(pdc, { tracks: {}, comp: {}, max: 0, master: 0, total: 0 });
+      try { before?.(); } catch (e) { console.error('engine: restart', e); }
+      await start();
+      ev.emit('restart', { ctx });
+      transportEvt('context');
+      return api;
+    })().finally(() => { restarting = null; });
+    return restarting;
   }
 
   function settled() {
@@ -1268,17 +1323,43 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
 
   // ------------------------------------------------------------------------------------------- live play
   function liveInst(trackId) { const s = strips.get(trackId); return s ? s.instance('instrument') : null; }
-  // a key pressed before the engine was up plays once it is, unless it was let go meanwhile (its off came first); so
-  // does one pressed while the track's samples are loading
+  // a key pressed before the engine was up (or its track's instrument built) plays once it is; so does one pressed while the track's samples are loading,
+  // unless it was let go meanwhile (its off came first). A tap that starts the audio (a phone's first, over before the
+  // browser lets the context run) still sounds, for as long as it was held, if that's within TAP_LATE of it
+  const TAP_LATE = 0.6;
   const liveWait = new Map();        // `${track}:${pitch}` -> token
-  function liveNoteOn(trackId, pitch, vel = 0.8) {
-    if (!ctx) {
-      const h0 = hush, k = trackId + ':' + pitch, tok = {};
+  const liveLate = new Map();        // the same key -> how late its note started (ms)
+  const liveTok = new Map();         // the same key -> its latest note-on: a late off ends only the note it was for
+  // true once the context runs (a gesture resumes it), false after 5 s
+  const running = () => new Promise((res) => {
+    const c = ctx;
+    if (!c || c.state === 'running') { res(!!c); return; }
+    const done = (/** @type {boolean} */ ok) => { clearTimeout(tm); c.removeEventListener('statechange', on); res(ok); };
+    const on = () => { if (c.state === 'running') done(true); };
+    const tm = setTimeout(() => done(false), 5000);
+    c.addEventListener('statechange', on);
+    c.resume().catch(() => {});
+  });
+  function liveNoteOn(trackId, pitch, vel = 0.8, waited = false) {
+    liveTok.set(trackId + ':' + pitch, {});
+    liveLate.delete(trackId + ':' + pitch);
+    if (!waited && (!ctx || ctx.state !== 'running' || (strips.has(trackId) && !liveInst(trackId)))) {
+      const h0 = hush, k = trackId + ':' + pitch, tok = { at: performance.now(), held: null, tap: true };
       liveWait.set(k, tok);
-      start().then(() => { if (liveWait.get(k) !== tok) return; liveWait.delete(k); if (h0 === hush) liveNoteOn(trackId, pitch, vel); });
+      start().then(running).then(async (ok) => {
+        await settled();
+        if (liveWait.get(k) !== tok) return;
+        liveWait.delete(k);
+        if (!ok || h0 !== hush || (tok.held != null && performance.now() - tok.at > TAP_LATE * 1000)) return;
+        // (as late as it started, its off is too: it lasts as long as it was held)
+        const late = performance.now() - tok.at;
+        liveNoteOn(trackId, pitch, vel, true);
+        const mine = liveTok.get(k);
+        if (tok.held != null) setTimeout(() => { if (liveTok.get(k) === mine) liveNoteOff(trackId, pitch); }, Math.max(60, tok.held));
+        else liveLate.set(k, late);
+      }).catch(() => {});
       return;
     }
-    if (ctx.state !== 'running') ctx.resume().catch(() => {});
     liveTouch(trackId);
     const inst = liveInst(trackId);
     if (!inst) return;
@@ -1305,7 +1386,11 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
   }
   function liveNoteOff(trackId, pitch) {
     const k = trackId + ':' + pitch;
+    const w = liveWait.get(k);
+    if (w && w.tap) { if (w.held == null) w.held = performance.now() - w.at; return; }
     liveWait.delete(k);
+    const late = liveLate.get(k), was = liveTok.get(k);
+    if (late != null) { liveLate.delete(k); setTimeout(() => { if (liveTok.get(k) === was) liveNoteOff(trackId, pitch); }, late); return; }
     if (!ctx) return;
     const inst = liveHeld.get(k) || liveInst(trackId);
     liveHeld.delete(k);
@@ -1397,6 +1482,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     get ctx() { return ctx; },
     start,
     play, stop: (o) => stop(o && o.live === false ? { live: false } : null), seek, toggle, silence, voices,
+    get restarting() { return !!restarting; },
     get silencing() { return !!renewing; },
     get playing() { return T.playing; },
     get starting() { return !T.playing && waitReq === playReq; },
@@ -1476,12 +1562,14 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     // { base, output } (the context's), and the plugins': tracks (each track's devices), comp (samples each track is
     // held back), max (the latest track), master (its inserts), total (max + master: how late the mix is). Seconds.
     get latency() { return ctx ? latencyReport() : null; },
+    // a new audio context under the same song (see restart above)
+    restart,
     async dispose() {
       disposed = true;
       calm = null;
       if (ctx && T.playing) stop();
       if (stopTick) stopTick();
-      for (const off of offs) { try { if (typeof off === 'function') off(); } catch { /* ok */ } }
+      for (const off of [...offs, ...ctxOffs]) { try { if (typeof off === 'function') off(); } catch { /* ok */ } }
       clearInterval(meterIv);
       for (const s of strips.values()) s.dispose();
       strips.clear();

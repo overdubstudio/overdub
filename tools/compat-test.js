@@ -6,7 +6,8 @@
 // the gallery and the community shelf's gallery (a clip from a blob: URL) run under their content security policies with no violation; every AudioWorklet module is a file on the
 // studio's origin; and markup can't run script there: an injected inline script and an <iframe srcdoc> with a data:
 // script don't run, and a worklet module from a data: or blob: URL is refused. And the simple view (?view=simple, clean
-// storage) boots in each with no errors, on a blank song, and its Find opens and closes.
+// storage) boots in each with no errors, on a blank song, and its Find opens and closes. Last, in WebKit and Firefox,
+// the press that wakes the audio is heard, and a device that hangs the audio is kept off without a reload.
 //
 //   node tools/compat-test.js                        all four: chromium, webkit, firefox, chromium-phone
 //   node tools/compat-test.js webkit firefox         some of them (also BROWSERS=webkit,firefox)
@@ -769,6 +770,59 @@ async function simple(b, base, tag) {
   T.ok(!heads.length && !/@import url\(['"]?https?:/.test(tokens), `no page's head links, preconnects or imports another host, and tokens.css imports only the site's fonts.css${heads.length ? ' (' + heads.join(', ') + ')' : ''}`);
 }
 
+// ------------------------------------------------------------------------------------------------ sound you can trust
+// The first press sounds though it's what wakes the audio, and a device that never returns doesn't cost a reload
+// (Chromium's are tools/record-test.js's). Where every context shares one audio thread no new one can run: there the
+// studio says to reload, and the page still answers. The last page of its browser: the stuck thread lives as long.
+async function comesBack(b, base, tag) {
+  const { page, errors } = await openPage(b, base, '/app/?new&studio');
+  await page.waitForSelector('html[data-ready="1"]', { timeout: 45000 });
+  await page.evaluate(() => {
+    const app = window.overdub;
+    window.__pad = app.store.dispatch({ type: 'track.add', ref: 'd', track: { name: 'Drums', kind: 'instrument', instrument: { device: 'core.drums' } } }, { by: 'you' }).created.d;
+    const el = document.createElement('button');
+    el.id = 'first-press';
+    el.style.cssText = 'position:fixed;left:50px;top:300px;width:200px;height:200px;z-index:99999';
+    el.addEventListener('pointerdown', () => { window.__cold = !(app.engine.ctx?.currentTime > 0.2); app.engine.liveNoteOn(window.__pad, 36, 0.9); });
+    el.addEventListener('pointerup', () => app.engine.liveNoteOff(window.__pad, 36));
+    document.body.append(el);
+  });
+  await page.click('#first-press');
+  const first = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    let peak = -120;
+    for (const t0 = performance.now(); performance.now() - t0 < 2500 && peak < -40;) { await wait(20); peak = Math.max(peak, window.overdub.engine.meters.tracks[window.__pad]?.peak ?? -120); }
+    return { cold: window.__cold, peak };
+  });
+  T.ok(first.cold && first.peak > -40, `${tag}: the press that wakes the audio is heard (${first.peak.toFixed(1)} dB)`);
+  const hung = await page.evaluate(async () => {
+    const app = window.overdub, S = app.store, en = app.engine, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const kernel = '({ create() { return { process(L, R, n, p) { while (p.go > 0.5) {} } }; } })';
+    const add = S.dispatch([
+      { type: 'device.define', device: { id: 'tester.tar-pit', name: 'Tar Pit', kind: 'effect', params: [{ key: 'go', name: 'Go', min: 0, max: 1, def: 0 }], kernel } },
+      { type: 'insert.add', ref: 'i', track: window.__pad, insert: { device: 'tester.tar-pit' } },
+    ], { by: 'you' });
+    await en.settled();
+    const c0 = en.ctx;
+    en.liveNoteOn(window.__pad, 36, 0.9);
+    await wait(200);
+    S.dispatch({ type: 'insert.set', track: window.__pad, insert: add.created.i, patch: { params: { go: 1 } } }, { by: 'you' });
+    const t0 = performance.now();
+    let line = '';
+    while (!app.audioWatch.last && performance.now() - t0 < 15000) await wait(50);
+    const ms = performance.now() - t0;
+    await wait(200);
+    for (const x of document.querySelectorAll('.ew-toast')) if (/Tar Pit|Reload the page/.test(x.textContent)) line = x.textContent;
+    return { ms, last: app.audioWatch.last, fresh: en.ctx !== c0, line };
+  });
+  if (hung.last?.ok) {
+    await page.click('#first-press');
+    const beat = await page.evaluate(async () => { const en = window.overdub.engine; await en.play(0); await new Promise((r) => setTimeout(r, 1200)); return en.beat; });
+    T.ok(hung.last.hung && hung.fresh && hung.last.held.join() === 'Tar Pit' && beat > 0.3, `${tag}: a device that never returns is kept off and the song plays again with no reload (${(hung.ms / 1000).toFixed(1)} s, beat ${beat.toFixed(2)}: "${hung.line}")`);
+  } else T.ok(hung.last?.hung && /Reload the page/.test(hung.line), `${tag}: a device that never returns: no new audio will run here, and the studio says to reload (${JSON.stringify(hung)})`);
+  T.ok(!real(errors).length, `${tag}: no errors on the way${list(real(errors))}`);
+}
+
 // ------------------------------------------------------------------------------------------------ run
 await ready;
 const srv = await startServer({ port: 0, quiet: true });
@@ -786,8 +840,9 @@ async function one(kind) {
     else { await studio(b, srv.url, kind); await landing(b, srv.url, kind); await pages(b, srv.url, kind); await shelf(b, srv.url, kind); }
   } catch (e) { T.ok(false, `${kind}: the run finished (${String(e && e.stack || e).split('\n').slice(0, 3).join(' ')})`); }
   try { await simple(b, srv.url, kind); } catch (e) { T.ok(false, `${kind}: the simple view's run finished (${String(e && e.stack || e).split('\n').slice(0, 3).join(' ')})`); }
+  if (kind === 'webkit' || kind === 'firefox') try { await comesBack(b, srv.url, kind); } catch (e) { T.ok(false, `${kind}: the audio's comeback finished (${String(e && e.stack || e).split('\n').slice(0, 3).join(' ')})`); }
   T.note(`${kind}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  await b.browser.close().catch(() => {});
+  await Promise.race([b.browser.close().catch(() => {}), sleep(10000)]);   // (a stuck audio thread may hold it)
 }
 try {
   const runs = want.map((kind) => { const h = []; return { kind, h, done: held.run(h, () => one(kind)) }; });

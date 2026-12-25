@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 166 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 168 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -837,20 +837,20 @@ offline render clamps its buffer to ±1.0, as Node's renderer and every export d
 same either way.</p>
 <p>Timing rules (<code>engine/engine.js</code> header; checked in <code>tools/engine-test.js</code>):</p>
 <ul>
-<li><strong>Plugin delay compensation.</strong> Every track's notes and clips are scheduled <code>comp</code> samples late (the latest track's
+<li><p><strong>Plugin delay compensation.</strong> Every track's notes and clips are scheduled <code>comp</code> samples late (the latest track's
 latency less its own), so all tracks line up at the master to the sample, live, in <code>engine.render</code>
 (<code>buffer.latency</code>, same shape as <code>engine.latency</code>) and in the Node render (<code>r.latency</code>). The master's inserts delay
 everything alike: a render's mix comes out <code>total</code> after beat <code>from</code>; <code>engine.beat</code> allows for it, so recordings land
-where they were played. Live input and live notes are not held back.</li>
-<li><strong>Edits inside the lookahead.</strong> A note already handed to an instrument that is deleted or moved before it starts
+where they were played. Live input and live notes are not held back.</p></li>
+<li><p><strong>Edits inside the lookahead.</strong> A note already handed to an instrument that is deleted or moved before it starts
 is taken back (<code>Instance.cancel</code>) and never sounds; a sounding one that is deleted is released; one whose end moved
 is released at the new end. Audio clips deleted or re-trimmed while playing fade out (and pick up mid-way where they
-now are).</li>
-<li><strong>Chase, one rule.</strong> Wherever the transport starts (play, seek, a loop wrap) and wherever a render starts, notes that
-began before that point and are still held there sound from it, as audio clips always did.</li>
-<li><strong>The metronome</strong> reaches the speakers through the master's monitor soft clip (summed after the master fader), held
-back by <code>latency.total</code>; it is never in <code>masterTap</code> or a render.</li>
-<li><strong>The killswitch.</strong> <code>engine.silence()</code> is the one function every panic path calls (the transport's button, Shift+Esc,
+now are).</p></li>
+<li><p><strong>Chase, one rule.</strong> Wherever the transport starts (play, seek, a loop wrap) and wherever a render starts, notes that
+began before that point and are still held there sound from it, as audio clips always did.</p></li>
+<li><p><strong>The metronome</strong> reaches the speakers through the master's monitor soft clip (summed after the master fader), held
+back by <code>latency.total</code>; it is never in <code>masterTap</code> or a render.</p></li>
+<li><p><strong>The killswitch.</strong> <code>engine.silence()</code> is the one function every panic path calls (the transport's button, Shift+Esc,
 an agent). It stops the transport, ramps the speakers' feed (the last gain before the destination) to zero in 6 ms,
 releases every note and emits <code>'silence'</code> (Sketch's previews stop on it); then every strip builds fresh instances of
 its devices (<code>Strip.renew</code>), so held voices and reverb and delay tails are gone, and the feed opens again. <code>play()</code>
@@ -858,18 +858,18 @@ waits for that. A renew is a fresh build under the strip's job lock: the strip h
 zero), builds every device new (nothing reused, so a renew racing a build never wires a disposed device), wires the
 new chain and crossfades it in; while it builds the strip passes silence, never its dry input. A rewire that throws
 is reported and still brings the strip's dips back up (<code>dipped()</code> always ends). Anything that plays to the speakers on its own should go through the feed (<code>engine._monitor</code>) or stop
-on <code>'silence'</code>. <code>tools/silence-test.js</code> measures it.</li>
-<li><strong>The polite stop.</strong> Tails ring on after <code>stop()</code>, but not for ever: 2 s after a stop (still stopped), every strip
+on <code>'silence'</code>. <code>tools/silence-test.js</code> measures it.</p></li>
+<li><p><strong>The polite stop.</strong> Tails ring on after <code>stop()</code>, but not for ever: 2 s after a stop (still stopped), every strip
 still over -50 dBFS fades out over 1 s (a gain only live strips have, <code>Strip.calmDown</code>) and is renewed like the
 killswitch renews it, then comes back up; the master too when it has inserts and nothing live goes through it. A
 strip that took a live note or an audition since the stop, or hears its input (listened for through the fade), is
 left alone, and so is the strip live input monitors through (<code>engine.monitored</code>), sounding or not; play during the fade brings it straight back. <code>tools/stopping-test.js</code> holds every demo song to -60 dBFS
-3.5 s after Stop.</li>
-<li><strong>Held keys.</strong> The keys the musician holds (<code>liveNoteOn</code>) are theirs. The song's end, an agent's
+3.5 s after Stop.</p></li>
+<li><p><strong>Held keys.</strong> The keys the musician holds (<code>liveNoteOn</code>) are theirs. The song's end, an agent's
 <code>stop({ live: false })</code>, a seek or a play from elsewhere let the transport's notes go (one by one on an instrument
 they are playing) and leave theirs sounding; their own <code>stop()</code> and the killswitch let everything go. A play that is
-waiting loses to any stop, silence or newer play that comes in meanwhile.</li>
-<li><strong>Count-in, the click and recording</strong> (<code>docs/research/RECORDING-UX.md</code> 3.5, 3.6, 3.8). <code>play(from, { countIn: { beats, preroll } })</code> (beats up to 4 bars; <code>countIn: true</code> is one bar) starts the transport <code>beats</code> before <code>from</code>:
+waiting loses to any stop, silence or newer play that comes in meanwhile.</p></li>
+<li><p><strong>Count-in, the click and recording</strong> (<code>docs/research/RECORDING-UX.md</code> 3.5, 3.6, 3.8). <code>play(from, { countIn: { beats, preroll } })</code> (beats up to 4 bars; <code>countIn: true</code> is one bar) starts the transport <code>beats</code> before <code>from</code>:
 <code>engine.beat</code> runs from <code>from - beats</code>, negative
 below bar 1, where only clicks sound; above 0 the song pre-rolls (<code>preroll: false</code>: clicks alone up to <code>from</code>, the
 song from <code>from</code>, held notes chased). The click sounds through the whole count whatever <code>click.on</code> says (accent on
@@ -885,11 +885,11 @@ recorder from R to commit) keeps it running for a take, makes <code>click.whileR
 <code>silence()</code> clear it after their <code>'stop'</code> event (which still says <code>recording: true</code>). <code>beatAt(perfMs)</code> maps an input
 event's <code>timeStamp</code> onto the audible beat through the same tempo map, wraps and count-in as <code>engine.beat</code> (the audio
 clock is read against <code>performance.now()</code>, smoothed over the last second), so main-thread lag doesn't make notes late.
-The click is never in <code>masterTap</code> or a render.</li>
-<li><strong>Muted clips</strong> (<code>clip.mute</code>) are skipped by <code>notesIn</code> / <code>audioIn</code>, so the live scheduler, <code>engine.render</code> and the
+The click is never in <code>masterTap</code> or a render.</p></li>
+<li><p><strong>Muted clips</strong> (<code>clip.mute</code>) are skipped by <code>notesIn</code> / <code>audioIn</code>, so the live scheduler, <code>engine.render</code> and the
 Node render all leave them out; muting a playing clip takes effect inside the lookahead, like deleting it: its
-notes not yet started never sound, sounding ones are released, and an audio clip fades out over 10 ms.</li>
-<li><strong>Automation</strong> (<code>docs/research/AUTOMATION.md</code> 3.5) plays by the rules notes play by. <code>schedule.js</code> <code>autoIn(p, from, to, { cut, chase })</code> gives the lane segments starting in a range (chased: the one playing at <code>from</code>, or a constant
+notes not yet started never sound, sounding ones are released, and an audio clip fades out over 10 ms.</p></li>
+<li><p><strong>Automation</strong> (<code>docs/research/AUTOMATION.md</code> 3.5) plays by the rules notes play by. <code>schedule.js</code> <code>autoIn(p, from, to, { cut, chase })</code> gives the lane segments starting in a range (chased: the one playing at <code>from</code>, or a constant
 where none is), with <code>a</code>/<code>b</code> in knob travel (<code>core/automation.js</code>). Kernel params: each segment goes to its instance
 once (<code>Instance.auto({ key, time, end, a, b, c, start })</code>, at its time plus the track's <code>comp</code>; <code>autoClear(key, from, release?)</code>, <code>autoStop()</code>), and <code>KernelCore</code> evaluates it at the start of every 128-frame block, then smooths it like
 any target (10 ms), so the worklet and the Node renderer are bit-exact; a key on a lane ignores <code>set()</code>. Graph device
@@ -899,10 +899,22 @@ finds them). Gain and pan: linear ramps through control points on the 128-frame 
 Node renderer interpolates the same points per sample). Loop wraps, play and seek chase; an edit to a lane while
 playing clears what was handed over from now and sends it again; stopped (and at every render's start), each
 automated param sits at its lane's value at the cursor (<code>trackSpec(t, { at })</code>, <code>mixAt(t, at)</code> in <code>strip.js</code>). A held
-lane (<code>off</code>) plays the static value. <code>tools/probe-kernel.js</code> turns params into DC for the checks.</li>
-<li><strong>Silence costs nothing (live).</strong> A kernel with nothing coming in whose output has stayed under −100 dBFS for
+lane (<code>off</code>) plays the static value. <code>tools/probe-kernel.js</code> turns params into DC for the checks.</p></li>
+<li><p><strong>Silence costs nothing (live).</strong> A kernel with nothing coming in whose output has stayed under −100 dBFS for
 max(0.5 s, min(tail, 10 s)) dozes until something arrives (<code>kernel/worklet.js</code>, <code>processorOptions.idle</code>; renders
-never doze). <code>tools/perf-check.js</code> measures 16 heavy tracks at 48 kHz: playing, stopped, and stopped without dozing.</li>
+never doze). <code>tools/perf-check.js</code> measures 16 heavy tracks at 48 kHz: playing, stopped, and stopped without dozing.</p></li>
+<li><p><strong>When the audio stops</strong> (<code>engine/watch.js</code>, <code>app.audioWatch</code>). A clock that stands still for 1.5 s in a context that
+says <code>running</code> is a device's code that never returned (the audio thread is stuck: <code>'overdub-ping'</code>, a node in the
+kernel worklet, doesn't answer) or an output that isn't pulling (it does). Once a probe context runs, the engine
+starts again on a new one (<code>engine.restart({ before })</code>, then <code>'restart'</code>): the transport stops where it was heard, a
+take in progress goes in with what reached the page, the graph is built from the song, and the input opens again as
+it was. After a hang the song's own devices that play in it are held first (<code>app.trust.hold()</code>), until Play it. The
+old context is never closed or suspended: either would wait for its thread and freeze the page. Three restarts in two
+minutes, or a probe that doesn't run, and it says so instead (the devices are held all the same, so a reload doesn't hang again). WebKit lets a new context run only within about five
+seconds of a gesture, so there the engine may come back waiting for the next click or key, and says that.</p></li>
+<li><p><strong>The first touch.</strong> A touch lets audio start only as the finger lifts, so the engine asks again at the end of every
+gesture while its context isn't running, and a live note played before the engine could sound it plays as soon as it
+can (within 0.6 s of a tap that is already over), for as long as it was held.</p></li>
 </ul>
 <h3 id="the-canonical-render-and-the-preview"><a class="h-link" href="#the-canonical-render-and-the-preview">The canonical render and the preview</a></h3>
 <p>&quot;Deterministic&quot; has one definition: the <strong>canonical render</strong> is the Node one, <code>app/src/engine/node/render.js</code>
@@ -1705,7 +1717,7 @@ copies nor allocates as it rolls (a 256-frame peak bin goes to the page a few ti
 band's grid rides alongside as linear pieces read off the engine's clock at every peak post and transport event
 (<code>input/tape-core.js</code> <code>createGrid</code>: a tempo change splits a piece where the two lines meet, a loop wrap where the
 song beat reached the loop's end, a new run from its start), and frames meet beats by the recorder's rule: input
-frame f was played to the band's scheduled time f / sr − (the measured round trip + the engine's delay
+frame f was played to the band's scheduled time f / sr − (<code>audio.late()</code> + the engine's delay
 compensation), so a grab lines up with a deck take to the sample (<code>tools/liveroom/checks-tape.js</code>). The UI reads
 <code>span()</code>, <code>peaks(from, to, n, out)</code>, <code>lines(from, to)</code> (the drummer's bars, numbered), <code>beatAt</code>, <code>frameAt</code> and <code>snap</code>
 in its frame; <code>select()</code> is the default selection (<code>defaultSelection</code>: the last phrase from the attacks,
@@ -1714,8 +1726,14 @@ four bars the shortest pass that repeats the one before it, else the last four; 
 <code>grab(range)</code> copies frames into an asset in <code>engine.assets</code> (the recording format: <code>{ id, kind: 'audio', name, sr, channels: 1, duration }</code>) with its place (<code>start</code>, <code>from</code>, <code>to</code>, <code>beats</code>, <code>length</code>, <code>bars</code>, <code>bpm</code>) and touches
 nothing else; a riff goes in the song only when it's kept, as <code>tape.ops(grab, { track, at })</code> (<code>riffOps</code>:
 <code>asset.add</code> and the clip, one dispatch by whoever keeps it). The full API is <code>input/tape.js</code>'s header.</p></li>
-<li><p><strong>Latency</strong> (<code>input/latency.js</code>): tap along to eight clicks, or a loopback, once per input device; takes, hums and
-beatbox are shifted by the measured round trip. A strum along is judged by <code>judgeTaps(hits)</code> (one wild strum left
+<li><p><strong>Latency</strong> (<code>input/latency.js</code>): tap along to thirteen clicks (five to practice, eight that count), or a
+loopback, once per input device, with monitoring held off; hums, beatbox and takes are shifted by the measured round
+trip, moved by what the browser says the output's latency has changed by since (<code>measured.out</code>). An instrument
+monitored through the studio is placed as its player heard it instead: they already play early by the round trip to
+line their sound up with the band, so only the monitored chain's own latency is allowed for (<code>lateOf</code>,
+<code>audio.late()</code>; the recorder, the rolling tape and the tab's judge). A guitar on a mic of its own (the front
+room's, <code>inTheAir</code>) is heard in the air, so it keeps the round trip. A take keeps the numbers it started with, and the
+tape how each stretch was heard. A strum along is judged by <code>judgeTaps(hits)</code> (one wild strum left
 out; grade good, fair, poor or none; a confidence 0 to 1), and the confidence is kept beside the round trip
 (<code>measured.confidence</code>, <code>localStorage overdub:latency</code>, per deviceId).</p></li>
 <li><p><strong>Getting started's gauges</strong> (the guitar room, <code>docs/research/GUITAR-ROOM.md</code> §2.1): three instruments any screen

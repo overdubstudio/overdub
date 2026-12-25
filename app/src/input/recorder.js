@@ -676,6 +676,8 @@ export function createRecorder(app, input, opts = {}) {
 
   /* ---- time: every event on the transport's unwrapped grid (engine.gridBeat: what is heard now) */
   const fin = (x) => typeof x === 'number' && Number.isFinite(x);
+  // how late what was played on the beat reaches the input: the round trip, or as heard through the studio (audio.late)
+  const lateNow = () => (input.audio.late ? input.audio.late() : input.audio.latency.get());
   // when the event being handled happened (keys and MIDI carry a timeStamp: main-thread lag mustn't push a note late),
   // as a performance.now() time; null outside an event
   function eventTime() {
@@ -940,9 +942,13 @@ export function createRecorder(app, input, opts = {}) {
   // latency after play()); the take is placed from it
   function snapAudio(r) {
     const a = r.audio, c = input.audio.ctx;
-    if (!a || a.snap || !c || !engine.playing || !fin(engine.gridBeat)) return;
+    if (!a || a.snap?.rec || !c || !engine.playing || !fin(engine.gridBeat)) return;
     if (a.b1 == null) { a.b1 = engine.beat; return; }
-    if (Math.abs(engine.beat - a.b1) > 0.02) a.snap = { ctxT: c.currentTime, g: engine.gridBeat - (r.offset ?? 0) };
+    if (Math.abs(engine.beat - a.b1) > 0.02) {
+      // (taken again until the take is under way, then kept: the output latency the playhead allowed for and the way the
+      // player heard themselves are the ones it was played to, whatever either is by the stop)
+      a.snap = { ctxT: c.currentTime, g: engine.gridBeat - (r.offset ?? 0), out: input.audio.outLatency(), late: lateNow(), rec: r.state === 'rec' };
+    }
   }
   // the take's audio, cut into its passes: one asset, each pass a clip at its offset
   async function finishAudio(r, stopG, { wait = false } = {}) {
@@ -952,7 +958,7 @@ export function createRecorder(app, input, opts = {}) {
     // starved of frames runs its timers before the worklet's messages), so they're waited for, up to 2 s
     if (wait && a.f0 != null && fin(stopG)) {
       const snap0 = a.snap || { ctxT: a.f0 / a.sr, g: r.span.g0 };
-      const need = Math.round((snap0.ctxT + (stopG - snap0.g) * spbNow() + input.audio.latency.get() - input.audio.outLatency()) * a.sr) - a.f0;
+      const need = Math.round((snap0.ctxT + (stopG - snap0.g) * spbNow() + (snap0.late ?? lateNow()) - (snap0.out ?? input.audio.outLatency())) * a.sr) - a.f0;
       const t0 = performance.now();
       while (a.len < need && input.audio.state.open && performance.now() - t0 < 2000) await new Promise((res) => setTimeout(res, 20));
     }
@@ -960,10 +966,10 @@ export function createRecorder(app, input, opts = {}) {
     r.audio = null;
     input.audio._recording(false);
     if (!a.len || a.f0 == null) { if (!r.quiet) app.ui?.toast?.('Nothing was recorded (the input sent no audio).', { kind: 'bad' }); return null; }
-    const sr = a.sr, spb = spbNow(), L = input.audio.latency.get(), out = input.audio.outLatency();
+    const sr = a.sr, spb = spbNow(), L = a.snap?.late ?? lateNow(), out = a.snap?.out ?? input.audio.outLatency();
     const join = (chunks) => { const y = new Float32Array(a.len); let w = 0; for (const c of chunks) { y.set(c.subarray(0, Math.min(c.length, a.len - w)), w); w += c.length; if (w >= a.len) break; } return y; };
     const xs = a.chs.map((chunks) => join(chunks)), x = xs[0];
-    // the grid of input frame f: played to what was scheduled L earlier, heard `out` after that
+    // the grid of input frame f: played to what was scheduled L earlier (audio.late), heard `out` after that
     const snap = a.snap || { ctxT: a.f0 / sr, g: r.span.g0 };
     // On a mapped song (a flip) the transport plays the map, so the seconds between two grid beats are the map's, pass
     // by pass round the loop (R3/R4); a song with one tempo keeps the expression it always had
@@ -1049,7 +1055,7 @@ export function createRecorder(app, input, opts = {}) {
       // a stop scheduled at a beat (and its tail) still to come: once the grid is past it, and the input has had time to
       // bring in what was played there (the round trip, and a block or two), the take goes in, ending exactly there
       const sc = r.sched;
-      if (sc && !r.closing && g >= sc.end + (input.audio.latency.get() + 0.15) / spbNow()) {
+      if (sc && !r.closing && g >= sc.end + (Math.max(0, lateNow()) + 0.15) / spbNow()) {
         r.sched = null;
         stop({ keepPlaying: sc.keepPlaying, why: sc.why, at: sc.end, keep: sc.keep, end: sc.at, tail: 0, ring: sc.tail });
       }

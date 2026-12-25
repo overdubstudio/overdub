@@ -11,7 +11,7 @@
 //                camera goes to it, you're muted (audio.hold('tuner'): a hold, released when it goes off), each
 //                string of the tuning lights as it comes in, and a low string that isn't in the tuning asks which
 //                tuning it is (a song tuning is one step by you: room.set { tuning } and the guitars' low cut)
-//   3. Timing    eight clicks to strum along to, the round trip measured and kept for the interface (input/calibrate.js)
+//   3. Timing    clicks to strum along to, the round trip measured and kept for the interface (input/calibrate.js)
 //   4. Your sound   the stack on the stage, keep it or go through the door to the shop
 //   5. The tour  the amp, the cab, the board, the drummer, the tape, the shop's door, the strip
 // It comes up by itself once (the first time the room opens in a visitor's browser, gprefs gs.done false and no step
@@ -42,7 +42,7 @@
 //     step() -> step id | null                the step it's on
 //     pedal() -> Element                      the Tuna Fork pedal (the room's el('tuner'))
 //     close({ done }) -> void                 put it away (done: as finished)
-// While Timing's eight clicks sound, R.gr.sticks = { count (1-8), tap (0..1) }: the drummer clicks their sticks on the
+// While Timing's clicks sound, R.gr.sticks = { count (1-13), tap (0..1) }: the drummer clicks their sticks on the
 // riser with them (./drummer.js draws the count on the kick head); null otherwise.
 // Bus events: 'start:gs' { step } (step null: closed), 'start:tuner' { on }, 'start:plug' { in: true } (the cable
 // went in: the room may draw the plug home).

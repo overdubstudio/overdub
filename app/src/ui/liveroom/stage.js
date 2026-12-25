@@ -435,7 +435,7 @@ screens.add({
         // (two takes in a row leaning the same way, the latency a guess: Line it up? once)
         if (read && Number.isFinite(read.lean)) {
           S.leans = [...S.leans, read.lean].slice(-2);
-          const ln = leanLine({ leans: S.leans, measured: !!app.input?.audio?.latency?.measured });
+          const ln = leanLine({ leans: S.leans, measured: !!(app.input?.audio?.latency?.measured || app.input?.audio?.byEar?.()) });
           if (ln) setTimeout(() => { if (L.run === 'idle' && !S.pass) say(ln.id, ln.vars); }, 2500);
         }
       } catch (e) { console.error('liveroom: the read', e); }

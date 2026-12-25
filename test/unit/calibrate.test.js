@@ -1,4 +1,4 @@
-// input/calibrate.js and latency.js's judgeTaps: strum on eight clicks, the round trip judged, said, kept or tried
+// input/calibrate.js and latency.js's judgeTaps: strum along to the clicks, the round trip judged, said, kept or tried
 // again. The clicks are sound: a fake latency stands in for the page's (measure calls onStep as the real one does).
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { createCalibration, calibrationLine, fmtMs } from '../../app/src/input/c
 import { rng, strum } from '../../tools/strings.js';
 import { checks } from './helpers/check.js';
 
-const W = [10, 12]; // the count's two (not used)
+const W = [30, 12, 10, 25, 12]; // the five for practice (not used)
 
 describe('judgeTaps', () => {
   test('tight strums: good, the median, sure', () => {
@@ -101,7 +101,7 @@ describe('the calibration', () => {
       'Round trip 14.5 ms. Your strums were within 4.0 ms of each other: a good one. Kept for Scarlett Solo USB.',
     );
     assert.ok(steps.some((x) => /^Mute the strings/.test(x)));
-    assert.ok(steps.some((x) => /^Strum 3 of 6\. The last was 16\.0 ms after the click\.$/.test(x)));
+    assert.ok(steps.some((x) => /^Strum 3 of 8\. The last was 16\.0 ms after the click\.$/.test(x)));
   });
   test('a fair one waits for Keep; a poor one asks for another go', async () => {
     const lat = fakeLatency([...W, 10, 22, 14, 18, 12, 25]);
@@ -129,7 +129,7 @@ describe('the calibration', () => {
     const cal = createCalibration({ latency: lat });
     assert.equal(
       cal.line(),
-      'Not measured yet: the browser guesses 23 ms, often wrong on a real interface. Eight clicks, about 30 seconds, once per interface.',
+      'Not measured yet: the browser guesses 23 ms, often wrong on a real interface. Thirteen clicks, about 10 seconds, once per interface.',
     );
     const p = cal.start();
     cal.stop();
@@ -156,15 +156,15 @@ test('calibration: a strum along recorded, through onsets and judgeTaps, finds t
   const sr = 48000,
     beat = 0.6,
     t0 = 0.9,
-    clicks = Array.from({ length: 8 }, (_, i) => t0 + i * beat),
+    clicks = Array.from({ length: 13 }, (_, i) => t0 + i * beat),
     r = rng(5);
-  const late = [0.004, 0.01, 0.0142, 0.0161, 0.0128, null, 0.0153, 0.0139],
+  const late = [0.03, 0.004, 0.01, 0.022, 0.008, 0.0142, 0.0161, 0.0128, null, 0.0153, 0.0139, 0.0148, 0.0135],
     hitsAt = clicks.map((c, i) => (late[i] == null ? null : c + late[i]));
-  hitsAt[6] += 0.045; // (one strum caught on the way: 45 ms late)
+  hitsAt[9] += 0.045; // (one strum caught on the way: 45 ms late)
   const { buf } = strum(
     [40, 47, 52],
     hitsAt.filter((x) => x != null),
-    { sr, len: t0 + 8 * beat + 0.6, peak: -12, mute: true },
+    { sr, len: t0 + 13 * beat + 0.6, peak: -12, mute: true },
   );
   for (let i = 0; i < buf.length; i++) buf[i] += (r() - 0.5) * 2e-4;
   const hs = hits(
@@ -173,9 +173,9 @@ test('calibration: a strum along recorded, through onsets and judgeTaps, finds t
     clicks.map((c) => Math.round(c * sr)),
   );
   const j = judgeTaps(hs),
-    want = median(late.slice(2).filter((x) => x != null)) * 1000;
+    want = median(late.slice(5).filter((x) => x != null)) * 1000;
   T.ok(
-    j.grade === 'good' && j.dropped != null && j.used === 4 && Math.abs(j.ms - want) <= 1 && j.confidence >= 0.8,
+    j.grade === 'good' && j.dropped != null && j.used === 6 && Math.abs(j.ms - want) <= 1 && j.confidence >= 0.8,
     `calibration: a strum along with one missed and one 45 ms late finds ${j.ms.toFixed(1)} ms (played ${want.toFixed(1)}), the late one left out, ${j.grade} at ${Math.round(j.confidence * 100)}% sure`,
   );
   T.done();

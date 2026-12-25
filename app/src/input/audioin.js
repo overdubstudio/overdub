@@ -81,6 +81,11 @@
 //                  (recordTrack, the recorder's own target). The engine is told (engine.monitored).
 //   audio.record({ track?, countIn? }) ; audio.stopRecord() ; audio.toggleRecord()   (through the recorder)
 //   audio.recordTrack()  the track a take would go to       audio.latency  (latency.js)
+//   audio.byEar() -> bool   the input is an instrument heard through the studio (monitored, not a mic, not a guitar on
+//                  a mic of its own, not a split)
+//   audio.late() -> s   how late a note played on the beat reaches the input, past the engine's delay compensation
+//                  (latency.js lateOf): where takes, the rolling tape and the tab's judge place what came in. Hums and
+//                  beatbox are a voice in the room: they take off audio.latency.get(), the round trip
 //   events (app.input.on): 'audio' (state changed), 'take' (an audio take landed: { track, clip, asset, seconds }),
 //   'devices' (the inputs changed: [{ id, label }]), 'monitor' ({ track, waiting }: what it plays through changed;
 //   waiting: on, with no audio track to play through), 'pathchange' (why: something that can change the live path:
@@ -88,7 +93,7 @@
 //   An input that goes away (its stream ends, or it's gone at a devicechange) closes with LINES.gone; when it's back at
 //   a devicechange it opens again, on the same channel, with LINES.back.
 
-import { createLatency } from './latency.js';
+import { createLatency, inTheAir, lateOf } from './latency.js';
 import { createTuner, fft } from './pitch.js';
 import { autoMonitor, chooseInput, realIdOf, say as sayLine } from './livepath.js';
 
@@ -259,6 +264,7 @@ export function createAudioIn(app, input) {
   const audio = {
     state,
     get ctx() { return ctx; },
+    get alone() { return !!ownCtx && ctx === ownCtx; },   // (open on a context of its own, with no engine to play through)
     // [{ id, label, groupId, kind }]: label filled in when the browser gives none (before a grant)
     async devices() {
       const L = await inputs();
@@ -646,6 +652,18 @@ export function createAudioIn(app, input) {
   // the output latency the engine's playhead uses (engine.beat is what is heard now)
   function outLat() { const c = engine.ctx || ctx; return c ? (c.outputLatency || c.baseLatency || 0) : 0; }
   audio.outLatency = outLat;
+  // (a hold, the tuner's, doesn't change how the player hears the band when they play: the decision counts. A split is
+  // one performance on two inputs, a mic among them more often than not: the round trip)
+  // (nor is a guitar on a mic of its own, whatever the mic is plugged into: it's heard in the air)
+  audio.byEar = () => {
+    if (!(state.open && state.monitoring && rig && !rig.picks && state.inputKind !== 'mic' && state.inputKind !== 'virtual')) return false;
+    const t = monitorTarget();
+    return !!t && !inTheAir(store.get(), t.id);
+  };
+  audio.late = () => {
+    const ear = audio.byEar(), l = ear ? engine.latency : null;
+    return lateOf({ roundTrip: audio.latency.get(), monitored: ear, chain: l ? (l.tracks?.[monitorTarget().id] || 0) + (l.master || 0) : 0 });
+  };
   // the track the monitor plays through: monitorVia's while it names an audio track, else the record track
   function viaId() {
     if (typeof via === 'function') { try { const v = via(); return v ? String(v) : null; } catch (e) { console.warn('input: monitorVia', e); return null; } }
@@ -721,7 +739,8 @@ export function createAudioIn(app, input) {
     markMonitored(target ? target.id : null);
     const want = target && !holds.size ? target : null;
     const dest = want && engine.inputNode ? engine.inputNode(want.id) : null;
-    const ok = !!dest && dest.context === ctx;
+    // (between a new engine context and the input's open on it, the pick is still the old one's: that open wires it)
+    const ok = !!dest && dest.context === ctx && rig.pick.context === ctx;
     if (!(ok && mon && monDest && monDest.node === dest && monDest.track === want.id)) {
       unwireMonitor(fast);
       if (ok) {
@@ -810,7 +829,7 @@ export function createAudioIn(app, input) {
     for (const x of rig.picks) {
       const t = state.monitoring && !holds.size && x.monitor !== false && x.track ? store.track(x.track) : null;
       const dest = t && engine.inputNode ? engine.inputNode(t.id) : null;
-      const ok = !!dest && dest.context === ctx;
+      const ok = !!dest && dest.context === ctx && x.pick.context === ctx;
       if (ok && x.mon && x.dest === dest) { first = first || t.id; continue; }
       fadeOut(x, fast);
       if (!ok) continue;
@@ -920,6 +939,22 @@ export function createAudioIn(app, input) {
     if (id !== monitoredId || id !== (monDest ? monDest.track : null) || (t && monDest && engine.inputNode && monDest.node !== engine.inputNode(t.id))) later();
   });
   try { engine.on('graph', (e) => { if (state.monitoring && rig && (!e || e.kind === 'track')) later(); }); } catch { /* ok */ }
+  // the engine started again on a new context (engine.restart): the take it stopped goes in first, then the input opens
+  // again on the new one, as it was
+  try {
+    engine.on('restart', async () => {
+      if (!state.open) return;
+      const was = { device: state.realId || state.deviceId, channel: String(state.channel), forTrack: state.forTrack, role: state.role, capture: !!cap || listeners.size > 0,
+        split: rig?.picks ? Object.fromEntries(rig.picks.map((x) => [x.ch, { track: x.track, monitor: x.monitor, mic: x.mic, lead: x.pick === rig.pick }])) : null };
+      const t0 = performance.now();
+      while (recorder() && recorder().state !== 'idle' && performance.now() - t0 < 4000) await new Promise((r) => setTimeout(r, 50));
+      if (input.hum?.active) { try { await input.hum.stop(); } catch { /* nothing heard */ } }
+      if (input.tap?.beatboxing) { try { await input.tap.stopBeatbox(); } catch { /* nothing heard */ } }
+      if (!state.open || ctx === engine.ctx) return;
+      // (it won't open: it's closed, and says so, rather than open on a context that's gone)
+      audio.open(was).catch((e) => { console.warn('input: after a restart', e); const why = state.error; audio.close(); state.error = why; changed(); if (why) input.path?.speak?.(why, { key: 'gone' }); });
+    });
+  } catch { /* the silent engine */ }
   // an interface plugged in (or out) shows up without a reload; the one open going away closes, and comes back by itself
   try {
     const md = navigator.mediaDevices;

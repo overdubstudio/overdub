@@ -1,7 +1,7 @@
 // @ts-check
-// Calibration, drawn [ui; gauges]: strum on eight clicks, and the round trip is measured, judged and kept for the
+// Calibration, drawn [ui; gauges]: strum along to the clicks, and the round trip is measured, judged and kept for the
 // interface (input/calibrate.js runs it; input/latency.js clicks, captures and finds the onsets; docs/research/
-// GUITAR-ROOM.md §2.1, Getting started's Timing). Eight lamps (the first two the count), each strum as a dot on a line
+// GUITAR-ROOM.md §2.1, Getting started's Timing). A lamp a click (the first five practice), each strum as a dot on a line
 // of milliseconds after the click, the median and the browser's guess marked, how sure it is, and Keep and Again. Any
 // screen mounts it; it draws in frame(now) from the host's loop and owns no keys (its buttons take focus and Enter).
 //
@@ -14,6 +14,7 @@
 
 import { h, css } from '../dom.js';
 import { createCalibration, fmtMs } from '../../input/calibrate.js';
+import { WARM, COUNT } from '../../input/latency.js';
 
 const CSS = `
 .gg-timing { display: grid; gap: 10px; min-width: 0; width: 100%; color: var(--text); font-family: var(--font-ui); }
@@ -52,7 +53,7 @@ const CSS = `
 export function mountTiming(el, { latency, label = '' } = /** @type {any} */ ({})) {
   css('gg-timing', CSS);
   const cal = createCalibration({ latency, label });
-  const lamps = Array.from({ length: 8 }, (_, i) => h('i.gg-tm-lamp' + (i < 2 ? '.w' : ''), { 'aria-hidden': 'true' }, i < 2 ? String(i + 1) : String(i - 1)));
+  const lamps = Array.from({ length: WARM + COUNT }, (_, i) => h('i.gg-tm-lamp' + (i < WARM ? '.w' : ''), { 'aria-hidden': 'true' }, String(i < WARM ? i + 1 : i - WARM + 1)));
   const svg = /** @type {SVGSVGElement} */ (document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
   svg.setAttribute('class', 'gg-tm-line'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Your strums, in milliseconds after each click');
   const say = h('p.gg-tm-say', { 'aria-live': 'polite' });
@@ -87,8 +88,8 @@ export function mountTiming(el, { latency, label = '' } = /** @type {any} */ ({}
       let y = 46;
       while (placed.some((p) => Math.abs(p.x - x) < 10 && Math.abs(p.y - y) < 9) && y > 22) y -= 9;
       placed.push({ x, y });
-      const out = r && r.dropped != null && i >= 2 && v === r.dropped;
-      s += `<circle class="${i < 2 ? 'w' : out ? 'out' : 'h'}" cx="${x.toFixed(1)}" cy="${y}" r="4.5"><title>${i < 2 ? `Count ${i + 1}` : `Strum ${i - 1}`}: ${fmtMs(v)} ms${out ? ' (left out)' : ''}</title></circle>`;
+      const out = r && r.dropped != null && i >= WARM && v === r.dropped;
+      s += `<circle class="${i < WARM ? 'w' : out ? 'out' : 'h'}" cx="${x.toFixed(1)}" cy="${y}" r="4.5"><title>${i < WARM ? `Practice ${i + 1}` : `Strum ${i - WARM + 1}`}: ${fmtMs(v)} ms${out ? ' (left out)' : ''}</title></circle>`;
     });
     svg.innerHTML = s;
   }

@@ -36,12 +36,12 @@ export const LINES = {
   'tune.ok': { text: (v) => `In tune: ${v.name}.` },
   'tune.which': { text: (v) => `Low string ${v.note}: ${v.a} or ${v.b}?` },
   'tune.off': { text: (v) => `The guitar’s about ${Math.round(Number(v.cents) || 0)} cents ${v.flat ? 'flat' : 'sharp'} against the band. Tune ${v.flat ? 'up' : 'down'} a touch: U shows the note.` },
-  // 4. Line it up: eight strums to the clicks, once per device
-  'line.ask': { text: () => 'Strum on each of eight clicks: two to settle, then six.' },
+  // 4. Line it up: strums to the clicks, once per device
+  'line.ask': { text: () => 'Strum on every click: five to settle, then eight.' },
   'line.ok': { text: (v) => `Lined up: ${ms(v.ms)} there and back.` },
   'line.long': { text: (v) => `You’ll hear yourself ${ms(v.ms)} late on this setup. Wired headphones on the interface help.` },
   'line.output': { text: (v) => `These headphones add ${ms(v.ms)} on their own: wireless, most likely. Wired ones, or the interface’s output, for playing.` },
-  'line.lean': { text: (v) => `Your last two takes landed about ${ms(v.ms)} ${v.late === false ? 'ahead of' : 'behind'} the drums. Line it up with eight strums?`, once: true },
+  'line.lean': { text: (v) => `Your last two takes landed about ${ms(v.ms)} ${v.late === false ? 'ahead of' : 'behind'} the drums. Line it up with a few strums?`, once: true },
   // coming back on the same input: the lamps are lit already
   'ready.back': { text: (v) => `${v.device || 'The input'}${v.input ? `, input ${v.input}` : ''}: ready.` },
   // the deck: the count waiting on the kit, a pass not kept

@@ -1,15 +1,15 @@
 // @ts-check
-// Calibration: strum on eight clicks, and the round trip is measured and kept for the interface (docs/research/
+// Calibration: strum along to the clicks (five to practice, eight that count), and the round trip is measured and kept for the interface (docs/research/
 // GUITAR-ROOM.md §2.1, Getting started's Timing). The clicks, the capture and the onsets are input/latency.js's
 // (ported from Claw'd-o-Matic's plug/00-latency.js); this is the run around them: the steps as they happen, the verdict
 // with a confidence, the words, keep and again. No DOM: ui/gauges/timing.js draws it, and any screen can drive it.
 //
 //   createCalibration({ latency, label, autoKeep }) -> cal       latency: app.input.audio.latency (createLatency's)
 //     cal.state     { phase: 'idle' | 'listening' | 'done' | 'stopped' | 'error', step (the click sounding now, -1),
-//                     hits: [ms | null | undefined] x 8 (undefined: not reached yet), warm (2), result (judgeTaps' plus
+//                     hits: [ms | null | undefined] x 13 (undefined: not reached yet), warm (5), result (judgeTaps' plus
 //                     how) | null, kept (this result was kept), measured (latency.measured), estimate (s: the browser's
 //                     guess), error }
-//     cal.start()   eight clicks at 100 BPM, the first two the count (resolves with the result, or null when stopped)
+//     cal.start()   thirteen clicks at 100 BPM, the first five practice (resolves with the result, or null when stopped)
 //     cal.stop()    stop listening (the clicks already scheduled play out: they're 40 ms each)
 //     cal.keep()    keep this result for the interface (latency.set: ms, spread, confidence); a good one (`autoKeep`,
 //                   the default) is kept by itself
@@ -21,13 +21,13 @@
 //   fmtMs(ms) -> '14.2' under 100 ms, '140' over
 //
 // A good one is strums within 8 ms of each other; fair within 20; poor within 40 (kept only if you say so); looser, or
-// fewer than four of the six heard, isn't a measurement. The round trip is per input device (localStorage
+// fewer than four of the eight heard, isn't a measurement. The round trip is per input device (localStorage
 // overdub:latency, keyed by deviceId), so it's done once per interface.
 
-import { judgeTaps } from './latency.js';
+import { judgeTaps, WARM, COUNT } from './latency.js';
 
 export const fmtMs = (/** @type {number} */ ms) => (!Number.isFinite(ms) ? '–' : Math.abs(ms) >= 100 ? String(Math.round(ms)) : (Math.round(ms * 10) / 10).toFixed(1));
-const N = 8, WARM = 2;
+const N = WARM + COUNT;
 const dateOf = (/** @type {number} */ at) => { try { return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); } catch { return ''; } };
 
 /** @param {any} st @param {{ label?: string }} [o] */
@@ -37,7 +37,7 @@ export function calibrationLine(st, { label = '' } = {}) {
   if (st.phase === 'error') return st.error || 'Couldn’t measure here.';
   if (st.phase === 'listening') {
     const i = st.step;
-    if (i < WARM) return 'Mute the strings with your fretting hand. Two clicks to count you in, then strum on every click.';
+    if (i < WARM) return 'Mute the strings with your fretting hand and strum on every click. The first five are practice.';
     const done = (st.hits || []).slice(WARM).filter((h) => h !== undefined), last = done[done.length - 1];
     const k = Math.min(N - WARM, i - WARM + 1);
     return `Strum ${k} of ${N - WARM}.${last === undefined ? '' : last === null ? ' Didn’t hear the last one.' : ` The last was ${fmtMs(last)} ms after the click.`}`;
@@ -56,7 +56,7 @@ export function calibrationLine(st, { label = '' } = {}) {
   const m = st.measured;
   if (m) return `Round trip ${fmtMs(m.ms)} ms, measured${m.at ? ` ${dateOf(m.at)}` : ''}${m.label ? ` on ${m.label}` : ''}.`;
   const est = Math.round((st.estimate || 0) * 1000);
-  return `Not measured yet${est > 0 ? `: the browser guesses ${est} ms, often wrong on a real interface` : ''}. Eight clicks, about 30 seconds, once per interface.`;
+  return `Not measured yet${est > 0 ? `: the browser guesses ${est} ms, often wrong on a real interface` : ''}. Thirteen clicks, about 10 seconds, once per interface.`;
 }
 
 /** @param {{ latency: any, label?: string | (() => string), autoKeep?: boolean }} o */

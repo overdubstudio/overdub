@@ -440,7 +440,7 @@ export function mount(R) {
       const i = Math.floor(beat - k.from + 1e-6);
       if (i >= 0 && i < k.beats) { count = (i % B) + 1; tapA = Math.max(0, 1 - ((beat - Math.floor(beat)) * spb) / 0.18); }
     }
-    // (Getting started's Timing: the drummer clicks the sticks with its eight clicks, R.gr.sticks, the start stream's)
+    // (Getting started's Timing: the drummer clicks the sticks with its clicks, R.gr.sticks, the start stream's)
     if (count == null && R.gr.sticks?.count) { count = R.gr.sticks.count; tapA = R.gr.sticks.tap || 0; }
     const ks = R.deck?.state || {};
     kitV.draw({ ...hitsAt(drumsTrack(), beat, spb), count, tap: tapA, loading: ks.kit === 'loading' ? clamp((ks.kitPct ?? 0) / 100, 0, 0.99) : null, reduced: reduced() });

@@ -194,7 +194,7 @@ export default function (app) {
   }
 
   /* ---------------------------------------------------------------- the readings (R27) */
-  const WORDS = { found: 'the recording’s own tempo', double: 'twice as fast', half: 'half as fast', twothirds: 'in threes: two thirds of the tempo' };
+  const WORDS = { found: 'the recording’s own tempo', double: 'twice as fast', half: 'half as fast', twothirds: 'in threes: two thirds of the tempo', straight: 'in four, with triplets', three: 'in three' };
 // (the other downbeat says where its 1 is: "the 1 is a beat later", from analyze/map.js)
   function readings() {
     const me = last;

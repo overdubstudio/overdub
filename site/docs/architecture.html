@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 168 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 169 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -336,7 +336,8 @@ the held tempo per bar, a tick to drag at each anchor, and its menu; the transpo
 <p><strong>Loops that follow</strong> (<code>clip.warp: { bpm }</code>, audio clips; core/music.js <code>warpPlan</code>). A warped clip's own seconds per
 beat are <code>60 / bpm</code>, so its beats sit on the song's at any tempo, on a map too; <code>clipSecs</code> and <code>clipBeatsBefore</code> are
 the conversions every cut, comp and export uses, and <code>length</code> stays in song beats. The sound is a stretched copy
-(<code>audio/stretch.js</code>: hits copied as they were and landed to the sample, the rest through a phase-locked vocoder; its
+(<code>audio/stretch.js</code>: hits copied as they were and landed to the sample, the rest through a phase-locked vocoder, and what
+overlapping frames cancelled in a dense mix measured against the recording and given back, band by band; its
 own FFT and sines, so it is bit-exact wherever it runs), made in a Worker for the live engine
 (<code>engine/stretcher.js</code>, shared per asset store, the least used let go) and in place for the renders. A clip whose
 speed is already right is played from its asset. <code>ui/follow.js</code> (<code>app.follow</code>) reads a loop's tempo (its name,
@@ -971,7 +972,8 @@ Worker, which is where the studio runs it (<code>client.js</code> → <code>work
 <div class="code" data-lang="js"><pre><code>analyze({ sr, mix?, stems?: { vocals?, drums?, bass?, other? } }, { onProgress? }) → {
   version: ANALYZER_VERSION, input: 'drums' | 'stems' | 'mix' | 'vocals', lowConfidence, sure, why: [...],
   bpb, tempo, beats: [s], free: [[t0, t1]], tuning /* cents */, key: { root, scale, name },
-  readings: [{ id: 'found' | 'double' | 'half' | 'downbeat' | 'twothirds', why, tempo, bpb, start, off, anchors }],
+  readings: [{ id: 'found' | 'double' | 'half' | 'downbeat' | 'twothirds' |
+    'straight' | 'eighths' | 'offbeat' | 'three', why, tempo, bpb, start, off, anchors }],
   chords: [{ start, end, t0, t1, root, quality, name }], sections: [{ name, start, length, t0, t1, key? }],
 }
 analyzeAudio(input, { onProgress, signal, cache }) → Promise&lt;{ result, key, cached, ms }&gt;   <span class="c">// client.js</span>
@@ -985,14 +987,17 @@ mix). Everything is downmixed and resampled to 22,050 Hz (<code>resample.js</cod
 <li><strong>Beats</strong> (<code>onset.js</code>, <code>tempo.js</code>, <code>beats.js</code>): log spectral flux in four bands (STFT 2,048 / hop 256); a tempogram
 (8 s windows every 1 s, 50–220 BPM, a log-Gaussian prior at 120) whose period is a Viterbi path over the windows;
 Ellis's dynamic-programming beats held to that period; each beat moved onto its attack; a median and a two-bar line
-through the intervals. Where the tempogram's salience is low or the beats have nothing under them the time is
+through the intervals. A record made to a click is one straight line instead (<code>steadyBeats</code>, <code>steady</code> in the result):
+taken when one period and phase score at least 0.7 of the free path, so loud offbeats can't pull the beat over. Where the tempogram's salience is low or the beats have nothing under them the time is
 <strong>free</strong>: no beats, no anchors, the grid straight between its neighbours.</li>
-<li><strong>Downbeats and the map</strong> (<code>downbeats.js</code>, <code>map.js</code>): the kick, the snare and the harmony's change at each beat,
-scored by the tap door's weights (<code>input/rounds.js</code> <code>accentScore</code>), a Viterbi over the bar phase, 3/4 when the
-accents repeat in threes. One anchor a downbeat, placed by the spec's rule: the recording starts at beat
+<li><strong>Downbeats and the map</strong> (<code>downbeats.js</code>, <code>map.js</code>): the kick, the snare, the whole mix's accent and the harmony's
+change at each beat, scored by the tap door's weights (<code>input/rounds.js</code> <code>accentScore</code>), a Viterbi over the bar
+phase, 3/4 when the accents plainly repeat in threes and clearly better than in fours. Beats that divide in threes
+(<code>thirdsOf</code>) at 100 BPM or slower are read in 6/8 or 12/8 (<code>meter</code> in the result, <code>bpb</code> in quarters). One anchor a downbeat, placed by the spec's rule: the recording starts at beat
 <code>bpb·k − d/s</code> (offset 0), its first downbeat <code>d</code> on a bar line, and the map's first segment runs at the first bar's
-tempo. The <strong>readings</strong> are whole maps too: double, half, the other downbeat, and two thirds when the pulse is in
-threes. <code>sure</code> is false (show them) when the 1 is unclear, the half or double tempo scores close, most of the
+tempo. The <strong>readings</strong> are whole maps too: double, half, the other downbeat, two thirds when the pulse is in
+threes, <code>straight</code> (a 6/8 song in four), <code>eighths</code> (a faster song with triplets, in 12/8 or 6/8), <code>offbeat</code> (half a
+beat later, when what is there sounds as strong) and <code>three</code> (accents that lean to 3/4). <code>sure</code> is false (show them) when the 1 is unclear, the half or double tempo scores close, most of the
 recording is free, or only a vocal was read.</li>
 <li><strong>Key and chords</strong> (<code>chroma.js</code>, <code>key.js</code>, <code>chords.js</code>): tuning first (a histogram of peaks' cents off A440), then
 treble and bass chroma pooled to half bars on the map, read by <code>core/jam.js</code>'s own recogniser (<code>chordViterbi</code>,

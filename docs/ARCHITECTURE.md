@@ -291,7 +291,8 @@ the held tempo per bar, a tick to drag at each anchor, and its menu; the transpo
 **Loops that follow** (`clip.warp: { bpm }`, audio clips; core/music.js `warpPlan`). A warped clip's own seconds per
 beat are `60 / bpm`, so its beats sit on the song's at any tempo, on a map too; `clipSecs` and `clipBeatsBefore` are
 the conversions every cut, comp and export uses, and `length` stays in song beats. The sound is a stretched copy
-(`audio/stretch.js`: hits copied as they were and landed to the sample, the rest through a phase-locked vocoder; its
+(`audio/stretch.js`: hits copied as they were and landed to the sample, the rest through a phase-locked vocoder, and what
+overlapping frames cancelled in a dense mix measured against the recording and given back, band by band; its
 own FFT and sines, so it is bit-exact wherever it runs), made in a Worker for the live engine
 (`engine/stretcher.js`, shared per asset store, the least used let go) and in place for the renders. A clip whose
 speed is already right is played from its asset. `ui/follow.js` (`app.follow`) reads a loop's tempo (its name,
@@ -1013,7 +1014,8 @@ Worker, which is where the studio runs it (`client.js` → `worker.js`), so noth
 analyze({ sr, mix?, stems?: { vocals?, drums?, bass?, other? } }, { onProgress? }) → {
   version: ANALYZER_VERSION, input: 'drums' | 'stems' | 'mix' | 'vocals', lowConfidence, sure, why: [...],
   bpb, tempo, beats: [s], free: [[t0, t1]], tuning /* cents */, key: { root, scale, name },
-  readings: [{ id: 'found' | 'double' | 'half' | 'downbeat' | 'twothirds', why, tempo, bpb, start, off, anchors }],
+  readings: [{ id: 'found' | 'double' | 'half' | 'downbeat' | 'twothirds' |
+    'straight' | 'eighths' | 'offbeat' | 'three', why, tempo, bpb, start, off, anchors }],
   chords: [{ start, end, t0, t1, root, quality, name }], sections: [{ name, start, length, t0, t1, key? }],
 }
 analyzeAudio(input, { onProgress, signal, cache }) → Promise<{ result, key, cached, ms }>   // client.js
@@ -1028,14 +1030,17 @@ readingOps(p, result, reading, { clips }) → ops       // the grid alone: picki
 - **Beats** (`onset.js`, `tempo.js`, `beats.js`): log spectral flux in four bands (STFT 2,048 / hop 256); a tempogram
   (8 s windows every 1 s, 50–220 BPM, a log-Gaussian prior at 120) whose period is a Viterbi path over the windows;
   Ellis's dynamic-programming beats held to that period; each beat moved onto its attack; a median and a two-bar line
-  through the intervals. Where the tempogram's salience is low or the beats have nothing under them the time is
+  through the intervals. A record made to a click is one straight line instead (`steadyBeats`, `steady` in the result):
+  taken when one period and phase score at least 0.7 of the free path, so loud offbeats can't pull the beat over. Where the tempogram's salience is low or the beats have nothing under them the time is
   **free**: no beats, no anchors, the grid straight between its neighbours.
-- **Downbeats and the map** (`downbeats.js`, `map.js`): the kick, the snare and the harmony's change at each beat,
-  scored by the tap door's weights (`input/rounds.js` `accentScore`), a Viterbi over the bar phase, 3/4 when the
-  accents repeat in threes. One anchor a downbeat, placed by the spec's rule: the recording starts at beat
+- **Downbeats and the map** (`downbeats.js`, `map.js`): the kick, the snare, the whole mix's accent and the harmony's
+  change at each beat, scored by the tap door's weights (`input/rounds.js` `accentScore`), a Viterbi over the bar
+  phase, 3/4 when the accents plainly repeat in threes and clearly better than in fours. Beats that divide in threes
+  (`thirdsOf`) at 100 BPM or slower are read in 6/8 or 12/8 (`meter` in the result, `bpb` in quarters). One anchor a downbeat, placed by the spec's rule: the recording starts at beat
   `bpb·k − d/s` (offset 0), its first downbeat `d` on a bar line, and the map's first segment runs at the first bar's
-  tempo. The **readings** are whole maps too: double, half, the other downbeat, and two thirds when the pulse is in
-  threes. `sure` is false (show them) when the 1 is unclear, the half or double tempo scores close, most of the
+  tempo. The **readings** are whole maps too: double, half, the other downbeat, two thirds when the pulse is in
+  threes, `straight` (a 6/8 song in four), `eighths` (a faster song with triplets, in 12/8 or 6/8), `offbeat` (half a
+  beat later, when what is there sounds as strong) and `three` (accents that lean to 3/4). `sure` is false (show them) when the 1 is unclear, the half or double tempo scores close, most of the
   recording is free, or only a vocal was read.
 - **Key and chords** (`chroma.js`, `key.js`, `chords.js`): tuning first (a histogram of peaks' cents off A440), then
   treble and bass chroma pooled to half bars on the map, read by `core/jam.js`'s own recogniser (`chordViterbi`,

@@ -17,6 +17,8 @@
 //     stereo picture stays.
 //     A peak that jumps up is a new sound and starts with the recording's own phase.
 //   - What hits is copied in short windows.
+//   - Overlapping frames of a dense or noisy sound no longer agree and cancel in part (up to 3 dB of a distorted
+//     guitar): what each band lost is measured against the recording's own frames and given back (refill, copyHits).
 //   - Round each onset both run at the recording's own speed (RIGID), so an attack is neither smeared nor heard twice;
 //     the time is made up between the hits.
 import { dsin, dcos } from '../kernel/convolve.js';
@@ -205,6 +207,44 @@ function vocode(xs, sr, src, n) {
   return out;
 }
 
+// What the vocoder lost to frames that disagree, given back band by band: each frame of `out` against the frame of the
+// recording it was read from. Held to MAKE_UP, so a held note, which loses nothing, is left as it is.
+const MAKE_UP = 1.5;
+function refill(xs, out, sr, src, n) {
+  const N = pow2(sr * 0.085), H = N / 4, nb = N / 2 + 1, w = hann(N), two = xs.length > 1, from = -N / 2;
+  const Ar = new Float64Array(N), Ai = new Float64Array(N), Br = new Float64Array(N), Bi = new Float64Array(N);
+  // bands a third of an octave or 200 Hz wide, whichever is wider
+  const edge = [1];
+  while (edge[edge.length - 1] < nb) { const e = edge[edge.length - 1]; edge.push(Math.min(nb, e + Math.max(Math.round((200 * N) / sr), Math.round(e * 0.26)))); }
+  const nB = edge.length - 1, gain = new Float64Array(nB).fill(1), g = new Float64Array(nb).fill(1);
+  const back = out.map(() => new Float64Array(n)), norm = new Float64Array(n);
+  for (let f = 0; from + f * H < n; f++) {
+    const at = from + f * H, a = Math.round(src((at + N / 2) / sr) * sr) - N / 2;
+    frame(xs[0], a, w, Ar); if (two) frame(xs[1], a, w, Ai); else Ai.fill(0);
+    frame(out[0], at, w, Br); if (two) frame(out[1], at, w, Bi); else Bi.fill(0);
+    fft(Ar, Ai); fft(Br, Bi);
+    // (a frame over either end has no full frame to be measured by: it keeps the last gains)
+    if (at >= 0 && at + N <= n) for (let b = 0; b < nB; b++) {
+      let ps = 0, po = 0;
+      for (let k = edge[b]; k < edge[b + 1]; k++) { const m = (N - k) % N; ps += Ar[k] * Ar[k] + Ai[k] * Ai[k] + Ar[m] * Ar[m] + Ai[m] * Ai[m]; po += Br[k] * Br[k] + Bi[k] * Bi[k] + Br[m] * Br[m] + Bi[m] * Bi[m]; }
+      const want = po > 1e-12 ? Math.min(MAKE_UP, Math.max(1, Math.sqrt(ps / po))) : 1;
+      gain[b] += (want - gain[b]) * 0.5;
+    }
+    // (straight between the bands' middles)
+    for (let b = 0, k = 0; k < nb; k++) {
+      while (b < nB - 1 && k >= (edge[b + 1] + edge[b + 2]) / 2) b++;
+      const c0 = (edge[b] + edge[b + 1]) / 2, c1 = b < nB - 1 ? (edge[b + 1] + edge[b + 2]) / 2 : c0;
+      g[k] = c1 > c0 && k > c0 ? gain[b] + ((gain[b + 1] - gain[b]) * (k - c0)) / (c1 - c0) : gain[b];
+    }
+    for (let k = 0; k < N; k++) { const v = g[k < nb ? k : N - k]; Br[k] *= v; Bi[k] *= v; }
+    inverse(Br, Bi);
+    const s = Math.max(0, -at), e = Math.min(N, n - at);
+    for (let i = s; i < e; i++) { back[0][at + i] += Br[i] * w[i]; if (two) back[1][at + i] += Bi[i] * w[i]; norm[at + i] += w[i] * w[i]; }
+  }
+  for (const o of back) for (let i = 0; i < n; i++) o[i] /= norm[i] > 1e-6 ? norm[i] : 1;
+  return back;
+}
+
 // Where the hits are, in seconds: a jump in the level of what hits (2 ms steps), well over the level round it.
 export function onsetsOf(xs, sr) {
   const hop = Math.max(1, Math.round(sr * 0.002)), n = Math.floor(xs[0].length / hop), e = new Float64Array(n);
@@ -268,6 +308,15 @@ function copyHits(xs, sr, points, n) {
     const a = Math.round(src((at + H) / sr) * sr) - H;
     xs.forEach((x, c) => { for (let i = Math.max(0, -at); i < Math.min(N, n - at); i++) { const k = a + i; if (k >= 0 && k < x.length) out[c][at + i] += x[k] * w[i]; } });
   }
+  // (two windows of noise from different places add up short: each gets back what it lost)
+  const gains = [];
+  for (let at = -H; at < n; at += H) {
+    const a = Math.round(src((at + H) / sr) * sr) - H;
+    let ps = 0, po = 0;
+    xs.forEach((x, c) => { for (let i = Math.max(0, -at); i < Math.min(N, n - at); i++) { const k = a + i, v = k >= 0 && k < x.length ? x[k] : 0, o = out[c][at + i]; ps += v * v * w[i]; po += o * o * w[i]; } });
+    gains.push(po > 1e-12 ? Math.min(1.25, Math.max(1, Math.sqrt(ps / po))) : 1);
+  }
+  for (const o of out) for (let i = 0; i < n; i++) { const q = Math.floor(i / H), f = i / H - q; o[i] *= gains[q] * (1 - f) + (gains[q + 1] ?? gains[q]) * f; }
   return out;
 }
 
@@ -289,8 +338,10 @@ export function stretch({ sr, channels }, points, { length } = {}) {
     const xs = channels.slice(c, c + 2).map((x) => Float64Array.from(x.subarray(lo, hi)));
     const rings = ringing(xs, sr), hits = xs.map((x, i) => x.map((v, j) => v - rings[i][j]));
     const map = rigidMap(moved, onsetsOf(hits, sr), sr);
-    const a = vocode(rings, sr, lineOf(map, 0), n), b = copyHits(hits, sr, map, n);
-    a.forEach((x, i) => { const o = new Float32Array(n); for (let j = 0; j < n; j++) o[j] = x[j] + b[i][j]; out.push(o); });
+    const src2 = lineOf(map, 0), a = vocode(rings, sr, src2, n), b = copyHits(hits, sr, map, n);
+    a.forEach((x, k) => { for (let j = 0; j < n; j++) x[j] += b[k][j]; });
+    // (the two together against the recording: what rang and what hit no longer agree with each other either)
+    for (const x of refill(xs, a, sr, src2, n)) out.push(Float32Array.from(x));
   }
   return out;
 }

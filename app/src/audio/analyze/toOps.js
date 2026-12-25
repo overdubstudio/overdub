@@ -27,7 +27,8 @@ export function readingOps(p, result, reading, { clips = [] } = {}) {
 // the grid alone: meter, map and the recording's clips placed on it
 function gridOps(p, R, clips) {
   const ops = [];
-  if (beatsPerBar(p.meter) !== R.bpb) ops.push({ type: 'project.set', patch: { meter: [R.bpb, 4] } });
+  const meter = R.meter || [R.bpb, 4];
+  if (beatsPerBar(p.meter) !== R.bpb || (R.meter && p.meter.join() !== meter.join())) ops.push({ type: 'project.set', patch: { meter } });
   ops.push({ type: 'tempo.map', map: { anchors: R.anchors.map((a) => ({ beat: a.beat, sec: a.sec })), ...(clips[0] ? { clip: clips[0].clip, clipStart: R.start } : {}) } });
   for (const c of clips) {
     // an audio clip lasts its seconds on the new grid (from where it now starts), so none of the recording is cut

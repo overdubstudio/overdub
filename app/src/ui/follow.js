@@ -50,7 +50,8 @@ export default function (app) {
     for (let k = 0; k < times; k++) mix.set(x, k * x.length);
     const { analyzeAudio } = await import('../audio/analyze/client.js');
     const { result } = await analyzeAudio({ sr, mix });
-    return result.readings[0]?.tempo || null;
+    // (a loop in threes reads as 6/8; in a song in four its beat is the plain reading's)
+    return ((P().meter[1] !== 8 && result.readings.find((r) => r.id === 'straight')) || result.readings[0])?.tempo || null;
   }
 
   async function match(id) {

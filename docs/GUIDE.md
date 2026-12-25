@@ -223,8 +223,9 @@ chores while you play, scroll and work. One line at the foot of the arranger say
 
 The toast says what landed: *Flip: Night Bus is in. Grid follows the recording, 95.9 BPM, drifting 94.4–97.0. Key B
 major. 4 sections.* If the studio isn't sure of the beat it asks **Which one nods along with the vocal?**: the grid it
-found, twice as fast, half as fast, and the 1 in another place, each played with the click over the recording. Pick
-one and it plays; **Use this one** keeps it (one undo step); **Back** (`Esc`) puts back what was there. **Other
+found, twice as fast, half as fast, and the 1 in another place, each played with the click over the recording. Where
+the song hints at it there is also the beat half a beat later, the song in three, or a 6/8 song in four. Pick one and
+it plays; **Use this one** keeps it (one undo step); **Back** (`Esc`) puts back what was there. **Other
 readings** on the toast asks any time. **Cancel** on the line stops the chores; what landed stays.
 
 **The grid's own strip.** While the grid follows a recording, **Tempo** runs under the bar numbers: the tempo the

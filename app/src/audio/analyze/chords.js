@@ -18,7 +18,7 @@ const r6 = (x) => Math.round(x * 1e6) / 1e6;
 
 export function windowsOf(reading, end) {
   const { anchors, off, bpb } = reading;
-  const offs = bpb === 4 ? [0, 2] : [0];
+  const offs = bpb === 4 ? [0, 2] : bpb === 6 ? [0, 3] : [0];
   const lastBeat = (() => { let b = 0; while (mapSec(anchors, b) - off < end) b += bpb; return b; })();
   const out = [];
   for (let bar = 0; bar * bpb < lastBeat; bar++) {

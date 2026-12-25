@@ -102,7 +102,8 @@ export function createTempoLane(app, { ppb, scrollX, redraw }) {
   }
 
   function openMenu(at, beat) {
-    const p = P(), A = marks(), bpb = beatsPerBar(p.meter), b = Math.max(0, Math.round(beat)), mark = A.find((a, i) => i && Math.abs(a.beat - b) < 1e-4);
+    const p = P(), A = marks(), bpb = beatsPerBar(p.meter), // (on the offbeat too when it is wide enough to point at)
+      b = Math.max(0, ppb() >= 32 ? Math.round(beat * 2) / 2 : Math.round(beat)), mark = A.find((a, i) => i && Math.abs(a.beat - b) < 1e-4);
     const flip = app.flip?.last?.(), again = flip?.result?.readings?.length > 1 && flip.clips.some((c) => c.clip === p.tempoMap.clip);
     const onOne = Math.abs(b / bpb - Math.round(b / bpb)) < 1e-6;
     menu(at, [

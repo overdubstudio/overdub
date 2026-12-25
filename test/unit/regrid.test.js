@@ -184,4 +184,13 @@ test('the stretcher: hits land exactly and come out as they went in; a held note
     Math.abs(up - 440) <= 1 && near(Math.sqrt(rms / sr), 0.5 / Math.SQRT2, 0.01),
     `A is still A, at its level (${up} Hz)`,
   );
+  // (noise is the worst case for overlapping frames: they never agree)
+  let q = 7;
+  const hiss = Float32Array.from({ length: sr * 2 }, () => {
+    q = (Math.imul(q, 1664525) + 1013904223) >>> 0;
+    return 0.3 * (q / 2 ** 31 - 1);
+  });
+  const level = (z) => 10 * Math.log10(z.subarray(sr / 2, sr * 1.5).reduce((a, v) => a + v * v, 0) / sr);
+  const lost = level(go(hiss)) - level(hiss);
+  ok(Math.abs(lost) < 0.5, `a dense sound keeps its level (${lost.toFixed(2)} dB)`);
 });

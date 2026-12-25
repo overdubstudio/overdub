@@ -15,7 +15,55 @@ import { createProject, cleanProject } from '../../app/src/core/project.js';
 import { keyOf } from '../../app/src/audio/measure.js';
 
 const ok = (cond, msg) => assert.ok(cond, msg);
+const near = (a, b, eps) => Math.abs(a - b) <= eps;
 const T = { note() {} };
+
+// A drum machine: hits(bar) gives [beat, 'k' | 's' | 'h', level]; the first beat is half a second in.
+function machine({ bpm, bars, hits }) {
+  const sr = 22050;
+  const beat = 60 / bpm;
+  const x = new Float32Array(Math.ceil((bars * 4 * beat + 1) * sr));
+  let s = 1;
+  const noise = () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 2 ** 31 - 1;
+  };
+  for (let b = 0; b < bars; b++)
+    for (const [at, kind, v] of hits(b)) {
+      const s0 = Math.round((0.5 + (b * 4 + at) * beat) * sr);
+      for (let i = 0; i < sr * 0.18; i++) {
+        const t = i / sr;
+        const thump = () => Math.sin(2 * Math.PI * (55 * t + 2 * (1 - Math.exp(-t * 40)))) * Math.exp(-t * 18);
+        x[s0 + i] += v * (kind === 'k' ? thump() : noise() * Math.exp(-t * (kind === 's' ? 30 : 120)));
+      }
+    }
+  return { sr, mix: x };
+}
+
+/* ------------------------------------------------------------------ what real songs broke */
+test('loud offbeats do not pull a song made to a click off its beat', () => {
+  const kicks = [0, 1, 2, 3].map((b) => [b, 'k', b % 2 ? 0.6 : 0.8]);
+  const hits = (bar) => [...kicks, ...[0.5, 1.5, 2.5, 3.5].map((b) => [b, 's', bar >= 8 && bar < 16 ? 0.9 : 0.1])];
+  const r = analyze(machine({ bpm: 120, bars: 24, hits }));
+  const off = r.beats.filter((t) => Math.abs((t - 0.5) * 2 - Math.round((t - 0.5) * 2)) > 0.05).length;
+  ok(
+    r.steady && r.tempo === 120 && off === 0,
+    `one straight line at 120 (${r.tempo}), ${off} of ${r.beats.length} beats off it`,
+  );
+  ok(
+    r.readings.some((x) => x.id === 'offbeat'),
+    'and the offbeat is among the other readings',
+  );
+});
+test('a slow song whose beats fall in threes reads in 6/8, with four offered', () => {
+  const beats = [0, 1, 2, 3].map((b) => (b % 2 ? [b, 's', 0.7] : [b, 'k', 0.8]));
+  const eighths = Array.from({ length: 12 }, (_, i) => [i / 3, 'h', 0.3]);
+  const r = analyze(machine({ bpm: 80, bars: 16, hits: () => [...beats, ...eighths] }));
+  ok(r.meter?.[1] === 8 && r.bpb % 3 === 0, `the meter is ${r.meter}, ${r.bpb} song beats a bar`);
+  ok(near(r.tempo, 120, 0.1), `its quarters run at ${r.tempo} BPM, so an eighth is a third of the heard beat`);
+  const four = r.readings.find((x) => x.id === 'straight');
+  ok(four && four.bpb === 4 && near(four.tempo, 80, 0.1), 'in four at the heard beat is the next reading');
+});
 
 /* ------------------------------------------------------------------ the bench (R18) */
 test('the bench (R18)', () => {

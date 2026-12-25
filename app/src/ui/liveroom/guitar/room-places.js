@@ -1,9 +1,9 @@
-// The basement's and the blues bar's pixels [ui; the guitar room] (docs/BRAND.md "The live room"; the old stage's scenes,
+// The basement's, the blues bar's and the kitchen's pixels [ui; the guitar room] (docs/BRAND.md "The live room"; the old stage's scenes,
 // ../pixels/scenes.js, whose colours and props these carry). Each is the club's frame (the riser, the tape machine, the
 // door to the shop under NO STAIRWAY, a sign over the kit: ./room-pixels.js PIX) in another room. Same brushes, same
 // rules: whole pixels, seeded, no red (red is the record light's), no people.
 //
-//   createPlaces(kit) -> { basement(g, view), bluesbar(g, view) }   kit: room-pixels.js's own constants and helpers
+//   createPlaces(kit) -> { basement(g, view), bluesbar(g, view), latekitchen(g, view) }   kit: room-pixels.js's own constants and helpers
 //       ({ PIX, X0, Y0, W, H, sign, signWidth, door, flyer, frame })
 
 import { rect, px, disc, oval, line, alpha, glow, dither, rnd, text, textWidth } from '../pixels/paint.js';
@@ -164,5 +164,55 @@ export function createPlaces({ PIX, X0, Y0, W, H, sign, signWidth, door, flyer, 
     oval(g, 380, F - 26, 9, 2, '#7a5234'); line(g, 374, F - 24, 371, F, '#4a321c'); line(g, 386, F - 24, 389, F, '#4a321c');
     through(g, view);
   }
-  return { basement, bluesbar };
+
+  /* ---------------------------------------------------------------------------------------------- the kitchen */
+  // after midnight: the lamp over the counter, the window, everything else off
+  function latekitchen(g, view) {
+    const R = rnd(41), T = PIX.tape, top = 92;
+    rect(g, X0, Y0, wide, F - Y0, '#26383a');
+    // square tiles over the counter, a few that caught the light
+    for (let y = 56; y < top; y += 9) for (let x = X0; x < W - X0; x += 9) { const v = R(); rect(g, x, y, 8, 8, v < 0.12 ? '#4c6a66' : v < 0.5 ? '#3f5a58' : '#3a5452'); }
+    rect(g, X0, 54, wide, 2, '#4c6a66');
+    // the window: the house over the road, one light on
+    rect(g, 18, 12, 64, 38, '#d8cfb8'); rect(g, 20, 14, 60, 34, '#141d33'); alpha(g, 0.5, () => dither(g, 20, 14, 60, 34, '#1e2b4a', 4));
+    disc(g, 68, 21, 3, '#e8e0cc'); disc(g, 66, 20, 3, '#141d33');
+    rect(g, 24, 32, 30, 16, '#0d1424'); for (let i = 0; i < 9; i++) rect(g, 24 + i * 2, 32 - Math.min(i, 8), 30 - i * 4 > 0 ? 30 - i * 4 : 1, 1, '#0d1424');
+    rect(g, 40, 37, 5, 5, LAMP); rect(g, 49, 14, 2, 34, '#d8cfb8'); rect(g, 16, 50, 68, 2, '#efe6cf');
+    // the cupboards, shut
+    for (let x = 96; x < 150; x += 27) { rect(g, x, 10, 26, 38, '#5a6f5a'); rect(g, x + 2, 12, 22, 34, '#647c64'); rect(g, x + 20, 38, 2, 5, '#c9a24a'); }
+    // the counter and the cupboards under it
+    rect(g, X0, top, wide, 4, '#a87c50'); rect(g, X0, top, wide, 1, '#c99a68'); rect(g, X0, top + 4, wide, F - top - 4, '#4e624e');
+    for (let x = X0 + 2; x < W - X0; x += 30) { rect(g, x + 2, top + 8, 25, F - top - 13, '#5a6f5a'); rect(g, x + 22, top + 12, 2, 5, '#c9a24a'); }
+    // the shelf over the kit: mugs, a kettle, a plant; the clock at ten to one
+    const B = PIX.banner;
+    rect(g, B.x, 36, B.w, 2, '#a87c50'); rect(g, B.x, 36, B.w, 1, '#c99a68');
+    for (const [i, c] of [[6, '#e8e0cc'], [17, '#5f8ea8'], [28, '#d9b24a'], [62, '#e8e0cc'], [73, '#8fae7a']]) { rect(g, B.x + i, 29, 7, 7, c); rect(g, B.x + i + 7, 31, 2, 3, c); }
+    rect(g, B.x + 42, 27, 12, 9, '#9aa0a6'); rect(g, B.x + 42, 27, 12, 1, '#c8ced4'); rect(g, B.x + 46, 24, 4, 2, '#16130f'); rect(g, B.x + 54, 29, 3, 2, '#9aa0a6');
+    disc(g, 240, 15, 8, '#16130f'); disc(g, 240, 15, 7, '#efe6cf'); line(g, 240, 15, 242, 11, INK); line(g, 240, 15, 235, 13, INK);
+    // the fridge, its magnets and a list
+    const fx = 257;
+    rect(g, fx, 44, 20, F - 44, '#c8ccc0'); rect(g, fx, 44, 20, 1, '#e8ece0'); rect(g, fx, 70, 20, 1, '#8a8e84'); rect(g, fx + 2, 60, 1, 7, '#77736c'); rect(g, fx + 2, 74, 1, 12, '#77736c');
+    rect(g, fx + 7, 50, 8, 10, '#efe6cf'); for (const y of [52, 54, 56]) rect(g, fx + 8, y, 5, 1, '#8a8478'); px(g, fx + 10, 49, '#5f8ea8'); px(g, fx + 16, 64, '#d9b24a');
+    // the floor: checked lino
+    rect(g, X0, F, wide, H - F - Y0, '#2e3230');
+    for (let y = F, r = 0; y < H - Y0; y += 7, r++) for (let x = X0 + (r % 2) * 14; x < W - X0; x += 28) rect(g, x, y, 14, 7, '#3a403c');
+    // the riser: a rag rug on the boards
+    const Rz = PIX.riser;
+    rect(g, Rz.x - 2, Rz.y - 2, Rz.w + 4, 3, '#b08a5a'); rect(g, Rz.x, Rz.y + 1, Rz.w, Rz.h, '#2a2620');
+    for (let x = Rz.x, i = 0; x < Rz.x + Rz.w; x += 6, i++) rect(g, x, Rz.y + 1, 5, Rz.h - 1, ['#4a5a6a', '#6a5a3a', '#4e624e'][i % 3]);
+    rect(g, Rz.x, Rz.y + Rz.h, Rz.w, 1, '#0e0c10');
+    // the tape machine on the cooker
+    rect(g, T.x - 2, 104, T.w + 4, 35, '#d8d2c0'); rect(g, T.x - 2, 104, T.w + 4, 1, '#f0ead8'); for (let i = 0; i < 4; i++) disc(g, T.x + 4 + i * 8, 109, 1, '#3a3d44');
+    rect(g, T.x + 1, 114, T.w - 2, 18, '#8a8478'); rect(g, T.x + 3, 116, T.w - 6, 13, '#1e1a16'); rect(g, T.x + 2, 113, T.w - 4, 1, '#77736c');
+    // two lamps on their flexes, low
+    const lamps = [89, 209];
+    for (const x of lamps) pool(g, x, 12, 0.5, 0.06);
+    for (const x of lamps) { rect(g, x, Y0, 1, 4 - Y0, '#16130f'); rect(g, x - 5, 4, 11, 3, '#c9803a'); rect(g, x - 7, 7, 15, 2, '#d9944a'); rect(g, x - 3, 9, 7, 1, LAMP_HI); glow(g, x, 10, 9, LAMP, 0.3); }
+    alpha(g, 0.12, () => { for (const x of lamps) oval(g, x, F + 14, 44, 8, LAMP); });
+    // a wide window: a chair with a coat on it, a calendar
+    rect(g, -36, F - 40, 3, 40, '#8a6a48'); rect(g, -36, F - 20, 22, 3, '#a8845c'); rect(g, -17, F - 18, 3, 18, '#8a6a48'); rect(g, -39, F - 42, 9, 26, '#4a5a6a');
+    flyer(g, 368, 36, 24, 32, CREAM, ['BINS', 'THU'], INK);
+    through(g, view);
+  }
+  return { basement, bluesbar, latekitchen };
 }

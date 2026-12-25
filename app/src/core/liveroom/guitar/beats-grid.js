@@ -132,7 +132,7 @@ export function nextPinId(pins) {
   return `p${n + 1}`;
 }
 
-const FIRST = { metal: ['modernmetal', 'metal', 'extreme', 'punk', 'rock'], basement: ['punk', 'rock', 'metal', 'extreme'], bluesbar: ['shuffle', 'rock', 'jazz', 'country'] };
+const FIRST = { metal: ['modernmetal', 'metal', 'extreme', 'punk', 'rock'], basement: ['punk', 'rock', 'metal', 'extreme'], bluesbar: ['shuffle', 'rock', 'jazz', 'country'], latekitchen: ['neosoul', 'lofi', 'gospel', 'motown'] };
 const SHELVES = new Map();
 export function shelves(place = 'metal') {
   const first = FIRST[place] || FIRST.metal;

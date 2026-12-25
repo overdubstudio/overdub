@@ -68,9 +68,10 @@ const fmtTime = (sec) => {
 };
 
 /* ------------------------------------------------------------------------------------------------ the parts and their takes */
-// Which sides a place records: the metal club, the basement and the blues bar double (L and R), the kitchen doesn't, nor
-// does a blues bar song from the old stage (a Guitar and a Lead, no stack: guitar/rooms.js isGuitarPlace).
-const DOUBLES = new Set(['metal', 'basement', 'bluesbar']);
+// Which sides a place records: the metal club, the basement, the blues bar and the kitchen after hours double (L and R);
+// the kitchen table doesn't, nor does a blues bar song from the old stage (a Guitar and a Lead, no stack: guitar/rooms.js
+// isGuitarPlace).
+const DOUBLES = new Set(['metal', 'basement', 'bluesbar', 'latekitchen']);
 const doublesIn = (room) => DOUBLES.has(room?.place) && (room.place !== 'bluesbar' || !!room.stack);
 const audioClips = (t) => (t && Array.isArray(t.clips) ? t.clips.filter((c) => c && c.kind === 'audio') : []);
 const overlaps = (c, s) => Math.min(c.start + c.length, s.start + s.length) - Math.max(c.start, s.start) > OVER;
@@ -208,6 +209,7 @@ const LEAN = {
   metal: { first: ['Void', 'Iron', 'Black', 'Steel', 'Ash', 'Cinder', 'Bone', 'Heavy', 'Tar'], second: ['Furnace', 'Engine', 'Ritual', 'Machine', 'Coil', 'Siren', 'Gauge'] },
   basement: { first: ['Basement', 'Concrete', 'Static', 'Broken', 'Rust', 'Gravel', 'Burnt'], second: ['Pipe', 'Fever', 'Wire', 'Motor', 'Spark', 'Ladder'] },
   bluesbar: { first: ['Last', 'Midnight', 'Slow', 'Amber', 'Neon', 'Faded', 'Late'], second: ['Hour', 'River', 'Road', 'Bell', 'Ferry', 'Station', 'Mile'] },
+  latekitchen: { first: ['Midnight', 'Late', 'Velvet', 'Quiet', 'Amber', 'Second', 'Long'], second: ['Kettle', 'Light', 'Hour', 'Window', 'Mirror', 'Current', 'Garden'] },
   kitchen: { first: ['Paper', 'Early', 'Quiet', 'Winter', 'Thin', 'Pale', 'Velvet'], second: ['Kettle', 'Window', 'Porch', 'Garden', 'Orchard', 'Lantern', 'Thread'] },
 };
 function rng(seed) {

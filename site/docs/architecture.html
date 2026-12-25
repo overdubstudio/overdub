@@ -2181,17 +2181,17 @@ swaps the run for the stack in place (the top of the chain when there's none) in
 <code>houseStacks(place)</code> gives the place's own (Half Stack at its settings), never stored.</li>
 <li><strong>The rack</strong> (<code>ui/liveroom/rack-db.js</code>): <code>save(stack, { id?, name?, song? })</code> (a new stack; with <code>id</code>, that stack of
 yours takes the chain and keeps its name: the only way a saved stack's sound changes), <code>list()</code> (the last changed
-first), <code>get(id)</code> (a house id too, and the rooms' own stacks, <code>house.metal.club</code>, <code>house.basement.room</code>, <code>house.bluesbar.bar</code>), <code>load(id, track)</code> → the ops for the song (the rack is read, never written: the
+first), <code>get(id)</code> (a house id too, and the rooms' own stacks, <code>house.metal.club</code>, <code>house.basement.room</code>, <code>house.bluesbar.bar</code>, <code>house.latekitchen.counter</code>), <code>load(id, track)</code> → the ops for the song (the rack is read, never written: the
 song keeps its own copy, the track's inserts, and edits on the stage are <code>insert.set</code>s on it), <code>rename</code>, <code>remove(id)</code>
 → the stack, <code>restore(it)</code>, <code>house(place)</code>. Store <code>stacks</code> (keyPath <code>id</code>, index <code>modified</code>).</li>
 </ul>
 <h3 id="the-guitar-room-uiliveroomguitar-coreliveroomguitar"><a class="h-link" href="#the-guitar-room-uiliveroomguitar-coreliveroomguitar">The guitar room (<code>ui/liveroom/guitar/</code>, <code>core/liveroom/guitar/</code>)</a></h3>
 <p>The metal club, rebuilt for the guitarist (<code>docs/research/GUITAR-ROOM.md</code>; the blueprint is the second mock,
-<code>design/mock/guitar-room-2/</code>), the basement and the blues bar, the same frame with their own amp, kit, cards and pixels
+<code>design/mock/guitar-room-2/</code>), the basement, the blues bar and the kitchen after hours (<code>latekitchen</code>), the same frame with their own amp, kit, cards and pixels
 (<code>core/liveroom/guitar/rooms.js</code> <code>ROOMS</code>, <code>ui/liveroom/guitar/room-places.js</code>), and the front room, its acoustic place.
-It is the live room's screen <code>guitar</code>: the door offers those four and the control room (<code>ui/liveroom/door.js</code> <code>OFFERED</code>;
-the kitchen is held, its code kept and <code>press('place:kitchen')</code> still opening it), and a song whose room is one of the
-four opens on it (<code>isGuitarPlace</code>; a basement or blues bar song made on the old stage, with no stack in its room, keeps
+It is the live room's screen <code>guitar</code>: the door offers those five and the control room (<code>ui/liveroom/door.js</code> <code>OFFERED</code>;
+the kitchen table, <code>kitchen</code>, is held, its code kept and <code>press('place:kitchen')</code> still opening it), and a song whose room is one of the
+five opens on it (<code>isGuitarPlace</code>; a basement or blues bar song made on the old stage, with no stack in its room, keeps
 that stage). A groove in triplets is drawn and edited in twelve steps a bar (<code>core/liveroom/guitar/steps.js</code>). The screen is the stage seen from the front, every physical thing a real control at a usable
 size, a camera to go closer, and the shop through a door. Six streams build it on one frame, <code>ui/liveroom/guitar/index.js</code>,
 which draws nothing itself:</p>

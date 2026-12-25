@@ -1,5 +1,5 @@
 // The door [ui; stream F] (docs/research/LIVE-ROOM-MODE.md §2.1, §3.1, §3.2): Where are we playing? The places, each
-// a still crop of its room (ui/liveroom/pixels drawCrop) with its kick head, a slate and a line; 1-4 to pick, Enter on
+// a still crop of its room (ui/liveroom/pixels drawCrop) with its kick head, a slate and a line; 1-5 to pick, Enter on
 // the focused card, or a tap. Under them the quiet ways out: the control room's own door (a blank song, ui/start.js
 // doorOf draws it there) and a song the house made (Boiler Room, playing, in the control room). It adds the 'door'
 // screen to the registry (ui/liveroom/screens.js) when it's imported.
@@ -17,11 +17,14 @@
 import { h, css } from '../dom.js';
 import { screens } from './screens.js';
 import { drawCrop } from './pixels/index.js';
+import { kit } from './pixels/gear.js';
+import { LOOK } from './pixels/scenes.js';
 import { planPlace } from '../../core/liveroom/plans.js';
 import { planGuitarRoom, guitarSetup } from '../../core/liveroom/guitar/setup.js';
 import { planAcousticRoom, acousticSetup } from '../../core/liveroom/guitar/acoustic.js';
-import { roomSetup, planRoom } from '../../core/liveroom/guitar/rooms.js';
+import { ROOMS, roomSetup, planRoom } from '../../core/liveroom/guitar/rooms.js';
 import { GUIDE } from '../../core/liveroom/guitar/beats.js';
+import { getGroove } from '../../core/grooves.js';
 import { drawStage, drawSpot, shifted, SPOT } from './guitar/room-pixels.js';
 import { setupOf, placeOf, PLACES } from '../../core/liveroom/places.js';
 import { PLAYERS } from '../../core/liveroom/kitchen-plans.js';
@@ -34,21 +37,23 @@ import { prefetchKit } from '../kitload.js';
 
 export const PREVIEW_LUFS = -18;
 const say = (id, vars) => LINES[id].text(vars || {});
-const ORDER = ['metal', 'basement', 'bluesbar', 'kitchen', 'acoustic'];
+const ORDER = ['metal', 'basement', 'bluesbar', 'kitchen', 'acoustic', 'latekitchen'];
 // The places the door offers (the guitar room, docs/research/GUITAR-ROOM.md §1: the metal club, rebuilt for the
 // guitarist; the basement and the blues bar, rebuilt the same way, core/liveroom/guitar/rooms.js; the front room, the
 // guitar room's acoustic place, core/liveroom/guitar/acoustic.js; and the control room). The kitchen table is held: the
-// front room does what it does (an acoustic, your voice, one mic), press('place:kitchen') still opens it.
-export const OFFERED = ['metal', 'basement', 'bluesbar', 'acoustic'];
+// front room does what it does (an acoustic, your voice, one mic), press('place:kitchen') still opens it. The kitchen on
+// the door is another room, 'latekitchen': electric, after hours, a guitar room like the basement.
+export const OFFERED = ['metal', 'basement', 'bluesbar', 'acoustic', 'latekitchen'];
 // the places that are the guitar room's (its screen, ./guitar/), and each one's setup and plan
 const GUITAR = {
   metal: { plan: (p) => planGuitarRoom(p, { tuning: null }), setup: () => guitarSetup() },
   basement: { plan: (p) => planRoom(p, { place: 'basement' }), setup: () => roomSetup('basement') },
   bluesbar: { plan: (p) => planRoom(p, { place: 'bluesbar' }), setup: () => roomSetup('bluesbar') },
+  latekitchen: { plan: (p) => planRoom(p, { place: 'latekitchen' }), setup: () => roomSetup('latekitchen') },
   acoustic: { plan: (p) => planAcousticRoom(p, { tuning: null }), setup: () => acousticSetup() },
 };
-const ELECTRIC = new Set(['metal', 'basement', 'bluesbar']);
-const KICK = { metal: 'VOID', basement: 'SUMP PUMP', bluesbar: 'LAST CALL', kitchen: 'COOLER', acoustic: 'HUSH' };
+const ELECTRIC = new Set(['metal', 'basement', 'bluesbar', 'latekitchen']);
+const KICK = { metal: 'VOID', basement: 'SUMP PUMP', bluesbar: 'LAST CALL', kitchen: 'COOLER', acoustic: 'HUSH', latekitchen: 'LEFT OVERS' };
 const CROP = { w: 128, h: 72 };
 const HOUSE = { id: 'boiler-room', title: 'Boiler Room' };
 const phone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
@@ -74,11 +79,11 @@ const track = (id, name, t, notes, length) => ({
 // One bar of the place's band, as a song of its own (the door never touches the one you're on).
 export function previewSong(place) {
   const bpb = 4;
-  if (place === 'acoustic') {
-    // a bar of the guide on brushes, through the front room's finish
-    const S = acousticSetup(), drums = setupTrack(S, 'drums');
-    const p = createProject({ id: 'p_door_acoustic', title: title(place), tempo: S.tempo, meter: [4, 4] });
-    const notes = (GUIDE?.hits || []).map((x) => ({ t: x.t, p: x.p, d: 0.25, v: Math.min(0.95, x.v) }));
+  if (place === 'acoustic' || place === 'latekitchen') {
+    // a bar of the guide on brushes (the kitchen: its first soul beat on the towelled kit), through the room's finish
+    const late = place === 'latekitchen', S = GUITAR[place].setup(), drums = setupTrack(S, 'drums');
+    const p = createProject({ id: `p_door_${place}`, title: title(place), tempo: S.tempo, meter: [4, 4] });
+    const notes = ((late ? getGroove(ROOMS.latekitchen.pins[1].groove) : GUIDE)?.hits || []).map((x) => ({ t: x.t, p: x.p, d: 0.25, v: Math.min(0.95, x.v) }));
     p.tracks = drums ? [track('t_door_drums', 'Drums', drums, notes, bpb)] : [];
     p.master = { gain: 0, inserts: fx(S.master || []) };
     return cleanProject(p);
@@ -114,6 +119,11 @@ export function previewSong(place) {
 
 // The front room's crop: its own room (the guitar room's pixels, ./guitar/room-pixels.js), the spot where the stack would
 // stand: the guitar on its stand, the stool and the mic, under the bulbs
+// The kitchen's: its own room too, the towelled kit under the lamp
+function lateCrop(g) {
+  drawStage(shifted(g, -145, -44), { place: 'latekitchen' });
+  kit(g, 64, 70, { ...LOOK.bluesbar }, { kick: 0, snare: 0, hat: 0, crash: 0, tom: 0, reduced: true, count: null }, { name: 'LEFT OVERS' });
+}
 function frontCrop(g) {
   const ox = -2, oy = -64;
   drawStage(shifted(g, ox, oy), { place: 'acoustic' });
@@ -185,6 +195,7 @@ const CSS = `
 .lrd-link:hover, .lrd-link:focus-visible { color: var(--text); outline: none; text-decoration-color: currentColor; }
 .lrd-small { margin: 0; font-size: 13px; color: var(--text-3); }
 @media (max-width: 1100px) { .lrd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1101px) { .lrd:has(.lrd-cards[data-n="5"]) { width: min(100%, 1320px); } .lrd-cards[data-n="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; } }
 .lrd-cards[data-n="1"] { grid-template-columns: minmax(0, 440px); justify-content: center; }
 .lrd-cards[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 400px)); justify-content: center; }
 @media (max-width: 640px) { .lrd-cards { grid-template-columns: 1fr; } .lrd-num { display: none; } .lrd-card { padding: 12px; } }
@@ -261,7 +272,7 @@ screens.add({
     if (shelfKey) shelfKey.hidden = true;
     const cards = order.map((place, i) => {
       const crop = h('canvas.lrd-crop', { width: CROP.w, height: CROP.h, 'aria-hidden': 'true' });
-      try { const g = crop.getContext('2d'); if (g) { g.imageSmoothingEnabled = false; if (place === 'acoustic') frontCrop(g); else drawCrop(g, place, CROP); } } catch (e) { console.warn('overdub: the door’s crop', place, e); }
+      try { const g = crop.getContext('2d'); if (g) { g.imageSmoothingEnabled = false; if (place === 'acoustic') frontCrop(g); else if (place === 'latekitchen') lateCrop(g); else drawCrop(g, place, CROP); } } catch (e) { console.warn('overdub: the door’s crop', place, e); }
       const iface = ELECTRIC.has(place) && phone() ? h('span.lrd-iface', say('door.phone.iface')) : null;
       const slate = say(`door.slate.${place}`, { bpm: tempoOf(place) });
       const card = h('button.lrd-card', {
@@ -307,7 +318,7 @@ screens.add({
       offDev = () => navigator.mediaDevices.removeEventListener('devicechange', check);
     }
 
-    // 1-4 pick the cards in the order they're shown
+    // 1-5 pick the cards in the order they're shown
     const offs = [];
     const open = () => !gone && app.liveRoom?.isOpen?.();
     for (let i = 0; i < order.length; i++) {

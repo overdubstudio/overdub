@@ -11,9 +11,14 @@
 // stage's), as in the club. The double is hard left and right in the basement, like the club's; in the blues bar the two
 // sit at 40, two players in one small room.
 //
-//   ROOMS = { basement, bluesbar }     each { place, stack: { id, name, chain }, rig, gain: { guitar, drums }, pan, kit,
+// The third, 'latekitchen', is the kitchen after hours (2026-12-24): a small clean amp turned low, a compressor in
+// front of it and a slow harmonic tremolo behind, tea towels on the drums (Studio A's Dead 70s) and the neo-soul
+// grooves at 78. Not the kitchen table ('kitchen', an acoustic and a voice on their own screen, still held).
+//
+//   ROOMS = { basement, bluesbar, latekitchen }     each { place, stack: { id, name, chain }, rig, gain: { guitar, drums }, pan, kit,
 //                                      pins, label, what (the talkback's words for the amp and the kit) }
-//   GUITAR_PLACES                      the places the guitar room is the screen of: the club, these two, the front room
+//                                      base: a room that was never one of places.js's: its tempo, range and finishes
+//   GUITAR_PLACES                      the places the guitar room is the screen of: the club, these three, the front room
 //   isGuitarPlace(room) -> bool        a song's room is one of them. A basement or blues bar song from before this
 //                                      (its takes on the old stage's tracks, no stack) keeps the old stage
 //   houseStackOf(place) -> { id, name, chain }   the stack a guitar place comes with (the club's for the club; the front
@@ -26,6 +31,7 @@
 
 import { planPlace } from '../plans.js';
 import { setupOf, gtrEq } from '../places.js';
+import { finishChain } from '../kitchen-plans.js';
 import { roomOf } from '../model.js';
 import { GUIDE_ID } from './beats.js';
 import { CLUB_STACK } from './setup.js';
@@ -45,6 +51,9 @@ const deep = (x) => { if (x && typeof x === 'object') { Object.values(x).forEach
 //            at 0 and its cards within 1.1 LU of each other (through the old Drum Riser on Smash they spread to 4.5, so
 //            it's left out). Blues bar: the old kit -20.4, Maple 70s -21.2 at 0; Ride is the quiet card, 5 LU under
 //            the guide
+// The kitchen after hours was never on the old stage, so its two are aimed where the front room's sit (it has the same
+// finishes): the guitar at the take level, -17 LUFS (soul chords and slid sixths at 78 read -20.8 at 0), the drums'
+// first card 5.4 under it (Behind, on Dead 70s, -21.4 at 0).
 // tools/liveroom/checks-rooms.js measures both again.
 export const ROOMS = deep({
   basement: {
@@ -100,9 +109,37 @@ export const ROOMS = deep({
       { id: 'p5', groove: 'shuffle/slow-twelve-eight', name: 'Slow 12/8' },
     ],
   },
+  latekitchen: {
+    place: 'latekitchen',
+    label: 'Into the kitchen',
+    what: { amp: 'a small clean amp turned low', kit: 'a kit with tea towels on the heads' },
+    rig: 'counter',
+    // (a room of its own, not one of the old stage's: its frame here, its finish the kitchen table's)
+    base: { tempo: 78, range: [60, 110], finish: 'warm', finishes: ['warm', 'bare', 'close'] },
+    // Sea Glass low into an open 1x12, a compressor holding the chords up, a slow harmonic tremolo, a little spring
+    stack: {
+      id: 'house.latekitchen.counter', name: 'The amp on the counter',
+      chain: [
+        { device: 'pedal.squish', params: { sustain: 4, attack: 5, tone: 5, level: 5 }, on: true },
+        { device: 'amp.clean', params: { gain: 4, bass: 5, mid: 6, treble: 4.5, presence: 4, level: 8.5, cab: 2 }, on: true },
+        { device: 'pedal.browncrab', params: { speed: 5, depth: 3, split: 5 }, on: true },
+        { device: 'pedal.springsquid', params: { dwell: 4, tone: 4, mix: 3 }, on: true },
+      ],
+    },
+    gain: { guitar: 3.8, drums: -1 },
+    pan: 0.6,
+    kit: 'Dead 70s',
+    pins: [
+      { id: 'p1', groove: GUIDE_ID, name: 'Guide' },
+      { id: 'p2', groove: 'neosoul/behind-the-beat', name: 'Behind' },
+      { id: 'p3', groove: 'neosoul/leaning-kick', name: 'Leaning' },
+      { id: 'p4', groove: 'neosoul/shaker-and-rim', name: 'Shaker' },
+      { id: 'p5', groove: 'neosoul/half-time-drag', name: 'Half-time' },
+    ],
+  },
 });
 
-export const GUITAR_PLACES = Object.freeze(['metal', 'basement', 'bluesbar', 'acoustic']);
+export const GUITAR_PLACES = Object.freeze(['metal', 'basement', 'bluesbar', 'acoustic', 'latekitchen']);
 export function isGuitarPlace(room) {
   if (!room || !GUITAR_PLACES.includes(room.place)) return false;
   if (!Object.hasOwn(ROOMS, room.place)) return true;
@@ -124,7 +161,8 @@ export function houseRack(place) {
 }
 
 export function roomSetup(place, { tuning = null, stack = null } = {}) {
-  const D = ROOMS[place], S = setupOf(place, { tuning });
+  const D = ROOMS[place], B = D.base || null;
+  const S = B ? { ...setupOf('metal', { tuning: tuning || 'standard' }), tempo: B.tempo, range: [...B.range], master: finishChain(B.finish), finish: B.finish, finishes: [...B.finishes] } : setupOf(place, { tuning });
   // (the electric places' frame for the two guitars' names and colours; the blues bar's old setup has a Guitar and a Lead)
   const G = setupOf('metal', { tuning: S.tuning }).tracks;
   const chain = clone((stack && Array.isArray(stack.chain) ? stack.chain : null) || D.stack.chain);

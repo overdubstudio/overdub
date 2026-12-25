@@ -27,6 +27,8 @@ npm run format                       # Biome, on the paths biome.jsonc lists (fo
 node tools/<area>-test.js            # one area's checks; screenshots land in tools/.out/
 node tools/docs-build.js             # rebuild site/docs/ after editing GUIDE, AGENTS, DEVICES, BENCH, REMOTE-MCP,
                                      # ARCHITECTURE or integrations/README.md (pages-test fails on a stale page)
+node tools/preload.js                # rewrite the list of modules app/index.html asks for up front (after adding or moving
+                                     # modules; a stale list only costs load time, --check says if it is)
 node tools/render.js song.json --hash   # the canonical render
 # the live site ships from GitHub Actions only: Actions > deploy-live (approved; deploy/README.md)
 deploy/deploy.sh --skip-tests REF    # what that workflow runs: the committed tree (git archive) to overdubstudio.com

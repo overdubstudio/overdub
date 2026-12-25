@@ -226,7 +226,8 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          on Overdub credits; off unless the site config names cloud.api), cloud-songs.js (the
                          link between a song here and one in the account, and the saver that keeps it saved),
                          community-tool.js (find_community_device)                                     [agent layer]
-  tools/                 pw.js (browser harness, fixed), &lt;area&gt;-test.js checks, run-all.js, render.js, bench/
+  tools/                 pw.js (browser harness, fixed), &lt;area&gt;-test.js checks, run-all.js, render.js, bench/,
+                         preload.js (the modules app/index.html asks for up front: it writes the list)
   integrations/          the Claude Code plugin and skill, configs for other MCP clients, check.js
   deploy/                setup.sh (one time), deploy.sh (ships the committed tree; --next REF ships it to the preview,
                          next.overdubstudio.com, whose AWS is infra/next), relay/, analytics/; README.md

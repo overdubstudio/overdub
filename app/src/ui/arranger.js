@@ -299,7 +299,6 @@ function mountArranger(el, app) {
 
   /* ======================================================= state */
   let dirty = true,
-    // biome-ignore lint/correctness/noUnusedVariables: set everywhere the ruler changes, but drawRuler never checks it yet (it redraws every frame)
     rulerDirty = true;
   let follow = true, followPauseUntil = 0;
   let selClips = new Set();      // clip ids (the primary one is ui.state.selection.clip)
@@ -3231,8 +3230,36 @@ function mountArranger(el, app) {
 
   // The ruler, set like the sleeve's credits: section names in display italic after a pencil tick (the selected one
   // printed in reverse), the loop as a grease-pencil line, bar numbers as display numerals, the playhead in leader green.
+  // All of it but the playhead is painted on a canvas of its own (rulerBack), again only when something in it changes:
+  // rulerDirty, a drag, a flash or a take in progress, or what rulerSig names. A frame with neither that nor a moved
+  // playhead draws nothing.
+  const rulerBack = document.createElement('canvas'), rulerBackG = rulerBack.getContext('2d');
+  let rulerKey = '', rulerBusy = true, rulerPx = NaN;
+  function rulerSig(pb, sx) {
+    const r = ui.state.selection.range;
+    return [ruler.w, ruler.h, ruler.dpr, pb, sx, bpbOf(), Math.floor((engine.beat || 0) / bpbOf() + 1e-9), app.transport?.marker?.beat, r ? `${r.from}-${r.to}` : '', selSection, loopShown()].join('|');
+  }
   function drawRuler(now) {
     const { g, w: W, h: H } = ruler;
+    const pb = ppb(), sx = scroller.scrollLeft, px = (engine.beat || 0) * pb - sx;
+    const busy = !!rulerDrag || flash.active() || !!rec.live, sig = rulerSig(pb, sx);
+    const redo = rulerDirty || busy || rulerBusy || sig !== rulerKey;
+    if (!redo && px === rulerPx) return;
+    if (redo) { rulerKey = sig; paintRuler(now); }
+    rulerBusy = busy; rulerPx = px;
+    g.clearRect(0, 0, W, H);
+    g.drawImage(rulerBack, 0, 0, W, H);
+    // playhead
+    if (px > -8 && px < W + 8) {
+      g.fillStyle = palette().accent;
+      g.beginPath(); g.moveTo(px - 5, BAR_Y); g.lineTo(px + 5, BAR_Y); g.lineTo(px, BAR_Y + 7); g.closePath(); g.fill();
+      g.fillRect(Math.round(px) - 0.5, BAR_Y + 6, 1.5, H - BAR_Y - 6);
+    }
+  }
+  function paintRuler(now) {
+    const g = rulerBackG, W = ruler.w, H = ruler.h;
+    if (rulerBack.width !== ruler.cv.width || rulerBack.height !== ruler.cv.height) { rulerBack.width = ruler.cv.width; rulerBack.height = ruler.cv.height; }
+    g.setTransform(ruler.dpr, 0, 0, ruler.dpr, 0, 0);
     const pal = palette();
     const p = P();
     const bpb = bpbOf();
@@ -3331,13 +3358,6 @@ function mountArranger(el, app) {
         g.fillStyle = pal.text; g.fillRect(mx, BAR_Y + 1, tw, H - BAR_Y - 2);
         g.fillStyle = pal.bg; g.fillText(lab, mx + 5, H - 4);
       }
-    }
-    // playhead
-    const px = (engine.beat || 0) * pb - sx;
-    if (px > -8 && px < W + 8) {
-      g.fillStyle = pal.accent;
-      g.beginPath(); g.moveTo(px - 5, BAR_Y); g.lineTo(px + 5, BAR_Y); g.lineTo(px, BAR_Y + 7); g.closePath(); g.fill();
-      g.fillRect(Math.round(px) - 0.5, BAR_Y + 6, 1.5, H - BAR_Y - 6);
     }
   }
 

@@ -45,7 +45,7 @@ const noErrors = async (name, s) => { if (process.env.STATS) console.log(name, J
 
 /* ================================================================ the room */
 async function room(b) {
-  const s = await jam(b);
+  const s = await jam(b, { fakeAudio: pluck(path.join(OUTDIR, 'jam-room-mic.wav')) });   // (a mic, so a hum could start)
   const { page, E, wait, frames, until, recorder, last, run } = s;
   // the song plays across, and the stage has the playhead's chord
   await E(() => window.overdub.transport.playStop());

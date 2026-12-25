@@ -276,6 +276,9 @@ async function sloppy(b) {
   const pat = [[0, 36], [1, 38], [2, 36], [3, 38], [4, 36], [5, 38], [6, 36], [7, 38]];
   const passes = [3, 4].map((seed) => perform(pat, { bpm: 120, bars: 1, bpb: 8, jitter: 0.02, rush: { 38: 0.03 }, start: 0, seed }));
   passes[0].find((h) => h.want === 1).t += 0.16;
+  // ... and the first kick played in the second pass only, 30 ms before the loop comes round
+  passes[0].splice(passes[0].findIndex((h) => h.want === 0), 1);
+  passes[1].find((h) => h.want === 0).t = -0.03;
   await play(passes.flatMap((ps, k) => ps.map((h) => ({ g: c.g0 + k * 8 + h.t * 2, code: KEY[h.p] }))).sort((x, y) => x.g - y.g));
   await until(c.g0 + 16.1, { grid: true });
   const lines = await E(() => window.overdub.sketch.ruler().readouts.map((r) => r.text).join(' | '));
@@ -284,7 +287,7 @@ async function sloppy(b) {
   await wait(300);
   const a = await song(), meant = text(pat.map(([t, p]) => ({ p, t })));
   t.ok(c.s === 'count' && c.left >= 3.75 && c.from === 0 && c.click && a.tracks.join() === 'Drums' && text(a.notes) === meant && /replaced a miss/.test(lines),
-    `R late in bar 2 still counts a whole bar in with the click, and 16 sloppy taps come out as what was meant (${text(a.notes)}), the bad miss replaced (${lines})`);
+    `R late in bar 2 still counts a whole bar in with the click, and 15 sloppy taps come out as what was meant (${text(a.notes)}), the bad miss replaced and the kick just before the loop's end on its downbeat (${lines})`);
   const tm = await E(async () => {
     const a = window.overdub, at = () => a.store.get().tracks[0].clips[0].notes.map((n) => n.t), out = {};
     for (const l of ['As played', 'Loose', 'Tight']) { [...document.querySelectorAll('.sk-band .sk-timing button')].find((x) => x.textContent === l).click(); await new Promise((r) => setTimeout(r, 60)); out[l] = at(); }
@@ -292,14 +295,13 @@ async function sloppy(b) {
     for (let i = 0; i < 4; i++) a.store.undo();
     return { ...out, left: a.store.get().tracks.length };
   });
-  const dev = (xs) => Math.max(...xs.map((x, i) => Math.abs(x - tm.Tight[i])));
+  const dev = (xs) => Math.max(...xs.map((x) => Math.abs(x - Math.round(x))));
   t.ok(text(tm.Tight.map((x) => ({ p: 0, t: x }))) === text(pat.map(([x]) => ({ p: 0, t: x }))) && dev(tm['As played']) > 0.03 && near(dev(tm.Loose), dev(tm['As played']) / 2, 0.02) && tm.steps === a.hist + 3 && tm.left === 0,
     `its timing after: As played up to ${dev(tm['As played']).toFixed(2)} beats off, Loose half of that, Tight on the grid, a step each; one more undo takes the take and its Drums out together`);
 
   // someone who waits to hear the click: every hit 130 to 175 ms behind it
   await fresh();
   await E(() => window.overdub.onboard.firstMinute('tap'));
-  await wait(500);
   await page.keyboard.press('KeyR');
   await recorder('rec');
   const lean = await E(async () => {
@@ -378,7 +380,8 @@ async function phone(b) {
     for (const [m, beats] of mel) { const n = beats * 0.5 * sr, i0 = Math.round(at * sr); for (let i = 0; i < n; i++) { ph += 2 * Math.PI * 440 * 2 ** ((m - 69) / 12) / sr; x[i0 + i] = 0.3 * Math.min(1, i / 1440, (n - i) / 1920 + 0.5) * (Math.sin(ph) + 0.35 * Math.sin(2 * ph)); } at += beats * 0.5; }
     await a.input.hum.fromSamples(x, sr);
   });
-  await wait(500);
+  // (once the panel has scrolled the hum's card into view)
+  await s.holds(() => { const e = document.querySelector('.sk-take .btn-go'), r = e?.getBoundingClientRect(); return r && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }, null, 2500);
   const keep = await E(() => { const e = document.querySelector('.sk-take .btn-go'), r = e.getBoundingClientRect(); return { label: e.innerText.trim(), on: e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)), wide: [...document.querySelectorAll('[data-panel="sketch"] :is(button, select)')].filter((x) => x.getClientRects().length && x.getBoundingClientRect().right > innerWidth + 0.5).length }; });
   await page.tap('.sk-take .btn-go');
   await wait(200);

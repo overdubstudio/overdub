@@ -7,6 +7,8 @@
 //   import { renderSong } from './engine/node/render.js';
 //   const r = renderSong(project, { from = 0, to = songEnd, tracks = null, sr = 48000, tail = 2, assets, graph, latencyMax })
 //   (latencyMax, seconds: hold tracks back to at least this, as engine/render.js does for stems)
+//   (strips: a Map the caller keeps between renders of one song and its variants. A track whose sound before its fader
+//   can't have changed since a render with the same Map is played from it, not rendered again: the same samples)
 //   r = { sr, length, channels: [L, R] (Float32Array), from, to, warnings: [{ kind, track?, insert?, device?, message }],
 //         skipped: { tracks: [id], inserts: [id] }, devices: { kernel, graph, missing },
 //         latency: { tracks: { id: s }, comp: { id: samples }, max, master, total } }
@@ -232,7 +234,16 @@ function softClipper() {
 // destination and every export do to a sample over full scale; engine/strip.js)
 const cleanClip = (x) => (x > 1 ? 1 : x < -1 ? -1 : x);
 
-export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, tail = 2, assets = null, graph = 'bypass', latencyMax = 0 } = {}) {
+// Everything a strip's sound before its fader is made from, as one string: the song but for its other tracks and its
+// master, the track but for its fader, pan, mute, solo and names, the kernels it plays, and the stretch rendered.
+function stripKey(p, id, { def, ...at }) {
+  const { tracks, master, meta, name, ...song } = p;
+  const { gain, pan, mute, solo, arm, by, name: tn, ...t } = tracks.find((x) => x.id === id);
+  const devs = [t.instrument, ...(t.inserts || [])].filter(Boolean).map((x) => def(String(x.device)));
+  return JSON.stringify([at, song, t, devs]);
+}
+
+export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, tail = 2, assets = null, graph = 'bypass', latencyMax = 0, strips: kept = null } = {}) {
   const warnings = [];
   const warn = (w) => warnings.push(w);
   const p = cleanProject(fixIds(project, warn));
@@ -386,6 +397,15 @@ export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, t
   const ramp = (G, b, out) => { const v0 = G[b], d = G[b + 1] - v0; for (let i = 0; i < Q; i++) out[i] = f32(v0 + d * (i / GRID)); };
   const gB = new Float32Array(Q), lB = new Float32Array(Q), rB = new Float32Array(Q);
 
+  // strips already rendered into the caller's Map, or to be put there (stripKey says when a strip is the same strip)
+  const fresh = [];
+  if (kept) for (const s of strips) {
+    if (s.voices.length || s.fx.some((f) => f.keySrc !== undefined)) continue; // (its sound isn't all in the song's JSON of it)
+    const key = stripKey(p, s.id, { from, to, len, sr, comp: latency.comp[s.id], def });
+    s.tape = kept.get(key) || null;
+    if (!s.tape) { const n = Math.ceil(len / Q) * Q; s.rec = { L: new Float32Array(n), R: new Float32Array(n) }; fresh.push([key, s]); }
+  }
+
   // render, block by block
   const outL = new Float32Array(len), outR = new Float32Array(len);
   const mL = new Float32Array(Q), mR = new Float32Array(Q);
@@ -397,6 +417,7 @@ export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, t
     mL.fill(0); mR.fill(0);
     for (const s of renderOrder) {
       const L = s.L, R = s.R;
+      if (s.tape) { L.set(s.tape.L.subarray(f0, f0 + Q)); R.set(s.tape.R.subarray(f0, f0 + Q)); continue; }
       if (s.inst) {
         const evs = s.events;
         while (s.ei < evs.length && evs[s.ei].f < f0 + 2 * Q) s.inst.msg(evs[s.ei++]);
@@ -404,6 +425,7 @@ export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, t
       } else { L.fill(0); R.fill(0); }
       for (const v of s.voices) if (v.s0 < f0 + Q && v.end > f0) v.add(L, R, f0);
       for (const fx of s.fx) fx.run(L, R, f0);
+      if (s.rec) { s.rec.L.set(L, f0); s.rec.R.set(R, f0); }
     }
     let first = true;
     for (const s of strips) {
@@ -430,5 +452,7 @@ export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, t
     if (master.gGrid) { ramp(master.gGrid, b, gB); for (let i = 0; i < n; i++) { outL[f0 + i] = clip(f32(mL[i] * gB[i])); outR[f0 + i] = clip(f32(mR[i] * gB[i])); } }
     else for (let i = 0; i < n; i++) { outL[f0 + i] = clip(f32(mL[i] * g)); outR[f0 + i] = clip(f32(mR[i] * g)); }
   }
+  // (a strip with a warning is not kept: a device that stops mid-song says so in every render)
+  for (const [key, s] of fresh) if (!warnings.some((w) => w.track === s.id)) kept.set(key, s.rec);
   return { sr, length: len, channels: [outL, outR], from, to, warnings, skipped, devices: counts, latency };
 }

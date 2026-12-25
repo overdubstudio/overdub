@@ -145,11 +145,27 @@ export const amp = (x, f, a, b, sr = SR) => {
   let re = 0,
     im = 0,
     w = 0;
+  // (the window's cosine and the partial's phasor by recurrence, not a cos and a sin a sample: 1 part in 1e10 off)
+  const hc = Math.cos((2 * Math.PI) / N),
+    hs = Math.sin((2 * Math.PI) / N),
+    fc = Math.cos((2 * Math.PI * f) / sr),
+    fs = Math.sin((2 * Math.PI * f) / sr);
+  let hr = 1,
+    hi = 0,
+    c = 1,
+    s = 0;
   for (let i = 0; i < N; i++) {
-    const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N);
-    re += x[i0 + i] * h * Math.cos((2 * Math.PI * f * i) / sr);
-    im += x[i0 + i] * h * Math.sin((2 * Math.PI * f * i) / sr);
+    const h = 0.5 - 0.5 * hr,
+      v = x[i0 + i] * h;
+    re += v * c;
+    im += v * s;
     w += h;
+    const hr1 = hr * hc - hi * hs,
+      c1 = c * fc - s * fs;
+    hi = hi * hc + hr * hs;
+    hr = hr1;
+    s = s * fc + c * fs;
+    c = c1;
   }
   return (2 * Math.hypot(re, im)) / w;
 };

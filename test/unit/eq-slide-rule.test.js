@@ -166,10 +166,16 @@ const sine = (f, secs, amp = 0.25) => {
 const dft = (h, f) => {
   let re = 0,
     im = 0;
-  const w = (2 * Math.PI * f) / SR;
-  for (let i = 0; i < h.length; i++) {
-    re += h[i] * Math.cos(w * i);
-    im -= h[i] * Math.sin(w * i);
+  const w = (2 * Math.PI * f) / SR,
+    cw = Math.cos(w),
+    sw = Math.sin(w);
+  // (the phasor by recurrence, not a cos and a sin a sample)
+  for (let i = 0, c = 1, s = 0; i < h.length; i++) {
+    re += h[i] * c;
+    im -= h[i] * s;
+    const c1 = c * cw - s * sw;
+    s = s * cw + c * sw;
+    c = c1;
   }
   return 10 * Math.log10(re * re + im * im + 1e-30);
 };

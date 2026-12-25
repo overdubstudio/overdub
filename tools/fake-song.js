@@ -117,6 +117,7 @@ export function fakeSong({ seed = 1, bpm = 100, bpb = 4, drift = 'steady', freeI
     }
   };
   // a tone of a few harmonics, by recurrence (sin((n+1)w) = 2cos(w) sin(nw) - sin((n-1)w))
+  const lfo = [];
   const tone = (buf, t0, t1, f, g, { harm = [1, 0.5, 0.33, 0.25], att = 0.01, rel = 0.05, decay = 0, vib = 0 } = {}) => {
     const s0 = Math.max(0, Math.round(t0 * sr)), s1 = Math.min(N, Math.round((t1 + rel) * sr)), len = s1 - s0;
     if (len <= 0) return;
@@ -127,12 +128,14 @@ export function fakeSong({ seed = 1, bpm = 100, bpb = 4, drift = 'steady', freeI
       if (k > held) e *= Math.max(0, 1 - (k - held) / (rel * sr));
       env[k] = e * g;
     }
+    // (the vibrato's own sine is the same for every tone and harmonic: worked out once)
+    if (vib) for (let k = lfo.length; k < len; k++) lfo.push(Math.sin((2 * Math.PI * 5.5 * k) / sr));
     harm.forEach((a, h) => {
       const fh = f * (h + 1);
       if (fh > sr * 0.45 || !a) return;
       if (vib) {
         let ph = 0;
-        for (let k = 0; k < len; k++) { ph += (2 * Math.PI * fh * (1 + vib * Math.sin((2 * Math.PI * 5.5 * k) / sr))) / sr; buf[s0 + k] += a * env[k] * Math.sin(ph); }
+        for (let k = 0; k < len; k++) { ph += (2 * Math.PI * fh * (1 + vib * lfo[k])) / sr; buf[s0 + k] += a * env[k] * Math.sin(ph); }
         return;
       }
       const w = (2 * Math.PI * fh) / sr, c2 = 2 * Math.cos(w);

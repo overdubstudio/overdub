@@ -30,10 +30,18 @@ function pluck(buf, sr, midi, t0, dur, { cents = 0, amp = 0.25, rng }) {
     const tau = t60 / 6.9 / (1 + 0.35 * (k - 1)),
       ph = rng() * 2 * Math.PI,
       w = (2 * Math.PI * k * f) / sr;
+    // (exp(-n / sr / tau) * sin(w * n + ph) by recurrence: a decaying phasor turned a sample at a time)
+    const g = Math.exp(-1 / sr / tau),
+      gc = g * Math.cos(w),
+      gs = g * Math.sin(w);
+    let c = Math.cos(ph),
+      s = Math.sin(ph);
     for (let i = a; i < b; i++) {
       const n = i - a;
-      buf[i] +=
-        ak * Math.min(1, n / att) * Math.exp(-n / sr / tau) * (i > b - rel ? (b - i) / rel : 1) * Math.sin(w * n + ph);
+      buf[i] += ak * (n < att ? n / att : 1) * (i > b - rel ? (b - i) / rel : 1) * s;
+      const c1 = c * gc - s * gs;
+      s = s * gc + c * gs;
+      c = c1;
     }
   }
 }

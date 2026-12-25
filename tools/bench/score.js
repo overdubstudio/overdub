@@ -119,22 +119,26 @@ export function stableIds(song, start) {
 }
 
 /* ============================================================================================== rendering */
-const renders = new Map(); // key -> { r } | { m }: the process's memo (the same song and options render the same samples)
+// A memo: key -> { r } | { m } (the same song and options render the same samples), and the tracks inside those renders
+// (render.js `strips`: a mix whose bass alone was changed renders the bass alone).
+const newMemo = () => Object.assign(new Map(), { strips: new Map() });
+const renders = newMemo(); // the process's
 function keyOf(song, opts) { return JSON.stringify([song.tempo, song.meter, song.tracks, song.master, song.devices, opts]); }
 
 function render(ctx, song, opts) {
   const key = keyOf(song, opts);
   if (ctx.memo.has(key)) { const hit = ctx.memo.get(key); ctx.note(hit.r); return hit.r; }
-  const r = renderSong(song, { sr: 48000, ...opts });
+  const r = renderSong(song, { sr: 48000, ...opts, strips: ctx.memo.strips });
   let bad = 0;
   for (const ch of r.channels) for (let i = 0; i < ch.length; i += 7) if (!Number.isFinite(ch[i])) { bad++; break; }
   r.nan = bad > 0;
   ctx.note(r);
-  if (ctx.memo === renders && renders.size > 120) renders.clear(); // a long run: keep memory in check
+  if (ctx.memo === renders && renders.size > 120) clearCache(); // a long run: keep memory in check
+  if (ctx.memo.strips.size > 60) ctx.memo.strips.clear(); // (a strip of the night-shift song is 8 MB)
   ctx.memo.set(key, { r });
   return r;
 }
-export function clearCache() { renders.clear(); }
+export function clearCache() { renders.clear(); renders.strips.clear(); }
 
 // Track names (or ids, or 'new') -> ids in this song. Names are looked up in the song first, then in the start song
 // (by id), so a renamed track is still found.
@@ -503,7 +507,7 @@ export function scoreTask(task, finalSong, { cache = true, start = null } = {}) 
   let unclean = 0;
   const seen = new Set();
   const ctx = {
-    start: start0, memo: cache ? renders : new Map(),
+    start: start0, memo: cache ? renders : newMemo(),
     note(r) {
       if (r.nan) unclean++;
       for (const w of r.warnings) {

@@ -590,6 +590,7 @@ const KINDS = {
   // lanes), the master, the tempo, the key, the sections, new tracks. allow: ['Hook.gain', 'Hook.*', 'master.inserts',
   // 'tempo', 'tracks', 'sections'].
   otherChanges(ctx, song, c) {
+    if (c.unlessAsked && ctx.asked) return 0;   // (the person was asked, and what changed is what they picked)
     const allow = new Set(c.allow || []), same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
     const bare = (x) => JSON.parse(JSON.stringify(x ?? null, (k, v) => (k === 'by' || k === 'loop' ? undefined : v)));
     let n = 0;
@@ -730,14 +731,14 @@ export function band(value, target, soft) {
 /* ============================================================================================== score */
 // Score a task's final song. opts.cache = false renders everything afresh, sharing nothing with earlier scores (the
 // determinism check uses it); within one score each distinct render still happens once.
-export function scoreTask(task, finalSong, { cache = true, start = null, said = '' } = {}) {
+export function scoreTask(task, finalSong, { cache = true, start = null, said = '', asked = 0 } = {}) {
   const start0 = start || startSong(task);
   const song = stableIds(cleanProject(clone(finalSong)), start0);
   const warnings = [];
   let unclean = 0;
   const seen = new Set();
   const ctx = {
-    start: start0, said: String(said || ''), memo: cache ? renders : new Map(), stems: cache ? stems : new Map(),
+    start: start0, said: String(said || ''), asked: Number(asked) || 0, memo: cache ? renders : new Map(), stems: cache ? stems : new Map(),
     note(r) {
       if (r.nan) unclean++;
       for (const w of r.warnings) {

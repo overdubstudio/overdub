@@ -57,7 +57,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">OverdubBench</a></h1>
-    <p class="doc-meta">From <code>docs/BENCH.md</code> (<a href="/docs/BENCH.md">the Markdown</a>), about 23 min to read</p>
+    <p class="doc-meta">From <code>docs/BENCH.md</code> (<a href="/docs/BENCH.md">the Markdown</a>), about 24 min to read</p>
     <article class="prose">
 <p>An open benchmark for agents that make music with a person: sixty-nine jobs a musician would actually ask for, each
 scored 0 to 1 by <strong>measurement</strong>, not by a judge. The bench renders the agent's song with the canonical Node renderer
@@ -281,7 +281,7 @@ and pick the first answer to a question, and every ask is counted. Beside the sc
 calls that came back refused, tokens and seconds: on a task every model can do, those are what a better tool changes.
 A run is left in <code>&lt;out&gt;/&lt;model&gt;/&lt;task&gt;.&lt;trial&gt;/</code>, every call and its answer in <code>calls.jsonl</code>. The devices a model
 writes run on this computer, as they do in the studio.</p>
-<p>An answer to a question is scored with <code>run.js &lt;task&gt; --said reply.txt</code>.</p>
+<p>An answer to a question is scored with <code>run.js &lt;task&gt; --said reply.txt</code>; <code>--asked 1</code> says the agent asked the person first.</p>
 <h2 id="adding-a-task"><a class="h-link" href="#adding-a-task">Adding a task</a></h2>
 <p>Write <code>tasks/&lt;id&gt;.json</code> (copy a neighbour), point it at a song in <code>songs/</code> (or add one through <code>make-songs.js</code>),
 add <code>oracles/&lt;id&gt;.json</code>, and run <code>node tools/bench/run.js &lt;id&gt; --oracle</code> and <code>node tools/bench/run.js &lt;id&gt;</code> until the

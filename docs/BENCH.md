@@ -252,7 +252,7 @@ calls that came back refused, tokens and seconds: on a task every model can do, 
 A run is left in `<out>/<model>/<task>.<trial>/`, every call and its answer in `calls.jsonl`. The devices a model
 writes run on this computer, as they do in the studio.
 
-An answer to a question is scored with `run.js <task> --said reply.txt`.
+An answer to a question is scored with `run.js <task> --said reply.txt`; `--asked 1` says the agent asked the person first.
 
 ## Adding a task
 

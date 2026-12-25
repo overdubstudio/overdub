@@ -6,7 +6,7 @@
 //   node tools/bench/run.js <task> --song final.json          score a song exported from the studio (.overdub.json)
 //   node tools/bench/run.js <task> --start [--out start.json] write the song the agent is handed (to load in the studio)
 //   node tools/bench/run.js --list                            the tasks and their instructions
-//   flags: --said reply.txt (what the agent answered, for the tasks that ask it something), --json (one JSON result per line), --by mcp:<name> (who the ops are signed by)
+//   flags: --said reply.txt (what the agent answered, for the tasks that ask it something), --asked <n> (how many times it asked the person), --json (one JSON result per line), --by mcp:<name> (who the ops are signed by)
 //
 // ops.json: [op, ...] | { ops: [...] } | [{ ops }, ...] (one transaction each) | { calls: [{ tool, input }] } (a log of
 // MCP tool calls: apply_ops and define_device are replayed, the rest ignored). Exit code 1 if ops fail to apply.
@@ -44,7 +44,7 @@ function scoreOne(task, input, o) {
     if (!r.ok) return { error: r.error };
     song = r.song;
   }
-  return scoreTask(task, song, { start, said: saidOf(o, input) });
+  return scoreTask(task, song, { start, said: saidOf(o, input), asked: Number(o.asked || 0) });
 }
 
 function print(res, o, tag = '') {

@@ -75,6 +75,10 @@ function install({ rate, fakeUrl }) {
       this.port.addEventListener('message', up, { once: true }); rSet(up, 8000);
     }
   };
+  // the app's tickers (the engine's scheduler, the monitor guard) are a setInterval in a worker made from a string, which
+  // would beat in real time: refused one, they use the page's own setInterval, which is this clock's
+  const RealWorker = window.Worker;
+  window.Worker = class Worker extends RealWorker { constructor(url, o) { if (/^blob:/.test(String(url))) throw new Error('fast-clock: no workers from strings'); super(url, o); } };
   /* ---- the audio */
   class OfflineAudioContext extends RealOAC {}
   window.OfflineAudioContext = OfflineAudioContext;

@@ -1,0 +1,15 @@
+{
+  "id": "auto-fade-in-keys",
+  "family": "automation",
+  "title": "Fade the keys in",
+  "instruction": "Fade the keys in over the first four bars, from nothing up to where they are now.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "rise", "label": "Keys level, smallest rise from bar to bar, bars 1-4", "kind": "bars", "metric": "rms", "scope": {"tracks": ["Keys"]}, "bars": [0, 4], "stat": "step", "unit": "dB", "soft": 1.4, "weight": 3, "target": [1, null]},
+    {"id": "start", "label": "Keys in the first two beats vs before", "kind": "measure", "metric": "rms", "unit": "dB", "scope": {"tracks": ["Keys"], "from": 0, "to": 2}, "target": [null, -15], "soft": 9, "relative": true, "weight": 2},
+    {"id": "after", "label": "Keys in the chorus vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Keys"], "section": "Chorus"}, "target": [-0.5, 0.5], "soft": 1.5, "relative": true, "gate": true},
+    {"id": "hook", "label": "Hook vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Hook"]}, "target": [-0.5, 0.5], "soft": 1.5, "relative": true, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "ignore": "v", "target": [1, 1]}
+  ]
+}

@@ -42,6 +42,11 @@
 // Kernel data (docs/DEVICES.md "Kernel data"): a device whose def names files ({ kit: 'sha256-<hex>' }) gets them from
 // app/kits/ (engine/node/data.js, read once, checked against the hash). A file that isn't there is a warning
 // (kind 'data') and the kernel gets null: a sampled kit plays nothing.
+//
+// Stems: pass the same `stems` (a Map the caller keeps) to several renders and a track whose own sound hasn't changed
+// (its instrument, inserts, notes, lanes and place in time) isn't rendered again: only the faders, the sum and the
+// master are. The samples are the same bit for bit (test/unit/render-stems.test.js). A track that keys or is keyed, or
+// that plays audio, always renders, and nothing is kept from a render that warned while it ran.
 
 import { kernelCore, kernelCompiler } from '../../kernel/worklet.js';
 import { kernelSpecs } from '../../kernel/host.js';
@@ -61,6 +66,7 @@ import { normData } from '../../kernel/odk.js';
 
 export const Q = 128;   // the render quantum: kernels see exactly the blocks the AudioWorklet sees
 const f32 = Math.fround;
+const STEMS_MAX = 64;   // tracks kept in a caller's `stems` (about 8 MB each for 20 s)
 const cores = new Map(); // sr -> KernelCore class
 
 function coreClass(sr) {
@@ -232,7 +238,7 @@ function softClipper() {
 // destination and every export do to a sample over full scale; engine/strip.js)
 const cleanClip = (x) => (x > 1 ? 1 : x < -1 ? -1 : x);
 
-export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, tail = 2, assets = null, graph = 'bypass', latencyMax = 0 } = {}) {
+export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, tail = 2, assets = null, graph = 'bypass', latencyMax = 0, stems = null } = {}) {
   const warnings = [];
   const warn = (w) => warnings.push(w);
   const p = cleanProject(fixIds(project, warn));
@@ -386,6 +392,20 @@ export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, t
   const ramp = (G, b, out) => { const v0 = G[b], d = G[b + 1] - v0; for (let i = 0; i < Q; i++) out[i] = f32(v0 + d * (i / GRID)); };
   const gB = new Float32Array(Q), lB = new Float32Array(Q), rB = new Float32Array(Q);
 
+  // stems: a track heard before, exactly as it is now, is read back instead of rendered
+  const devs = p.devices || {}, keyed = plan.keyOf.size > 0;
+  const stemKey = (s) => {
+    const { name: _n, color: _c, gain: _g, pan: _p, mute: _m, solo: _s, arm: _a, by: _b, ...t } = p.tracks.find((x) => x.id === s.id);
+    const kernels = [t.instrument?.device, ...(t.inserts || []).map((x) => x.device)].map((id) => devs[id] || null);
+    return JSON.stringify([t, kernels, bpm, p.meter, tl.mapped ? tl.segments() : 0, from, to, len, sr, latency.comp[s.id]]);
+  };
+  if (stems && !keyed) for (const s of strips) {
+    if (s.voices.length) continue;
+    const key = stemKey(s), hit = stems.get(key);
+    if (hit) { stems.delete(key); stems.set(key, hit); s.stem = hit; } else s.keep = { key, L: new Float32Array(len + Q), R: new Float32Array(len + Q) };
+  }
+  const warned = warnings.length;
+
   // render, block by block
   const outL = new Float32Array(len), outR = new Float32Array(len);
   const mL = new Float32Array(Q), mR = new Float32Array(Q);
@@ -396,6 +416,7 @@ export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, t
     const f0 = b * Q;
     mL.fill(0); mR.fill(0);
     for (const s of renderOrder) {
+      if (s.stem) { s.L = s.stem.L.subarray(f0, f0 + Q); s.R = s.stem.R.subarray(f0, f0 + Q); continue; }
       const L = s.L, R = s.R;
       if (s.inst) {
         const evs = s.events;
@@ -404,6 +425,7 @@ export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, t
       } else { L.fill(0); R.fill(0); }
       for (const v of s.voices) if (v.s0 < f0 + Q && v.end > f0) v.add(L, R, f0);
       for (const fx of s.fx) fx.run(L, R, f0);
+      if (s.keep) { s.keep.L.set(L, f0); s.keep.R.set(R, f0); }
     }
     let first = true;
     for (const s of strips) {
@@ -429,6 +451,10 @@ export function renderSong(project, { from = 0, to, tracks = null, sr = 48000, t
     const n = Math.min(Q, len - f0), g = master.fader;
     if (master.gGrid) { ramp(master.gGrid, b, gB); for (let i = 0; i < n; i++) { outL[f0 + i] = clip(f32(mL[i] * gB[i])); outR[f0 + i] = clip(f32(mR[i] * gB[i])); } }
     else for (let i = 0; i < n; i++) { outL[f0 + i] = clip(f32(mL[i] * g)); outR[f0 + i] = clip(f32(mR[i] * g)); }
+  }
+  if (stems && warnings.length === warned) {
+    for (const s of strips) if (s.keep) stems.set(s.keep.key, { L: s.keep.L, R: s.keep.R });
+    for (const k of stems.keys()) { if (stems.size <= STEMS_MAX) break; stems.delete(k); }   // the oldest go first
   }
   return { sr, length: len, channels: [outL, outR], from, to, warnings, skipped, devices: counts, latency };
 }

@@ -1,0 +1,2 @@
+{ "task": "mix-tame-kit", "why": "A limiter shaves the snare and hat peaks.",
+  "ops": [{"type": "insert.add", "track": "Kit", "insert": {"device": "core.limiter", "params": {"gain": 12, "ceiling": -12, "release": 60}}}] }

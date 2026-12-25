@@ -1,0 +1,13 @@
+{
+  "id": "write-hat-roll",
+  "family": "writing",
+  "title": "Triplet roll",
+  "instruction": "Put a hi-hat roll in sixteenth-note triplets on the last beat of bar 8, on the Kit. Everything before it stays.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "roll", "label": "Hats on all six triplet sixteenths of the last beat", "kind": "pattern", "sel": {"tracks": ["Kit"], "pitches": [42, 44, 46]}, "at": [3.0, 3.16667, 3.33333, 3.5, 3.66667, 3.83333], "bars": [7, 8], "tolerance": 0.015, "soft": 0.85, "weight": 1, "target": [1, 1]},
+    {"id": "before", "label": "The kit before it, as it was", "kind": "unchanged", "sel": {"tracks": ["Kit"], "from": 0, "to": 31}, "soft": 0.5, "gate": true, "target": [1, 1]},
+    {"id": "others", "label": "Kick, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

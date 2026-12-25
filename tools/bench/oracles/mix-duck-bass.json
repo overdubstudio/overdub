@@ -1,0 +1,2 @@
+{ "task": "mix-duck-bass", "why": "Dim Switch on the bass, keyed to the kick.",
+  "ops": [{"type": "insert.add", "track": "Bass", "insert": {"device": "core.ducker", "params": {"depth": 9, "attack": 1, "hold": 20, "release": 130}, "key": {"track": "Kick"}}}] }

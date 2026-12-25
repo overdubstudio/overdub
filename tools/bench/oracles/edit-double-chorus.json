@@ -1,0 +1,2 @@
+{ "task": "edit-double-chorus", "why": "Duplicate the chorus with everything in it.",
+  "ops": [{"type": "section.duplicate", "section": "Chorus"}] }

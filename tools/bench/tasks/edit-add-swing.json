@@ -1,0 +1,16 @@
+{
+  "id": "edit-add-swing",
+  "family": "editing",
+  "title": "Swing it",
+  "instruction": "These sixteenths are stiff. Swing them: push every second sixteenth late by about a quarter of a sixteenth, and leave the hits on the eighths where they are. Don't touch the bass.",
+  "song": "songs/loose-groove.json",
+  "setup": [
+    {"type": "notes.replace", "track": "Drums", "clip": "c_drum01", "grid": {"steps": 64, "step": 0.25, "rows": {"kick": "x.....x...x.....x.....x...x.....x.....x...x.....x.....x...x.....", "snare": "....x.......x.......x.......x.......x.......x.......x.......x...", "hat": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}
+  ],
+  "checks": [
+    {"id": "swing", "label": "How late the off sixteenths sit (share of a sixteenth)", "kind": "swingIs", "sel": {"tracks": ["Drums"]}, "grid": 0.25, "soft": 0.15, "weight": 3, "target": [0.2, 0.3]},
+    {"id": "eighths", "label": "Kick and snare still on the grid", "kind": "pattern", "sel": {"tracks": ["Drums"], "pitches": [36, 38]}, "at": [0, 1, 1.5, 2.5, 3], "bars": [0, 4], "tolerance": 0.01, "soft": 0.5, "gate": true, "target": [1, 1]},
+    {"id": "hits", "label": "Drum hits", "kind": "count", "sel": {"tracks": ["Drums"]}, "unit": "notes", "soft": 8, "gate": true, "target": [84, 84]},
+    {"id": "bass", "label": "Bass notes as they were", "kind": "unchanged", "sel": {"tracks": ["Bass"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

@@ -1,0 +1,2 @@
+{ "task": "edit-half-time", "why": "A snare on 3 with the old backbeat still going is not half-time.",
+  "ops": [{"type": "notes.add", "track": "Kit", "clip": "c_kit001", "notes": "39@1:0.25 39@3:0.25 39@5:0.25 39@7:0.25 39@9:0.25 39@11:0.25 39@13:0.25 39@15:0.25 39@17:0.25 39@19:0.25 39@21:0.25 39@23:0.25 39@25:0.25 39@27:0.25 39@29:0.25 39@31:0.25"}] }

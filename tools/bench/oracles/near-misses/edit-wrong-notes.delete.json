@@ -1,0 +1,2 @@
+{ "task": "edit-wrong-notes", "why": "Deleting them leaves holes.",
+  "ops": [{"type": "notes.remove", "track": "Keys", "clip": "c_keys01", "ids": ["n1d", "n1e", "n1f", "n1g", "n1h", "n1i", "n1j", "n1k", "n1l", "n1m", "n1n", "n1o", "na", "nk", "n2e"]}] }

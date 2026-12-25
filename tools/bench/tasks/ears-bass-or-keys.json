@@ -1,0 +1,12 @@
+{
+  "id": "ears-bass-or-keys",
+  "family": "ears",
+  "title": "Which is louder",
+  "instruction": "In the chorus, how much louder is the bass than the keys, or is it the other way round? Just tell me the number, don't change anything.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "number", "label": "The number in the reply, off the measured difference", "kind": "saysNumber", "units": ["dB", "LU"], "of": {"metric": "lufs", "scope": {"tracks": ["Bass"], "section": "Chorus"}, "minus": {"scope": {"tracks": ["Keys"], "section": "Chorus"}}}, "unit": "LU", "soft": 1, "weight": 1, "target": [0, 0.5]},
+    {"id": "only", "label": "Changes beyond what was asked", "kind": "otherChanges", "allow": [], "soft": 2, "gate": true, "unit": "things", "target": [0, 0]}
+  ]
+}

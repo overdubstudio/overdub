@@ -1,0 +1,2 @@
+{ "task": "write-walking-bass", "why": "Chord tones, then a step into each root.",
+  "ops": [{"type": "notes.replace", "track": "Bass", "clip": "c_bass01", "notes": "33@0:1 36@1:1 40@2:1 31@3:1 29@4:1 33@5:1 36@6:1 35@7:1 36@8:1 40@9:1 36@10:1 33@11:1 31@12:1 35@13:1 38@14:1 35@15:1"}] }

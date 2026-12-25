@@ -1,0 +1,4 @@
+{ "task": "auto-drop-bar-4", "why": "Three fader lanes shut for bar 4.",
+  "ops": [{"type": "auto.write", "track": "Kick", "param": "gain", "points": "0:0 12:0~step 12:-96 16:-96~step 16:0"},
+          {"type": "auto.write", "track": "Kit", "param": "gain", "points": "0:0 12:0~step 12:-96 16:-96~step 16:0"},
+          {"type": "auto.write", "track": "Bass", "param": "gain", "points": "0:-1.5 12:-1.5~step 12:-96 16:-96~step 16:-1.5"}] }

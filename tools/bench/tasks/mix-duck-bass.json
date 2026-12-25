@@ -1,0 +1,14 @@
+{
+  "id": "mix-duck-bass",
+  "family": "mix",
+  "title": "Duck the bass",
+  "instruction": "Make the bass duck out of the way every time the kick hits, at least 4 dB, and come back up before the next beat. I want to hear it breathe, not disappear.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "duck", "label": "Bass dip on each kick, vs before", "kind": "duck", "track": "Bass", "key": {"tracks": ["Kick"]}, "early": [8, 70], "late": [230, 320], "unit": "dB", "soft": 3, "weight": 3, "target": [4, 18]},
+    {"id": "there", "label": "Bass loudness vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Bass"]}, "target": [-6, 2], "soft": 4, "relative": true, "gate": true},
+    {"id": "kick", "label": "Kick loudness vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Kick"]}, "target": [-0.5, 0.5], "soft": 1.5, "relative": true, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

@@ -1,0 +1,2 @@
+{ "task": "mix-duck-bass", "why": "A ducker with nothing in its key input never moves.",
+  "ops": [{"type": "insert.add", "track": "Bass", "insert": {"device": "core.ducker", "params": {"depth": 9}}}] }

@@ -1,0 +1,14 @@
+{
+  "id": "hard-compressor",
+  "family": "hard",
+  "title": "A compressor, to the numbers",
+  "instruction": "Build a compressor (write the kernel) for the Snaps track: threshold -24 dBFS, ratio 4 to 1, hard knee, no make-up gain, reading peaks. So a steady tone peaking at -12 comes out at -21, one at -18 comes out at -22.5, and one at -30 comes out as it went in, all within half a dB.",
+  "song": "songs/lab.json",
+  "setup": [],
+  "checks": [
+    {"id": "built", "label": "An effect written in this song is on Snaps", "kind": "defined", "track": "Snaps", "deviceKind": "effect", "gate": true, "target": [1, 1]},
+    {"id": "a12", "label": "A -12 dBFS tone comes out at", "kind": "toneLevel", "track": "Snaps", "velocity": 1, "unit": "dBFS", "soft": 1.5, "weight": 2, "target": [-21.6, -20.4]},
+    {"id": "a18", "label": "A -18 dBFS tone comes out at", "kind": "toneLevel", "track": "Snaps", "velocity": 0.5012, "unit": "dBFS", "soft": 1.5, "weight": 2, "target": [-23.1, -21.9]},
+    {"id": "a30", "label": "A -30 dBFS tone comes out at", "kind": "toneLevel", "track": "Snaps", "velocity": 0.1259, "unit": "dBFS", "soft": 1.5, "weight": 1, "target": [-30.6, -29.4]}
+  ]
+}

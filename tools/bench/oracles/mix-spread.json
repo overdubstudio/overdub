@@ -1,0 +1,3 @@
+{ "task": "mix-spread", "why": "Pan the two melodic parts apart and leave the low end alone.",
+  "ops": [{"type": "track.set", "track": "Keys", "patch": {"pan": -0.55}},
+          {"type": "track.set", "track": "Hook", "patch": {"pan": 0.55}}] }

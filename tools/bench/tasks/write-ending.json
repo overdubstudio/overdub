@@ -1,0 +1,16 @@
+{
+  "id": "write-ending",
+  "family": "writing",
+  "title": "A proper ending",
+  "instruction": "The song just stops. Give it a two-bar ending: bar 9 builds on G, and bar 10 lands on A minor and holds, with A in the bass. No drums after the first beat of bar 10.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "land", "label": "Notes held at bar 10 on A minor", "kind": "chordTones", "sel": {"tracks": ["Bass", "Keys", "Hook"]}, "chords": ["Am7"], "bars": [9, 10], "soft": 0.4, "weight": 2, "target": [1, 1]},
+    {"id": "bass", "label": "Bass: G on bar 9, A on bar 10", "kind": "roots", "sel": {"tracks": ["Bass"]}, "chords": ["G", "Am"], "bars": [8, 10], "soft": 1, "weight": 2, "target": [1, 1]},
+    {"id": "keys", "label": "A chord held through bar 10", "kind": "chordsUnder", "sel": {"tracks": ["Bass", "Keys", "Hook"]}, "melody": {"tracks": ["Bass"]}, "bars": [9, 10], "voices": 3, "hold": 3, "soft": 1, "weight": 2, "target": [1, 1]},
+    {"id": "quiet", "label": "Drum hits after beat 1 of bar 10", "kind": "count", "sel": {"tracks": ["Kick", "Kit"], "from": 36.9}, "unit": "notes", "soft": 4, "gate": true, "target": [0, 0]},
+    {"id": "end", "label": "Notes after bar 10", "kind": "count", "sel": {"from": 40}, "unit": "notes", "soft": 8, "gate": true, "target": [0, 0]},
+    {"id": "same", "label": "Bars 1 to 8 as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"], "from": 0, "to": 32}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

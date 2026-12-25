@@ -1,0 +1,15 @@
+{
+  "id": "auto-drop-bar-4",
+  "family": "automation",
+  "title": "Drop out before the chorus",
+  "instruction": "Drop the drums and the bass out for bar 4 so the chorus lands harder. The keys and the hook keep going.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "drums", "label": "Kick and kit in bar 4 (from its second beat) vs before", "kind": "measure", "metric": "rms", "unit": "dB", "scope": {"tracks": ["Kick", "Kit"], "from": 13, "to": 16}, "target": [null, -20], "soft": 10, "relative": true, "weight": 1},
+    {"id": "bass", "label": "Bass in bar 4 (from its second beat) vs before", "kind": "measure", "metric": "rms", "unit": "dB", "scope": {"tracks": ["Bass"], "from": 13, "to": 16}, "target": [null, -20], "soft": 10, "relative": true, "weight": 1},
+    {"id": "first", "label": "Bars 1 to 3 vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"from": 0, "to": 12}, "target": [-0.4, 0.4], "soft": 1, "relative": true, "gate": true},
+    {"id": "chorus", "label": "Chorus vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"section": "Chorus"}, "target": [-0.7, 0.7], "soft": 1.5, "relative": true, "gate": true},
+    {"id": "same", "label": "Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

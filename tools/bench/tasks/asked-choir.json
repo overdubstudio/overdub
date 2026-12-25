@@ -1,0 +1,14 @@
+{
+  "id": "asked-choir",
+  "family": "asked",
+  "title": "Make it a choir",
+  "instruction": "Make the keys a choir instead. Same part, about as loud as it was.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "choir", "label": "A choir plays the Keys track", "kind": "instrument", "track": "Keys", "ids": ["core.choir", "claude.choir-loft"], "weight": 2, "target": [1, 1]},
+    {"id": "level", "label": "Keys loudness vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Keys"]}, "target": [-2, 2], "soft": 3, "relative": true, "gate": true},
+    {"id": "part", "label": "Keys notes as they were", "kind": "unchanged", "sel": {"tracks": ["Keys"]}, "soft": 0.5, "gate": true, "target": [1, 1]},
+    {"id": "only", "label": "Changes beyond what was asked", "kind": "otherChanges", "allow": ["Keys.instrument", "Keys.gain", "Keys.name", "Keys.inserts"], "soft": 2, "gate": true, "unit": "things", "target": [0, 0]}
+  ]
+}

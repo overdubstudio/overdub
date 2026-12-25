@@ -1,0 +1,2 @@
+{ "task": "auto-fade-out", "why": "The master fader down over bars 7 and 8.",
+  "ops": [{"type": "auto.write", "track": "master", "param": "gain", "points": "0:0 24:0 28:-10 32:-60"}] }

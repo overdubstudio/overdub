@@ -1,0 +1,2 @@
+{ "task": "write-ii-v-i", "why": "Triads leave out the sevenths.",
+  "ops": [{"type": "notes.replace", "track": "Room", "clip": "c_room01", "notes": "50@0:4*0.6 53@0:4*0.6 57@0:4*0.6 43@4:4*0.6 47@4:4*0.6 50@4:4*0.6 48@8:4*0.6 52@8:4*0.6 55@8:4*0.6 45@12:4*0.6 48@12:4*0.6 52@12:4*0.6"}] }

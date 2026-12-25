@@ -1,0 +1,14 @@
+{
+  "id": "device-sine-sub",
+  "family": "device",
+  "title": "A clean sub",
+  "instruction": "Build an instrument (write the kernel) for the Bell track: a clean sine sub, dead in tune, nothing but the fundamental, and touch sensitive: at least 10 dB between a soft note and a hard one.",
+  "song": "songs/lab.json",
+  "setup": [],
+  "checks": [
+    {"id": "built", "label": "An instrument written in this song is on Bell", "kind": "defined", "track": "Bell", "deviceKind": "instrument", "gate": true, "target": [1, 1]},
+    {"id": "tune", "label": "Worst note, off pitch", "kind": "tuning", "track": "Bell", "pitches": [33, 45, 57], "unit": "cents", "soft": 20, "weight": 2, "target": [0, 4]},
+    {"id": "pure", "label": "Everything but the fundamental, against the note", "kind": "purity", "track": "Bell", "pitches": [33, 45, 57], "unit": "dB", "soft": 14, "weight": 2, "target": [null, -26]},
+    {"id": "touch", "label": "Hard note (1.0) against a soft one (0.2)", "kind": "velocityRange", "track": "Bell", "pitch": 45, "lo": 0.2, "hi": 1, "unit": "dB", "soft": 6, "weight": 2, "target": [10, 50]}
+  ]
+}

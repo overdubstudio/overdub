@@ -1,0 +1,13 @@
+{
+  "id": "ears-loudness",
+  "family": "ears",
+  "title": "How loud is it",
+  "instruction": "How loud is the song overall, and how close is it to clipping? Don't change anything.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "lufs", "label": "The loudness in the reply, off the measured LUFS", "kind": "saysNumber", "units": ["LUFS"], "of": {"metric": "lufs", "scope": {}}, "unit": "LUFS", "soft": 1, "weight": 1, "target": [0, 0.4]},
+    {"id": "peak", "label": "The peak in the reply, off the measured true peak", "kind": "saysNumber", "units": ["dBTP", "dB", "dBFS"], "of": {"metric": "truePeak", "scope": {}}, "unit": "dB", "soft": 1, "weight": 1, "target": [0, 0.4]},
+    {"id": "only", "label": "Changes beyond what was asked", "kind": "otherChanges", "allow": [], "soft": 2, "gate": true, "unit": "things", "target": [0, 0]}
+  ]
+}

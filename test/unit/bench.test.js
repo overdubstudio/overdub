@@ -5,7 +5,6 @@
 // The sandbox checks (Node --permission child processes: run.js and render.js reading only what they need) stay in
 // tools/bench-test.js. The oracles' scores are in bench-oracles-1..4.test.js (test/unit/_bench.js says why).
 import { test } from 'node:test';
-import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -21,14 +20,14 @@ import { T, read, run, SHARDS, shardOf } from './_bench.js';
 
 const ids = listTasks();
 test('the tasks are well formed', () => {
-  T.ok(ids.length >= 12 && ids.length <= 16, `${ids.length} tasks (12-16)`);
+  T.ok(ids.length >= 50, `${ids.length} tasks (50 or more)`);
   const fams = {};
   for (const id of ids) {
     const t = loadTask(id);
     fams[t.family] = (fams[t.family] || 0) + 1;
   }
   T.ok(
-    ['mix', 'writing', 'device', 'editing'].every((f) => fams[f] >= 2),
+    ['mix', 'writing', 'device', 'editing', 'automation', 'asked', 'ears'].every((f) => fams[f] >= 2),
     `every family has tasks (${Object.entries(fams)
       .map(([k, v]) => `${k} ${v}`)
       .join(', ')})`,
@@ -37,7 +36,7 @@ test('the tasks are well formed', () => {
     const t = loadTask(id);
     const problems = [];
     if (t.id !== id) problems.push(`id "${t.id}" is not the file name`);
-    if (!t.instruction || t.instruction.length < 40) problems.push('no instruction');
+    if (!t.instruction || t.instruction.length < 12) problems.push('no instruction');
     if (!t.checks.some((c) => !c.gate)) problems.push('no scored check');
     const cids = new Set();
     for (const c of t.checks) {

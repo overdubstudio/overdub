@@ -1,0 +1,2 @@
+{ "task": "mix-clear-mud", "why": "A low shelf takes the bass out with the mud.",
+  "ops": [{"type": "insert.add", "track": "master", "insert": {"device": "core.eq", "params": {"low": -6, "lowf": 400}}}] }

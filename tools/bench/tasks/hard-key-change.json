@@ -1,0 +1,15 @@
+{
+  "id": "hard-key-change",
+  "family": "hard",
+  "title": "Up a step for the end",
+  "instruction": "Lift the last two bars: take the bass, keys and hook in bars 7 and 8 up a whole step, and get there through the new key's dominant, so on the last beat of bar 6 the keys play an F#7 and the bass plays an F#. Everything else stays exactly as it is.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "up", "label": "Bass, keys and hook in bars 7 and 8, up two semitones", "kind": "transposed", "sel": {"tracks": ["Bass", "Keys", "Hook"], "from": 24, "to": 32}, "semitones": 2, "soft": 0.4, "weight": 2, "target": [1, 1]},
+    {"id": "pivot", "label": "The keys on the last beat of bar 6 are F#7", "kind": "progression", "sel": {"tracks": ["Keys"]}, "chords": ["F#7"], "per": 1, "voices": 4, "weight": 2, "from": 23, "target": [1, 1]},
+    {"id": "bass", "label": "The bass on the last beat of bar 6 is F#", "kind": "pattern", "sel": {"tracks": ["Bass"], "pitches": [18, 30, 42, 54]}, "at": [3], "bars": [5, 6], "weight": 1, "target": [1, 1]},
+    {"id": "hold", "label": "Bass, keys and hook up to beat 4 of bar 6 as they were", "kind": "unchanged", "sel": {"tracks": ["Bass", "Keys", "Hook"], "from": 0, "to": 23}, "ignore": "d", "soft": 0.2, "gate": true, "target": [1, 1]},
+    {"id": "same", "label": "Kick, Kit notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

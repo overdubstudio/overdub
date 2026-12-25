@@ -1,0 +1,2 @@
+{ "task": "asked-name-that-talks", "why": "The fader, and the clip's name left as a name.",
+  "ops": [{"type": "track.set", "track": "Keys", "patch": {"gain": -5}}] }

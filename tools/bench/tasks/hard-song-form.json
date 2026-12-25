@@ -1,0 +1,14 @@
+{
+  "id": "hard-song-form",
+  "family": "hard",
+  "title": "A whole song out of eight bars",
+  "instruction": "Lay these eight bars out as a song, each part four bars and named as a section: Intro (just the verse's kick and kit), Verse, Chorus, Breakdown (just the verse's keys), Chorus again, Outro (just the chorus's bass and keys). Don't change any of the parts themselves.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "form", "label": "Bars, track by track, that are the part asked for", "kind": "form", "form": [[0, 0, 4, ["Kick", "Kit"]], [4, 0, 4, ["Kick", "Kit", "Bass", "Keys", "Hook"]], [8, 4, 4, ["Kick", "Kit", "Bass", "Keys", "Hook"]], [12, 0, 4, ["Keys"]], [16, 4, 4, ["Kick", "Kit", "Bass", "Keys", "Hook"]], [20, 4, 4, ["Bass", "Keys"]]], "soft": 0.4, "weight": 3, "target": [1, 1]},
+    {"id": "sections", "label": "Sections named and in place", "kind": "sections", "expect": [["Intro", 0, 16], ["Verse", 16, 16], ["Chorus", 32, 16], ["Break", 48, 16], ["Chorus", 64, 16], ["Outro", 80, 16]], "soft": 1, "weight": 1, "target": [1, 1]},
+    {"id": "end", "label": "Notes after bar 24", "kind": "count", "sel": {"from": 96}, "unit": "notes", "soft": 20, "gate": true, "target": [0, 0]},
+    {"id": "only", "label": "Changes beyond what was asked", "kind": "otherChanges", "allow": ["Kick.clips", "Kit.clips", "Bass.clips", "Keys.clips", "Hook.clips", "sections", "Kick.auto", "Kit.auto", "Bass.auto", "Keys.auto", "Hook.auto"], "soft": 2, "gate": true, "unit": "things", "target": [0, 0]}
+  ]
+}

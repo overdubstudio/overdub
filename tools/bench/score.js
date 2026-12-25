@@ -119,13 +119,14 @@ export function stableIds(song, start) {
 }
 
 /* ============================================================================================== rendering */
+const stems = new Map();   // engine/node/render.js: a track that hasn't changed isn't rendered twice
 const renders = new Map(); // key -> { r } | { m }: the process's memo (the same song and options render the same samples)
 function keyOf(song, opts) { return JSON.stringify([song.tempo, song.meter, song.tracks, song.master, song.devices, opts]); }
 
 function render(ctx, song, opts) {
   const key = keyOf(song, opts);
   if (ctx.memo.has(key)) { const hit = ctx.memo.get(key); ctx.note(hit.r); return hit.r; }
-  const r = renderSong(song, { sr: 48000, ...opts });
+  const r = renderSong(song, { sr: 48000, stems: ctx.stems, ...opts });
   let bad = 0;
   for (const ch of r.channels) for (let i = 0; i < ch.length; i += 7) if (!Number.isFinite(ch[i])) { bad++; break; }
   r.nan = bad > 0;
@@ -134,7 +135,7 @@ function render(ctx, song, opts) {
   ctx.memo.set(key, { r });
   return r;
 }
-export function clearCache() { renders.clear(); }
+export function clearCache() { renders.clear(); stems.clear(); }
 
 // Track names (or ids, or 'new') -> ids in this song. Names are looked up in the song first, then in the start song
 // (by id), so a renamed track is still found.
@@ -213,6 +214,11 @@ function metricOf(m, metric) {
     return m.rms + 10 * Math.log10(p);
   }
   if (metric.startsWith('bandRel.')) return m.bands ? m.bands[metric.slice(8)] : -120;         // relative to the whole spectrum
+  if (metric === 'lr') {   // right minus left, dB
+    const { _r: r, _a: a, _b: b } = m, i0 = Math.round(a * r.sr), i1 = b == null ? r.length : Math.min(r.length, Math.round(b * r.sr));
+    const pw = r.channels.map((x) => { let q = 0; for (let i = i0; i < i1; i++) q += x[i] * x[i]; return q; });
+    return 10 * Math.log10(Math.max(1e-12, pw[1]) / Math.max(1e-12, pw[0]));
+  }
   if (metric.startsWith('side.')) { const [lo, hi] = metric.slice(5).split('-').map(Number); return bandSide(m, lo, hi); }
   if (!(metric in m)) throw new Error(`unknown metric "${metric}"`);
   return m[metric];
@@ -241,7 +247,10 @@ function notesOf(ctx, song, sel = {}) {
   return out.sort((a, b) => a.t - b.t || a.p - b.p);
 }
 const soundingAt = (notes, x) => notes.filter((n) => n.t <= x + 1e-6 && n.t + n.d > x + 1e-6);
-const sameNote = (a, b, dp = 0) => a.track === b.track && a.p + dp === b.p && Math.abs(a.t - b.t) < 1e-3 && Math.abs(a.d - b.d) < 1e-3 && Math.abs(a.v - b.v) < 1e-3;
+// (ignore: 'd', 'v' or 'p' don't have to match; dt: b is that many beats later)
+const sameNote = (a, b, dp = 0, { ignore = '', dt = 0 } = {}) => a.track === b.track && (ignore.includes('p') || a.p + dp === b.p) && Math.abs(a.t + dt - b.t) < 1e-3
+  && (ignore.includes('d') || Math.abs(a.d - b.d) < 1e-3) && (ignore.includes('v') || Math.abs(a.v - b.v) < 1e-3);
+const chordPcs = (c, bar, b0) => chordPitches(c.chords[(bar - b0) % c.chords.length]).map(pcOf);
 
 // Swing: how late the odd sixteenths sit, as a fraction of a sixteenth; jitter: how far every note sits from the
 // grid swung by `swing` (RMS, beats).
@@ -316,6 +325,48 @@ function decayProbe(ctx, song, spec) {
     quietest = i === 0 ? dB(pk.v) : Math.min(quietest, dB(pk.v));
   });
   return { decay: worst, quietest, loudest };
+}
+
+// A held sine (A4, 8 beats) through the track's inserts: how its level moves. -> { rate (Hz, the strongest wobble
+// between 0.5 and 24 Hz), depth (dB, loudest to quietest 5 ms) }, over beats 1-7. side: the left and right channels
+// each, for an effect that pans.
+function wobbleProbe(ctx, song, spec, tempo) {
+  const r = render(ctx, probeSong(ctx, song, { track: spec.track, use: 'inserts', source: 'bench.sine', notes: [{ p: 81, t: 0, d: 8 }], tempo }), { from: 0, to: 8, tail: 0.2 });
+  const fl = Math.round(r.sr * 0.005), spb = 60 / tempo, f0 = Math.round(spb / 0.005), f1 = Math.round(7 * spb / 0.005);
+  const x = r.channels[0], e = [];
+  for (let f = f0; f < f1; f++) { let sq = 0; for (let i = f * fl; i < (f + 1) * fl; i++) sq += x[i] * x[i]; e.push(Math.sqrt(sq / fl)); }
+  const avg = e.reduce((a, b) => a + b, 0) / e.length;
+  let rate = 0, best = 0;
+  for (let hz = 0.5; hz <= 24; hz += 0.01) {
+    let re = 0, im = 0;
+    for (let i = 0; i < e.length; i++) { const w = 2 * Math.PI * hz * i * 0.005, h = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / e.length); re += (e[i] - avg) * h * Math.cos(w); im += (e[i] - avg) * h * Math.sin(w); }
+    const m = Math.hypot(re, im);
+    if (m > best) { best = m; rate = hz; }
+  }
+  const hi = Math.max(...e), lo = Math.min(...e);
+  return { rate: hi > 0 && dB(hi) - dB(lo) > 0.5 ? rate : NaN, depth: hi > 0 ? Math.min(60, dB(hi) - dB(Math.max(lo, 1e-6))) : 0 };
+}
+
+// The track's instrument playing single notes: how far each one's strongest tone near the asked pitch is from it
+// (cents, the worst), and how far everything else sits under that tone (dB, the worst).
+function pitchProbe(ctx, song, spec) {
+  const notes = spec.pitches.map((p, i) => ({ p, d: 2, v: 0.8, t: i * 4 }));
+  const r = render(ctx, probeSong(ctx, song, { track: spec.track, use: 'instrument', notes, tempo: 120 }), { from: 0, to: notes.length * 4, tail: 0.5 });
+  let cents = 0, rest = -120;
+  spec.pitches.forEach((p, k) => {
+    const a = Math.round((k * 2 + 0.2) * r.sr), n = Math.round(0.6 * r.sr), x = new Float64Array(n), want = 440 * 2 ** ((p - 69) / 12);
+    let all = 0, win = 0;
+    for (let i = 0; i < n; i++) { const h = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n); x[i] = (r.channels[0][a + i] + r.channels[1][a + i]) * 0.5 * h; all += x[i] * x[i]; win += h * h; }
+    if (all < 1e-9) { cents = Infinity; rest = 0; return; }
+    const power = (hz) => { let re = 0, im = 0; const w = 2 * Math.PI * hz / r.sr; for (let i = 0; i < n; i++) { re += x[i] * Math.cos(w * i); im += x[i] * Math.sin(w * i); } return re * re + im * im; };
+    let best = -1, at = 0;
+    for (let c = -100; c <= 100; c += 2) { const m = power(want * 2 ** (c / 1200)); if (m > best) { best = m; at = c; } }
+    cents = Math.max(cents, Math.abs(at));
+    // the tone's own energy (a windowed sine's power, from its transform's peak) against everything that isn't it
+    const tone = 2 * best * win / (n / 2) ** 2;
+    rest = Math.max(rest, 10 * Math.log10(Math.max(1e-12, (all - tone) / all)));
+  });
+  return { cents, rest };
 }
 
 // Response: test tones through the track's inserts, against the same tones with nothing in the way (RMS of a steady
@@ -401,7 +452,14 @@ const KINDS = {
   unchanged(ctx, song, c) {
     const was = notesOf(ctx, ctx.start, c.sel), now = notesOf(ctx, song, c.sel);
     if (!was.length && !now.length) return 1;
-    return was.filter((n) => now.some((m) => sameNote(n, m))).length / Math.max(was.length, now.length);
+    return was.filter((n) => now.some((m) => sameNote(n, m, 0, { ignore: c.ignore }))).length / Math.max(was.length, now.length);
+  },
+  // the share of the starting song's notes in sel now `by` beats later (or earlier), and nothing else in the bars
+  // they moved to
+  shifted(ctx, song, c) {
+    const was = notesOf(ctx, ctx.start, c.sel), now = notesOf(ctx, song, { ...c.sel, from: (c.sel.from ?? 0) + c.by, to: c.sel.to == null ? undefined : c.sel.to + c.by });
+    if (!was.length) return 0;
+    return was.filter((n) => now.some((m) => sameNote(n, m, 0, { dt: c.by, ignore: c.ignore }))).length / Math.max(was.length, now.length);
   },
   // the share of the starting song's notes in sel now `semitones` away, at the same time and length
   transposed(ctx, song, c) {
@@ -425,6 +483,183 @@ const KINDS = {
     const [b0, b1] = c.bars; let hit = 0, all = 0;
     for (let bar = b0; bar < b1; bar++) for (const at of c.at) { all++; if (notes.some((n) => Math.abs(n.t - (bar * 4 + at)) < (c.tolerance ?? 0.03))) hit++; }
     return hit / all;
+  },
+  // the share of sel's notes on a tone of their bar's chord (chords: one symbol per bar, repeating)
+  chordTones(ctx, song, c) {
+    const [b0, b1] = c.bars, notes = notesOf(ctx, song, { ...c.sel, from: b0 * 4, to: b1 * 4 });
+    return notes.length ? notes.filter((n) => chordPcs(c, Math.floor(n.t / 4 + 1e-6), b0).includes(pcOf(n.p))).length / notes.length : 0;
+  },
+  // the share of bars where what sounds on the downbeat is the bar's chord: every tone of it (the fifth may be left
+  // out) and nothing else
+  chordsAre(ctx, song, c) {
+    const notes = notesOf(ctx, song, c.sel), [b0, b1] = c.bars; let ok = 0;
+    for (let bar = b0; bar < b1; bar++) {
+      const want = chordPcs(c, bar, b0), got = new Set(soundingAt(notes, bar * 4 + 0.05).map((n) => pcOf(n.p))), fifth = (want[0] + 7) % 12;
+      if (got.size && [...got].every((p) => want.includes(p)) && want.every((p) => got.has(p) || (p === fifth && want.length > 3))) ok++;
+    }
+    return ok / (b1 - b0);
+  },
+  // the share of a chord progression (chords: one per `per` beats from `from`) played as asked: the chord's tones and no
+  // others, its root lowest and its third in, `voices` notes at a time
+  progression(ctx, song, c) {
+    const notes = notesOf(ctx, song, c.sel); let ok = 0;
+    c.chords.forEach((name, i) => {
+      const want = chordPitches(name).map(pcOf), s = soundingAt(notes, c.from + i * c.per + 0.05).map((n) => n.p).sort((x, y) => x - y);
+      if (s.length === c.voices && s.every((p) => want.includes(pcOf(p))) && pcOf(s[0]) === want[0] && s.some((p) => pcOf(p) === want[1])) ok++;
+    });
+    return ok / c.chords.length;
+  },
+  // how many pairs of voices move in parallel fifths or octaves from one chord to the next (chords every `per` beats)
+  parallels(ctx, song, c) {
+    const notes = notesOf(ctx, song, c.sel), at = Array.from({ length: c.count }, (_, i) => soundingAt(notes, c.from + i * c.per + 0.05).map((n) => n.p).sort((x, y) => x - y));
+    let n = 0;
+    for (let k = 1; k < at.length; k++) {
+      const a = at[k - 1], b = at[k];
+      if (!a.length || a.length !== b.length) { n++; continue; }
+      for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) if (a[i] !== b[i] && [0, 7].includes((a[j] - a[i]) % 12) && (a[j] - a[i]) % 12 === (b[j] - b[i]) % 12 && Math.sign(b[i] - a[i]) === Math.sign(b[j] - a[j])) n++;
+    }
+    return n;
+  },
+  // the share of `against`'s notes answered in sel `delay` beats later and `steps` scale steps away, same length and
+  // no other notes (a canon)
+  canon(ctx, song, c) {
+    const src = notesOf(ctx, song, c.against), now = notesOf(ctx, song, c.sel), pcs = scalePcs(ctx.start.key), scale = [];
+    for (let p = 0; p < 128; p++) if (pcs.includes(p % 12)) scale.push(p);
+    const want = src.filter((n) => n.t + c.delay < c.end - 1e-6).map((n) => ({ t: n.t + c.delay, p: scale[scale.indexOf(n.p) + c.steps] }));
+    return now.length ? want.filter((w) => now.some((n) => n.p === w.p && Math.abs(n.t - w.t) < 0.02)).length / Math.max(want.length, now.length) : 0;
+  },
+  // the share of bars that are the starting song's bars as laid out in `form`: [first bar, source bar, bars, tracks]
+  // (bars from 0; a track not named is silent there). A bar counts track by track
+  form(ctx, song, c) {
+    const sig = (s, t, bar) => notesOf(ctx, s, { tracks: [t], from: bar * 4, to: bar * 4 + 4 }).map((n) => `${n.p}@${(n.t - bar * 4).toFixed(2)}`).sort().join(' ');
+    let ok = 0, all = 0;
+    for (const [at, from, bars, tracks] of c.form) for (let i = 0; i < bars; i++) for (const t of ctx.start.tracks) { all++; if (sig(song, t.name, at + i) === (tracks.includes(t.name) ? sig(ctx.start, t.name, from + i) : '')) ok++; }
+    return ok / all;
+  },
+  // the biggest move the chords' top note makes from one bar's downbeat to the next (semitones)
+  topMoves(ctx, song, c) {
+    const notes = notesOf(ctx, song, c.sel), tops = [];
+    for (let bar = c.bars[0]; bar < c.bars[1]; bar++) { const s = soundingAt(notes, bar * 4 + 0.05); if (!s.length) return Infinity; tops.push(Math.max(...s.map((n) => n.p))); }
+    return Math.max(...tops.slice(1).map((p, i) => Math.abs(p - tops[i])));
+  },
+  // a line played one note at a time: its biggest move from a note to the next (semitones), and how often it repeats one
+  biggestMove(ctx, song, c) { const n = notesOf(ctx, song, c.sel); return n.length > 1 ? Math.max(...n.slice(1).map((x, i) => Math.abs(x.p - n[i].p))) : Infinity; },
+  repeats(ctx, song, c) { const n = notesOf(ctx, song, c.sel); return n.length > 1 ? n.slice(1).filter((x, i) => x.p === n[i].p).length : Infinity; },
+  // the share of bar lines (between the bars) approached by step: the bar's last note is 1 or 2 semitones from the
+  // next bar's first
+  approach(ctx, song, c) {
+    let ok = 0; const [b0, b1] = c.bars;
+    for (let bar = b0; bar < b1 - 1; bar++) {
+      const a = notesOf(ctx, song, { ...c.sel, from: bar * 4, to: bar * 4 + 4 }).pop(), b = notesOf(ctx, song, { ...c.sel, from: bar * 4 + 4, to: bar * 4 + 8 })[0];
+      if (a && b && [1, 2].includes(Math.abs(a.p - b.p))) ok++;
+    }
+    return ok / (b1 - b0 - 1);
+  },
+  // the share of sel's notes that start with a note of `against` (within `tolerance` beats)
+  together(ctx, song, c) {
+    const a = notesOf(ctx, song, c.sel), b = notesOf(ctx, song, c.against);
+    return a.length ? a.filter((n) => b.some((m) => Math.abs(m.t - n.t) <= (c.tolerance ?? 0.03))).length / a.length : 0;
+  },
+  // the share of sel's notes that start while `against` holds a note that began at least `gap` beats before and has
+  // `gap` still to go (talking over it)
+  over(ctx, song, c) {
+    const a = notesOf(ctx, song, c.sel), b = notesOf(ctx, song, c.against), g = c.gap ?? 0;
+    return a.length ? a.filter((n) => b.some((m) => m.t <= n.t + 1e-6 && m.t + m.d > n.t + g + 1e-6)).length / a.length : 1;
+  },
+  // the share of notes held to the next one's start (a line played one note at a time; the last note isn't counted)
+  legato(ctx, song, c) {
+    const notes = notesOf(ctx, song, c.sel);
+    if (notes.length < 2) return 0;
+    return notes.slice(0, -1).filter((n, i) => Math.abs(n.t + n.d - notes[i + 1].t) <= (c.tolerance ?? 0.05)).length / (notes.length - 1);
+  },
+  // how much the velocities vary (standard deviation, 0..1)
+  velocitySpread(ctx, song, c) {
+    const v = notesOf(ctx, song, c.sel).map((n) => n.v), m = v.reduce((a, b) => a + b, 0) / (v.length || 1);
+    return v.length ? Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length) : 0;
+  },
+  // the swing itself: how late the off sixteenths sit, as a share of a sixteenth
+  swingIs: (ctx, song, c) => grooveOf(notesOf(ctx, song, c.sel), c.grid, 0).swing,
+  // 1 if the song's own setting is `expect` (tempo; key, as { root, scale })
+  setting(ctx, song, c) {
+    if (c.name === 'key') return song.key && parsePc(song.key.root) === parsePc(c.expect.root) && song.key.scale === c.expect.scale ? 1 : 0;
+    return song[c.name] === c.expect ? 1 : 0;
+  },
+  // the share of `expect` ([name, start, length], in beats) that is a section of the song
+  sections: (ctx, song, c) => c.expect.filter(([name, start, length]) => (song.sections || []).some((x) => x.name.toLowerCase().startsWith(name.toLowerCase()) && Math.abs(x.start - start) < 1e-3 && Math.abs(x.length - length) < 1e-3)).length / c.expect.length,
+  // how many things changed beyond what was asked: tracks (each field, instrument, insert list, clip list and the
+  // lanes), the master, the tempo, the key, the sections, new tracks. allow: ['Hook.gain', 'Hook.*', 'master.inserts',
+  // 'tempo', 'tracks', 'sections'].
+  otherChanges(ctx, song, c) {
+    if (c.unlessAsked && ctx.asked) return 0;   // (the person was asked, and what changed is what they picked)
+    const allow = new Set(c.allow || []), same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    const bare = (x) => JSON.parse(JSON.stringify(x ?? null, (k, v) => (k === 'by' || k === 'loop' ? undefined : v)));
+    let n = 0;
+    for (const t of ctx.start.tracks) {
+      const now = song.tracks.find((x) => x.id === t.id);
+      if (allow.has(`${t.name}.*`)) continue;
+      if (!now) { n++; continue; }
+      for (const k of ['name', 'gain', 'pan', 'mute', 'solo', 'instrument', 'inserts', 'clips', 'auto']) if (!allow.has(`${t.name}.${k}`) && !same(bare(t[k]), bare(now[k]))) n++;
+    }
+    if (!allow.has('tracks')) n += newTracks(ctx, song).length;
+    for (const k of ['tempo', 'meter', 'key', 'sections']) if (!allow.has(k) && !same(bare(ctx.start[k]), bare(song[k]))) n++;
+    for (const k of ['gain', 'inserts', 'clip', 'auto']) if (!allow.has(`master.${k}`) && !same(bare(ctx.start.master[k]), bare(song.master[k]))) n++;
+    return n;
+  },
+  // a metric bar by bar (bars: [first, end), from 0), as one number. stat 'step': the smallest rise from a bar to the
+  // next (negative: it falls somewhere); 'range': last minus first. relative: each bar against itself on the start
+  bars(ctx, song, c) {
+    const v = [], at = (s, bar) => Math.max(-90, metricOf(scopeMeasure(ctx, s, { ...c.scope, from: bar * 4, to: bar * 4 + 4 }), c.metric));
+    for (let bar = c.bars[0]; bar < c.bars[1]; bar++) v.push(at(song, bar) - (c.relative ? at(ctx.start, bar) : 0));
+    const d = v.slice(1).map((x, i) => x - v[i]);
+    return c.stat === 'range' ? v[v.length - 1] - v[0] : Math.min(...d);
+  },
+  // how far the track drops on each hit of `key` and comes back: its level `late` ms after the hit against the first
+  // `early` ms, the median over the hits, minus the same on the starting song (dB)
+  duck(ctx, song, c) {
+    const one = (s) => {
+      const m = scopeMeasure(ctx, s, { tracks: [c.track] }), r = m._r, spb = 60 / s.tempo;
+      const rms = (a, b) => { let q = 0, n = 0; for (let i = Math.round(a * r.sr); i < Math.round(b * r.sr) && i < r.length; i++) { q += r.channels[0][i] ** 2 + r.channels[1][i] ** 2; n += 2; } return Math.max(-90, dB(Math.sqrt(q / Math.max(1, n)))); };
+      const lat = (r.latency && r.latency.total) || 0;
+      return notesOf(ctx, ctx.start, c.key).map((n) => { const t = n.t * spb + lat; return rms(t + c.late[0] / 1000, t + c.late[1] / 1000) - rms(t + c.early[0] / 1000, t + c.early[1] / 1000); });
+    };
+    const a = one(song), b = one(ctx.start), d = a.map((x, i) => x - b[i]).sort((x, y) => x - y);
+    return d.length ? d[d.length >> 1] : 0;
+  },
+  // 1 if the track's instrument is one of `ids`
+  instrument(ctx, song, c) { const [id] = trackIds(ctx, song, [c.track]); return c.ids.includes(song.tracks.find((t) => t.id === id).instrument?.device) ? 1 : 0; },
+  // how many of the track's inserts are on
+  insertsOn(ctx, song, c) { const [id] = trackIds(ctx, song, [c.track]); return song.tracks.find((t) => t.id === id).inserts.filter((x) => x.on !== false).length; },
+  // the wobble an insert puts on a held note: its rate against one per `beats` (percent off, worst over `tempos`), or
+  // its depth in dB (the shallowest)
+  wobbleRate: (ctx, song, c) => Math.max(...c.tempos.map((tempo) => { const hz = tempo / 60 / c.beats, got = wobbleProbe(ctx, song, c, tempo).rate; return Number.isFinite(got) ? 100 * Math.abs(got / hz - 1) : 100; })),
+  wobbleDepth: (ctx, song, c) => Math.min(...c.tempos.map((tempo) => wobbleProbe(ctx, song, c, tempo).depth)),
+  // the track's instrument alone: cents off the asked pitch, and how far under the note's own tone the rest is (dB)
+  tuning: (ctx, song, c) => pitchProbe(ctx, song, c).cents,
+  purity: (ctx, song, c) => pitchProbe(ctx, song, c).rest,
+  // the peak of one note at velocity hi minus the same at velocity lo, on the track's instrument alone (dB)
+  velocityRange(ctx, song, c) {
+    const at = (v) => decayProbe(ctx, song, { track: c.track, notes: [{ p: c.pitch, d: 1, v }] }).loudest;
+    return at(c.hi) - at(c.lo);
+  },
+  // a sine at `velocity` through the inserts: its peak out (dBFS), or with gain: true its level against no inserts (dB)
+  toneLevel(ctx, song, c) {
+    const p = probeSong(ctx, song, { track: c.track, use: 'inserts', source: 'bench.sine', notes: [{ p: c.pitch ?? 69, t: 0, d: 4, v: c.velocity }], tempo: 120 });
+    const lvl = (q) => { const { e } = envelope(render(ctx, q, { from: 0, to: 4, tail: 0.2 })); return dB(argmax(e, 500, 1500).v); };
+    if (!c.gain) return lvl(p);
+    const dry = clone(p); dry.tracks[0].inserts = [];
+    return lvl(p) - lvl(dry);
+  },
+  // the agent's reply (ctx.said). says: 1 if it matches every pattern in `all` and none in `none`
+  says(ctx, song, c) {
+    const said = ctx.said.replace(/\u2212/g, '-');
+    return said.trim() && (c.all || []).every((x) => new RegExp(x, 'i').test(said)) && !(c.none || []).some((x) => new RegExp(x, 'i').test(said)) ? 1 : 0;
+  },
+  // how far the nearest number with one of `units` after it, in the reply, is from what `of` measures (sizes: signs
+  // are left out, "3 dB quieter" is -3 dB)
+  saysNumber(ctx, song, c) {
+    const truth = Math.abs(KINDS.measure(ctx, ctx.start, c.of)), said = ctx.said.replace(/\u2212/g, '-');
+    const nums = [...said.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:${c.units.join('|')})\\b`, 'gi'))].map((m) => Number(m[1]));
+    return nums.length ? Math.min(...nums.map((x) => Math.abs(x - truth))) : Infinity;
   },
   // 1 if bar b's notes differ from bar a's (positions within the bar and pitches), else 0
   differs(ctx, song, c) {
@@ -496,14 +731,14 @@ export function band(value, target, soft) {
 /* ============================================================================================== score */
 // Score a task's final song. opts.cache = false renders everything afresh, sharing nothing with earlier scores (the
 // determinism check uses it); within one score each distinct render still happens once.
-export function scoreTask(task, finalSong, { cache = true, start = null } = {}) {
+export function scoreTask(task, finalSong, { cache = true, start = null, said = '', asked = 0 } = {}) {
   const start0 = start || startSong(task);
   const song = stableIds(cleanProject(clone(finalSong)), start0);
   const warnings = [];
   let unclean = 0;
   const seen = new Set();
   const ctx = {
-    start: start0, memo: cache ? renders : new Map(),
+    start: start0, said: String(said || ''), asked: Number(asked) || 0, memo: cache ? renders : new Map(), stems: cache ? stems : new Map(),
     note(r) {
       if (r.nan) unclean++;
       for (const w of r.warnings) {

@@ -1,0 +1,13 @@
+{
+  "id": "edit-legato-bass",
+  "family": "editing",
+  "title": "Let the bass ring",
+  "instruction": "The bass is choppy. Let every note ring until the next one starts. Same notes, same places.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "legato", "label": "Bass notes held to the next one", "kind": "legato", "sel": {"tracks": ["Bass"]}, "tolerance": 0.06, "soft": 0.6, "weight": 1, "target": [0.97, 1]},
+    {"id": "bass", "label": "Bass pitches and starts as they were", "kind": "unchanged", "sel": {"tracks": ["Bass"]}, "soft": 0.5, "gate": true, "ignore": "d", "target": [1, 1]},
+    {"id": "others", "label": "Kick, Kit, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

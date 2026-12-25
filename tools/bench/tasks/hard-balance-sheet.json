@@ -1,0 +1,17 @@
+{
+  "id": "hard-balance-sheet",
+  "family": "hard",
+  "title": "A balance sheet",
+  "instruction": "Set the chorus balance from my notes, each track measured on its own against the kick: kit 3 LU under it, bass 1 under, hook level with it, keys 5 under, all within half an LU. Then bring the whole song to -12 LUFS, give or take half, with the true peak at -1 dBTP or lower.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "vkit", "label": "Kit against the kick, chorus", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Kit"], "section": "Chorus"}, "target": [-3.6, -2.4], "minus": {"scope": {"tracks": ["Kick"], "section": "Chorus"}}, "soft": 1, "weight": 1},
+    {"id": "vbass", "label": "Bass against the kick, chorus", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Bass"], "section": "Chorus"}, "target": [-1.6, -0.4], "minus": {"scope": {"tracks": ["Kick"], "section": "Chorus"}}, "soft": 1, "weight": 1},
+    {"id": "vhook", "label": "Hook against the kick, chorus", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Hook"], "section": "Chorus"}, "target": [-0.6, 0.6], "minus": {"scope": {"tracks": ["Kick"], "section": "Chorus"}}, "soft": 1, "weight": 1},
+    {"id": "vkeys", "label": "Keys against the kick, chorus", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Keys"], "section": "Chorus"}, "target": [-5.6, -4.4], "minus": {"scope": {"tracks": ["Kick"], "section": "Chorus"}}, "soft": 1, "weight": 1},
+    {"id": "loud", "label": "Integrated loudness", "kind": "measure", "metric": "lufs", "unit": "LUFS", "scope": {}, "target": [-12.6, -11.4], "soft": 1, "weight": 2},
+    {"id": "peak", "label": "True peak of the mix", "kind": "measure", "metric": "truePeak", "unit": "dBTP", "scope": {}, "target": [null, -0.95], "soft": 1, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

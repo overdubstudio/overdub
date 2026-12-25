@@ -1,0 +1,2 @@
+{ "task": "mix-fix-clipping", "why": "A limiter after the overload catches the peaks and leaves it far too loud.",
+  "ops": [{"type": "insert.add", "track": "master", "insert": {"device": "core.limiter", "params": {"gain": 0, "ceiling": -1}}}] }

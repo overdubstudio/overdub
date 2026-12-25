@@ -1,0 +1,3 @@
+{ "task": "hard-reference", "why": "An EQ into the shape, then a limiter into the level.",
+  "ops": [{"type": "insert.add", "track": "master", "insert": {"device": "core.eq", "params": {"low": -6, "lowf": 130, "midf": 2200, "mid": 6, "q": 0.6, "high": 9, "highf": 5000}}},
+          {"type": "insert.add", "track": "master", "insert": {"device": "core.limiter", "params": {"gain": 2, "ceiling": -1.5, "release": 90}}}] }

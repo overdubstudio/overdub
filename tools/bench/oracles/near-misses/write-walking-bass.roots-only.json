@@ -1,0 +1,2 @@
+{ "task": "write-walking-bass", "why": "Four roots a bar is not walking.",
+  "ops": [{"type": "notes.replace", "track": "Bass", "clip": "c_bass01", "notes": "33@0:2 33@2:2 29@4:2 29@6:2 36@8:2 36@10:2 31@12:2 31@14:2"}] }

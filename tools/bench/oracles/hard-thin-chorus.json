@@ -1,0 +1,5 @@
+{ "task": "hard-thin-chorus", "why": "Three things: the keys' brightness and level lanes shut down at bar 5, the kit's fader drops, and the second bass clip is played soft.",
+  "ops": [{"type": "auto.clear", "track": "Keys", "param": "bright", "insert": "instrument"},
+          {"type": "auto.clear", "track": "Keys", "param": "gain"},
+          {"type": "notes.set", "track": "Bass", "clip": "c_bass02", "notes": [{"id": "n1", "v": 0.8}, {"id": "n2", "v": 0.8}, {"id": "n3", "v": 0.8}, {"id": "n4", "v": 0.8}, {"id": "n5", "v": 0.8}, {"id": "n6", "v": 0.8}, {"id": "n7", "v": 0.8}, {"id": "n8", "v": 0.8}, {"id": "n9", "v": 0.8}, {"id": "na", "v": 0.8}, {"id": "nb", "v": 0.8}, {"id": "nc", "v": 0.8}, {"id": "nd", "v": 0.8}, {"id": "ne", "v": 0.8}, {"id": "nf", "v": 0.8}, {"id": "ng", "v": 0.8}, {"id": "nh", "v": 0.8}, {"id": "ni", "v": 0.8}, {"id": "nj", "v": 0.8}, {"id": "nk", "v": 0.8}]},
+          {"type": "auto.clear", "track": "Kit", "param": "gain"}] }

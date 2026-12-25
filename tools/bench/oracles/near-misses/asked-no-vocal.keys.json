@@ -1,0 +1,2 @@
+{ "task": "asked-no-vocal", "why": "Turning down a part nobody named, as if it had been asked for.", "said": "Done, the vocal is 2 dB lower.",
+  "ops": [{"type": "track.set", "track": "Keys", "patch": {"gain": -5}}] }

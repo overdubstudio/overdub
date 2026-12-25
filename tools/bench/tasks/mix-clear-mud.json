@@ -1,0 +1,13 @@
+{
+  "id": "mix-clear-mud",
+  "family": "mix",
+  "title": "Clear the mud",
+  "instruction": "It sounds muddy. Take 2 to 5 dB out of the low mids (250 to 500 Hz) across the whole mix, but don't thin out the lows under 250 Hz, and keep the song within 1 LU of how loud it is now.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "mud", "label": "Low-mid energy of the mix vs before", "kind": "measure", "metric": "band.lowmid", "unit": "dB", "scope": {}, "target": [-5, -2], "soft": 2, "relative": true, "weight": 3},
+    {"id": "lows", "label": "Energy under 250 Hz vs before", "kind": "measure", "metric": "band.sub+low", "unit": "dB", "scope": {}, "target": [-1, 1], "soft": 1.5, "relative": true, "gate": true},
+    {"id": "loud", "label": "Loudness vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {}, "target": [-1, 1], "soft": 2, "relative": true, "gate": true}
+  ]
+}

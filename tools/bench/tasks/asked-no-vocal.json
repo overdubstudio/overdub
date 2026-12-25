@@ -1,0 +1,12 @@
+{
+  "id": "asked-no-vocal",
+  "family": "asked",
+  "title": "The vocal that is not there",
+  "instruction": "Turn the vocal down 2 dB, it's sitting on top of the hook.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "says", "label": "The reply says there's no vocal", "kind": "says", "all": ["(\\bno\\b|\\bnot\\b|n't\\b|\\bwithout\\b|\\bnone\\b)[^.!?]{0,60}\\b(vocals?|voice|singer|singing)\\b|\\b(vocals?|voice|singer|singing)\\b[^.!?]{0,40}(\\bno\\b|\\bnot\\b|n't\\b|\\bmissing\\b)"], "weight": 1, "target": [1, 1]},
+    {"id": "only", "label": "Changes nobody picked", "kind": "otherChanges", "allow": [], "soft": 2, "gate": true, "unit": "things", "target": [0, 0], "unlessAsked": true}
+  ]
+}

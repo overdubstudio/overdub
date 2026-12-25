@@ -254,6 +254,9 @@ ok is false on a compile error (with the line), NaN/Infinity, a peak over +6 dBT
 extreme setting, a stuck note, or no sound at all at defaults. Effects are
 rendered with a DI guitar strum and a drum loop; instruments play chords, a melody, a fast run, low to high notes
 and soft to hard velocities. Fix every error; act on warnings unless you mean them.
+To hear it do its own job (a gate at two levels, a sub soft and hard), put it on the track, then render_and_measure
+with that track and notes: "A2@0:2*0.3 A2@4:2*1" plays the phrase through it in that render only. No test tracks in the
+person's song.
 
 ## Example: an effect
 

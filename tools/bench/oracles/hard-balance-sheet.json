@@ -1,0 +1,6 @@
+{ "task": "hard-balance-sheet", "why": "Four faders off the measured gaps, then a limiter into the ceiling.",
+  "ops": [{"type": "track.set", "track": "Kit", "patch": {"gain": -4.7}},
+          {"type": "track.set", "track": "Bass", "patch": {"gain": -3.9}},
+          {"type": "track.set", "track": "Hook", "patch": {"gain": 2.4}},
+          {"type": "track.set", "track": "Keys", "patch": {"gain": -7.4}},
+          {"type": "insert.add", "track": "master", "insert": {"device": "core.limiter", "params": {"gain": 3.3, "ceiling": -1.5, "release": 90}}}] }

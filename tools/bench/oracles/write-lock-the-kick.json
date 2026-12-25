@@ -1,0 +1,2 @@
+{ "task": "write-lock-the-kick", "why": "Three notes a bar, on the kick's three.",
+  "ops": [{"type": "notes.replace", "track": "Bass", "clip": "c_bass01", "notes": "33@0:1*0.8 40@1.5:0.5*0.8 33@2.5:1*0.8 29@4:1*0.8 36@5.5:0.5*0.8 29@6.5:1*0.8 36@8:1*0.8 43@9.5:0.5*0.8 36@10.5:1*0.8 31@12:1*0.8 38@13.5:0.5*0.8 31@14.5:1*0.8"}] }

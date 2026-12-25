@@ -1,0 +1,13 @@
+{
+  "id": "edit-double-chorus",
+  "family": "editing",
+  "title": "Chorus twice",
+  "instruction": "Play the chorus twice: after bar 8, the same chorus again.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "again", "label": "Chorus notes again, 4 bars later", "kind": "shifted", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"], "from": 16, "to": 32}, "by": 16, "soft": 0.75, "weight": 3, "target": [1, 1]},
+    {"id": "end", "label": "Notes after bar 12", "kind": "count", "sel": {"from": 48}, "unit": "notes", "soft": 20, "weight": 0.5, "target": [0, 0]},
+    {"id": "same", "label": "Bars 1 to 8 as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"], "from": 0, "to": 32}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

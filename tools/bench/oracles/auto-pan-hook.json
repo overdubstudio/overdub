@@ -1,0 +1,2 @@
+{ "task": "auto-pan-hook", "why": "A pan lane over bars 5 to 8.",
+  "ops": [{"type": "auto.write", "track": "Hook", "param": "pan", "points": "0:0.15 16:0.15~step 16:-0.8 32:0.8"}] }

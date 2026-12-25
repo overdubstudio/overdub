@@ -1,0 +1,2 @@
+{ "task": "auto-open-keys", "why": "A volume fade makes the top come up and the keys with it.",
+  "ops": [{"type": "auto.write", "track": "Keys", "param": "gain", "points": "0:-40 16:-3"}] }

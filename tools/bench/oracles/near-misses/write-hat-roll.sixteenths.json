@@ -1,0 +1,2 @@
+{ "task": "write-hat-roll", "why": "Straight sixteenths are not triplets.",
+  "ops": [{"type": "notes.add", "track": "Kit", "clip": "c_kit001", "notes": "42@31.25:0.1 42@31.5:0.1 42@31.75:0.1"}] }

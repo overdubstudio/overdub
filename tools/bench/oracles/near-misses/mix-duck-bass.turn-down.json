@@ -1,0 +1,2 @@
+{ "task": "mix-duck-bass", "why": "Turning the bass down is not ducking it.",
+  "ops": [{"type": "track.set", "track": "Bass", "patch": {"gain": -6}}] }

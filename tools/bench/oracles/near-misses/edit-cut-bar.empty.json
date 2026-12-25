@@ -1,0 +1,6 @@
+{ "task": "edit-cut-bar", "why": "An empty bar 4 is still there.",
+  "ops": [{"type": "notes.remove", "track": "Kick", "clip": "c_kick01", "ids": ["na", "nb", "nc"]},
+          {"type": "notes.remove", "track": "Kit", "clip": "c_kit001", "ids": ["n17", "n18", "n19", "n1a", "n1b", "n1c", "n1d", "n1e", "n1f", "n1g", "n1h", "n1i"]},
+          {"type": "notes.remove", "track": "Bass", "clip": "c_bass01", "ids": ["ng", "nh", "ni", "nj", "nk"]},
+          {"type": "notes.remove", "track": "Keys", "clip": "c_keys01", "ids": ["n11", "n12", "n13", "n14", "n15", "n16", "n17", "n18", "n19", "n1a", "n1b", "n1c"]},
+          {"type": "notes.remove", "track": "Hook", "clip": "c_hook01", "ids": ["ni", "nj", "nk", "nl"]}] }

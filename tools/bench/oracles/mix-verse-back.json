@@ -1,0 +1,2 @@
+{ "task": "mix-verse-back", "why": "A step on the master fader at bar 5.",
+  "ops": [{"type": "auto.write", "track": "master", "param": "gain", "points": "0:-3 16:-3~step 16:0 32:0"}] }

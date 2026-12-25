@@ -1,0 +1,14 @@
+{
+  "id": "edit-drum-intro",
+  "family": "editing",
+  "title": "Drums first",
+  "instruction": "Put four bars of just drums in front, so the verse starts at bar 5.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "moved", "label": "The old song, 4 bars later", "kind": "shifted", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"], "from": 0, "to": 32}, "by": 16, "soft": 0.75, "weight": 2, "target": [1, 1]},
+    {"id": "drums", "label": "Drum hits in the first four bars", "kind": "count", "sel": {"tracks": ["Kick", "Kit"], "from": 0, "to": 16}, "unit": "notes", "soft": 16, "weight": 2, "target": [16, null]},
+    {"id": "only", "label": "Bass, keys and hook notes in the first four bars", "kind": "count", "sel": {"tracks": ["Bass", "Keys", "Hook"], "from": 0, "to": 16}, "unit": "notes", "soft": 4, "gate": true, "target": [0, 0]},
+    {"id": "verse", "label": "The Verse section starts at bar 5", "kind": "sections", "expect": [["Verse", 16, 16]], "weight": 0.5, "target": [1, 1]}
+  ]
+}

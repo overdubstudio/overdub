@@ -1,0 +1,2 @@
+{ "task": "auto-fade-in-keys", "why": "Muting bar 1 is not a fade.",
+  "ops": [{"type": "auto.write", "track": "Keys", "param": "gain", "points": "0:-60 4:-60~step 4:-3 16:-3"}] }

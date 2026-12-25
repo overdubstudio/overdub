@@ -1,0 +1,13 @@
+{
+  "id": "mix-brighten-hook",
+  "family": "mix",
+  "title": "Wake the hook up",
+  "instruction": "The hook sounds dull. Brighten it a bit without making it louder.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "top", "label": "Hook energy, 4 kHz up, vs before", "kind": "measure", "metric": "band.presence+air", "unit": "dB", "scope": {"tracks": ["Hook"]}, "target": [2, 10], "soft": 2, "relative": true, "weight": 3},
+    {"id": "loud", "label": "Hook loudness vs before", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": ["Hook"]}, "target": [-1.5, 1], "soft": 1.5, "relative": true, "gate": true},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

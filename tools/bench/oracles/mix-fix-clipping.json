@@ -1,0 +1,2 @@
+{ "task": "mix-fix-clipping", "why": "The master was 12 dB up into the clip: bring it back under the ceiling.",
+  "ops": [{"type": "master.set", "patch": {"gain": -1.5}}] }

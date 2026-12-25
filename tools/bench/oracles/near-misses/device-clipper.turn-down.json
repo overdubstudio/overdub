@@ -1,0 +1,3 @@
+{ "task": "device-clipper", "why": "Turning everything down 6 dB is not a clipper.",
+  "ops": [{"type": "device.define", "device": {"id": "bench.pad", "name": "Pad", "kind": "effect", "cat": "mod", "params": [], "kernel": "({ create() { return { process(L, R, n) { for (let i = 0; i < n; i++) { L[i] *= 0.4; R[i] *= 0.4; } } }; } })"}},
+          {"type": "insert.add", "track": "Snaps", "insert": {"device": "bench.pad", "params": {}}}] }

@@ -1,0 +1,16 @@
+{
+  "id": "write-octave-double",
+  "family": "writing",
+  "title": "Double the hook",
+  "instruction": "Thicken the chorus hook: double it an octave up on a new track, tucked under the original.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "double", "label": "New notes that double the hook", "kind": "doubling", "sel": {"tracks": "new"}, "against": {"tracks": ["Hook"], "from": 16, "to": 32}, "soft": 0.4, "weight": 2, "target": [0.95, 1]},
+    {"id": "all", "label": "New notes in the chorus", "kind": "count", "sel": {"tracks": "new", "from": 16, "to": 32}, "unit": "notes", "soft": 10, "weight": 1, "target": [21, 21]},
+    {"id": "octave", "label": "New notes in the octave above", "kind": "within", "sel": {"tracks": "new"}, "lo": 79, "hi": 91, "soft": 0.4, "weight": 2, "target": [1, 1]},
+    {"id": "under", "label": "The double against the hook, chorus", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": "new", "section": "Chorus"}, "target": [-20, -2], "soft": 4, "minus": {"scope": {"tracks": ["Hook"], "section": "Chorus"}}, "weight": 2},
+    {"id": "verse", "label": "New notes in the verse", "kind": "count", "sel": {"tracks": "new", "from": 0, "to": 16}, "unit": "notes", "soft": 8, "gate": true, "target": [0, 0]},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

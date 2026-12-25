@@ -1,0 +1,2 @@
+{ "task": "mix-brighten-hook", "why": "A 5 dB high shelf from 4 kHz.",
+  "ops": [{"type": "insert.add", "track": "Hook", "insert": {"device": "core.eq", "params": {"high": 5, "highf": 4000}}}] }

@@ -1,0 +1,15 @@
+{
+  "id": "write-arpeggio",
+  "family": "writing",
+  "title": "Sixteenth arpeggio",
+  "instruction": "Add a sixteenth-note arpeggio on a new track through the chorus, playing the notes of each bar's chord (Am, F, C, G). It should sit behind the hook, not on top of it.",
+  "song": "songs/night-shift.json",
+  "setup": [],
+  "checks": [
+    {"id": "steady", "label": "A note on every sixteenth, bars 5-8", "kind": "pattern", "sel": {"tracks": "new"}, "at": [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75], "bars": [4, 8], "soft": 0.5, "weight": 2, "target": [1, 1]},
+    {"id": "tones", "label": "Notes on their bar's chord", "kind": "chordTones", "sel": {"tracks": "new"}, "chords": ["Am", "F", "C", "G"], "bars": [4, 8], "soft": 0.4, "weight": 2, "target": [0.95, 1]},
+    {"id": "behind", "label": "The new track against the hook, chorus", "kind": "measure", "metric": "lufs", "unit": "LU", "scope": {"tracks": "new", "section": "Chorus"}, "target": [-18, -2], "soft": 5, "minus": {"scope": {"tracks": ["Hook"], "section": "Chorus"}}, "weight": 2},
+    {"id": "verse", "label": "New notes outside the chorus", "kind": "count", "sel": {"tracks": "new", "from": 0, "to": 16}, "unit": "notes", "soft": 8, "gate": true, "target": [0, 0]},
+    {"id": "same", "label": "Kick, Kit, Bass, Keys, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Keys", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

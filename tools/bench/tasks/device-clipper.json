@@ -1,0 +1,13 @@
+{
+  "id": "device-clipper",
+  "family": "device",
+  "title": "A ceiling",
+  "instruction": "Build a clipper (write the kernel) for the Snaps track: nothing comes out above -18 dBFS, and anything quieter than -26 dBFS goes through untouched.",
+  "song": "songs/lab.json",
+  "setup": [],
+  "checks": [
+    {"id": "built", "label": "An effect written in this song is on Snaps", "kind": "defined", "track": "Snaps", "deviceKind": "effect", "gate": true, "target": [1, 1]},
+    {"id": "ceiling", "label": "A -12 dBFS tone comes out at", "kind": "toneLevel", "track": "Snaps", "velocity": 1, "unit": "dBFS", "soft": 2, "weight": 2, "target": [-24, -17.9]},
+    {"id": "clean", "label": "A -27 dBFS tone against no effect", "kind": "toneLevel", "track": "Snaps", "velocity": 0.178, "gain": true, "unit": "dB", "soft": 1.5, "weight": 3, "target": [-0.3, 0.3]}
+  ]
+}

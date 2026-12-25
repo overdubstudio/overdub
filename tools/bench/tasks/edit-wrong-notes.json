@@ -1,0 +1,16 @@
+{
+  "id": "edit-wrong-notes",
+  "family": "editing",
+  "title": "Three wrong notes",
+  "instruction": "Three notes in the keys got hit wrong. Find them, fix them, and leave everything else alone.",
+  "song": "songs/night-shift.json",
+  "setup": [
+    {"type": "notes.set", "track": "Keys", "clip": "c_keys01", "notes": [{"id": "na", "p": 61}, {"id": "nk", "p": 63}, {"id": "n2e", "p": 58}]}
+  ],
+  "checks": [
+    {"id": "key", "label": "Keys notes in key", "kind": "inKey", "sel": {"tracks": ["Keys"]}, "soft": 0.04, "weight": 1, "target": [1, 1]},
+    {"id": "chords", "label": "Keys notes on their bar's chord", "kind": "chordTones", "sel": {"tracks": ["Keys"]}, "chords": ["Am7", "Fmaj7", "C", "G7"], "bars": [0, 8], "soft": 0.04, "weight": 3, "target": [1, 1]},
+    {"id": "rest", "label": "Keys notes that didn't move", "kind": "unchanged", "sel": {"tracks": ["Keys"]}, "soft": 0.05, "gate": true, "target": [0.96, 1]},
+    {"id": "others", "label": "Kick, Kit, Bass, Hook notes as they were", "kind": "unchanged", "sel": {"tracks": ["Kick", "Kit", "Bass", "Hook"]}, "soft": 0.5, "gate": true, "target": [1, 1]}
+  ]
+}

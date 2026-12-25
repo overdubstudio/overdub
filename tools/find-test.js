@@ -91,7 +91,12 @@ try {
   const none = await E(() => window.find$());
   await key(`${MOD}+Enter`);
   const sent = await until(() => !window.find$() && window.composed$.join() === 'zzqx true');
-  T.ok(none.none === 'Nothing called that. Ask Claude where it is.' && none.rows.map((r) => r.kind).join() === 'ask' && sent, `nothing called that: it says so, and ⌘Enter asks Claude (${none.none})`);
+  await until(() => !window.overdub.agent.busy);
+  await E(() => window.overdub.find.open({ query: 'piano' }));   // (with matches too, whatever row is lit)
+  await frames(page);
+  await key(`${MOD}+Enter`);
+  const past = await until(() => !window.find$() && window.composed$.join() === 'zzqx true,piano true');
+  T.ok(none.none === 'Nothing called that. Ask Claude where it is.' && none.rows.map((r) => r.kind).join() === 'ask' && sent && past, `nothing called that: it says so, and ⌘Enter asks Claude, as it does over matches (${none.none})`);
   await until(() => !window.overdub.agent.busy);
 
   /* -------- the agent: "where is the mixer" shows it */

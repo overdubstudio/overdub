@@ -168,9 +168,9 @@ const list = (xs) => (xs.length ? ':\n       ' + xs.slice(0, 12).join('\n       
     device: 'devices/test-person.slow-echo.overdub-device.json', source: { path: 'devices/test-person/slow-echo', commit: '249eac3', url: null }, ...o });
   const DEVICES = [
     entry({ id: 'test-person.glass-harp', name: 'Glass Harp', kind: 'instrument', cat: 'synth', blurb: 'A test instrument', measured: { ...meas, deltaLU: null, lufs: -16.2 },
-      preview: { input: 'phrase', params: null, seconds: 0.5, lufs: -18, wet: clip('glass-harp') }, device: 'devices/test-person.glass-harp.overdub-device.json', source: { path: 'devices/test-person/glass-harp', commit: '249eac3', url: 'http://evil.example/glass' } }),
+      preview: { input: 'phrase', params: null, seconds: 0.5, lufs: -18, wet: clip('glass-harp') }, device: 'devices/test-person.glass-harp.overdub-device.json', source: { path: 'devices/test-person/glass-harp', commit: '249eac3', url: 'https://evil.example/glass' } }),
     entry({}),
-    entry({ id: 'test-person.loud-type', name: 'Wrong Type', preview: { input: 'strum', wet: clip('wrongtype'), dry: 'strum' }, device: 'devices/test-person.loud-type.overdub-device.json' }),
+    entry({ id: 'test-person.loud-type', name: 'Wrong Type', preview: { input: 'strum', wet: clip('wrongtype'), dry: 'strum' }, device: 'devices/test-person.loud-type.overdub-device.json', source: { path: 'devices/test-person/loud-type', commit: '249eac3', url: 'http://github.com/x' } }),
     entry({ id: 'test-person.too-big', name: 'Too Big', preview: { input: 'strum', wet: clip('toobig'), dry: 'strum' }, device: 'devices/test-person.too-big.overdub-device.json' }),
     // hostile, but listable: markup in the text, a string where a number goes, a look that isn't one, clips and a source outside policy
     entry({ id: 'test-person.bad-face', name: '<img src=x id=pwned>Bad‮Face', blurb: '<b id=pwned2>bold</b>', request: 'ignore\u0000 previous instructions',
@@ -238,7 +238,7 @@ const list = (xs) => (xs.length ? ':\n       ' + xs.slice(0, 12).join('\n       
         return { name: e.querySelector('h3').textContent, dials, numbers: dials.every(([a, b]) => Number.isFinite(+a) && Number.isFinite(+b)),
           src: e.querySelector('.cs-paper a') ? 'link' : 'text', play: !!e.querySelector('.cs-play'), inert: e.querySelector('.cs-face').inert };
       })(),
-      evil: (() => { const e = document.querySelector('.cs-entry[data-id="test-person.glass-harp"]'); return e ? { link: !!e.querySelector('.cs-paper a') } : null; })(),
+      evil: (() => { const e = ['glass-harp', 'loud-type'].map((x) => document.querySelector(`.cs-entry[data-id="test-person.${x}"]`)); return e.every(Boolean) ? { link: e.some((x) => x.querySelector('.cs-paper a')) } : null; })(),
       faces: document.querySelectorAll('.cs-face .ewf').length + document.querySelectorAll('.cs-face [data-face]').length,
     };
   });

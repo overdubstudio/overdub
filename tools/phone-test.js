@@ -227,10 +227,12 @@ async function phone(pw, srvUrl, run) {
     const ar = await E(() => {
       const head = document.querySelector('.ar-head'), hr = head?.getBoundingClientRect();
       const mute = document.querySelector('.ar-head .ar-hb-mute')?.getBoundingClientRect();
-      return { headW: hr && Math.round(hr.width), headH: hr && Math.round(hr.height), trackH: window.overdub.ui.state.zoom.trackH, mute: mute && [Math.round(mute.width), Math.round(mute.height)] };
+      return { headW: hr && Math.round(hr.width), headH: hr && Math.round(hr.height), trackH: window.overdub.ui.state.zoom.trackH, mute: mute && [Math.round(mute.width), Math.round(mute.height)],
+        // (what a finger can reach of it: the next track's header covered its foot)
+        reach: mute && Array.from({ length: Math.round(mute.height) }, (_, k) => document.elementFromPoint(mute.x + mute.width / 2, mute.y + k + 0.5)).filter((x) => x?.closest('.ar-hb-mute')).length };
     });
     T.ok(ar.headW && ar.headW <= 120 && ar.trackH >= 64 && ar.headH >= 64, `${label}: the arranger reads: track headers ${ar.headW} px wide, lanes ${ar.trackH} px tall`);
-    T.ok(ar.mute && ar.mute[0] >= 40 && ar.mute[1] >= 40, `${label}: a track's mute is a 40 px target (${ar.mute?.join('x')})`);
+    T.ok(ar.mute && ar.mute[0] >= 40 && ar.mute[1] >= 40 && ar.reach >= 39, `${label}: a track's mute is a 40 px target, none of it covered (${ar.mute?.join('x')}, ${ar.reach} px in reach)`);
     const hb = await E(() => { const b = document.querySelector('.ar-head .ar-hbtns'), h = b.closest('.ar-head'); return b.getBoundingClientRect().right <= h.getBoundingClientRect().right + 0.5; });
     T.ok(hb, `${label}: M and S fit inside the track header`);
     // the Follow lamp, and a clip's menu (a long press opens the right-click's menu): 44 px under a finger, each item

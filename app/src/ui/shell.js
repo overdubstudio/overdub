@@ -32,7 +32,8 @@ export function createShell(root, app) {
   // the side sheet that is open as a dialog on a phone, and what had focus when it opened: { region, opener } (syncSheet)
   let sheet = null;
   const ui = {
-    state: { selection: { track: null, clip: null, notes: new Set(), range: null, insert: null }, zoom: { pxPerBeat: 28, trackH: phone() ? 72 : 64 }, scrollX: 0, scrollY: 0, focus: null, tool: 'pointer', snap: 0.25 },
+    // (a phone's lane upright: the name, the instrument and a 40 px M and S, whole; on its side the instrument isn't shown)
+    state: { selection: { track: null, clip: null, notes: new Set(), range: null, insert: null }, zoom: { pxPerBeat: 28, trackH: phone() ? (window.innerWidth <= 700 ? 90 : 72) : 64 }, scrollX: 0, scrollY: 0, focus: null, tool: 'pointer', snap: 0.25 },
     panels,
     regions: {},
     covered: null,

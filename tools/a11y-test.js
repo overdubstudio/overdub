@@ -866,6 +866,19 @@ blocks.push(async (T) => {
   await press('ArrowUp');
   const f = await now();
   T.ok(/pr-scroll/.test(f.focus) && f.notes !== e.notes && /beat/.test(f.said) && f.said !== e.said, `edits: Esc goes back to the arrangement; a note picked in the next clip and moved up is said where it lands (${JSON.stringify([e.said, f.said])})`);
+  // a note put in from the keyboard, one over it for a chord, and both longer: a step of History each, said
+  const line = () => E(() => { const o = overdub, x = o.store.get().tracks[1].clips[0]; return { n: x.notes.length, last: x.notes.filter((q) => o.ui.state.selection.notes.has(q.id)).map((q) => [q.p, q.t, q.d]), hist: o.store.history.length, said: document.querySelector('.pr .sr-only')?.textContent }; });
+  // (held: the key's repeats add nothing)
+  const hold = async (k) => { for (let i = 0; i < 4; i++) await page.keyboard.down(k); await page.keyboard.up(k); await sleep(120); };
+  const n0 = await line();
+  await hold('Enter');
+  const n1 = await line();
+  await page.keyboard.down('Shift');
+  await hold('Enter');
+  await page.keyboard.up('Shift');
+  await press('Alt+Shift+ArrowUp');
+  const n2 = await line();
+  T.ok(n1.n === n0.n + 1 && n1.last[0][0] === n0.last[0][0] && n1.last[0][1] >= n0.last[0][1] + n0.last[0][2] && /^Added /.test(n1.said) && n2.n === n0.n + 2 && n2.last.length === 2 && n2.last[0][1] === n2.last[1][1] && n2.last.every((q) => q[2] > n1.last[0][2]) && n2.hist === n0.hist + 3, `edits: Enter, even held, adds one note after the picked one, Shift+Enter one over it, Alt+Shift+↑ makes them longer (${JSON.stringify([n0.last, n1.last, n2.last])}, "${n1.said}")`);
   // a bar picked by its number with the mouse stays picked: Clear and Delete take that bar, not the keyboard's square
   await E(() => { const t = overdub.store.get().tracks[0]; overdub.ui.select({ track: t.id, clip: t.clips[0].id }); overdub.ui.show('drumgrid'); overdub.drumgrid.setPage(0); });
   await sleep(300);

@@ -932,7 +932,8 @@ nothing, so dictation or a stray key can't start a take or open the mic. The one
 **Without a mouse.** `Tab` reaches every panel. In the song, `↑` `↓` pick a track, `←` `→` a clip, and `Enter` opens the
 clip with its editor ready for keys; `Esc` comes back. On the Beat grid's squares the arrows move a square at a time,
 `Enter` adds or clears a hit, `⇧Enter` changes how hard it is, and `Page Up` and `Page Down` turn the page. In the piano
-roll `⌥←` and `⌥→` pick a note, and the arrows move it. A screen reader says each square, note and clip as you reach it,
+roll `Enter` adds a note after the picked one and `⇧Enter` adds one over it, for a chord; the arrows move it, `⌥⇧↑` and
+`⌥⇧↓` make it longer or shorter, and `⌥←` and `⌥→` pick another. A screen reader says each square, note and clip as you reach it,
 and what changed when you edit it.
 
 | key | does |

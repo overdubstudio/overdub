@@ -666,6 +666,48 @@ function mountRoll(el, app) {
     if (r.ok) { setSel(r.created.notes || []); sayNotes(r.created.notes || [], 'Copied: '); }
   }
 
+  // Enter puts a note in: after the picked one, as long and as high (then the arrows move it), or with none picked at the
+  // playhead, else where the clip's notes end. together (Shift+Enter): over the picked note instead, two notes of the key
+  // up, for a chord. The clip grows by bars when the note runs past its end, as a drawn note's does.
+  function addNote(together) {
+    if (!cur) return;
+    const ns = selected().slice().sort((a, b) => a.t - b.t || a.p - b.p), all = cur.c.notes, g = st.snap || 0.25, key = keyOf() || { root: 'C', scale: 'major' };
+    const ceilTo = (b) => Math.ceil(b / g - 1e-6) * g;
+    const from = together ? ns.at(-1) : ns.reduce((m, n) => (!m || n.t + n.d > m.t + m.d ? n : m), null);
+    let n;
+    if (from) {
+      let p = from.p;
+      if (together) for (let up = 0, free = false; p < 127 && !free;) { p++; if (music.inScale(p, key)) up++; free = up >= 2 && music.inScale(p, key) && !all.some((x) => x.p === p && Math.abs(x.t - from.t) < 1e-6); }
+      n = { p, t: together ? from.t : ceilTo(from.t + from.d), d: from.d, v: from.v ?? 0.8 };
+    } else {
+      const rel = (engine.beat || 0) - cur.c.start, last = all.reduce((m, x) => Math.max(m, x.t + x.d), 0);
+      const mid = all.length ? all.map((x) => x.p).sort((a, b) => a - b)[all.length >> 1] : 60;
+      let p = mid;
+      while (!all.length && p < 72 && !music.inScale(p, key)) p++;
+      n = { p, t: engine.playing || rel <= 0 || rel >= cur.c.length ? ceilTo(last) : floorTo(rel, g), d: Math.max(g, 0.5), v: 0.8 };
+    }
+    n.t = Math.round(n.t * 10000) / 10000;
+    if (all.some((x) => x.p === n.p && Math.abs(x.t - n.t) < 1e-6)) { say(`There’s already a note there: ${describe(n)}.`); return; }
+    const T = cur.t.id, C = cur.c.id, end = n.t + n.d, ops = [{ type: 'notes.add', track: T, clip: C, notes: [n] }];
+    if (end > cur.c.length + 1e-6) ops.unshift({ type: 'clip.set', track: T, clip: C, patch: { length: Math.ceil(end / bpb() - 1e-9) * bpb() } });
+    const r = store.dispatch(ops, { by: 'you', label: `add ${nameOf(n.p)}` });
+    if (!r.ok) { ui.toast(r.error, { kind: 'bad' }); return; }
+    const made = r.created.notes || [];
+    setSel(together ? [...ns.map((x) => x.id), ...made] : made);
+    lastPick = made[0] ?? null;
+    revealNote(n); audition(n.p);
+    say(`Added ${describe(n)}.`);
+  }
+  // Alt+Shift+↑/↓: the picked notes a grid step longer or shorter
+  function resize(dir) {
+    const ns = selected(), g = st.snap || 0.25;
+    if (!ns.length) return;
+    const patch = ns.map((n) => ({ id: n.id, d: Math.max(Math.min(g, n.d), n.d + dir * g) }));
+    if (patch.every((x, i) => x.d === ns[i].d)) return;
+    store.dispatch({ type: 'notes.set', track: cur.t.id, clip: cur.c.id, notes: patch }, { by: 'you', label: dir > 0 ? 'longer notes' : 'shorter notes', coalesce: 'length:' + cur.c.id });
+    sayNotes(patch.map((x) => x.id));
+  }
+
   // a note cursor for the keyboard: Alt+←/→ picks the previous / next note in time (Shift keeps the others selected),
   // Alt+↑/↓ the one above / below in the same chord or nearest in time; the arrows then move it as usual
   function pickNote(dir, axis, add) {
@@ -709,6 +751,11 @@ function mountRoll(el, app) {
     ui.keys.add({ key: 'ArrowDown', mod: 'alt', when: mine, run: () => pickNote(-1, 'p', false), label: 'Pick the note below', group: 'Notes' }),
     ui.keys.add({ key: 'ArrowRight', mod: 'shift+alt', when: mine, run: () => pickNote(1, 't', true), label: 'Add the next note', group: 'Notes' }),
     ui.keys.add({ key: 'ArrowLeft', mod: 'shift+alt', when: mine, run: () => pickNote(-1, 't', true), label: 'Add the previous note', group: 'Notes' }),
+    ui.keys.add({ key: 'ArrowUp', mod: 'shift+alt', when: mine, run: () => resize(1), label: 'Longer notes', group: 'Notes' }),
+    ui.keys.add({ key: 'ArrowDown', mod: 'shift+alt', when: mine, run: () => resize(-1), label: 'Shorter notes', group: 'Notes' }),
+    // (a held Enter is one note)
+    ui.keys.add({ key: 'Enter', when: () => mine() && document.activeElement === scroller, run: (e) => { if (!e.repeat) addNote(false); }, label: 'Add a note after the picked one', group: 'Notes', first: true }),
+    ui.keys.add({ key: 'Enter', mod: 'shift', when: () => mine() && document.activeElement === scroller, run: (e) => { if (!e.repeat) addNote(true); }, label: 'Add a note over it, for a chord', group: 'Notes', first: true }),
     ui.keys.add({ key: 'Delete', when: mine, run: del, label: 'Delete the selected notes', group: 'Notes' }),
     ui.keys.add({ key: 'Backspace', when: mine, run: del, label: 'Delete the selected notes', group: 'Notes' }),
     ui.keys.add({ key: 'ArrowUp', when: mine, run: () => transpose(1, false), label: 'Transpose up', group: 'Notes' }),

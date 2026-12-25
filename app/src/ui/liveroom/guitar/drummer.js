@@ -43,6 +43,7 @@ import { beatsPerBar } from '../../../core/music.js';
 import { roomOf } from '../../../core/liveroom/model.js';
 import { BEAT_RE, GUIDE_ID, beatOf, beatOps, grooveOfBeat, pinOps } from '../../../core/liveroom/guitar/beats.js';
 import { RISER_MAX, miniOf, stepped, riserOf, shortName, nextPinId, planTempo, tapTempo, planMeter, meterName, STEPS } from '../../../core/liveroom/guitar/beats-grid.js';
+import { stepsOf } from '../../../core/liveroom/guitar/steps.js';
 import { REGIONS } from './layout.js';
 import { CSS } from './drummer-style.js';
 import { LINES } from '../../../core/liveroom/lines/drummer.js';
@@ -54,8 +55,12 @@ import { createBook } from './drummer-book.js';
 const EPS = 1e-6;
 const MINE = /^(drummer|tap|countin|meter|meter:\d{1,2}\/\d{1,2}|tempo:[+-]?\d{1,3}|beat:(prev|next|[1-9]))$/;
 // the kit as each place has it (./drummer-kit.js look): the club's VOID on a double kick; the front room's HUSH, one
-// kick, in wood
-const KIT_LOOK = { acoustic: { name: 'HUSH', double: false, palette: 'bluesbar' } };
+// kick, in wood; the basement's SUMP PUMP, blue; the blues bar's LAST CALL
+const KIT_LOOK = {
+  acoustic: { name: 'HUSH', double: false, palette: 'bluesbar' },
+  basement: { name: 'SUMP PUMP', double: false, palette: 'basement' },
+  bluesbar: { name: 'LAST CALL', double: false, palette: 'bluesbar' },
+};
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const reduced = () => { try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; } catch { return false; } };
 
@@ -150,7 +155,7 @@ export function mount(R) {
         type: 'button', 'aria-pressed': String(sel?.id === c.id), title: `${c.groove === GUIDE_ID ? 'The room’s guide beat' : c.label}${c.edited ? ', edited' : ''}`,
         'aria-label': `Beat card ${i + 1}: ${c.name}${c.edited ? ', edited' : ''}`, dataset: { pin: c.id, next: next?.id === c.id ? '1' : '' },
         onclick: () => R.press(`beat:${i + 1}`),
-      }, h('span.grd-mini', ['top', 'snare', 'kick'].map((r) => m[r].map((v) => h('i' + (v ? '.h' + v : ''))))), h('b', c.name), kind ? h('small', kind) : null), x0 + i * (cw + gap), y0, cw, 84);
+      }, h('span.grd-mini', { style: `--n:${m.top.length}` }, ['top', 'snare', 'kick'].map((r) => m[r].map((v) => h('i' + (v ? '.h' + v : ''))))), h('b', c.name), kind ? h('small', kind) : null), x0 + i * (cw + gap), y0, cw, 84);
     });
     if (list.length < RISER_MAX) els.push(at(h('button.grd-empty', { type: 'button', onclick: () => R.press('cam:kit') }, '+ Pin from the book'), x0 + list.length * (cw + gap), y0, cw, 84));
     cardsEl.replaceChildren(...els);
@@ -398,9 +403,11 @@ export function mount(R) {
   const look = () => {
     const e = engine(), playing = jam.state.on;
     let step = null;
-    if (playing && e?.playing) { const into = e.beat - jam.state.start; if (into >= 0) step = Math.floor(((into % bpb()) / bpb()) * STEPS + EPS); }
     const list = riser(), beat = jam.state.on ? jam.state.beat : roomBeat();
-    return { riser: list, beat, card: cardOf(beat, list)?.id ?? null, playing, audition: R.gr.jam.audition, step, countIn: R.gprefs.get().countIn, max: RISER_MAX };
+    // (in the steps of the card that's playing: twelve for a shuffle)
+    const n = stepsOf(cardOf(beat, list)?.g, bpb());
+    if (playing && e?.playing) { const into = e.beat - jam.state.start; if (into >= 0) step = Math.floor(((into % bpb()) / bpb()) * n + EPS); }
+    return { riser: list, beat, card: cardOf(beat, list)?.id ?? null, playing, audition: R.gr.jam.audition, step, countIn: R.gprefs.get().countIn, max: RISER_MAX, place: roomOf(song())?.place || 'metal' };
   };
   const book = createBook({ el: panel, act, look });
   offs.push(R.on('cam', (d) => { if (d?.to === 'kit') book.render(true); }));

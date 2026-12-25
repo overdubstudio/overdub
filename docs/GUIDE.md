@@ -62,8 +62,11 @@ rig on it is the song's. Everything in it is the same song, signed the same way:
 takes stay in this browser.
 
 **Where are we playing?** The door offers the metal club (VOID: an electric at 132 BPM, one stack and a big kit),
-the front room (HUSH: an acoustic at 92 BPM, no amp, a drummer on brushes), and the control room for anyone without a
-guitar. `1` walks into the club, `2` into the front room.
+the basement (SUMP PUMP: punk at 172, one loud British head), the blues bar (LAST CALL: a shuffle at 96, a small tweed
+amp with a little spring reverb), the front room (HUSH: an acoustic at 92 BPM, no amp, a drummer on brushes), and the
+control room for anyone without a guitar. `1` to `4` walk into them in that order. Each room comes with its own amp, kit
+and beat cards, and everything below works the same in all of them; the shop's rack has every room's amp, this room's
+first.
 
 ### The stage
 
@@ -207,7 +210,7 @@ and a kick on one; in 6/8 a ballad, a shuffle and a sparse one; in 4/4 the cards
 there is two sticks a bar, a dotted quarter apart, and the numbers on the kick and on the recording screen count 1 2
 with them. If you've changed the riser's cards, they stay. `⌘Z` takes the
 meter and its cards back together. Anywhere else the cards are grooves in 4/4; in another meter each plays the
-top of its bar and starts again on the 1. The beat cards on the riser are this song's few (`[` `]` or a click picks one); `K` opens the book,
+top of its bar and starts again on the 1. A shuffle's bar is drawn in triplets, twelve steps instead of sixteen, and edits that way. The beat cards on the riser are this song's few (`[` `]` or a click picks one); `K` opens the book,
 every groove the drummer knows, where you edit the cards on the riser, pin a new one or play one now. `←` `→` move
 the tempo (`⇧` for ten) until there's a take, and `T` taps it. Nothing else plays unless you ask: no bass, no fills.
 

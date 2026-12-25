@@ -20,6 +20,7 @@ import { drawCrop } from './pixels/index.js';
 import { planPlace } from '../../core/liveroom/plans.js';
 import { planGuitarRoom, guitarSetup } from '../../core/liveroom/guitar/setup.js';
 import { planAcousticRoom, acousticSetup } from '../../core/liveroom/guitar/acoustic.js';
+import { roomSetup, planRoom } from '../../core/liveroom/guitar/rooms.js';
 import { GUIDE } from '../../core/liveroom/guitar/beats.js';
 import { drawStage, drawSpot, shifted, SPOT } from './guitar/room-pixels.js';
 import { setupOf, placeOf, PLACES } from '../../core/liveroom/places.js';
@@ -35,13 +36,15 @@ export const PREVIEW_LUFS = -18;
 const say = (id, vars) => LINES[id].text(vars || {});
 const ORDER = ['metal', 'basement', 'bluesbar', 'kitchen', 'acoustic'];
 // The places the door offers (the guitar room, docs/research/GUITAR-ROOM.md §1: the metal club, rebuilt for the
-// guitarist; the front room, the guitar room's acoustic place, core/liveroom/guitar/acoustic.js; and the control room).
-// The others are held: their code stays and press('place:<id>') still opens one, but no card shows until each is
-// rebuilt the same way.
-export const OFFERED = ['metal', 'acoustic'];
+// guitarist; the basement and the blues bar, rebuilt the same way, core/liveroom/guitar/rooms.js; the front room, the
+// guitar room's acoustic place, core/liveroom/guitar/acoustic.js; and the control room). The kitchen table is held: the
+// front room does what it does (an acoustic, your voice, one mic), press('place:kitchen') still opens it.
+export const OFFERED = ['metal', 'basement', 'bluesbar', 'acoustic'];
 // the places that are the guitar room's (its screen, ./guitar/), and each one's setup and plan
 const GUITAR = {
   metal: { plan: (p) => planGuitarRoom(p, { tuning: null }), setup: () => guitarSetup() },
+  basement: { plan: (p) => planRoom(p, { place: 'basement' }), setup: () => roomSetup('basement') },
+  bluesbar: { plan: (p) => planRoom(p, { place: 'bluesbar' }), setup: () => roomSetup('bluesbar') },
   acoustic: { plan: (p) => planAcousticRoom(p, { tuning: null }), setup: () => acousticSetup() },
 };
 const ELECTRIC = new Set(['metal', 'basement', 'bluesbar']);
@@ -97,7 +100,9 @@ export function previewSong(place) {
   const root = place === 'metal' ? 0 : 4;
   const riff = { n: bpb, bpm: tempo, root, notes: Array.from({ length: 8 }, (_, i) => ({ t: i / 2, p: 36 + root, d: 0.4 })) };
   const band = bandFor(place, riff, { from: 0, length: bpb, seed: 7 });
-  const drums = setupTrack(setup, 'drums'), bass = setupTrack(setup, 'bass');
+  // (a rebuilt room's band is its drummer alone, on its own kit)
+  const own = place === 'basement' || place === 'bluesbar' ? GUITAR[place].setup() : setup;
+  const drums = setupTrack(own, 'drums'), bass = setupTrack(own, 'bass');
   const p = createProject({ id: `p_door_${place}`, title: title(place), tempo, meter: [4, 4] });
   p.tracks = [];
   if (drums) p.tracks.push(track('t_door_drums', 'Drums', drums, band.drums, bpb));

@@ -214,9 +214,9 @@ export async function run(T, ctx) {
       return [...document.querySelectorAll('.lrd-card')].filter((c) => c.offsetParent).map((c) => ({ place: c.dataset.place, name: c.querySelector('.lrd-name')?.textContent, slate: c.querySelector('.lrd-slate')?.textContent, kick: c.querySelector('.lrd-kick')?.textContent }));
     });
     const card = door.find((c) => c.place === 'acoustic');
-    T.ok(door.map((c) => c.place).join() === 'metal,acoustic' && card?.name === 'The front room' && card.kick === 'HUSH', `the door offers the front room beside the club ("${card?.name}", "${card?.slate}", ${card?.kick} on the kick)`);
+    T.ok(door.map((c) => c.place).join() === 'metal,basement,bluesbar,acoustic' && card?.name === 'The front room' && card.kick === 'HUSH', `the door offers the front room beside the club ("${card?.name}", "${card?.slate}", ${card?.kick} on the kick)`);
     await shot('door');
-    await press(page, 'Digit2');
+    await press(page, 'Digit4');
     await waitFor(() => window.overdub.ui.state.liveRoom.screen === 'guitar' && !!document.querySelector('.gr')?.__gr?.parts?.takes, null, 15000).catch(() => {});
     await page.waitForTimeout(300);
     const opened = await E(() => {

@@ -52,7 +52,7 @@ import { normParam, listDevices } from '../../../devices/registry.js';
 import { createLevel, WINDOW } from '../../../input/level.js';
 import { beatsPerBar } from '../../../core/music.js';
 import { sameChain } from '../../../core/stacks.js';
-import { CLUB_STACK } from '../../../core/liveroom/guitar/setup.js';
+import { houseStackById } from '../../../core/liveroom/guitar/rooms.js';
 import { REGIONS, PX, MARGIN, STAGE } from './layout.js';
 import { PIX, KIT, TAPE, SPOT, shifted, drawStage, drawTape, drawKit, drawSpot } from './room-pixels.js';
 import { cabOf, micsOf, buildCab, buildMic, placeMic, tunerFace, noSelects, syncPicks, drawCables, onCone, inches } from './room-rig.js';
@@ -559,8 +559,9 @@ export function mount(R) {
   let panelKey = '';
   function renderPanel() {
     const rig = R.rig.now(), amp = rig?.amp, d = amp ? defOf(amp.slot) : null;
-    const changed = rig && R.store.get()?.room?.stack?.id === CLUB_STACK.id ? !sameChain(rig.chain, CLUB_STACK.chain) : null;
-    const key = [amp?.device, changed].join('|');
+    const house = houseStackById(R.store.get()?.room?.stack?.id);
+    const changed = rig && house ? !sameChain(rig.chain, house.chain) : null;
+    const key = [amp?.device, changed, house?.id].join('|');
     if (key === panelKey) return;
     panelKey = key;
     panel.replaceChildren();
@@ -581,7 +582,7 @@ export function mount(R) {
       h('div.gr-r-row', h('button.gr-r-b', { type: 'button', onclick: () => R.press('cam:cab') }, 'The cab and its mics', kbd('C'))),
       h('div.gr-r-row', h('button.gr-r-b', { type: 'button', onclick: () => R.press('shop') }, 'Another amp: the shop', kbd('S'))),
       h('div.gr-r-row', { style: 'margin-top:18px' }, h('button.gr-r-b', { type: 'button', onclick: () => R.press('save') }, 'Save to rack'),
-        h('span.gr-r-note', changed == null ? 'Edits go to this song’s copy' : changed ? 'Changed: this song’s copy' : 'The club’s stack, as it came')));
+        h('span.gr-r-note', changed == null ? 'Edits go to this song’s copy' : changed ? 'Changed: this song’s copy' : `${house?.name}, as it came`)));
   }
 
   /* ------------------------------------------------------------------------------------------- the header's keys and the strip's */

@@ -48,6 +48,7 @@ import { dawprojectFiles } from '../core/dawproject.js';
 import { hasTempoMap, mapSec, mapTempo } from '../core/music.js';
 import { installProvenance, openProvenanceReport } from './provenance.js';
 import { lufs, truePeak } from '../audio/measure.js';
+import { isGuitarPlace } from '../core/liveroom/guitar/rooms.js';
 
 /* ================================================================ WAV */
 export function encodeWav(buf, { bits = 24 } = {}) {
@@ -546,8 +547,8 @@ export default function (app) {
     const lr = app.liveRoom;
     if (!lr) return;
     const p = store.get(), roomy = !!(p.room && typeof p.room === 'object');
-    // (the kitchen table has its own screen; the electric places share the stage)
-    if (roomy && (lr.isOpen() || !navigator.webdriver)) lr.open({ screen: p.room.place === 'kitchen' ? 'kitchen' : p.room.place === 'metal' || p.room.place === 'acoustic' ? 'guitar' : 'stage' });
+    // (the kitchen table has its own screen; the others are the guitar room, an older basement or blues bar song the stage)
+    if (roomy && (lr.isOpen() || !navigator.webdriver)) lr.open({ screen: p.room.place === 'kitchen' ? 'kitchen' : isGuitarPlace(p.room) ? 'guitar' : 'stage' });
     else if (!roomy && lr.isOpen()) lr.close();
   }
   // ⌘O and Song ▸ Open: a project file, or a Send the song zip (its recordings come back into this browser first)

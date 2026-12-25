@@ -500,9 +500,10 @@ export function mount(R) {
         const [a, b] = [await di(left), await di(right)];
         if (gr.take !== T) return;
         if (a && b && a.sr === b.sr) {
-          // (bars in the song's meter: the front room's 3/4 counts them in threes)
-          const bpb = lineNow().bpb, fr = front();
-          const m = measurePair(a.di, b.di, { sr: a.sr, tempo: store.get().tempo, start: 0, bars: Math.round(sec.length / bpb), grid: 4, place: fr ? 'acoustic' : 'metal', bpb });
+          // (bars in the song's meter: the front room's 3/4 counts them in threes; the blues bar's attacks sit on
+          // triplets)
+          const bpb = lineNow().bpb, fr = front(), place = store.get().room?.place || 'metal';
+          const m = measurePair(a.di, b.di, { sr: a.sr, tempo: store.get().tempo, start: 0, bars: Math.round(sec.length / bpb), grid: place === 'bluesbar' ? 3 : 4, place, bpb });
           if (gr.take !== T) return;
           if (m?.verdict) {
             const ms = m.verdict === 'bar' ? m.worst?.ms ?? m.median : m.median;

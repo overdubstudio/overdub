@@ -6,7 +6,7 @@
 //   LEVELS: the guitars' fader (setup.js GUITAR_DB) measured again: the metal DI fixtures through the club's stack and
 //     through the old Half Stack at its fader, rendered offline in muted Chromium (the stack's devices are graph devices),
 //     BS.1770
-//   muted Chromium: the door offers the metal club, the front room and the control room alone; the club opens on the
+//   muted Chromium: the door offers the four rooms and the control room alone; the club opens on the
 //     screen 'guitar' by default; every stream mounts with its frozen API; the camera goes to each target and back
 //     (Esc), through the door to the shop and back (S); keys land where they should (1 stomps pedal 1 on both sides,
 //     one step by you; a typed letter in a field stays in the field; G is the tape machine, ⌘G the glass); no <select>
@@ -86,8 +86,9 @@ export async function run(T, ctx) {
       const links = [...document.querySelectorAll('.lrd-quiet button')].filter((b) => b.offsetParent).map((b) => b.className.replace(/.*lrd-(\w+)$/, '$1'));
       return { cards, links };
     });
-    // (the front room, the guitar room's acoustic place, joined the club on the door 2026-11-05: checks-acoustic.js)
-    T.ok(door.cards.join() === 'metal,acoustic' && door.links.join() === 'nogtr', `the door offers the metal club, the front room and the control room alone (cards: ${door.cards.join(', ')}; links: ${door.links.join(', ')})`);
+    // (the front room, the guitar room's acoustic place, joined the club on the door 2026-11-05: checks-acoustic.js;
+    // the basement and the blues bar 2026-12-24: checks-rooms.js)
+    T.ok(door.cards.join() === 'metal,basement,bluesbar,acoustic' && door.links.join() === 'nogtr', `the door offers the four rooms and the control room alone (cards: ${door.cards.join(', ')}; links: ${door.links.join(', ')})`);
     await press(page, 'Digit1');
     await page.waitForFunction(() => window.overdub.ui.state.liveRoom.screen === 'guitar', null, { timeout: 15000 }).catch(() => {});
     const opened = await E(() => {

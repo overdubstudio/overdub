@@ -18,7 +18,8 @@
 //   shifted(g, ox, oy) -> g'                            a context whose fillRects land ox, oy pixels over
 //   drawStage(g, { doorHover, place })                  the room, once (and again when the door's hovered); place
 //                                                       'acoustic' is the front room: panelled walls and wallpaper,
-//                                                       three bulbs on flex, a rug, a sampler for a banner
+//                                                       three bulbs on flex, a rug, a sampler for a banner;
+//                                                       'basement' and 'bluesbar' are ./room-places.js's
 //   SPOT = { x, y, w, h }                               the front room's spot, room pixels: where the stack stands
 //                                                       in the club (the room stream draws it when there's no amp)
 //   drawSpot(g)                                         the spot on its own canvas: a guitar on its stand, a stool,
@@ -32,6 +33,7 @@ import { rect, px, disc, oval, ring, line, alpha, glow, dither, rnd, text, textW
 import { kit } from '../pixels/gear.js';
 import { LOOK } from '../pixels/scenes.js';
 import { PX, MARGIN, STAGE } from './layout.js';
+import { createPlaces } from './room-places.js';
 
 const LAMP = '#ffc85a', LAMP_HI = '#ffe2a0', LAMP_OFF = '#4a3a22', GREEN = '#d9f36a', GREEN_OFF = '#4a5228', BONE = '#d8d2c0';
 const W = STAGE.w / PX, H = STAGE.h / PX;           // 360 x 201
@@ -70,6 +72,7 @@ export function sign(g, str, x, y, c, k = 1, sp = k) {
 
 export function drawStage(g, view = {}) {
   if (view.place === 'acoustic') return drawFrontRoom(g, view);
+  if (view.place === 'basement' || view.place === 'bluesbar') return places()[view.place](g, view);
   const R = rnd(7);
   // the back wall: painted black brick, a little violet in the black
   rect(g, X0, Y0, W - 2 * X0, H - 2 * Y0, '#120f16');
@@ -201,6 +204,10 @@ function frame(g, x, y, w, h, c) {
   rect(g, x, y, w, h, c);
   alpha(g, 0.35, () => rect(g, x + 2, y + h - 6, w - 4, 4, '#1a1a1e'));
 }
+
+// (made at the first draw: the helpers it's given are this file's)
+let PLACES = null;
+const places = () => (PLACES ||= createPlaces({ PIX, X0, Y0, W, H, sign, signWidth, door, flyer, frame }));
 
 export const SPOT = Object.freeze({ x: 6, y: 40, w: 132, h: 96 });
 // the spot on its own canvas (SPOT's size, 0, 0 its top-left): the floor line is its bottom

@@ -30,7 +30,7 @@
 //     save(name) -> Promise<{ ok, id?, error? }>   the rig as it is now into the rack
 //   }
 //   and, beside the frozen API:
-//     load(id) -> Promise<{ ok, error? }>     a rack stack (yours, the house's, the club's 'house.metal.club') onto both
+//     load(id) -> Promise<{ ok, error? }>     a rack stack (yours, the house's, a room's own 'house.metal.club') onto both
 //                                             guitars and the song's room.stack, one step
 //     tryOn(device) -> bool, release()        hear an amp or a pedal without keeping it (the try-out); release puts the
 //                                             rig back
@@ -47,7 +47,7 @@ import { evaluate as evalLooks } from '../../../devices/guitar/gear/looks.js';
 import { gear } from '../../../devices/guitar/index.js';
 import { paramValues } from '../../../devices/registry.js';
 import { planSwap, planAdd } from '../../../core/liveroom/guitar/rig.js';
-import { CLUB_STACK } from '../../../core/liveroom/guitar/setup.js';
+import { houseRack } from '../../../core/liveroom/guitar/rooms.js';
 import { sameChain } from '../../../core/liveroom/stacks.js';
 import { roomOf } from '../../../core/liveroom/model.js';
 import * as rack from '../rack-db.js';
@@ -71,7 +71,6 @@ const AREAS = ['wall', 'case', 'rack'];
 const SHOP_CAMS = ['shop', 'wall', 'case', 'rack', 'tryout-head', 'tryout-cab'];
 const DWELL = 650;          // ms a look is held before you hear the thing
 const BOARD_MAX = 8;        // the keys 1-8
-const HOUSE_IDS = [CLUB_STACK.id, 'house.metal.modern', 'house.metal.djent', 'house.metal.thrash'];
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const kbd = (t) => h('kbd', t);
 // (the Half Stack's cab is a menu of eight on its own face: on the head it's left to the cab builder, so the head
@@ -386,7 +385,7 @@ export function mount(R) {
   let rackList = [];
   async function renderRack() {
     const mine = await rack.list();
-    const house = await Promise.all(HOUSE_IDS.map((id) => rack.get(id)));
+    const house = await Promise.all(houseRack(room().place).map((id) => rack.get(id)));
     rackList = [...house.filter(Boolean), ...mine];
     const A = SHOPL.area, live = room().stack?.id || null, ch = changed();
     const cab = h('div.grs-rack', { role: 'listbox', 'aria-label': 'The rack: saved stacks' });

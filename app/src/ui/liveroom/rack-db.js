@@ -16,7 +16,8 @@
 //   list() -> [Stack]   every saved stack, the last changed first: { id, name, chain, amp, at, modified, song,
 //       songTitle, v }
 //   get(id) -> Stack | null     (a house stack's id, 'house.<place>.<rig>', gives that one: houseStacks; and the
-//       guitar room's club stack, 'house.metal.club': core/liveroom/guitar/setup.js CLUB_STACK, the song's stack when
+//       guitar rooms' own stacks, 'house.metal.club', 'house.basement.room', 'house.bluesbar.bar' (and the front room's
+//       board): core/liveroom/guitar/rooms.js houseStackById, the song's stack when
 //       the door made it)
 //   load(id, track, { getDevice }?) -> { ok: true, ops, label, by: 'you', stack, replaced } | { ok: false, error }
 //       the ops that put the stack on the track in place of its current chain (stacks.js loadOps): dispatch them with
@@ -31,7 +32,7 @@
 // DB 'overdub-rack', version 1, store 'stacks' (keyPath 'id'; index 'modified').
 
 import { cleanStack, loadOps, houseStacks, ampOf } from '../../core/liveroom/stacks.js';
-import { CLUB_STACK } from '../../core/liveroom/guitar/setup.js';
+import { houseStackById } from '../../core/liveroom/guitar/rooms.js';
 import { songTag, nameOf } from '../../core/liveroom/riffs.js';
 import { newId } from '../../core/project.js';
 import { opener, done, req } from './idb.js';
@@ -112,7 +113,8 @@ export async function list() {
 }
 
 export async function get(id) {
-  if (id === CLUB_STACK.id) return copy({ id: CLUB_STACK.id, house: true, name: CLUB_STACK.name, chain: CLUB_STACK.chain, amp: ampOf(CLUB_STACK.chain), place: 'metal', rig: 'club' });
+  const own = houseStackById(id);
+  if (own) return copy({ id: own.id, house: true, name: own.name, chain: own.chain, amp: ampOf(own.chain), place: own.place, rig: own.rig });
   if (typeof id === 'string' && id.startsWith('house.')) {
     const place = id.split('.')[1];
     return copy(houseStacks(place).find((s) => s.id === id) || null);

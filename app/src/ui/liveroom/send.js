@@ -23,6 +23,7 @@
 
 import { h, css } from '../dom.js';
 import { screens } from './screens.js';
+import { isGuitarPlace } from '../../core/liveroom/guitar/rooms.js';
 import { LINES } from '../../core/liveroom/lines/shelf.js';
 import { download, songAssets } from '../export.js';
 
@@ -140,7 +141,7 @@ screens.add({
     const mixBtn = h('button.lrs-choice.lrs-mix', { type: 'button', onclick: () => go('mix') }, mixSays);
     const songBtn = h('button.lrs-choice.lrs-song', { type: 'button', onclick: () => go('song') }, songSays);
     // (the metal club is the guitar room's screen, ./guitar/)
-    const stage = () => (!store.get().room ? 'door' : store.get().room.place === 'kitchen' ? 'kitchen' : store.get().room.place === 'metal' || store.get().room.place === 'acoustic' ? 'guitar' : 'stage');
+    const stage = () => (!store.get().room ? 'door' : store.get().room.place === 'kitchen' ? 'kitchen' : isGuitarPlace(store.get().room) ? 'guitar' : 'stage');
     const back = () => app.liveRoom.open({ screen: stage() });
     el.append(h('div.lrs',
       h('h1.lr-h.disp', 'Send'),

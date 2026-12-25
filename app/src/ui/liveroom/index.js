@@ -49,6 +49,7 @@ import { prefs } from './prefs.js';
 import { sceneOf } from './pixels/index.js';
 import { readRoom } from '../../core/liveroom/session.js';
 import { roomOf, NAMES } from '../../core/liveroom/model.js';
+import { isGuitarPlace } from '../../core/liveroom/guitar/rooms.js';
 import { pairAt, redoPair, learnAlone, snapshot, readBack, listWords } from './view.js';
 import { LINES as SOUNDCHECK } from '../../core/liveroom/lines/soundcheck.js';
 import { LINES as DOUBLE } from '../../core/liveroom/lines/double.js';
@@ -238,8 +239,8 @@ export default function installLiveRoom(app) {
     try { prefs.set({ side: 'room' }); } catch { /* storage: fine */ }
     if (fresh) { emit('open', { screen: L.screen }); sayBack(); }
   }
-  // A song's own screen: the metal club and the front room are the guitar room (./guitar/), the kitchen its table, the
-  // other places the stage; no room yet, the door.
+  // A song's own screen: the metal club, the basement, the blues bar and the front room are the guitar room (./guitar/),
+  // the kitchen its table, a basement or blues bar song from the old stage that stage; no room yet, the door.
   // Back through the glass (G, the Live room key): the room's screen you left, on the same song (a load forgets it)
   let wasScreen = null;
   const ROOMS = new Set(['stage', 'guitar', 'kitchen']);
@@ -247,7 +248,7 @@ export default function installLiveRoom(app) {
   function homeOf(p) {
     const room = roomOf(p);
     if (!room) return 'door';
-    if ((room.place === 'metal' || room.place === 'acoustic') && screens.has('guitar')) return 'guitar';
+    if (isGuitarPlace(room) && screens.has('guitar')) return 'guitar';
     if (room.place === 'kitchen' && screens.has('kitchen')) return 'kitchen';
     return 'stage';
   }

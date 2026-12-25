@@ -11,11 +11,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { startServer, ready } from '../server/serve.js';
+import { findPlaywright as findQuiet } from './quiet.js';
 
-const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // The browser checks see the studio as a visitor without Claude Code would: the Agent panel offers Claude Code only
 // when `claude` is on the PATH, so the machine running the checks would otherwise change what they see. A check about
@@ -26,9 +25,9 @@ export const OUTDIR = process.env.OUTDIR || path.join(HERE, '.out');
 fs.mkdirSync(OUTDIR, { recursive: true });
 
 function findPlaywright() {
-  const tries = [process.env.PLAYWRIGHT_CORE, 'playwright-core', path.join(os.homedir(), 'Code/xenobotany/node_modules/playwright-core')].filter(Boolean);
-  for (const t of tries) { try { const pw = require(t); globalThis.__suiteTrace?.(pw); return pw; } catch { /* next */ } } // (tools/suite-trace.js, when run-all is tracing)
-  throw new Error('playwright-core not found: set PLAYWRIGHT_CORE or `npm i --no-save playwright-core`');
+  const pw = findQuiet();
+  if (!pw) throw new Error('playwright-core not found: set PLAYWRIGHT_CORE or `npm i --no-save playwright-core`');
+  return pw;
 }
 function findChromium() {
   if (process.env.CHROMIUM) return process.env.CHROMIUM;
@@ -41,14 +40,15 @@ function findChromium() {
   return cands.find((p) => fs.existsSync(p));
 }
 
-// Test browsers keep quiet on this machine's speakers: Chromium's --mute-audio silences only what reaches the speakers
-// (the audio graph, its taps, captures and renders run as before). SOUND=1 lets a run be heard.
+// Test browsers never sound on this machine's speakers, whichever engine and however they're launched: tools/quiet.js
+// sees to that. (Chromium's --mute-audio silences only what reaches the speakers; the audio graph, its taps, captures
+// and renders run as before.)
 // The audio clock is still the Mac's output device's: when that device stops answering (the display asleep, the
 // interface gone) a context reads 'running' and moves about 6 ms in a second, and every timed check fails at once.
 // FAKE_OUTPUT=1 plays to Chromium's own timer instead (--disable-audio-output), as on a CI runner with no sound card;
 // outputLatency then reads 16 ms where it read 0.
 const FAKE_OUT = process.env.FAKE_OUTPUT === '1' ? ['--disable-audio-output'] : [];
-export const QUIET = process.env.SOUND ? [] : ['--mute-audio', ...FAKE_OUT];
+export const QUIET = ['--mute-audio', ...FAKE_OUT];
 // Text measures as it does on a Mac: Chromium on Linux hints fonts by default, which rounds each glyph's advance to a
 // whole pixel, so a line of text comes out a few px wider and the checks that fit a bar or a panel to the window ran
 // 2-16 px over on a Linux CI runner. No hinting is what macOS does anyway, so this changes nothing there.

@@ -89,8 +89,10 @@ function makeLine(l, used, ctx) {
   if (ctx.restore) for (const [k, v] of Object.entries(l)) if (!ORDER.line.includes(k) && !UNSAFE.has(k)) line[k] = clone(v);
   return line;
 }
-function indexArg(v, n) {
+// (put back by an undo, where someone else may have taken lines out since: as near as it can go)
+function indexArg(v, n, ctx = null) {
   if (v == null) return n;
+  if (ctx?.restore && Number.isInteger(v)) return Math.min(Math.max(v, 0), n);
   if (!(Number.isInteger(v) && v >= 0 && v <= n)) throw new Error(`index is a whole number from 0 to ${n}`);
   return v;
 }
@@ -145,7 +147,7 @@ export const SHEET_OPS = {
     if (ctx.restore) for (const [k, v] of Object.entries(s)) if (!ORDER.section.includes(k) && !UNSAFE.has(k)) sec[k] = clone(v);
     const made = !sheetOf(p);
     if (made && isObj(p.sheet)) throw new Error('the song\'s sheet has no sections list');
-    const i = indexArg(op.index, made ? 0 : p.sheet.sections.length);
+    const i = indexArg(op.index, made ? 0 : p.sheet.sections.length, ctx);
     if (made) p.sheet = { v: 1, sections: [] };
     p.sheet.sections.splice(i, 0, sec);
     if (op.ref) ctx.refs[op.ref] = sec.id;
@@ -174,7 +176,7 @@ export const SHEET_OPS = {
   'sheet.line.add'(p, op, ctx) {
     const sec = findSection(p, ctx, op.section);
     const line = makeLine(op.line, usedIds(p), ctx);
-    const i = indexArg(op.index, sec.lines.length);
+    const i = indexArg(op.index, sec.lines.length, ctx);
     sec.lines.splice(i, 0, line);
     if (op.ref) ctx.refs[op.ref] = line.id;
     return { inverse: [{ type: 'sheet.line.remove', section: sec.id, line: line.id }], created: { [op.ref || 'sheetLine']: line.id } };

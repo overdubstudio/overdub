@@ -374,7 +374,8 @@ store.authors / store.author(id) / store.addAuthor(id, { kind, name }) / store.i
   step (knob drags dispatch with `coalesce: 'insert:<id>:<key>'`); **`audition`** marks a variation the human kept.
 - **Three grains of undo.** `store.undo()` (the latest transaction), `store.undo({ by })` (that author's latest, which
   fails, changing nothing, if later edits depend on it), `store.revertAuthor(by, { since })` (everything that author
-  did, keeping everyone else's edits; a field someone else has set since keeps their value, in all three; it reports what it skipped, and a `since` that isn't in the history reverts
+  did, keeping everyone else's edits; a field someone else has set since keeps their value, in all three, and in a live session
+  what another person has put something in (a track, a clip, a sheet) stays; it reports what it skipped, and a `since` that isn't in the history reverts
   nothing and says so). All three redo: redo is last in, first out and any new edit clears it, so an author's latest
   undone with later edits kept goes back as it was, and a revert is one redo step that puts back everything it took
   out, oldest first. Undo, redo and reverts put back what was there without re-checking devices (a song may hold
@@ -2175,7 +2176,8 @@ local relay instead).
   ops (the inverse of its inverse, so every id is named). A guest applies its own changes at once and keeps them pending
   until they come back in the host's order; someone else's goes in underneath (`store.live.apply`: what's auditioned
   and what's pending come out, it goes in, they go back). A gap in the order, or a hash of the song that differs, and
-  the guest takes the host's song again. Listeners hear these as change `kind: 'remote'`, never `'do'`, so nothing
+  the guest takes the host's song again. Listeners hear these (and the host's song
+  taken again, with `again: true`) as change `kind: 'remote'`, never `'do'`, so nothing
   mistakes them for this person's (a device in one is held: "Who runs a song's code"). Their history entries carry
   `who`, the person whose studio it was, and `undo()`, `redo()` and `revertAuthor` pass over them unless named by `id`
   or by that person. On the wire `'you'` is `guest:<name>-<browser>`; agents keep their ids. Note ids come from a lane
@@ -2187,8 +2189,8 @@ local relay instead).
   needs the new link. The link is `/app/#live=<secret>.<the host's key>`:
   the room's name and the AES-GCM key are both made from the secret one way, so the relay carries only sealed text. Each
   message is signed too (`identity`): a studio's id is made from its public key, so only the studio the link names is
-  the host, an id belongs to the first key that joins with it, and an edit that signs a part as someone who never played
-  such a part is refused. One tab hosts a session (a Web Lock), and what the host had taken from each guest is saved with
+  the host, an id belongs to the first key that joins with it, and a part signed as someone who never played such a part
+  is signed by its sender instead. While others are in the song the host's agents' deletions wait for Keep, as a guest's do. One tab hosts a session (a Web Lock), and what the host had taken from each guest is saved with
   the song, so a reload takes nothing twice. A
   guest is `app.share.listening` (nothing autosaves; agents' deletions wait for Keep). `test/unit/live.test.js` runs
   whole sessions over a connection that drops.

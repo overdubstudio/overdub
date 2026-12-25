@@ -480,6 +480,8 @@ export const OPS = {
   'instrument.set'(p, op, ctx) {
     const t = findTrack(p, ctx, op.track);
     if (t.kind !== 'instrument') throw new Error(`track ${t.id} is an audio track; it has no instrument`);
+    // (on: knobs for this device alone. Someone may have put another in its place since)
+    if (op.on && op.on !== t.instrument.device) return { inverse: [] };
     const old = clone(t.instrument);
     checkParams(op.params);
     if (op.device && op.device !== t.instrument.device) {
@@ -489,7 +491,7 @@ export const OPS = {
       return { inverse: [{ type: 'instrument.set', track: t.id, _restore: old }] };
     }
     // (the knobs alone: the rest of the instrument may be someone else's by the time this is undone)
-    return { inverse: [{ type: 'instrument.set', track: t.id, params: mergeParams(t.instrument.params, op.params) }] };
+    return { inverse: [{ type: 'instrument.set', track: t.id, on: t.instrument.device, params: mergeParams(t.instrument.params, op.params) }] };
   },
 
   'insert.add'(p, op, ctx) {
@@ -894,6 +896,24 @@ export function fieldsOf(op) {
     case 'notes.set': return (op.notes || []).flatMap((n) => { const { id, ...rest } = n; return under(`note|${op.clip}|${id}`, rest); });
     default: return [];
   }
+}
+// What an op puts something in, and what an op takes out whole, contents and all: `track|<id>`, `clip|<id>`, `sheet`,
+// `verse|<id>` (a sheet's section), `room`, `part|<section>`. A knob or a name isn't something put in.
+/** @param {any} op @returns {string[]} */
+export function putsIn(op) {
+  if (op.remove === true || op.clear === true || op.type.endsWith('.remove')) return [];
+  if (op.type.startsWith('sheet.')) return ['sheet', ...(op.section && typeof op.section === 'string' ? [`verse|${op.section}`] : [])];
+  if (op.type.startsWith('room.')) return ['room', ...(op.type === 'room.part.set' ? [`part|${op.section}`] : [])];
+  if (/^(track|instrument)\.|^(clip|notes)\.set$/.test(op.type)) return [];
+  return [...(op.track ? [`track|${op.track}`] : []), ...(typeof op.clip === 'string' ? [`clip|${op.clip}`] : [])];
+}
+/** @param {any} op @returns {string | null} */
+export function takesOut(op) {
+  if (op.type === 'track.remove') return `track|${op.track}`;
+  if (op.type === 'clip.remove') return `clip|${op.clip}`;
+  if (op.type === 'sheet.section.remove') return `verse|${op.section}`;
+  if (op.clear === true) return op.type === 'sheet.set' ? 'sheet' : op.type === 'room.set' ? 'room' : null;
+  return op.type === 'room.part.set' && op.remove === true ? `part|${op.section}` : null;
 }
 // The same op without the fields in `since` (someone set them later, and theirs stand), or null when nothing's left
 /** @param {any} op @param {Set<string>} since */

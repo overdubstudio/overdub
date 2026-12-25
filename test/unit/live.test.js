@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createStore } from '../../app/src/core/store.js';
 import { createLive, songSum, uncleanParts } from '../../app/src/core/live.js';
 import { demoProject } from '../../app/src/core/demo.js';
+import { createProject } from '../../app/src/core/project.js';
 import * as devices from '../../app/src/devices/registry.js';
 import '../../app/src/devices/builtin/index.js';
 import '../../app/src/devices/library/index.js';
@@ -258,7 +259,8 @@ test('nobody joins as someone else, speaks for the host, or signs a part as a pe
   const clip = { kind: 'notes', start: 40, length: 4, by: 'guest:ann-000000', name: 'Forged', notes: [] };
   sam.store.dispatch({ type: 'clip.add', track, clip });
   r.settle();
-  assert.ok(!JSON.stringify([ann.store.get(), sam.store.get()]).includes('Forged'));
+  const forged = (s) => s.store.get().tracks[0].clips.find((c) => c.name === 'Forged').by;
+  assert.deepEqual([forged(ann), forged(sam)], ['guest:sam-111111', 'you'], 'it goes in, signed by who sent it');
 });
 
 test('a host’s reload takes a guest’s change once, even when the answer to it never arrived', () => {
@@ -277,6 +279,88 @@ test('a host’s reload takes a guest’s change once, even when the answer to i
   r.settle();
   const there = (s) => s.store.clip(track, clips[0].id).notes.filter((n) => n.p === 40 && n.t === 0.3).length;
   assert.deepEqual([there(ann), there(sam), sam.live.pending], [1, 1, 0]);
+});
+
+test('a song with a room: its tracks can go, and an undo leaves what others wrote in what you made', () => {
+  const song = createProject();
+  const audio = (id) => ({ id: `t_${id}`, name: id, kind: 'audio', clips: [] });
+  song.tracks = ['a', 'b', 'c'].map(audio);
+  song.sections = [{ id: 's_a', name: 'A', start: 0, length: 8 }];
+  song.room = {
+    v: 1,
+    place: 'metal',
+    tracks: { guitarL: 't_a', guitarR: 't_b', voice: 't_c' },
+    parts: { s_a: { busy: 1 } },
+  };
+  const r = room(['Ann', 'Sam'], song);
+  const [ann, sam] = r.studios;
+  let songs = 0;
+  const adopt = sam.store.live.adopt;
+  sam.store.live.adopt = (...x) => {
+    songs++;
+    return adopt(...x);
+  };
+  const go = (s, op) => {
+    const done = s.store.dispatch(op);
+    assert.ok(done.ok, done.error);
+    r.settle();
+  };
+  go(ann, { type: 'track.remove', track: 't_b' });
+  go(sam, { type: 'track.remove', track: 't_c' });
+  go(sam, { type: 'section.remove', section: 's_a' });
+  assert.deepEqual([ann.store.get().tracks.length, sums(r)[0] === sums(r)[1], songs, sam.ended], [1, true, 0, null]);
+
+  const sheet = (s) => s.store.get().sheet?.sections.flatMap((x) => x.lines.map((l) => l.text));
+  go(ann, { type: 'sheet.section.add', section: { name: 'Verse', lines: [{ text: 'la' }] } });
+  const section = ann.store.get().sheet.sections[0].id;
+  go(sam, { type: 'sheet.line.add', section, line: { text: 'Sam’s words' } });
+  go(ann, {
+    type: 'track.add',
+    track: { id: 't_n', name: 'New', kind: 'instrument', instrument: { device: 'core.bass' } },
+  });
+  const track = ann.store.get().tracks.find((t) => t.name === 'New').id;
+  go(sam, { type: 'clip.add', track, clip: { kind: 'notes', start: 0, length: 4, notes: 'C2@0:1' } });
+  // (both hold something of Sam's now: Ann's undo passes over them to the track Ann took out)
+  assert.ok(ann.store.undo().ok);
+  r.settle();
+  for (const s of [ann, sam]) {
+    assert.deepEqual(sheet(s), ['la', 'Sam’s words']);
+    assert.deepEqual(
+      s.store.get().tracks.map((t) => t.name),
+      ['a', 'b', 'New'],
+    );
+  }
+  // a line put back where there are fewer lines than there were
+  go(sam, { type: 'sheet.line.remove', section, line: sam.store.get().sheet.sections[0].lines[1].id });
+  go(ann, { type: 'sheet.line.remove', section, line: ann.store.get().sheet.sections[0].lines[0].id });
+  assert.ok(sam.store.undo().ok);
+  r.settle();
+  assert.deepEqual([sheet(ann), sheet(sam)], [['Sam’s words'], ['Sam’s words']]);
+});
+
+test('the host’s song coming again is not another song: what is armed, tried and being recorded stays', () => {
+  const r = room(['Ann', 'Sam']);
+  const [ann, sam] = r.studios;
+  const { id: track } = sam.store.get().tracks[0];
+  sam.store.dispatch({ type: 'track.set', track, patch: { arm: true } });
+  const trying = sam.store.preview(
+    { type: 'track.add', ref: 'k', track: { name: 'Keys', kind: 'audio' } },
+    { by: 'you' },
+  );
+  ann.store.dispatch({ type: 'project.set', patch: { title: 'x' } });
+  r.settle();
+  assert.ok(sam.store.track(trying.created.k), 'the track being tried keeps its id');
+  const heard = [];
+  sam.store.on('change', (e) => heard.push([e.kind, !!e.again]));
+  sam.up = false;
+  ann.store.dispatch({ type: 'project.set', patch: { title: 'y' } });
+  ann.live.flush();
+  sam.up = true;
+  ann.store.dispatch({ type: 'project.set', patch: { title: 'z' } });
+  r.settle();
+  assert.deepEqual(heard, [['remote', true]]);
+  assert.ok(sam.store.track(track).arm);
+  assert.ok(sam.store.track(trying.created.k));
 });
 
 test('someone taken out is told, the others keep their place, and one who never turns up in the new room is let go', (t) => {

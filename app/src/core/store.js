@@ -12,14 +12,14 @@
 //   store.guard = (ops, { by, label, reason, as }) -> null | { error, hold }   a hold: the change isn't applied (kept
 //     skips it); as: [op], what the ops are as one op (an arrangement move dispatched as its plan), for the guard to read
 //   store.undo({ by?, id?, redo? }) / store.redo() / store.canUndo() / store.canRedo()
-//   store.on('change', fn)  fn({ txn, ops, by, kind: 'do' | 'undo' | 'redo' | 'load' | 'preview' | 'remote' })
+//   store.on('change', fn)  fn({ txn, ops, by, kind: 'do' | 'undo' | 'redo' | 'load' | 'preview' | 'remote', again? })
 //   store.live              what a live session stands on (core/live.js): hearing each change as exact ops, applying
 //     someone else's, putting them under the changes still on their way. A change from someone else is in the history
 //     with who: undo() and redo() are about your side's changes and pass over it.
 //   store.history           the done transactions, oldest first
 //   store.authors / store.author(id) / store.addAuthor(id, { kind, name })
 
-import { applyOp, fieldsOf, withoutFields } from './ops.js';
+import { applyOp, fieldsOf, putsIn, takesOut, withoutFields } from './ops.js';
 import { createProject, cleanProject, idNotes, songSize, sizeError, namedAuthor, looseName, STUDIO_NAMES } from './project.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -148,13 +148,16 @@ export function createStore(project, { getDevice = null } = {}) {
   const lastHere = () => { for (let i = done.length - 1; i >= 0; i--) if (!done[i].who) return done[i]; return undefined; };
   const keep = (txn) => { done.push(txn); if (done.length > HISTORY_MAX) done.splice(0, done.length - HISTORY_MAX); };
 
-  // What undoes done[i] now: its inverse, without the fields someone else has set since. Theirs stand; it only takes back
-  // what still is this author's.
+  // What undoes done[i] now: its inverse, without the fields someone else has set since, and leaving what another person
+  // in the session has put something in. Theirs stand; it only takes back what still is this author's.
   function takesBack(i) {
     const txn = done[i], since = new Set();
     for (const t of done.slice(i + 1)) if (t.by !== txn.by || t.who !== txn.who) for (const op of t.inverse) for (const f of fieldsOf(op)) since.add(f);
-    return since.size ? txn.inverse.map((op) => withoutFields(op, since)).filter(Boolean) : txn.inverse;
+    const held = new Set(done.slice(i + 1).filter((t) => t.who !== txn.who).flatMap((t) => t.ops.flatMap(putsIn)));
+    const left = since.size ? txn.inverse.map((op) => withoutFields(op, since)).filter(Boolean) : txn.inverse;
+    return held.size ? left.filter((op) => !held.has(takesOut(op))) : left;
   }
+  const spent = (i) => done[i].inverse.length > 0 && !takesBack(i).length;   // (nothing of it is this author's any more)
 
   // A step put back by a redo: the same step, with the inverse that undoes it now. It keeps why it was made (reason) and
   // that it was an audition, so History and the agents read a redone step as they read the step itself.
@@ -286,7 +289,7 @@ export function createStore(project, { getDevice = null } = {}) {
       } };
     },
 
-    canUndo: (by) => done.some((t) => (by ? t.by === by && !theirs(t, by) : !t.who)),
+    canUndo(by) { for (let i = done.length - 1; i >= 0; i--) if ((by ? done[i].by === by && !theirs(done[i], by) : !done[i].who) && !spent(i)) return true; return false; },
 
     // Revert everything one author did (since a transaction id, if given), newest first, keeping everyone else's
     // edits. Transactions that can't be undone any more (later edits built on them) are skipped and reported.
@@ -317,8 +320,9 @@ export function createStore(project, { getDevice = null } = {}) {
     undo({ by = null, id = null, redo = true } = {}) {
       let i = done.length - 1;
       if (id) i = done.findIndex((t) => t.id === id);
-      else while (i >= 0 && (by ? done[i].by !== by || theirs(done[i], by) : done[i].who)) i--;
+      else while (i >= 0 && ((by ? done[i].by !== by || theirs(done[i], by) : done[i].who) || spent(i))) i--;
       if (i < 0) return { ok: false, error: id ? `no change ${id} to undo` : by ? `nothing by ${by} to undo` : 'nothing to undo' };
+      if (spent(i)) return { ok: false, error: 'someone has changed or built on that since' };
       const txn = done[i], ops = takesBack(i);
       let r;
       try { r = run(ops, txn.by, { restore: true }); } catch (e) { return { ok: false, error: 'could not undo: ' + e.message }; }
@@ -373,7 +377,7 @@ export function createStore(project, { getDevice = null } = {}) {
       // -> { ok: true, lost } | { ok: false, error, broken? }   (broken: this copy needs the whole song again)
       apply(change, { pending = [], check = null, drop = false } = {}) {
         // (what's being auditioned is on top of everything: it comes out first and goes back last)
-        for (const v of previews.slice().reverse()) { try { run(v.inverse, v.by, { restore: true }); } catch { for (const op of v.inverse) { try { run([op], v.by, { restore: true }); } catch { /* its place is gone */ } } } }
+        for (const v of previews.slice().reverse()) { try { v.ops = run(v.inverse, v.by, { restore: true }).inverse; } catch { for (const op of v.inverse) { try { run([op], v.by, { restore: true }); } catch { /* its place is gone */ } } } }
         try { for (const p of pending.slice().reverse()) run(p.inverse, p.by, { restore: true }); } catch (e) { rehear(); return { ok: false, broken: true, error: e.message, lost: [] }; }
         const lost = [];
         let error = null, txn = null;
@@ -402,14 +406,20 @@ export function createStore(project, { getDevice = null } = {}) {
         return error ? { ok: false, error, lost } : { ok: true, lost, txn };
       },
       // The whole song as the host has it, with the pending changes put back on top -> the ones that no longer fit
+      // (it's this song again, put right: what's armed here and what it listens to, the reference and what's being tried
+      // stay, and whoever listens hears a 'remote' change with again: true, not another song's 'load')
       adopt(project, pending = []) {
+        for (const v of previews.slice().reverse()) { try { v.ops = run(v.inverse, v.by, { restore: true }).inverse; } catch { /* its place is gone */ } }
+        const was = doc;
         doc = cleanProject(project);
+        for (const t of doc.tracks) { const w = was.tracks.find((x) => x.id === t.id); if (w && w.kind === t.kind) { t.arm = w.arm; if (w.input) t.input = w.input; } }
+        if (was.reference) doc.reference = was.reference;
         undone = [];
         seedNoteIds(false);
         const lost = [];
         for (const p of pending) { try { p.inverse = unguarded(run(p.ops, p.by, { restore: true }).inverse); } catch { lost.push(p); } }
         rehear();
-        emit('change', { txn: null, ops: [], by: 'you', kind: 'load' });
+        emit('change', { txn: null, ops: [], by: 'you', kind: 'remote', again: true });
         return lost;
       },
     },

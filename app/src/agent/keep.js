@@ -12,6 +12,7 @@
 //
 //   keepFirst(app, by) -> bool           would this caller's taking-away changes wait for a Keep right now? (any caller
 //                                        but the person, while listening)
+//   whyKeep(app) -> why, in words | null
 //   installKeep(app, { onHold })         sets app.store.guard (idempotent); onHold(hold) hears each hold
 //   takenBy(project, ops, { by, getDevice }) -> { ok: true, items, ops } | { ok: false, error }   worked out on a copy:
 //                                        what the ops take away (items), and the ops with every track named by its id
@@ -39,9 +40,15 @@ import { laneParam } from './diff.js';
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const EPS = 1e-9;
 
-// The person's own calls (by 'you') never wait; anyone else's do, while the song on screen came from a link.
+// The person's own calls (by 'you') never wait; anyone else's do, while the song on screen came from a link, or while
+// someone else is in it live (ui/live.js): a guest can write text the host's agent reads.
 export function keepFirst(app, by) {
-  return !!(app && app.share && app.share.listening) && by !== 'you';
+  return by !== 'you' && !!whyKeep(app);
+}
+// Why they wait, as an agent is told it -> text | null
+export function whyKeep(app) {
+  if (app?.share?.listening) return 'this song came from a link and isn\'t the person\'s yet (until Make it yours)';
+  return app?.live?.shared ? 'someone else is playing in this song live' : null;
 }
 
 /* ------------------------------------------------------------------------------------------------ held code */
@@ -124,7 +131,7 @@ export function kernelPrint(source) {
 
 // What the guard says to whoever dispatched a change it held (a tool sees this as its dispatch's error; runTool turns
 // the call into a card and tells the agent so).
-export const HELD_ERROR = 'held: this song came from a link and isn\'t the person\'s yet (until Make it yours), so deletions, note rewrites and new devices go to them as a card to Keep; nothing changed';
+export const heldError = (why) => `held: ${why}, so deletions, note rewrites and new devices go to the person as a card to Keep; nothing changed`;
 
 export function installKeep(app, { onHold = null } = {}) {
   const store = app && app.store;
@@ -148,7 +155,7 @@ export function installKeep(app, { onHold = null } = {}) {
     if (!v.ok || !v.items.length) return null;   // (a change that can't apply is refused by the dispatch, as always)
     const hold = { by, ops: v.ops, label: label || '', reason: reason || '', items: v.items, at: Date.now(), call: null, claimed: false };
     if (onHold) { try { onHold(hold); } catch (e) { console.error('keep: onHold', e); } }
-    return { error: HELD_ERROR, hold };
+    return { error: heldError(whyKeep(app)), hold };
   };
 }
 

@@ -27,7 +27,7 @@
 // Messages (JSON; every one carries peer, the sender's id for this page load):
 //   guest: { t: 'join', who, pk, at, ep, next }   { t: 'edit', n, after, by, label, key, ops }   { t: 'bye' }
 //   host:  { t: 'song', to, ep, seq, lane, ack, song, people }   { t: 'here', to?, ep, seq, ack? }
-//          { t: 'edit', ep, seq, from, n, who, by, label, key, ops, no? }   { t: 'people', people }
+//          { t: 'edit', ep, seq, from, n, who, by, label, key, ops, no?, fixed? }   { t: 'people', people }
 //          { t: 'sum', ep, seq, sum }   { t: 'bye' }
 //          { t: 'out', to }   { t: 'move', to, box }
 // Every guest edit gets a seq, the refused ones too (no: why), so a gap in seq always means something was missed, and
@@ -43,6 +43,7 @@
 
 import { cleanProject, cleanName, newId } from './project.js';
 import { OP_TYPES } from './ops.js';
+import { cleanRoom } from './liveroom/model.js';
 import { guardDevices, isHouseId, isAgentId, isGuestId, nestsPast, MAX_DEPTH, MAX_KERNEL_CHARS } from './share.js';
 
 export const LANES = 16; // note id lanes: the host's is 0
@@ -108,6 +109,8 @@ const print = (x) => JSON.stringify(sorted(x));
 // A hash of the song every copy should agree on (cyrb53: quick, and only for noticing, never for trust)
 export function songSum(song, me) {
   const { id: _id, meta: _meta, ...rest } = sharedSong(song, me);
+  // (the room may still name a track that's gone: a copy that was read afresh doesn't)
+  if (rest.room) rest.room = cleanRoom(rest.room, { tracks: rest.tracks, sections: rest.sections });
   const s = print(rest);
   let a = 0xdeadbeef, b = 0x41c6ce57;
   for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
@@ -124,7 +127,9 @@ export function uncleanParts(doc) {
   const was = clone(doc), now = cleanProject(clone(doc), { warn() {} }), out = new Set();
   if (was.tracks.length !== now.tracks.length) out.add('tracks');
   was.tracks.forEach((t, i) => { if (print(t) !== print(now.tracks[i])) out.add(`track ${t.id}`); });
-  for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (k !== 'tracks' && k !== 'meta' && print(was[k]) !== print(now[k])) out.add(k);
+  for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (!['tracks', 'meta', 'room'].includes(k) && print(was[k]) !== print(now[k])) out.add(k);
+  // (a room that names a track, clip or part that's gone is fine: what it says about it is left out where it's read)
+  if (was.room && print(was.room) !== print(cleanRoom(clone(was.room)))) out.add('room');
   return out;
 }
 // Why an edit's ops can't be taken at all, or null
@@ -152,14 +157,14 @@ function kindOf(x) {
   if ('kernel' in x) return `device ${x.id}`;
   return x.device ? `insert ${x.device}` : 'something';
 }
-// Every signature in a song or in ops: found(who, what it's on)
+// Every signature in a song or in ops: found(who, what it's on) -> who signs it instead, or nothing
 function signatures(x, found) {
   if (Array.isArray(x)) for (const v of x) signatures(v, found);
   else if (isObj(x)) {
     for (const k of Object.keys(x)) {
       if (!SIGNS.has(k)) signatures(x[k], found);
       // (notes.remove's by says whose the notes were: it signs nothing)
-      else if (typeof x[k] === 'string' && x.type !== 'notes.remove') found(x[k], kindOf(x));
+      else if (typeof x[k] === 'string' && x.type !== 'notes.remove') x[k] = found(x[k], kindOf(x)) || x[k];
     }
   }
 }
@@ -271,20 +276,26 @@ export function createLive({ store, host, me, peer, pk = null, fromHost = () => 
     taken.set(m.peer, m.n);
     const by = isAgentId(m.by) ? m.by : p.who.id;
     let no = refuseOps(m.ops);
-    if (!no && forges(m.ops, p.who.id)) no = 'it signs a part as someone who didn’t play it';
+    const fixed = !no && resignForged(m.ops, p.who.id) > 0;
     if (!no) no = takeIn({ ops: m.ops, by, who: p.who.id, label: m.label, key: m.key }).error || null;
-    post({ t: 'edit', ep, seq: ++seq, from: m.peer, n: m.n, who: p.who.id, by, label: String(m.label || '').slice(0, 200), key: String(m.key || ''), ...(no ? { no } : { ops: resign(clone(m.ops), 'you', p.who.id) }) });
+    post({ t: 'edit', ep, seq: ++seq, from: m.peer, n: m.n, who: p.who.id, by, label: String(m.label || '').slice(0, 200), key: String(m.key || ''), ...(no ? { no } : { ops: resign(clone(m.ops), 'you', p.who.id) }), ...(fixed ? { fixed } : {}) });
     if (no) on('refused', { who: p.who, why: no });
   }
 
-  // Does an edit sign something as a person who never played it? Someone's own parts may come back under their name (an
-  // undo, a copy, a split): what each person has signed in this song is remembered, and only that passes.
+  // An edit that signs a part as a person who never played such a part here is signed by whoever sent it. Someone's own
+  // parts may come back under their name (an undo, a copy, a split): who has signed what in this song is remembered.
+  // -> how many signatures were changed
   const signed = new Set();
-  function forges(ops, from) {
+  function resignForged(ops, from) {
     signatures(sharedSong(store.live.settled(), me), (who, what) => { signed.add(`${who}|${what}`); signed.add(`${who}|something`); });
-    let bad = false;
-    signatures(ops, (who, what) => { const by = who === 'you' ? from : who; if (by !== from && !isAgentId(by) && !signed.has(`${by}|${/^op /.test(what) ? 'something' : what}`)) bad = true; });
-    return bad;
+    let n = 0;
+    signatures(ops, (who, what) => {
+      const by = who === 'you' ? from : who;
+      if (by === from || isAgentId(by) || signed.has(`${by}|${/^op /.test(what) ? 'something' : what}`)) return;
+      n++;
+      return from;
+    });
+    return n;
   }
 
   // Someone's change into this copy (under whatever is pending)
@@ -380,7 +391,11 @@ export function createLive({ store, host, me, peer, pk = null, fromHost = () => 
       lose(r.lost);
       return;
     }
-    if (mine) { pending.shift(); asked = pending.some((p) => p.n) ? Date.now() : 0; return; }
+    if (mine) {
+      pending.shift(); asked = pending.some((p) => p.n) ? Date.now() : 0;
+      if (m.fixed) { seq = -1; ask(); }   // (the host signed it otherwise)
+      return;
+    }
     const bad = refuseOps(m.ops) || !(isGuestId(m.who) && (m.by === m.who || isAgentId(m.by)));
     const r = bad ? { ok: false } : takeIn(m);
     if (!r.ok) { if (doubted) { end('song'); return; } doubted = true; seq = -1; ask(); }

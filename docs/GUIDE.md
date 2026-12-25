@@ -862,6 +862,7 @@ song: your parts show up on their screen as you make them, theirs on yours, and 
 signed by whoever played it. Up to eight people fit in one session.
 
 - **Undo takes back your own changes**, never theirs. In **History** you can undo anyone's, one at a time.
+- While someone's in the song with you, a deletion or a rewrite Claude wants to make waits on a card for your **Keep**.
 - If two of you change the same thing at the same moment, the last one to reach the host stands, on every screen.
 - Each of you plays and stops on your own. Which tracks you've armed is yours too; mutes, solos and the loop are shared.
 - **Recordings follow their clips.** A take shows up at once and sounds as soon as its audio has crossed; the strip under

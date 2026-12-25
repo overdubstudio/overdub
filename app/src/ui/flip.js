@@ -15,9 +15,10 @@
 //      (analyze/toOps.js resultToOps: the map, the clips placed on it, the key, the sections with their keys, a muted
 //      Chords track). The toast says what landed: "Flip: One Last Breath is in. Grid follows the recording, 68.4 BPM,
 //      drifting 66.9–70.2. Key D minor. 8 sections."
-//   4. When the analysis is unsure (result.sure false), the readings step opens (app.start.choose: the tap door's
-//      step): "Which one nods along with the vocal?", the found grid, double, half, the other downbeat, each played with
-//      the click over the recording. Picking one replaces the map, joined into one undo step by you; Back puts the
+//   4. When the analysis is unsure (result.sure false), the readings step opens (app.start.choose: the tap door's step):
+//      "Which one nods along with the vocal?", or "Where is the 1?" when that is all it doubts; the found grid, double,
+//      half, the other downbeats, each played with the click over the recording. Picking one replaces the map, joined
+//      into one undo step by you; Back puts the
 //      found grid back. The toast's "Other readings" opens it any time after.
 //
 // The progress line (one sentence and a hairline that fills, at the foot of the arranger: arranger.js draws
@@ -194,8 +195,10 @@ export default function (app) {
   }
 
   /* ---------------------------------------------------------------- the readings (R27) */
-  const WORDS = { found: 'the recording’s own tempo', double: 'twice as fast', half: 'half as fast', twothirds: 'in threes: two thirds of the tempo', straight: 'in four, with triplets', three: 'in three' };
+  const WORDS = { found: 'the recording’s own tempo', double: 'twice as fast', half: 'half as fast', twothirds: 'in threes: two thirds of the tempo', straight: 'in four, with triplets', three: 'in three', four: 'in four' };
+  const SHIFT = /^The 1 is (.+)$/;
 // (the other downbeat says where its 1 is: "the 1 is a beat later", from analyze/map.js)
+  const result1 = (r) => r.why?.length === 1 && r.downbeat?.sure === false && r.readings.length > 1;
   function readings() {
     const me = last;
     if (!me || !me.result || !me.result.readings?.length || !app.start?.choose || !lazy.toOps) return false;
@@ -230,14 +233,20 @@ export default function (app) {
     };
     me.pickTxn = null;
     const restore = () => { try { engine.metronome = click; } catch { /* ok */ } };
+    // unsure of the 1: that is the question, and the rows that answer it say where it goes
+    const the1 = result1(me.result), rows = rs.map((R) => {
+      const bpm = `${(Math.round(R.tempo * 10) / 10).toFixed(1)} BPM`, by = the1 && SHIFT.exec(R.why)?.[1];
+      if (the1 && R.id === 'found') return { main: 'As it is', what: 'the studio’s guess' };
+      return by ? { main: by.replace(/^a beat/, '1').replace(' beats', ''), what: lower(R.why) } : { main: bpm, what: lower(WORDS[R.id] || R.why) };
+    });
     const opened = app.start.choose({
       run: 'Flip a song', stepName: 'The grid',
-      title: hasVocal ? 'Which one nods along with the vocal?' : 'Which one nods along with the recording?',
-      sub: `Each plays the recording with the click on its grid. The studio's first guess is ${WORDS[rs[0].id] || 'the found grid'}${me.result.why?.length ? `, but ${me.result.why.join(' and ')}` : ''}.`,
-      items: rs.map((R) => ({ main: `${(Math.round(R.tempo * 10) / 10).toFixed(1)} BPM`, what: lower(WORDS[R.id] || R.why) })),
+      title: the1 ? 'Where is the 1?' : hasVocal ? 'Which one nods along with the vocal?' : 'Which one nods along with the recording?',
+      sub: the1 ? 'The studio isn’t sure which beat starts the bar. Each plays the recording with a click, higher on the 1. Pick the one that counts with it.' : `Each plays the recording with the click on its grid. The studio's first guess is ${WORDS[rs[0].id] || 'the found grid'}${me.result.why?.length ? `, but ${me.result.why.join(' and ')}` : ''}.`,
+      items: rows,
       at: me.reading,
       pick: (i) => hear(i),
-      use: (i) => { restore(); const R = rs[i]; if (i !== before) toast(`The grid is ${(Math.round(R.tempo * 10) / 10).toFixed(1)} BPM: ${WORDS[R.id] || R.why}.`, { kind: 'ok' }); },
+      use: (i) => { restore(); const R = rs[i]; if (i !== before) toast(`The grid is ${(Math.round(R.tempo * 10) / 10).toFixed(1)} BPM: ${lower(WORDS[R.id] || R.why)}.`, { kind: 'ok' }); },
       back: () => {
         restore();
         try { engine.stop(); } catch { /* ok */ }

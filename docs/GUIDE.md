@@ -224,8 +224,9 @@ chores while you play, scroll and work. One line at the foot of the arranger say
 The toast says what landed: *Flip: Night Bus is in. Grid follows the recording, 95.9 BPM, drifting 94.4–97.0. Key B
 major. 4 sections.* If the studio isn't sure of the beat it asks **Which one nods along with the vocal?**: the grid it
 found, twice as fast, half as fast, and the 1 in another place, each played with the click over the recording. Where
-the song hints at it there is also the beat half a beat later, the song in three, or a 6/8 song in four. Pick one and
-it plays; **Use this one** keeps it (one undo step); **Back** (`Esc`) puts back what was there. **Other
+the song hints at it there is also the beat half a beat later, the song in three, or a 6/8 song in four. When only the
+first beat of the bar is in doubt it asks **Where is the 1?** instead, with every beat it could be at the top. Pick one
+and it plays; **Use this one** keeps it (one undo step); **Back** (`Esc`) puts back what was there. **Other
 readings** on the toast asks any time. **Cancel** on the line stops the chores; what landed stays.
 
 **The grid's own strip.** While the grid follows a recording, **Tempo** runs under the bar numbers: the tempo the
@@ -235,6 +236,7 @@ grid isn't quite right:
 - **A bar line beside its hit**: zoom in and drag its mark onto the hit. Only the bars either side change; the readout
   says how many ms you moved it. Its menu also moves it 10 ms at a time.
 - **The 1 in the wrong place**: right-click the strip (hold, on a touch screen) where the 1 is, then **The 1 is here**.
+  With no pointer, **The 1 is a beat later** in the same menu moves it along one beat at a time.
 - **It's a waltz**: set **Meter** in the transport, or in the strip's menu. The recording's first downbeat stays the 1,
   and the sections go to the new bar lines. A song has one meter: a single odd bar in the middle can't be marked yet.
 - **Put a mark here** gives you something to drag where the grid runs straight; **Take this mark out** undoes that.

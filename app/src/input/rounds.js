@@ -22,7 +22,7 @@
 //       neither, the first hit is the 1 and the reading isn't sure. Rotations that sound the same round the loop count
 //       as one reading.
 //   accentScore('kick' | 'snare', b, bpb) -> what a hit at beat b of the bar says about where the 1 is (downbeatOf's
-//       weights, shared with the audio analysis)
+//       weights)
 //   rotate(notes, shift, length) -> notes   the loop started `shift` beats later (raw moved with it)
 //   readingsOf({ notes, length, bpm }, { bpb = 4, lo = 60, hi = 180 }) -> [{ bpm, shift, notes, length, why }]
 //       1 to 3 readings, the first the current: the other place the 1 could be (when nearly as likely), and the tempo

@@ -813,9 +813,9 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
     await page.keyboard.type('First Light');
     const longer = Date.now();
     await page.keyboard.press('Enter');
-    await holds(page, () => document.querySelector('.cs-line')?.textContent === 'Done. Find (⌘K) gets you anywhere.');
+    await holds(page, () => /^Done\. Find \((⌘|Ctrl\+)K\) gets you anywhere\.$/.test(document.querySelector('.cs-line')?.textContent || ''));
     const lg = await E(page, () => ({ line: document.querySelector('.cs-line')?.textContent, hist: window.overdub.store.history.at(-2), title: window.overdub.share.lastLink?.title, go: document.querySelectorAll('.cs .btn-go').length }));
-    t.ok(lg.line === 'Done. Find (⌘K) gets you anywhere.' && lg.hist?.label === 'make it 8 bars' && lg.hist.by === 'you' && lg.go === 0 && asked.step === 'end' && / 8 bars at /.test(asked.line) && lg.title === 'First Light', `Make it longer ("${lg.hist?.label}") leaves Share the primary; it asks an unnamed song's name ("${lg.title}"), then "${lg.line}"`);
+    t.ok(/^Done\. Find/.test(lg.line) && lg.hist?.label === 'make it 8 bars' && lg.hist.by === 'you' && lg.go === 0 && asked.step === 'end' && / 8 bars at /.test(asked.line) && lg.title === 'First Light', `Make it longer ("${lg.hist?.label}") leaves Share the primary; it asks an unnamed song's name ("${lg.title}"), then "${lg.line}"`);
     // (as long as it always had: 6.45 s from the click, the 250 ms it waited and the 6.2 s after)
     await holds(page, () => !document.querySelector('.cs') && window.overdub.ui.state.coach === null, null, Math.max(1, 6450 - (Date.now() - longer)));
     const bye = await E(page, () => ({ strip: !!document.querySelector('.cs'), coach: window.overdub.ui.state.coach }));

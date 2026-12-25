@@ -35,6 +35,7 @@ import { h, css } from './dom.js';
 import { STYLES, STYLE_IDS } from '../core/arrange.js';
 import { songEnd } from '../core/project.js';
 import { isDrumTrack } from '../input/recorder.js';
+import { MOD } from './arrange-kit.js';
 
 const RUNS = {
   beat: { words: ['beat', 'tune', 'band'], done: ['beat'] },
@@ -111,7 +112,7 @@ export default function (app) {
       return { line: `Your song: ${plural(p.tracks.length, 'track')}, ${plural(bars, 'bar')} at ${Math.round(p.tempo)} BPM. Take one was yours.`,
         go: longer ? ['Make it longer', () => longer8()] : send, more: [app.onboard?.ask ? [agentName() ? `Ask ${agentName()} for a part` : 'Ask the demo agent for a part', () => askPart()] : null, longer ? send : null].filter(Boolean) };
     }
-    if (step === 'bye') return { line: PHONE.matches ? 'Done. It’s saved in this browser; Song has Share and your other songs.' : 'Done. Find (⌘K) gets you anywhere.', go: null, more: [] };
+    if (step === 'bye') return { line: PHONE.matches ? 'Done. It’s saved in this browser; Song has Share and your other songs.' : `Done. Find (${MOD}K) gets you anywhere.`, go: null, more: [] };
     return { line: '', go: null, more: [] };
   }
   // what the stage's primary on 'in' is for this landing: the step the run would move to
@@ -209,7 +210,7 @@ export default function (app) {
     if (!r || r.error) { R.line = `That style didn’t fit: ${r?.error || 'no band'}.`; paint(); return null; }
     R.pv = r.preview;
     // (on a row, the row is read; from the buttons, nothing says which style this is)
-    if (!document.activeElement?.closest?.('.cs-style')) ui.announce?.(`Hearing ${STYLES[STYLE_IDS[i]].label}: ${STYLES[STYLE_IDS[i]].blurb}. ${PHONE.matches ? 'Tap another to hear it.' : 'The arrow keys hear the others.'}`);
+    if (!document.activeElement?.closest?.('.cs-style')) ui.announce?.(`Hearing ${STYLES[STYLE_IDS[i]].label}: ${STYLES[STYLE_IDS[i]].blurb}. ${PHONE.matches ? 'Tap another to hear it.' : 'The arrow keys hear the others; Enter keeps the one you hear.'}`);
     try { if (!app.engine.playing) app.engine.play(store.get().loop?.on ? store.get().loop.start : 0); } catch { /* silent engine */ }
     return STYLE_IDS[i];
   }
@@ -308,7 +309,7 @@ export default function (app) {
     if (R.step === 'band' && R.rows) {
       const name = agentName();
       const items = STYLE_IDS.map((id, i) => h('li.ledger-row.cs-style' + (i === R.sel ? '.sel' : ''), { role: 'option', tabindex: i === Math.max(0, R.sel) ? 0 : -1, 'aria-selected': String(i === R.sel), dataset: { style: id }, onclick: () => preview(i) },
-        h('span.cs-sname', STYLES[id].label), h('span.cs-blurb', STYLES[id].blurb), h('span.t3.cs-hear', i === R.sel ? (R.busy ? 'putting it in' : 'hearing') : '')));
+        h('span.cs-sname', STYLES[id].label), h('span.cs-blurb', STYLES[id].blurb), h('span.t3.cs-hear', i === R.sel ? (R.busy ? 'putting it in' : phone ? 'hearing' : 'hearing, Enter keeps it') : '')));
       if (name) items.push(h('li.ledger-row.cs-style.cs-agent' + (R.sel === STYLE_IDS.length ? '.sel' : ''), { role: 'option', tabindex: -1, 'aria-selected': String(R.sel === STYLE_IDS.length), onclick: () => { R.sel = STYLE_IDS.length; askAgent(); } },
         h('span.cs-sname', `Ask ${name} to build it`), h('span.cs-blurb', 'it builds one around your part, signed in History'), h('span.t3.cs-hear', '')));
       const list = h('ul.ledger.cs-rows', { role: 'listbox', 'aria-label': 'Band styles' }, items);
@@ -423,7 +424,7 @@ const CSS = `
 .cs-x { width: 30px; height: 30px; padding: 0; border: 0; background: none; color: var(--text-2); font: 400 20px/1 var(--font-ui); cursor: pointer; }
 .cs-x:hover { color: var(--text); }
 .cs-rows { grid-column: 1 / -1; margin: 2px 0 0; border-top: var(--rule); }
-.cs-rows .cs-style { --ledger-cols: 120px minmax(0, 1fr) 90px; padding: 8px 6px; cursor: pointer; }
+.cs-rows .cs-style { --ledger-cols: 120px minmax(0, 1fr) auto; padding: 8px 6px; cursor: pointer; }
 .cs-sname { font-weight: 600; font-size: 13.5px; }
 .cs-blurb { color: var(--text-2); font-size: 13px; }
 .ledger-row.sel .cs-blurb { color: var(--bg); }

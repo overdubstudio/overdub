@@ -1,7 +1,7 @@
 // The live band without a browser: a scene (scenes.js) plays, a brain answers, in the order a studio would have it.
 // Causal: an event reaches the brain `latency` after it was played, and a plan is asked for `lead` beats before it sounds.
-//   node tools/liveband/sim.js --brain a [--scene funk-vamp,...] [--score] [--bars 0-8] [--wav DIR [--full]] [--json]
-//     --brain: a name in app/src/core/liveband/brains/ (or a path); --score: print the parts bar by bar
+//   node tools/liveband/sim.js [--brain plain] [--scene funk-vamp,...] [--score] [--bars 0-8] [--wav DIR [--full]] [--json]
+//     --brain: brain (the band's, the default), plain (the baseline), or a path to another; --score: print the parts bar by bar
 import { pathToFileURL } from 'node:url';
 import { resolve, join } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
@@ -11,8 +11,8 @@ import { rigFor } from '../../app/src/core/liveband/rigs.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 export async function loadBrain(name) {
-  const base = join(ROOT, 'app/src/core/liveband/brains');
-  const f = [name, join(base, name + '.js'), join(base, name, 'index.js')].find((x) => /\.js$/.test(x) && existsSync(x));
+  const base = join(ROOT, 'app/src/core/liveband');
+  const f = [resolve(name), join(base, name + '.js'), join(base, name, 'index.js')].find((x) => /\.js$/.test(x) && existsSync(x));
   if (!f) throw new Error(`no brain ${name}`);
   return (await import(pathToFileURL(resolve(f)).href)).createBrain;
 }
@@ -90,7 +90,7 @@ async function wav(run, file, light = true) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const arg = (k, d = null) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]?.startsWith('--') || process.argv[i + 1] == null ? true : process.argv[i + 1]; };
-  const create = await loadBrain(arg('brain', 'plain')), only = arg('scene') ? String(arg('scene')).split(',') : null, rows = [];
+  const create = await loadBrain(arg('brain', 'brain')), only = arg('scene') ? String(arg('scene')).split(',') : null, rows = [];
   for (const s of scenes(only)) {
     const run = simulate(create, s), j = judge(run);
     if (arg('score')) console.log(`\n### ${s.id}: ${s.title} (${s.style}, ${s.key.root} ${s.key.scale}, ${s.tempo} BPM)\n` + score(run, String(arg('bars', '0-999')).split('-').map(Number)));

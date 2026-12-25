@@ -8,7 +8,7 @@ import { hidden } from './hidden.js';
 import { judge } from './judge.js';
 import { loadBrain, simulate, score } from './sim.js';
 
-const [dir, names = 'plain', salt = '1', set = 'hidden'] = process.argv.slice(2), list = names.split(','), key = {};
+const [dir, names = 'brain,plain', salt = '1', set = 'hidden'] = process.argv.slice(2), list = names.split(','), key = {};
 mkdirSync(dir, { recursive: true });
 for (const s of (set === 'final' ? final() : hidden())) {
   const R = rng(`blind:${salt}:${s.id}`), order = list.map((n) => [R(), n]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);

@@ -7,7 +7,7 @@ import { createHarmony as createLines } from './lines.js';
 import { createRounds } from './rounds.js';
 import { NC, NQ, makeKey } from './chordmath.js';
 import { chordOf, alike, keyInfo, mod } from './theory.js';
-import { spellPc } from '../../../music.js';
+import { spellPc } from '../../music.js';
 import { VAMP } from './styles.js';
 
 const BLUES = [0, 5, 0, 0, 5, 5, 0, 0, 7, 5, 0, 7];

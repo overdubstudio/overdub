@@ -1445,7 +1445,7 @@ test('the workflows guide and a flip in get_project', async () => {
     enumOf(cat).includes('workflows') &&
       enumOf(tools.schemas()).includes('workflows') &&
       enumOf(relayTools).includes('workflows') &&
-      cat.length === 40,
+      cat.length === 41,
     `node: "workflows" is a get_guide topic in every catalog (catalogSchemas, schemas, relay-catalog.json); still ${cat.length} tools`,
   );
   const ops = await gg.run({ topic: 'ops' });
@@ -1563,14 +1563,14 @@ test("every tool's MCP annotations", async () => {
   // suggest_sounds (docs/INSTRUMENTS-UX.md 2.6), the 39th tool (find_community_device the 40th): rows on the person's sound card, from extra-schemas.js
   const SS = extra.SUGGEST_SOUNDS_SCHEMA;
   t.ok(
-    cat.length === 40 &&
+    cat.length === 41 &&
       cat.some((x) => x.name === 'suggest_sounds') &&
       extra.EXTRA_SCHEMAS?.includes(SS) &&
       SS.input_schema?.properties?.sounds?.maxItems === 4 &&
       (SS.input_schema?.properties?.sounds?.items?.required || []).join() === 'device,why' &&
       /nothing changes until they Keep one/.test(SS.description) &&
       /Refused while they record/.test(SS.description),
-    `node: the catalog has 40 tools, suggest_sounds among them from extra-schemas.js: 1-4 sounds, each a device and a why, nothing changes until the person keeps one (${cat.length})`,
+    `node: the catalog has 41 tools, suggest_sounds among them from extra-schemas.js: 1-4 sounds, each a device and a why, nothing changes until the person keeps one (${cat.length})`,
   );
   t.ok(
     !wrong.length,
@@ -2342,7 +2342,7 @@ test('the agent builder: range-checked params, presets by name, held devices, re
           ins().params.mix > mix0 &&
           !arp.inserts.some((x) => x.device === 'core.verb') &&
           (await tools.catalogSchemas()).length === n0 &&
-          n0 === 40,
+          n0 === 41,
         `node: adjust space turns Echo Chamber's mix (${mix0} -> ${ins().params.mix}) and adds no Stairwell; still ${n0} tools`,
       );
       await run(app, 'apply_ops', {
@@ -2408,8 +2408,8 @@ test('the agent builder: range-checked params, presets by name, held devices, re
         /preset: "<name>"/.test(ap.description) &&
         guide.guide.includes(prompt.OPS_CHEATSHEET) &&
         /preset/.test(prompt.OPS_CHEATSHEET) &&
-        listed < 72000,
-      `node: apply_ops's description is ${ap.description.length} chars (it was 6,650: the whole ops guide), the guide still has it all; the catalog is ${listed} chars (under 72,000 with suggest_sounds and find_community_device, the 39th and 40th; 68,000 at 38 tools after the prompt diet)`,
+        listed < 74500,
+      `node: apply_ops's description is ${ap.description.length} chars (it was 6,650: the whole ops guide), the guide still has it all; the catalog is ${listed} chars (under 74,500 with direct_band, the 41st; 72,000 with suggest_sounds and find_community_device; 68,000 at 38 tools after the prompt diet)`,
     );
     // the prompt diet: the system prompt carries the rules and the voice, and points at the guides for the rest (the
     // device guide, every op's fields, the lexicon); a cap so it can't regrow unnoticed
@@ -2417,7 +2417,7 @@ test('the agent builder: range-checked params, presets by name, held devices, re
     const tg = await run(app, 'get_guide', { topic: 'transforms' }),
       dg = await run(app, 'get_guide', { topic: 'devices' });
     t.ok(
-      sys.length < 9750 &&
+      sys.length < 9800 &&
         sys.includes(prompt.ETIQUETTE) &&
         sys.includes(prompt.NOTES_BRIEF) &&
         !sys.includes(prompt.OPS_CHEATSHEET) &&
@@ -2427,7 +2427,7 @@ test('the agent builder: range-checked params, presets by name, held devices, re
         /humanize: .*amount=0\.35/.test(tg.guide || '') &&
         /get_guide "transforms"/.test(cat.find((x) => x.name === 'transform').description) &&
         /etiquette is in your system prompt/.test(tools.IN_APP_DESCRIPTIONS.get_guide),
-      `node: the system prompt is ${sys.length} chars (under 9,750: 9,500 until Start a song's lines; 29,509 before the prompt diet), with the etiquette and without the ops sheet or the device guide, which get_guide serves; get_guide "transforms" has every transform's params`,
+      `node: the system prompt is ${sys.length} chars (under 9,800 with the live band's line: 9,500 until Start a song's lines; 29,509 before the prompt diet), with the etiquette and without the ops sheet or the device guide, which get_guide serves; get_guide "transforms" has every transform's params`,
     );
     // Claude Code cuts an MCP tool's description at 2,048 characters (measured: a 3,000- and a 6,000-char description cost
     // the same tokens as a 2,048 one), so what an agent must say or refuse sits before that, in every tool

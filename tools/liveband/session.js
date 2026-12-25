@@ -1,6 +1,6 @@
 // A sim run (tools/liveband/sim.js) as the session the host would have kept (CONTRACT.md "Session"), and what song.js
 // makes of it, printed the way a producer reads a chart.
-//   node tools/liveband/session.js --brain a [--scene funk-vamp,...] [--score] [--measure] [--wav DIR] [--full] [--audio]
+//   node tools/liveband/session.js [--brain plain] [--scene funk-vamp,...] [--score] [--measure] [--wav DIR] [--full] [--audio]
 //     --score: the song bar by bar; --measure: render it and say each section's loudness; --audio: your take as a recording
 import { pathToFileURL } from 'node:url';
 import { rigFor } from '../../app/src/core/liveband/rigs.js';
@@ -26,7 +26,7 @@ export async function asAudio(session, { sr = 48000 } = {}) {
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const arg = (k, d = null) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]?.startsWith('--') || process.argv[i + 1] == null ? true : process.argv[i + 1]; };
   const { loadBrain, simulate, score } = await import('./sim.js'), { scenes } = await import('./scenes.js'), { hidden } = await import('./hidden.js'), { sessionToSong } = await import('../../app/src/core/liveband/song.js');
-  const create = await loadBrain(String(arg('brain', 'plain'))), only = arg('scene') ? String(arg('scene')).split(',') : null;
+  const create = await loadBrain(String(arg('brain', 'brain'))), only = arg('scene') ? String(arg('scene')).split(',') : null;
   for (const scene of [...scenes(only), ...hidden(only)]) {
     let session = toSession(simulate(create, scene), { light: !arg('full'), player: arg('audio') ? 'audio' : 'keys' }), assets = null;
     if (arg('audio')) ({ session, assets } = await asAudio(session));

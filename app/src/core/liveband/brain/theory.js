@@ -1,8 +1,8 @@
 // Notes and chords for the conversation band [core]: which pitches fit a chord in a key, voicings that move by step, and
 // the way a chord symbol compares with another. Pure.
-import { SCALES, parsePc } from '../../../music.js';
-import { parseChord, QUALITIES, isMinorKey } from '../../../jam.js';
-import { voice } from '../../../arrange.js';
+import { SCALES, parsePc } from '../../music.js';
+import { parseChord, QUALITIES, isMinorKey } from '../../jam.js';
+import { voice } from '../../arrange.js';
 
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const mod = (x, n) => ((x % n) + n) % n;

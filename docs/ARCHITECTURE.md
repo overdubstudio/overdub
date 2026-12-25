@@ -59,6 +59,9 @@ overdub/
                          stacks.js (a guitar's whole chain as one thing: planStack makes a track's chain exactly a
                          stack in as few ops as it takes, one undo step; the live room, the Jam room and the rack
                          swap chains through it)                                                      [core]
+  app/src/core/liveband/ the live band, pure: CONTRACT.md (the seams), brain/ (the four players), plain.js (the
+                         baseline), host.js (time, the session), ears.js (guitar audio to events), words.js (plain
+                         words to directions), rigs.js (their sounds), song.js (a jam to a song)        [live band]
   app/src/core/liveroom/ the live room's song side, pure: model.js (its ids, caps and names), room-ops.js + sheet-ops.js
                          (the ten ops' room.* and sheet.*), places.js (each place's band, tempo, rigs, feels),
                          plans.js + session.js (the stage's plans, the room's view of the song, the offered move;
@@ -152,6 +155,7 @@ overdub/
                          (the rig on both guitars and its plans), beats.js (the riser's beats and cards) [guitar room]
                          community.js (From the community in the Browser: previews, Try and its prompt)  [shelf]
                          jam.js (the Jam room beside Arrange: chords, the neck, the rig, practice, ideas),
+                         liveband/ (the Band room beside Jam)                                           [live band]
                          tabs.js (the room's tab lane: riffs, practice, play-along), tabstaff.js (drawing tab;
                          the Notes panel's Tab view)                                                    [jam]
   app/src/agent/         tools.js (the tool catalog), extra-schemas.js, transforms-tool.js, arrange-tool.js,
@@ -1534,6 +1538,26 @@ src }), learn(on), hearRiff(on), loopRiff(), play(), text(), copy(), describe(),
 Checked by `tools/jam-test.js` and `tools/tabs-test.js`; the design and the research behind it are in
 `docs/research/JAM.md`.
 
+### The Band room (`ui/liveband/`, `app.liveBand`)
+
+Four players (drums, bass, keys, guitar) who follow what you play, live; `#band` opens it. The seams, the events, the
+directions and the session are in `app/src/core/liveband/CONTRACT.md`. In short:
+
+- **The brain** (`core/liveband/brain/`) is seeded and pure. The host asks it for every 16th as late as the clock safely
+  allows (`host.js` `createLead`), so what you just played can change what comes next. It never sees the future: it
+  learns your round and predicts, and rests on the 1 when it isn't sure.
+- **Claude is never in the note path.** Words are read at once, offline, by `words.js`; what that can't read goes to a
+  connected Claude (`agent/liveband-director.js`), whose answer is only ever directions, on a bar line still to come.
+- **The notes go straight to the room's own strips** (`ui/liveband/engine.js`, built with `engine/strip.js` into the
+  master), scheduled on the audio clock. Nothing is dispatched while you jam: no track, no History, no autosave.
+- **The ears** (`ears.js`, in a Worker fed by an AudioWorklet) turn an input into attacks, single notes and chroma, with
+  the band's own output as a reference to take out of an open microphone.
+- **After the last bar** the session (your take, the band's notes, the log) can be played back, opened as tracks, or made
+  a song (`song.js` `sessionToSong`): your best passages placed, never rewritten; a form, a mix, and a summary.
+
+`tools/liveband/sim.js` plays scripted people at it, causally, with no browser; `judge.js` counts, `sim.js --score`
+prints what it played, `directions-test.js` checks each direction does what it says. `tools/liveband-test.js` is the page.
+
 ### The transport (`ui/transport.js`, `app.transport`)
 
 ```js
@@ -1933,7 +1957,7 @@ AGENTS.md documents each tool in the catalog; by job:
 | job | tools |
 |---|---|
 | read | `get_project`, `get_guide`, `get_selection`, `get_history`, `list_devices`, `get_device`, `get_capture`, `get_recording`, `provenance_report`, `find_grooves`, `get_jam`, `tab_for` |
-| change | `apply_ops`, `define_device`, `adjust`, `transform`, `arrange_around`, `arrange_song`, `use_groove`, `drum_track`, `make_jam_track`, `set_tone`, `write_tab`, `suggest_riff` |
+| change | `apply_ops`, `define_device`, `adjust`, `transform`, `arrange_around`, `arrange_song`, `use_groove`, `drum_track`, `make_jam_track`, `set_tone`, `write_tab`, `suggest_riff`, `direct_band` (the live band, never the song) |
 | listen | `render_and_measure`, `compare_to_reference`, `play`, `stop` |
 | talk and point | `highlight`, `show_device`, `show_on_fretboard`, `say`, `ask_human`, `propose_variations`, `suggest_sounds`, `get_variation_result`, `share_link`, `find_community_device` (searches the community shelf; `put_on` raises a card, never a change) |
 | take back | `undo`, `revert_my_changes` |
@@ -1943,7 +1967,7 @@ AGENTS.md documents each tool in the catalog; by job:
   (`agent/arrangement-tool.js`), `compare_to_reference` (`ui/reference.js`), `show_device` (`ui/plugin.js`),
   `find_grooves`, `use_groove` and `drum_track` (`agent/grooves-tool.js`, installed by `ui/grooves.js`), `get_jam`,
   `make_jam_track`, `set_tone` and `show_on_fretboard` (`ui/jam.js`), `tab_for`, `write_tab` and `suggest_riff`
-  (`agent/tabs-tool.js`, installed by `ui/tabs.js`), `suggest_sounds` (`agent/sounds-tool.js`), `share_link`
+  (`agent/tabs-tool.js`, installed by `ui/tabs.js`), `direct_band` (`agent/liveband-director.js`), `suggest_sounds` (`agent/sounds-tool.js`), `share_link`
   (`ui/share.js`), `find_community_device` (`agent/community-tool.js`, installed by `ui/community.js`) and
   `provenance_report` (`ui/provenance.js`). Their schemas live in `agent/extra-schemas.js` (no DOM), and
   `catalogSchemas()` lists them with the static ones, so `server/mcp.js` and `server/bridge.js` list them all before a

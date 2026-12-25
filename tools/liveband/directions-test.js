@@ -1,7 +1,7 @@
 // Does a brain do what it is told? For every direction in CONTRACT.md: the same steady strumming, one thing said in the
 // middle of bar 8, and the band's notes counted before and after. Written from the contract alone, so any brain can be
 // held to it: a check asks for the thing named (drums off: no drums from the bar line), never for one way of playing it.
-//   node tools/liveband/directions-test.js --brain a[,b,c] [--only feel,part] [--styles pop,funk] [--seeds 1,2]
+//   node tools/liveband/directions-test.js --brain brain[,plain] [--only feel,part] [--styles pop,funk] [--seeds 1,2]
 //        [--json] [--min 0.8]      --brain model: the small reference in this file, which shows every check can be met
 // One line a direction: its score 0..1 (checks passed over seeds and styles), then what failed and how often. Exits 1
 // under --min (default 0: it is a judge, not a gate). The last lines: the mean, broken notes, the slowest plan.
@@ -166,7 +166,7 @@ export function runDirections(createBrain, { seeds = [1, 2], styles = ['pop', 'f
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const arg = (k, d = null) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1] == null || process.argv[i + 1].startsWith('--') ? true : process.argv[i + 1]; }, list = (k, d) => (arg(k) ? String(arg(k)).split(',') : d);
   let low = 1; const json = {};
-  for (const b of list('brain', ['plain'])) {
+  for (const b of list('brain', ['brain'])) {
     const r = runDirections(b === 'model' ? modelBrain : await loadBrain(b), { seeds: list('seeds', ['1', '2']).map(Number), styles: list('styles', ['pop', 'funk']), only: list('only', null) });
     low = Math.min(low, r.mean); json[b] = r;
     if (arg('json')) continue;

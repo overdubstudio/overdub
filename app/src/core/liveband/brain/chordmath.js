@@ -1,6 +1,6 @@
 // The arithmetic under chords.js [core]: the 120 chords it can hear, how likely each is in a key and a style, and the
 // rounds of chords people tend to play. Pure tables and small functions.
-import { SCALES, parsePc } from '../../../music.js';
+import { SCALES, parsePc } from '../../music.js';
 
 export const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
 export const mod = (x, m) => ((x % m) + m) % m;

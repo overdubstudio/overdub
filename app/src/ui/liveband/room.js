@@ -27,7 +27,7 @@ export function mountRoom(root, app, band) {
   css('liveband', CSS);
   root.classList.add('lb');
   const inks = Object.fromEntries(PARTS.map((p) => [p, tok(INK[p])])), ink = { line: tok('--line-2'), dim: tok('--line'), text: tok('--text'), t3: tok('--text-3'), human: tok('--human'), go: tok('--accent') }, bg = tok('--bg');
-  const busy = () => ['count', 'listen', 'playing', 'ringing', 'loading', 'replay'].includes(B.mode), playing = () => ['count', 'playing', 'ringing'].includes(B.mode);
+  const playing = () => ['count', 'playing', 'ringing'].includes(B.mode);
 
   /* ---- the head: how it will sound */
   const field = (label, el) => h('label.lb-f', h('span', label), el);

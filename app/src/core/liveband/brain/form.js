@@ -1,6 +1,5 @@
 // Where the song is [core]. A section is a round of chords at a loudness; when the chords stop being the ones we know, or the
 // player lifts, that is a new one, and when an old round comes back it is recognised, with the arrangement it had.
-import { clamp } from './chordmath.js';
 
 const LETTER = ['verse', 'chorus', 'bridge', 'part D', 'part E', 'part F'];
 export class Form {
@@ -33,7 +32,7 @@ export class Form {
   fits(S, labs) { return S.first.some((f) => f.join() === labs.join() || (f[0] === labs[0] && f.length === labs.length)); }
   open(b, e, name) {
     const louder = this.cur ? e - this.cur.home : 0, taken = new Set(this.list.map((x) => x.name));
-    let nm = name || (louder > 0.1 && !taken.has('chorus') ? 'chorus' : !taken.has('bridge') ? 'bridge' : LETTER.find((x) => !taken.has(x)) || 'part F');
+    const nm = name || (louder > 0.1 && !taken.has('chorus') ? 'chorus' : !taken.has('bridge') ? 'bridge' : LETTER.find((x) => !taken.has(x)) || 'part F');
     const S = { id: this.list.length, name: nm, home: e, e, first: [], set: new Map(), startBar: b, len: null, seed: 7 + this.list.length * 13, visits: 1 };
     for (let k = b; k < this.bars.length; k++) if (this.bars[k]) S.first.push(this.bars[k].labs);
     this.list.push(S); this.cur = S; this.start = b; this.changed = true; S.homes = 0; this.mark(S, b);

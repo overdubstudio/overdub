@@ -131,14 +131,14 @@ test('agents: the summary has the room and the sheet, and the catalog knows thei
     const { SHEET_OPS } = await import('../../app/src/core/liveroom/sheet-ops.js');
     const theirs = [...Object.keys(ROOM_OPS), ...Object.keys(SHEET_OPS), 'section.move'].sort();
     T.ok(
-      cat.length === 40 &&
+      cat.length === 41 &&
         JSON.stringify(theirs) === JSON.stringify([...TEN].sort()) &&
         /section\.move/.test(ap.description) &&
         /sheet\./.test(ap.description) &&
         /room\.\*/.test(ap.description) &&
         rm.input_schema.properties.targets.enum.includes('acoustic') &&
         /talkback/.test(say.description),
-      `the agent tools stay 40 (${cat.length}); apply_ops names section.move, sheet.* and room.* (the ten ops: ${theirs.join(' ')}); render_and_measure takes the acoustic targets; say knows the talkback`,
+      `the agent tools stay 41 (${cat.length}); apply_ops names section.move, sheet.* and room.* (the ten ops: ${theirs.join(' ')}); render_and_measure takes the acoustic targets; say knows the talkback`,
     );
   }
 

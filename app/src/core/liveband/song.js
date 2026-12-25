@@ -184,7 +184,7 @@ function findUnits(J, R, told) {
   }
   // the same changes are the same part of the song
   const groups = [];
-  for (const u of units) { let g = groups.map((x) => [x, mean(x.units.map((y) => hsim(u, y)))]).sort((a, b) => b[1] - a[1])[0]; if (g && g[1] > 0.72) g[0].units.push(u); else groups.push({ units: [u] }); }
+  for (const u of units) { const g = groups.map((x) => [x, mean(x.units.map((y) => hsim(u, y)))]).sort((a, b) => b[1] - a[1])[0]; if (g && g[1] > 0.72) g[0].units.push(u); else groups.push({ units: [u] }); }
   for (const g of groups) for (const u of g.units) u.g = g;
   return { U, phase, units, groups, hsim };
 }
@@ -492,7 +492,7 @@ function louder(part, notes, spb, bpb, gear = {}) {
 /* ------------------------------------------------------------------------------------------ the song */
 export function sessionToSong(session, { seed = 1, assets = null } = {}) {
   const J = readSession(session), R = readBars(J, assets), { told, ending } = toldBars(J), never = !R.bars.some((b) => b.playing);
-  const F = findUnits(J, R, told), cast = castParts(F, J), L = layOut(J, R, F, cast), used = placeTakes(J, F, cast, L), { bpb } = J;
+  const F = findUnits(J, R, told), cast = castParts(F, J), L = layOut(J, R, F, cast), used = placeTakes(J, F, cast, L);
   if (never) L.list = L.list.map((s) => ({ ...s, name: s.name }));
   // an ending you called: the bar the band hit together is the song's, with what you played on it
   const E = L.list.at(-1), hit = endBar(J, R, ending); if (hit != null && !never) E.src = hit + 1 < J.n ? [hit, hit + 1] : [hit];
@@ -590,7 +590,7 @@ export const summaryLines = (session, opts) => sessionToSong(session, opts).summ
 /* ------------------------------------------------------------------------------------------ what was done, in words */
 function tell(J, R, F, L, B, T, { cast, mine, plan, never, hit, kept, extras }) {
   const out = [], bar = (b) => b + 1, time = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`, list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
-  const chorus = L.list.find((s) => s.role === 'chorus'), verse = L.list.find((s) => s.role === 'verse'), last = L.list.find((s) => s.last), where = (s) => list([...new Set(spans(s.src).map(([a, z]) => (a === z ? `bar ${a}` : `bars ${a} to ${z}`)))]);
+  const chorus = L.list.find((s) => s.role === 'chorus'), where = (s) => list([...new Set(spans(s.src).map(([a, z]) => (a === z ? `bar ${a}` : `bars ${a} to ${z}`)))]);
   const shape = list(L.list.map((s) => s.name.toLowerCase()));
   if (never) { out.push(`You sat this one out, so it is the band on its own: ${plan.bars} bars, ${time(plan.seconds)}, with room on top for you.`); out.push(`It goes ${shape}.`); } else {
     out.push(`${plan.bars} bars, ${time(plan.seconds)}, made from ${plural(J.n, 'bar')} of jam: ${shape}.`);

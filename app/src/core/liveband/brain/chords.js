@@ -5,7 +5,7 @@
 //              this song, from rounds.js), each believed as far as its guesses have been right lately
 // The forecast is mixed in before the player's hands land, so the band arrives with them; their notes then settle it.
 // Everything the players need ("which notes are safe now") is read off the same distribution.
-import { parseChord } from '../../../jam.js';
+import { parseChord } from '../../jam.js';
 import { createRounds } from './rounds.js';
 import { CH, NC, NQ, clamp, chordPrior, foldQuality, makeKey, mod, nameOf, rounds, smear, chordId } from './chordmath.js';
 

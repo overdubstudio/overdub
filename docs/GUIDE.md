@@ -697,6 +697,21 @@ now is printed in reverse and lit on the neck. The notes ahead are in plain ink 
 An agent can read the room, make a jam track, set a tone, point at the neck, and read and write tab
 ([the tools](AGENTS.md#the-tools)).
 
+## Band
+
+**Band**, the tab beside **Jam**, is four players who follow you: drums, bass, keys and guitar. Pick a style, a key and
+a tempo, or tap a chord and they come in.
+
+- **Nothing plugged in.** The chord pads (keys `1` to `7`) are always in the key, and the strip under them holds the
+  notes that fit. **Hear it with a stand-in** has a scripted player go first.
+- **A guitar.** **Plug in a guitar** listens to your input and records your take. Use headphones with a microphone.
+- **They learn your round.** The first time through a change they may wait for you. Once it has come round they aim to
+  land on it with you. An odd or one-off change they will follow, not foresee.
+- **Tell them.** Press `/` and say it: "half-time", "just bass and drums", "build for four", "trade fours", "end it".
+  The buttons do the common ones. Each says the bar it lands on. A connected Claude takes the ones that need thought.
+- **When you stop.** Play it back, open the raw jam as tracks, or **Make it a song**: your best passages, arranged and
+  mixed with the band around them. The song you had open goes to Recent songs.
+
 ## On a phone
 
 **Start a song**'s stage is the whole screen: four pads, each a thumb's width tall, and **Done** at the bottom.

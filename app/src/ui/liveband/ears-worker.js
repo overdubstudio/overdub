@@ -25,7 +25,7 @@ function block({ f, d, ref }) {
   cost += performance.now() - a;
   if (++blocks % 8 === 0) postMessage({ type: 'level', level, ms: cost / blocks });
 }
-onmessage = async (e) => {
+self.onmessage = async (e) => {
   const m = e.data;
   if (m.type === 'open') {
     sr = m.sr;

@@ -50,7 +50,7 @@
 <li><a href="#devices">Devices</a><ol><li><a href="#who-runs-a-songs-code-devicestrustjs">Who runs a song's code (devices/trust.js)</a></li><li><a href="#the-community-shelf-uicommunityjs-devicescommunityjs">The community shelf (ui/community.js, devices/community.js)</a></li><li><a href="#instance">Instance</a></li><li><a href="#kernels-the-format-agents-write">Kernels (the format agents write)</a></li></ol></li>
 <li><a href="#the-engine">The engine</a><ol><li><a href="#the-canonical-render-and-the-preview">The canonical render and the preview</a></li></ol></li>
 <li><a href="#the-ears-audiomeasurejs">The ears (audio/measure.js)</a><ol><li><a href="#the-analysis-audioanalyze">The analysis (audio/analyze/)</a></li><li><a href="#jobs-and-the-stems-runner-jobs">Jobs and the stems runner (jobs/)</a></li></ol></li>
-<li><a href="#the-ui">The UI</a><ol><li><a href="#device-windows-uipluginjs-appplugin">Device windows (ui/plugin.js, app.plugin)</a></li><li><a href="#the-jam-room-uijamjs-appjam">The Jam room (ui/jam.js, app.jam)</a></li><li><a href="#the-transport-uitransportjs-apptransport">The transport (ui/transport.js, app.transport)</a></li><li><a href="#lanes-in-the-arranger-uilanesjs-apparranger">Lanes in the arranger (ui/lanes.js, app.arranger)</a></li><li><a href="#tokens-appstyletokenscss-names-fixed-values-are-the-brands">Tokens (app/style/tokens.css; names fixed, values are the brand's)</a></li></ol></li>
+<li><a href="#the-ui">The UI</a><ol><li><a href="#device-windows-uipluginjs-appplugin">Device windows (ui/plugin.js, app.plugin)</a></li><li><a href="#the-jam-room-uijamjs-appjam">The Jam room (ui/jam.js, app.jam)</a></li><li><a href="#the-band-room-uiliveband-appliveband">The Band room (ui/liveband/, app.liveBand)</a></li><li><a href="#the-transport-uitransportjs-apptransport">The transport (ui/transport.js, app.transport)</a></li><li><a href="#lanes-in-the-arranger-uilanesjs-apparranger">Lanes in the arranger (ui/lanes.js, app.arranger)</a></li><li><a href="#tokens-appstyletokenscss-names-fixed-values-are-the-brands">Tokens (app/style/tokens.css; names fixed, values are the brand's)</a></li></ol></li>
 <li><a href="#capture-and-bringing-material-in">Capture and bringing material in</a></li>
 <li><a href="#the-agent-layer">The agent layer</a></li>
 <li><a href="#songs-in-and-out">Songs in and out</a></li>
@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 166 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 167 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -120,6 +120,9 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          stacks.js (a guitar's whole chain as one thing: planStack makes a track's chain exactly a
                          stack in as few ops as it takes, one undo step; the live room, the Jam room and the rack
                          swap chains through it)                                                      [core]
+  app/src/core/liveband/ the live band, pure: CONTRACT.md (the seams), brain/ (the four players), plain.js (the
+                         baseline), host.js (time, the session), ears.js (guitar audio to events), words.js (plain
+                         words to directions), rigs.js (their sounds), song.js (a jam to a song)        [live band]
   app/src/core/liveroom/ the live room's song side, pure: model.js (its ids, caps and names), room-ops.js + sheet-ops.js
                          (the ten ops' room.* and sheet.*), places.js (each place's band, tempo, rigs, feels),
                          plans.js + session.js (the stage's plans, the room's view of the song, the offered move;
@@ -213,6 +216,7 @@ are covered by <code>tools/compat-test.js</code>.</li>
                          (the rig on both guitars and its plans), beats.js (the riser's beats and cards) [guitar room]
                          community.js (From the community in the Browser: previews, Try and its prompt)  [shelf]
                          jam.js (the Jam room beside Arrange: chords, the neck, the rig, practice, ideas),
+                         liveband/ (the Band room beside Jam)                                           [live band]
                          tabs.js (the room's tab lane: riffs, practice, play-along), tabstaff.js (drawing tab;
                          the Notes panel's Tab view)                                                    [jam]
   app/src/agent/         tools.js (the tool catalog), extra-schemas.js, transforms-tool.js, arrange-tool.js,
@@ -1434,6 +1438,24 @@ a note to the next string at the same pitch, and the clip's tuning and capo are 
 <code>app.tabs = { part(), state, suggest(opts), hold(i, on), keep(i), another(), dismiss(), show(src), hear({ p, ps?, beat?, src }), learn(on), hearRiff(on), loopRiff(), play(), text(), copy(), describe(), passes, follow, learning, geometry }</code>.
 Checked by <code>tools/jam-test.js</code> and <code>tools/tabs-test.js</code>; the design and the research behind it are in
 <code>docs/research/JAM.md</code>.</p>
+<h3 id="the-band-room-uiliveband-appliveband"><a class="h-link" href="#the-band-room-uiliveband-appliveband">The Band room (<code>ui/liveband/</code>, <code>app.liveBand</code>)</a></h3>
+<p>Four players (drums, bass, keys, guitar) who follow what you play, live; <code>#band</code> opens it. The seams, the events, the
+directions and the session are in <code>app/src/core/liveband/CONTRACT.md</code>. In short:</p>
+<ul>
+<li><strong>The brain</strong> (<code>core/liveband/brain/</code>) is seeded and pure. The host asks it for every 16th as late as the clock safely
+allows (<code>host.js</code> <code>createLead</code>), so what you just played can change what comes next. It never sees the future: it
+learns your round and predicts, and rests on the 1 when it isn't sure.</li>
+<li><strong>Claude is never in the note path.</strong> Words are read at once, offline, by <code>words.js</code>; what that can't read goes to a
+connected Claude (<code>agent/liveband-director.js</code>), whose answer is only ever directions, on a bar line still to come.</li>
+<li><strong>The notes go straight to the room's own strips</strong> (<code>ui/liveband/engine.js</code>, built with <code>engine/strip.js</code> into the
+master), scheduled on the audio clock. Nothing is dispatched while you jam: no track, no History, no autosave.</li>
+<li><strong>The ears</strong> (<code>ears.js</code>, in a Worker fed by an AudioWorklet) turn an input into attacks, single notes and chroma, with
+the band's own output as a reference to take out of an open microphone.</li>
+<li><strong>After the last bar</strong> the session (your take, the band's notes, the log) can be played back, opened as tracks, or made
+a song (<code>song.js</code> <code>sessionToSong</code>): your best passages placed, never rewritten; a form, a mix, and a summary.</li>
+</ul>
+<p><code>tools/liveband/sim.js</code> plays scripted people at it, causally, with no browser; <code>judge.js</code> counts, <code>sim.js --score</code>
+prints what it played, <code>directions-test.js</code> checks each direction does what it says. <code>tools/liveband-test.js</code> is the page.</p>
 <h3 id="the-transport-uitransportjs-apptransport"><a class="h-link" href="#the-transport-uitransportjs-apptransport">The transport (<code>ui/transport.js</code>, <code>app.transport</code>)</a></h3>
 <div class="code" data-lang="js"><pre><code>app.transport = { toggleLoop(), record(), silence(), marker, playStop(), playOn(), home(), click, ball, countdown(), locked() }
 marker.beat ; marker.lastStop           <span class="c">// the start marker (song beats); where the song last stopped (⇧Space), or null</span>
@@ -1805,7 +1827,7 @@ come back as <code>{ error, hint }</code>. Results are JSON; a tool may also ret
 <thead><tr><th>job</th><th>tools</th></tr></thead>
 <tbody>
 <tr><td>read</td><td><code>get_project</code>, <code>get_guide</code>, <code>get_selection</code>, <code>get_history</code>, <code>list_devices</code>, <code>get_device</code>, <code>get_capture</code>, <code>get_recording</code>, <code>provenance_report</code>, <code>find_grooves</code>, <code>get_jam</code>, <code>tab_for</code></td></tr>
-<tr><td>change</td><td><code>apply_ops</code>, <code>define_device</code>, <code>adjust</code>, <code>transform</code>, <code>arrange_around</code>, <code>arrange_song</code>, <code>use_groove</code>, <code>drum_track</code>, <code>make_jam_track</code>, <code>set_tone</code>, <code>write_tab</code>, <code>suggest_riff</code></td></tr>
+<tr><td>change</td><td><code>apply_ops</code>, <code>define_device</code>, <code>adjust</code>, <code>transform</code>, <code>arrange_around</code>, <code>arrange_song</code>, <code>use_groove</code>, <code>drum_track</code>, <code>make_jam_track</code>, <code>set_tone</code>, <code>write_tab</code>, <code>suggest_riff</code>, <code>direct_band</code> (the live band, never the song)</td></tr>
 <tr><td>listen</td><td><code>render_and_measure</code>, <code>compare_to_reference</code>, <code>play</code>, <code>stop</code></td></tr>
 <tr><td>talk and point</td><td><code>highlight</code>, <code>show_device</code>, <code>show_on_fretboard</code>, <code>say</code>, <code>ask_human</code>, <code>propose_variations</code>, <code>suggest_sounds</code>, <code>get_variation_result</code>, <code>share_link</code>, <code>find_community_device</code> (searches the community shelf; <code>put_on</code> raises a card, never a change)</td></tr>
 <tr><td>take back</td><td><code>undo</code>, <code>revert_my_changes</code></td></tr>
@@ -1816,7 +1838,7 @@ come back as <code>{ error, hint }</code>. Results are JSON; a tool may also ret
 (<code>agent/arrangement-tool.js</code>), <code>compare_to_reference</code> (<code>ui/reference.js</code>), <code>show_device</code> (<code>ui/plugin.js</code>),
 <code>find_grooves</code>, <code>use_groove</code> and <code>drum_track</code> (<code>agent/grooves-tool.js</code>, installed by <code>ui/grooves.js</code>), <code>get_jam</code>,
 <code>make_jam_track</code>, <code>set_tone</code> and <code>show_on_fretboard</code> (<code>ui/jam.js</code>), <code>tab_for</code>, <code>write_tab</code> and <code>suggest_riff</code>
-(<code>agent/tabs-tool.js</code>, installed by <code>ui/tabs.js</code>), <code>suggest_sounds</code> (<code>agent/sounds-tool.js</code>), <code>share_link</code>
+(<code>agent/tabs-tool.js</code>, installed by <code>ui/tabs.js</code>), <code>direct_band</code> (<code>agent/liveband-director.js</code>), <code>suggest_sounds</code> (<code>agent/sounds-tool.js</code>), <code>share_link</code>
 (<code>ui/share.js</code>), <code>find_community_device</code> (<code>agent/community-tool.js</code>, installed by <code>ui/community.js</code>) and
 <code>provenance_report</code> (<code>ui/provenance.js</code>). Their schemas live in <code>agent/extra-schemas.js</code> (no DOM), and
 <code>catalogSchemas()</code> lists them with the static ones, so <code>server/mcp.js</code> and <code>server/bridge.js</code> list them all before a

@@ -1782,17 +1782,15 @@
  },
  {
   "name": "direct_band",
-  "description": "Leads the live band in the Band room: four players (drums, bass, keys, guitar) following the person as they play. With no input it only reads: whether the band is playing, the bar, key, chord, tempo, feel, energy, section, what each player is doing, and the last 8 bars. It never starts or stops playback (the person starts the band) and changes nothing in the song.\nsay: what a bandleader would call out (\"half-time for 8, then slam back in\", \"keys out\", \"trade fours\", \"Am F C G\"), read by the room's own rules; unsure names the words it didn't get. directions: the same thing spelled out, for a mood or a plan words can't carry; up to 8, after say. Each has do and its own fields:\nfeel { feel }; dynamics { to | by }; section { name }; build { bars }; drop; full; break { bars }; part { part, on | busy | level }; solo { part, bars } (part \"you\": the person); trade { bars }; swing { amount }; pocket { ms }; style { style }; key { key }; tempo { bpm | by }; chords { text }; follow; ending { bars }.\nThey land on the next bar line, or in_bars bars after it. You are seconds behind the music: ask for changes a few bars out, a few at a time, and only what the person asked for. ending ends their jam, so only when they said so.\nReturns told (each direction and the bar it lands on), refused (which, and why), the band's reply line and its state.",
+  "description": "Leads the live band in the Band room: four players (drums, bass, keys, guitar) following the person as they play. With no input it reads them: playing or not, bar, key, chord, tempo, energy, what each is doing, the last 8 bars. It never starts or stops them and changes nothing in the song.\nsay: plain words (\"half-time for 8, then slam back in\", \"trade fours\", \"Am F C G\"). directions: the same spelled out, up to 8, each { do, in_bars?, its fields }:\nfeel { feel: half|normal|double }; dynamics { to: 0..1 | by: -1..1 }; section { name: verse|chorus|bridge|intro|outro }; build, break, trade, ending { bars }; drop; full; follow; part { part, on | busy | level: -1..1 }; solo { part, bars } (\"you\": the person); swing { amount: 0..1 }; pocket { ms: -30..30 }; style { style }; key { key }; tempo { bpm | by }; chords { text }.\nThey land on the next bar line, or in_bars after it. You are seconds behind the music: ask a few bars out, only for what the person asked; ending only when they said so.\nReturns told (with the bar each lands on), refused, unsure, reply and the band.",
   "input_schema": {
    "type": "object",
    "properties": {
     "say": {
-     "type": "string",
-     "description": "plain words to the band"
+     "type": "string"
     },
     "directions": {
      "type": "array",
-     "description": "directions spelled out",
      "items": {
       "type": "object",
       "properties": {
@@ -1820,97 +1818,12 @@
         ]
        },
        "in_bars": {
-        "type": "integer",
-        "description": "whole bars to wait after the next bar line; default 0"
-       },
-       "feel": {
-        "type": "string",
-        "enum": [
-         "half",
-         "normal",
-         "double"
-        ]
-       },
-       "to": {
-        "type": "number",
-        "description": "dynamics: 0..1"
-       },
-       "by": {
-        "type": "number",
-        "description": "dynamics: -1..1; tempo: BPM up or down"
-       },
-       "name": {
-        "type": "string",
-        "enum": [
-         "verse",
-         "chorus",
-         "bridge",
-         "intro",
-         "outro"
-        ]
-       },
-       "bars": {
         "type": "integer"
-       },
-       "part": {
-        "type": "string",
-        "enum": [
-         "drums",
-         "bass",
-         "keys",
-         "guitar",
-         "you"
-        ],
-        "description": "\"you\" (the person) only with solo"
-       },
-       "on": {
-        "type": "boolean"
-       },
-       "busy": {
-        "type": "number",
-        "description": "-1..1"
-       },
-       "level": {
-        "type": "number",
-        "description": "-1..1"
-       },
-       "amount": {
-        "type": "number",
-        "description": "swing: 0..1"
-       },
-       "ms": {
-        "type": "number",
-        "description": "pocket: -30..30, plus is behind the beat"
-       },
-       "style": {
-        "type": "string",
-        "enum": [
-         "funk",
-         "neosoul",
-         "rock",
-         "blues",
-         "pop",
-         "lofi",
-         "jazz",
-         "reggae"
-        ]
-       },
-       "key": {
-        "type": "string",
-        "description": "\"G\", \"E minor\""
-       },
-       "bpm": {
-        "type": "number"
-       },
-       "text": {
-        "type": "string",
-        "description": "chords: \"Am F C G\" a bar each, or \"Am F | C G\""
        }
       },
       "required": [
        "do"
-      ],
-      "additionalProperties": false
+      ]
      }
     }
    },

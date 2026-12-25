@@ -1,7 +1,7 @@
 // The plain band [core]: the smallest brain that meets CONTRACT.md. It keeps one groove and moves to the chord it last
 // heard. It is the baseline the real brain is measured against, and what the host is built on until there is one.
-import { SCALES, parsePc } from '../../music.js';
-import { parseChord, chordViterbi } from '../../jam.js';
+import { SCALES, parsePc } from '../music.js';
+import { parseChord, chordViterbi } from '../jam.js';
 
 const nearest = (pc, around) => { let p = Math.round(around / 12) * 12 + pc; while (p - around > 6) p -= 12; while (around - p > 6) p += 12; return p; };
 

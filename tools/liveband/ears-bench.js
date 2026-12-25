@@ -15,7 +15,7 @@ import { parseChord, chordViterbi } from '../../app/src/core/jam.js';
 import { createProject } from '../../app/src/core/project.js';
 import { renderSong } from '../../app/src/engine/node/render.js';
 import { createEars } from '../../app/src/core/liveband/ears.js';
-import { scenes, build, seqBars, voiceOf } from './scenes.js';
+import { scenes, build, seqBars, } from './scenes.js';
 import { loadBrain, simulate } from './sim.js';
 
 const SR = 48000, OUT = resolve(import.meta.dirname, '../.out/ears');

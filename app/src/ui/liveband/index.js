@@ -13,7 +13,7 @@
 //     state(), session(), stats(), guitar: { open(), close(), monitor(on) }, replay(), makeSong(), keepRaw(), set(settings) }
 //   state().mode: 'idle' | 'loading' | 'count' | 'listen' | 'playing' | 'ringing' | 'done' | 'replay'
 import { createHost, createCountIn, createGrid, sessionToRaw, summarize, PARTS } from '../../core/liveband/host.js';
-import { createBrain } from '../../core/liveband/brain.js';
+import { createBrain } from '../../core/liveband/brain/index.js';
 import { createProject, newId } from '../../core/project.js';
 import { isMinorKey } from '../../core/jam.js';
 import { SCALES, noteName } from '../../core/music.js';
@@ -59,7 +59,7 @@ export function nameOf(d) {
 
 export default function (app) {
   if (app.liveBand) return app.liveBand;
-  const { store, ui, engine } = app;
+  const { ui, engine } = app;
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(PREFS) || '{}') || {}; } catch { saved = {}; }
   const style0 = STYLES[saved.style] ? saved.style : 'funk';
@@ -74,7 +74,6 @@ export default function (app) {
   const changed = () => view?.update();
   const mode = (m) => { B.mode = m; changed(); topBar(); };
   function topBar() { const on = !['idle', 'done'].includes(B.mode), b = document.querySelector('.tp-play'); document.documentElement.classList.toggle('lb-live', on); if (b) { b.title = on ? 'Stop the band (Space)' : 'Play from the marker (Space)'; b.setAttribute('aria-label', on ? 'Stop the band (Space)' : 'Play (Space)'); } }
-  const live = () => B.mode === 'playing';
 
   const E = createBandEngine({ engine, onTick: tick, onNote: (n) => { const l = B.hits[n.part]; l.push({ p: n.p, v: n.v, on: n.on, off: n.off, script: n.script }); if (l.length > 160) l.splice(0, 80); } });
   const heardBeat = (perf) => (host ? host.grid.beatAt(E.heardSec(perf)) : 0);

@@ -711,6 +711,8 @@ a tempo, or tap a chord and they come in.
   The buttons do the common ones. Each says the bar it lands on. A connected Claude takes the ones that need thought.
 - **When you stop.** Play it back, open the raw jam as tracks, or **Make it a song**: your best passages, arranged and
   mixed with the band around them. The song you had open goes to Recent songs.
+- **Nothing is lost by starting again.** Your last five jams, guitar and all, stay in this browser under **Your last
+  jams**, also after a reload or a pulled cable. Make one a song to keep it for good.
 
 ## On a phone
 

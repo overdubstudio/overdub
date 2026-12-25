@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 167 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 168 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -1442,17 +1442,21 @@ Checked by <code>tools/jam-test.js</code> and <code>tools/tabs-test.js</code>; t
 <p>Four players (drums, bass, keys, guitar) who follow what you play, live; <code>#band</code> opens it. The seams, the events, the
 directions and the session are in <code>app/src/core/liveband/CONTRACT.md</code>. In short:</p>
 <ul>
-<li><strong>The brain</strong> (<code>core/liveband/brain/</code>) is seeded and pure. The host asks it for every 16th as late as the clock safely
+<li><p><strong>The brain</strong> (<code>core/liveband/brain/</code>) is seeded and pure. The host asks it for every 16th as late as the clock safely
 allows (<code>host.js</code> <code>createLead</code>), so what you just played can change what comes next. It never sees the future: it
-learns your round and predicts, and rests on the 1 when it isn't sure.</li>
-<li><strong>Claude is never in the note path.</strong> Words are read at once, offline, by <code>words.js</code>; what that can't read goes to a
-connected Claude (<code>agent/liveband-director.js</code>), whose answer is only ever directions, on a bar line still to come.</li>
-<li><strong>The notes go straight to the room's own strips</strong> (<code>ui/liveband/engine.js</code>, built with <code>engine/strip.js</code> into the
-master), scheduled on the audio clock. Nothing is dispatched while you jam: no track, no History, no autosave.</li>
-<li><strong>The ears</strong> (<code>ears.js</code>, in a Worker fed by an AudioWorklet) turn an input into attacks, single notes and chroma, with
-the band's own output as a reference to take out of an open microphone.</li>
-<li><strong>After the last bar</strong> the session (your take, the band's notes, the log) can be played back, opened as tracks, or made
-a song (<code>song.js</code> <code>sessionToSong</code>): your best passages placed, never rewritten; a form, a mix, and a summary.</li>
+learns your round and predicts, and rests on the 1 when it isn't sure.</p></li>
+<li><p><strong>Claude is never in the note path.</strong> Words are read at once, offline, by <code>words.js</code>; what that can't read goes to a
+connected Claude (<code>agent/liveband-director.js</code>), whose answer is only ever directions, on a bar line still to come.</p></li>
+<li><p><strong>The notes go straight to the room's own strips</strong> (<code>ui/liveband/engine.js</code>, built with <code>engine/strip.js</code> into the
+master), scheduled on the audio clock. Nothing is dispatched while you jam: no track, no History, no autosave.</p></li>
+<li><p><strong>The ears</strong> (<code>ears.js</code>, in a Worker fed by an AudioWorklet) turn an input into attacks, single notes and chroma, with
+the band's own output as a reference to take out of an open microphone.</p></li>
+<li><p><strong>After the last bar</strong> the session (your take, the band's notes, the log) can be played back, opened as tracks, or made
+a song (<code>song.js</code> <code>sessionToSong</code>): your best passages placed, never rewritten; a form, a mix, and a summary.</p></li>
+<li><p><strong>No take is lost.</strong> <code>ui/liveband/shelf.js</code> keeps the last five jams in its own IndexedDB (<code>overdub-band</code>): the notes
+every three seconds as a jam goes, the guitar about once a second from the ears' Worker. Closing the input asks the
+Worker for its piece first; what a reload cut off is put together when the room is next opened. A recording a song
+uses is never deleted with its jam.</p></li>
 </ul>
 <p><code>tools/liveband/sim.js</code> plays scripted people at it, causally, with no browser; <code>judge.js</code> counts, <code>sim.js --score</code>
 prints what it played, <code>directions-test.js</code> checks each direction does what it says. <code>tools/liveband-test.js</code> is the page.</p>

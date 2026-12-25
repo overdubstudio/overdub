@@ -53,6 +53,18 @@ export function mountRoom(root, app, band) {
   const songB = h('button.btn.btn-go', { type: 'button', onclick: () => run(songB, band.makeSong) }, 'Make it a song'), planEl = h('div.lb-plan', { role: 'list', 'aria-label': 'The song this makes' }), told = h('p.lb-told'), playB = h('button.btn', { type: 'button', onclick: () => band.replay() }, 'Play it back'), rawB = h('button.btn', { type: 'button', onclick: () => run(rawB, band.keepRaw) }, 'Keep the raw jam as tracks'), againB = h('button.btn', { type: 'button', onclick: () => band.start() }, 'Go again');
   const sumT = h('h2.disp'), sumP = h('p');
   const after = h('section.lb-after', h('div', sumT, sumP), planEl, told, h('div.lb-acts', songB, playB, rawB, againB), h('p.lb-small', 'The song opens and plays. The one on screen goes to Recent songs.'));
+  // the shelf: the jams before this one, a press from being the one in the room again
+  const jamsL = h('ul.lb-jams-l'), jamsEl = h('section.lb-jams', { 'aria-label': 'Your last jams' }, h('h3.lb-lab', 'Your last jams'), jamsL, h('p.lb-small', 'The last five stay in this browser. Make one a song to keep it.'));
+  const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }); };
+  let jamsSig = '';
+  function drawJams(m) {
+    const js = ['idle', 'done'].includes(m) ? B.jams.filter((j) => j.id !== B.jam?.id) : [];
+    jamsEl.hidden = !js.length;
+    const sig = JSON.stringify(js.map((j) => [j, ago(j.at)]));
+    if (sig === jamsSig) return;
+    jamsSig = sig;
+    put(jamsL, js.map((j) => h('li', h('button.btn.lb-jam', { type: 'button', dataset: { jam: j.id }, onclick: (e) => run(e.currentTarget, () => band.openJam(j.id)) }, h('b', `${STYLES[j.style]?.label || 'Jam'}${j.key ? `, ${keyLabel(j.key)}` : ''}`), h('span', [`${j.bars} bar${j.bars === 1 ? '' : 's'}, ${clock(j.seconds)}`, j.audio ? 'with your guitar' : '', j.cut ? 'cut off when the page closed' : '', j.kept ? 'already a song' : '', ago(j.at)].filter(Boolean).join(', '))))));
+  }
   async function run(b, f) { if (b.disabled) return; b.disabled = true; try { await f(); } finally { b.disabled = false; update(); } }
 
   // the last four bars, everyone on their own line, you on top: who answered whom
@@ -97,7 +109,7 @@ export function mountRoom(root, app, band) {
   const plug = h('button.btn', { type: 'button', onclick: () => run(plug, () => (B.guitar.open ? band.guitar.close() : band.guitar.open())) }, 'Plug in a guitar'), hearMe = h('button.tog', { type: 'button', onclick: () => band.guitar.monitor() }, 'Hear yourself'), lvl = h('i'), gLine = h('span.lb-small');
   const plugRow = h('div.lb-plug', plug, hearMe, h('div.lb-lvl', { 'aria-hidden': 'true' }, lvl), gLine), you = h('section.lb-you', { 'aria-label': 'You' }, pads, strip, plugRow), phone = matchMedia('(max-width: 640px)');
 
-  const body = h('div.lb-body', now, hello, after, tape.cv, floor, talk);
+  const body = h('div.lb-body', now, hello, after, jamsEl, tape.cv, floor, talk);
   root.append(head, body, you);
   // (a phone keeps the pads under your thumbs and lets the rest scroll)
   const settle = () => { (phone.matches ? body : you).append(plugRow); };
@@ -142,15 +154,15 @@ export function mountRoom(root, app, band) {
     text(helloT, B.guitar.open ? 'Your guitar is in. Play four even beats' : 'Tap a chord. The band comes in on it');
     text(helloP, B.guitar.open ? `Press Count it in, then strum four. They come in on the next one, at your speed.${B.guitar.kind === 'interface' ? '' : ' It’s a microphone: put headphones on, so it hears you and not the band.'}` : 'Any pad below, or keys 1 to 7. Drums, bass, keys and guitar follow your chords, your speed and how hard you lean in.');
     if (m === 'done' && was !== 'done') body.scrollTop = root.scrollTop = 0;
-    was = m; drawPlan();
+    was = m; drawPlan(); drawJams(m);
     countB.disabled = plugB.disabled = standB.disabled = m === 'loading';
     talk.classList.toggle('lb-off', !playing());
     const st = band._.host?.state();
     tapBs.forEach((b, i) => { const t = TAPS[i]; text(b, t.alt?.when(st) ? t.alt.label : t.label); b.disabled = !playing(); });
     for (const p of PARTS) cells[p].solo.hidden = !playing();
-    if (m === 'done' && B.session) { const s = summarize(B.session), n = s.notes, who = B.session.player.kind === 'audio' ? 'Your guitar is recorded' : B.session.player.standIn ? `The stand-in played ${n.you} notes` : n.you ? `You played ${n.you} notes` : 'You didn’t play'; text(sumT, `${s.bars} bar${s.bars === 1 ? '' : 's'}, ${clock(s.seconds)}`); text(sumP, `${STYLES[B.session.style]?.label}${B.session.key ? `, ${keyLabel(B.session.key)}` : ''}, ${Math.round(s.tempo)}${Math.abs(s.tempoEnd - s.tempo) >= 1 ? ` to ${Math.round(s.tempoEnd)}` : ''} BPM. ${who}; drums ${n.drums}, bass ${n.bass}, keys ${n.keys}, guitar ${n.guitar}.`); }
+    if (m === 'done' && B.session) { const s = summarize(B.session), n = s.notes, who = B.session.takeLost ? 'Your guitar’s recording didn’t save' : B.session.player.kind === 'audio' ? 'Your guitar is recorded' : B.session.player.standIn ? `The stand-in played ${n.you} notes` : n.you ? `You played ${n.you} notes` : 'You didn’t play'; text(sumT, `${s.bars} bar${s.bars === 1 ? '' : 's'}, ${clock(s.seconds)}`); text(sumP, `${STYLES[B.session.style]?.label}${B.session.key ? `, ${keyLabel(B.session.key)}` : ''}, ${Math.round(s.tempo)}${Math.abs(s.tempoEnd - s.tempo) >= 1 ? ` to ${Math.round(s.tempoEnd)}` : ''} BPM. ${who}; drums ${n.drums}, bass ${n.bass}, keys ${n.keys}, guitar ${n.guitar}.`); }
     plug.hidden = !B.guitar.open && !hello.hidden; text(plug, B.guitar.open ? 'Unplug' : 'Plug in a guitar'); hearMe.hidden = !B.guitar.open; hearMe.setAttribute('aria-pressed', String(!!B.guitar.monitor)); lvl.parentElement.hidden = !B.guitar.open;
-    text(gLine, B.guitar.error || (B.guitar.open ? `${B.guitar.label}. ${B.guitar.monitor ? 'You’re in the band’s mix.' : B.guitar.kind === 'mic' ? 'A microphone. Headphones on, so it hears you and not the band.' : 'The band hears you; you don’t, yet.'}` : matchMedia('(pointer: coarse)').matches ? 'Or a MIDI keyboard.' : 'Or MIDI, or your computer keys (` turns them on).'));
+    text(gLine, B.guitar.error || (!B.guitar.open && B.guitar.note) || (B.guitar.open ? `${B.guitar.label}. ${B.guitar.monitor ? 'You’re in the band’s mix.' : B.guitar.kind === 'mic' ? 'A microphone. Headphones on, so it hears you and not the band.' : 'The band hears you; you don’t, yet.'}` : matchMedia('(pointer: coarse)').matches ? 'Or a MIDI keyboard.' : 'Or MIDI, or your computer keys (` turns them on).'));
     said(true);
     lastState = 0;
   }
@@ -326,6 +338,11 @@ const CSS = `
 .lb-heard { display: flex; align-items: center; gap: 8px; min-height: 20px; font-size: 13px; color: var(--text-2); white-space: nowrap; }
 .lb-heard i { flex: none; width: 11px; height: 11px; background: var(--line); }
 .lb-heard i.on { background: var(--human); }
+.lb-jams { padding: 0 0 16px; }
+.lb-jams h3 { margin: 0 0 6px; font-weight: 400; }
+.lb-jams-l { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; }
+.lb-jam { height: auto; min-height: 44px; padding: 5px 10px; display: grid; gap: 2px; text-align: left; white-space: normal; }
+.lb-jam span { font-size: 12px; font-weight: 400; color: var(--text-2); }
 .lb-plan { display: flex; gap: 3px; }
 .lb-sec { flex: 1 1 0; min-width: 0; padding: 7px 8px 6px; border-top: 3px solid var(--line-2); background: var(--bg-2); overflow: hidden; }
 .lb-sec[data-role='chorus'] { border-top-color: var(--text); }

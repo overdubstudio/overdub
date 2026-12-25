@@ -5,12 +5,14 @@
 //
 // Nothing here is in the song on screen. The band has its own strips (never tracks), its notes never pass through the
 // store, and a jam becomes a song only when you ask, opened the way any new song is (the one on screen goes to Recent
-// songs, with an Undo).
+// songs, with an Undo). Until then it is on the shelf (shelf.js), with the few before it: starting another, a reload or
+// a pulled cable never takes one away.
 //
 //   app.liveBand = {
 //     open(), start({ style, key, tempo, seed, standIn, count }), listen() (count it in by playing), stop(),
 //     tell(words | direction) -> { asked, reply, unsure }, hear(event | { type, p, v, name }),
-//     state(), session(), stats(), guitar: { open(), close(), monitor(on) }, replay(), makeSong(), keepRaw(), set(settings) }
+//     state(), session(), stats(), guitar: { open(), close(), monitor(on) }, replay(), makeSong(), keepRaw(), set(settings),
+//     jams() (the shelf, newest first), openJam(id) }
 //   state().mode: 'idle' | 'loading' | 'count' | 'listen' | 'playing' | 'ringing' | 'done' | 'replay'
 import { css } from '../dom.js';
 import { createHost, createCountIn, createGrid, sessionToRaw, summarize, PARTS } from '../../core/liveband/host.js';
@@ -21,6 +23,7 @@ import { SCALES, noteName } from '../../core/music.js';
 import { createBandEngine } from './engine.js';
 import { padsFor, voicing, standIn as standInPart } from './player.js';
 import { mountRoom, STYLES } from './room.js';
+import { createShelf, joinTake } from './shelf.js';
 
 const PREFS = 'overdub:band';
 // parts of the band other files bring; the room works without any of them, and says less
@@ -67,9 +70,9 @@ export default function (app) {
   const B = {
     mode: 'idle', style: style0, key: saved.key?.root && SCALES[saved.key.scale] ? saved.key : { ...STYLES[style0].key }, tempo: Number.isFinite(saved.tempo) ? saved.tempo : STYLES[style0].tempo, sound: saved.sound === 'keys' ? 'keys' : 'guitar',
     rig: null, session: null, sessionBeat: 0, asked: [], reply: '', error: '', seed: 0, standIn: false, chord: null, hits: { drums: [], bass: [], keys: [], guitar: [], you: [] }, load: '',
-    guitar: { open: false, ears: null, monitor: false, level: 0, earMs: 0, error: '', label: '' }, all: [], replay: null, replayBeat: 0, taps: [], asking: false, heard: { n: 0, at: 0, label: '' }, plan: null, onto: null,
+    guitar: { open: false, ears: null, monitor: false, level: 0, earMs: 0, error: '', label: '' }, all: [], replay: null, replayBeat: 0, taps: [], asking: false, heard: { n: 0, at: 0, label: '' }, plan: null, onto: null, jam: null, jams: [],
   };
-  let brain = createBrain, host = null, script = null, words = null, director = null, song = null, rigs = null, asset = null, view = null, countIn = null, startGen = 0, ringT = 0, lastStats = null, idN = 0, asks = 0;
+  let brain = createBrain, host = null, script = null, words = null, director = null, song = null, rigs = null, jam = null, prior = null, view = null, countIn = null, startGen = 0, ringT = 0, lastStats = null, idN = 0, asks = 0;
   const parts = Promise.all([optional('../../core/liveband/words.js').then((m) => { words = m; }), optional('../../core/liveband/song.js').then((m) => { song = m; }), optional('../../core/liveband/rigs.js').then((m) => { rigs = m; }), optional('../../agent/liveband-director.js').then((m) => { director = m; })]);
   const save = () => { try { localStorage.setItem(PREFS, JSON.stringify({ style: B.style, key: B.key, tempo: B.tempo, sound: B.sound })); } catch { /* private mode */ } };
   const changed = () => view?.update();
@@ -98,7 +101,7 @@ export default function (app) {
 
   /* ------------------------------------------------------------------------------------------- start, count, stop */
   async function start(o = {}) {
-    if (['playing', 'count', 'loading', 'listen', 'ringing'].includes(B.mode)) stop({ keep: false });
+    if (['playing', 'count', 'loading', 'listen', 'ringing'].includes(B.mode)) stop();
     if (B.mode === 'replay') endReplay();
     const my = ++startGen;
     brain = o.createBrain || createBrain;   // (tools and checks bring their own)
@@ -106,14 +109,14 @@ export default function (app) {
     clearTimeout(ringT);
     Object.assign(B, { error: '', reply: '', asked: [], replyBy: null, heard: { n: 0, at: 0, label: '' }, plan: null, onto: null, standIn: !!o.standIn, seed: o.seed ?? (Date.now() % 100000) + 1, chord: o.chord || null });
     for (const k of Object.keys(B.hits)) B.hits[k] = [];
-    dropAsset();
-    B.session = null;
+    if (B.jam) prior = B.jam;
+    show(null);
     mode('loading');
     try {
       await tune();
       if (engine.playing) engine.stop();
     } catch (e) {
-      if (my === startGen) { B.error = `The band couldn’t start: ${e.message}`; mode('idle'); }
+      if (my === startGen) { B.error = `The band couldn’t start: ${e.message}`; none(); }
       return { ok: false, error: String(e.message || e) };
     }
     if (my !== startGen) return { ok: false, error: 'stopped before it started' };
@@ -128,7 +131,9 @@ export default function (app) {
     const spb = 60 / B.tempo;
     for (let i = count; i > 0; i--) { const t = sec0 - i * spb; E.at('drums', 37, i === count ? 0.7 : 0.5, t, t + 0.1); B.hits.drums.push({ p: 37, v: 0.6, on: t, off: t + 0.1 }); }
     if (B.standIn) script = { notes: standInPart({ key: B.key, style: B.style, bars: 32, seed: B.seed, sound: B.sound }), i: 0, due: [], told: false }; else script = null;
-    if (ear) ear.worker.postMessage({ type: 'record' });
+    jam = { id: newId('jam'), at: Date.now(), segs: [], lags: {}, zero: sec0, wrote: 0, letGo: null };
+    jam.letGo = shelf.hold(jam.id);
+    record();
     if (B.chord) { host.hear({ type: 'chord', beat: 0, name: B.chord }); heardYou(B.chord); }
     E.begin(host);
     mode(count ? 'count' : 'playing');
@@ -140,6 +145,7 @@ export default function (app) {
     const heard = heardBeat();
     if (B.mode === 'count' && heard >= -0.02) mode('playing');
     if (script) playScript(now + ahead, heard);
+    if (heard >= 1 && performance.now() - jam.wrote > 3000) checkpoint(heard);
     for (const a of B.asked) if (!a.landed && heard >= a.lands - 0.02) { a.landed = true; if (B.asked.every((x) => x.landed) && !B.asking) B.reply = ''; changed(); }
     if (B.asked.length && B.asked[0].landed && heard > B.asked[0].lands + 8) { B.asked.shift(); changed(); }
     if (host.done && B.mode !== 'ringing' && heard >= host.endBeat - 0.05) {
@@ -149,31 +155,75 @@ export default function (app) {
   }
   const keepStats = (h) => { lastStats = { ...E.stats, host: { ...h.stats } }; };
 
-  function stop({ keep = true } = {}) {
+  function stop() {
     startGen++;
     clearTimeout(ringT);
     if (B.mode === 'replay') { endReplay(); return B.session; }
     const h = host, beat = h ? heardBeat() : 0;
     if (h) keepStats(h);
     E.end(); letGo();
-    if (!h) { mode(B.session ? 'done' : 'idle'); return B.session; }
-    if (B.mode === 'ringing') return finish(h, h.endBeat, keep);
-    return finish(h, beat, keep);
+    if (!h) { none(); return B.session; }
+    if (B.mode === 'ringing') return finish(h, h.endBeat);
+    return finish(h, beat);
   }
-  // the jam's kept: what was heard, and the take if a guitar was in. (nothing kept when it never got to a bar)
-  function finish(h, beat, keep = true) {
-    host = null; script = null; B.reply = ''; B.asking = false;
-    if (!keep || beat < 1) { ear?.worker.postMessage({ type: 'stop', id: 0 }); mode('idle'); return null; }
-    const s = B.session = h.session({ beat });
+  // the jam's kept: what was heard, and the take if a guitar was in. (nothing kept when it never got to a beat: the one
+  // before it comes back)
+  function finish(h, beat) {
+    const j = jam;
+    host = null; script = null; jam = null; B.reply = ''; B.asking = false;
+    if (beat < 1) { endTake(j); j.letGo(); Promise.all(j.segs).then(() => shelf.drop(j.id)).catch(() => {}); none(); return null; }
+    const s = snapshot(h, beat);
+    j.session = s; j.live = false; j.audio = !!(ear || j.segs.length);
+    j.taking = j.audio ? keepTake(h, j) : shelve(j);
+    show(j);
+    prior = null;
+    mode('done');
+    (j.audio ? j.taking : Promise.resolve()).then(() => setTimeout(() => { if (B.session === s && !host) arrange(); }, 60));
+    return s;
+  }
+  function snapshot(h, beat) {
+    const s = h.session({ beat });
     // (one set of instruments a session: the ones most of it was played on)
     if (B.onto && B.onto.beat < beat / 2) { s.style = B.onto.style; s.rig = B.onto.rig; }
     s.asked = B.all.filter((a) => a.lands < beat).map((a) => ({ beat: a.lands, label: a.label, by: a.by, d: a.d }));
     if (B.standIn) s.player.standIn = true;
-    B.sessionBeat = beat;
-    if (ear) keepTake(h, s);
-    mode('done');
-    Promise.resolve(ear ? B.taking : null).then(() => setTimeout(() => { if (B.session === s && !host) arrange(); }, 60));
     return s;
+  }
+
+  /* ------------------------------------------------------------------------------------------- the jams kept */
+  const shelf = createShelf({ assets: engine.assets });
+  const recOf = (j) => ({ id: j.id, at: j.at, live: !!j.live, cut: !!j.cut, used: !!j.used, kept: !!j.kept, zero: j.zero, lags: j.lags, wrote: Date.now(), session: j.session });
+  // which jam the screen has: the one just played, or one taken off the shelf
+  function show(j) { B.jam = j; B.session = j?.session || null; B.taking = j?.taking || null; if (!j) B.plan = null; }
+  // nothing new came of it: the last jam is still the one in the room
+  function none() { if (!B.jam && prior) { show(prior); prior = null; } mode(B.session ? 'done' : 'idle'); if (B.session) setTimeout(() => { if (B.session && !host) arrange(); }, 60); }
+  function checkpoint(beat) { jam.wrote = performance.now(); if (ear?.seg) jam.lags[ear.seg] = lagNow(); shelf.save({ ...recOf({ ...jam, session: snapshot(host, beat) }), live: true }).catch((e) => console.warn('band: the shelf', e)); }
+  async function shelve(j) {
+    try { await shelf.save(recOf(j)); j.letGo?.(); await shelf.tidy(B.jam?.id || j.id); } catch (e) { console.warn('band: the shelf', e); }
+    return relist();
+  }
+  async function relist() { try { B.jams = (await shelf.list()).map((j) => ({ id: j.id, at: j.at, cut: j.cut, kept: j.kept, style: j.session.style, key: j.session.key, audio: j.session.player.kind === 'audio', ...(({ bars, seconds }) => ({ bars, seconds }))(summarize(j.session)) })); } catch (e) { console.warn('band: the shelf', e); } changed(); }
+  // what a reload or a crash cut off: the notes as last written down, and the guitar from its blocks
+  async function recover() {
+    for (const j of await shelf.lost()) {
+      if (!j.session) { await shelf.drop(j.id); continue; }
+      j.live = false; j.cut = true;
+      await setTake(j, await shelf.blocks(j.id));
+      await shelf.save(recOf(j)); await shelf.wipe(j.id);
+    }
+    await shelf.sweep(); await shelf.tidy(); await relist();
+  }
+  async function openJam(id) {
+    if (host || !['idle', 'done', 'replay'].includes(B.mode)) return false;
+    if (B.jam?.id === id) return true;
+    if (B.mode === 'replay') endReplay();
+    const j = await shelf.get(id);
+    if (!j?.session || host || !['idle', 'done'].includes(B.mode)) return false;
+    const p = j.session.player;
+    if (p.kind === 'audio' && !(await engine.assets.get(p.asset))) { p.kind = 'notes'; j.session.takeLost = true; }
+    if (host || !['idle', 'done'].includes(B.mode)) return false;
+    B.plan = null; B.error = ''; show(j); mode('done'); setTimeout(() => { if (B.session === j.session && !host) arrange(); }, 60);
+    return true;
   }
   const hush = () => { const t = E.ctx ? E.heardSec() : 0; for (const k of Object.keys(B.hits)) B.hits[k] = B.hits[k].filter((n) => n.on <= t).map((n) => (n.off > t ? { ...n, off: t } : n)); };
   function letGo() { hush(); for (const p of [...sounding.keys()]) release(p); }
@@ -249,7 +299,7 @@ export default function (app) {
   }
 
   /* ------------------------------------------------------------------------------------------- a real guitar */
-  let s0audio = null, ear = null, lent = false, takeJobs = new Map(), takeN = 0;
+  let ear = null, segN = 0, lent = false, takeJobs = new Map(), takeN = 0;
   const guitar = {
     async open() {
       const audio = app.input?.audio;
@@ -265,16 +315,17 @@ export default function (app) {
         c.__lbEars ||= c.audioWorklet.addModule(new URL('./ears-worklet.js', import.meta.url).href);
         await c.__lbEars;
         const node = new AudioWorkletNode(c, 'lb-ears', { numberOfInputs: 2, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
-        const worker = new Worker(new URL('./ears-worker.js', import.meta.url), { type: 'module' }), ch = new MessageChannel();
-        worker.onmessage = (e) => fromEars(e.data);
+        const worker = new Worker(new URL('./ears-worker.js', import.meta.url), { type: 'module' }), ch = new MessageChannel(), my = { node, worker, offs: [], mon: null, seg: null };
+        worker.onmessage = (e) => fromEars(e.data, my);
+        worker.onerror = (e) => { console.warn('band: the ears', e.message); if (ear === my) { B.guitar.ears = false; B.guitar.error = 'The band’s ears stopped. Unplug and plug in again.'; changed(); } };
         node.port.postMessage('to', [ch.port1]);
         worker.postMessage({ type: 'open', sr: c.sampleRate }, [ch.port2]);
-        ear = { node, worker, offs: [audio.tap(node)], mon: null };
-        Object.assign(B.guitar, { open: true, label: audio.state.label || 'Audio in', kind: audio.state.inputKind });
+        ear = my; ear.offs.push(audio.tap(node));
+        Object.assign(B.guitar, { open: true, note: '', label: audio.state.label || 'Audio in', kind: audio.state.inputKind });
         await tune();
         if (audio.state.inputKind !== 'interface') { const m = E.strip('master').out; m.connect(node, 0, 1); ear.offs.push(() => { try { m.disconnect(node); } catch { /* gone */ } }); }   // (a microphone hears the band as well: the ears are told what it played)
         guitar.monitor(audio.state.inputKind === 'interface');
-        if (host) worker.postMessage({ type: 'record' });
+        if (host) record();
         changed();
         return true;
       } catch (e) { guitar.close(); B.guitar.error = /denied|NotAllowed/i.test(String(e)) ? 'The input is blocked. Allow it from the address bar, then try again.' : `The guitar didn’t open: ${e.message || e}`; changed(); return false; }
@@ -286,9 +337,14 @@ export default function (app) {
       B.guitar.monitor = !!ear.mon; changed();
     },
     close() {
-      if (ear) { ear.mon?.(); for (const f of ear.offs) f(); try { ear.node.port.postMessage('off'); ear.node.disconnect(); } catch { /* gone */ } ear.worker.terminate(); ear = null; }
-      for (const r of takeJobs.values()) r(null);
-      takeJobs.clear();
+      const gone = ear;
+      if (gone) {
+        gone.mon?.(); for (const f of gone.offs) f(); try { gone.node.port.postMessage('off'); gone.node.disconnect(); } catch { /* gone */ }
+        // (what it holds of the jam is handed over before it goes)
+        if (jam && gone.seg) { endTake(jam); B.guitar.note = 'Unplugged. What you played is kept with the jam.'; }
+        ear = null;
+        Promise.all(gone.jobs || []).then(() => gone.worker.terminate());
+      }
       if (lent) { lent = false; try { app.input.audio.close(); app.input.audio.role?.(''); } catch { /* gone */ } }
       app.input?.audio?.release?.('band');
       Object.assign(B.guitar, { open: false, ears: null, monitor: false, level: 0 });
@@ -298,34 +354,54 @@ export default function (app) {
   // an input's second on the audio clock, back to the band's: less the round trip (measured for this input, else the
   // browser's own figures) and the band's own delay, so a note played with the beat lands on it
   const inputSec = (sec) => sec - (app.input.audio.latency.get() || 0) - E.comp - (E.strip('master')?.latency() || 0);
-  function fromEars(m) {
+  function fromEars(m, from) {
+    if (m.type === 'take') { takeJobs.get(m.id)?.(m); takeJobs.delete(m.id); return; }
+    if (from !== ear) return;
     if (m.type === 'open') { B.guitar.ears = m.ears; if (!m.ears) B.guitar.error = 'The band hears your level but not your notes: its ears didn’t load.'; changed(); }
     if (m.type === 'level') { B.guitar.level = m.level; B.guitar.earMs = m.ms; }
     if (m.type === 'error') { B.guitar.ears = false; B.guitar.error = 'The band’s ears stopped. Unplug and plug in again.'; console.warn('band: ears', m.message); changed(); }
-    if (m.type === 'take') { takeJobs.get(m.id)?.(m); takeJobs.delete(m.id); }
     if (m.type === 'heard') for (const e of m.evs) {
       const t = inputSec(e.sec);
       if (e.type === 'on') { stepIn(); if (B.mode === 'listen') counted(performance.now() / 1000 + t - E.heardSec()); B.hits.you.push({ p: e.p ?? 52, v: e.v ?? 0.6, on: E.heardSec(), off: E.heardSec() + 0.25 }); if (B.hits.you.length > 160) B.hits.you.splice(0, 80); }
       if (host) { const { sec, ...ev } = e; host.hear({ ...ev, ...(ev.id != null ? { id: `g${ev.id}` } : {}), beat: host.grid.beatAt(t) }); if (e.type === 'on') heardYou(e.p != null ? noteName(e.p) : 'a chord'); }
     }
   }
-  // the take, cut to the band's grid: its first sample is what you played on the band's 1
-  function keepTake(h, s) {
-    const id = ++takeN, sr0 = E.ctx.sampleRate, w = ear.worker;
-    B.taking = new Promise((r) => { takeJobs.set(id, r); w.postMessage({ type: 'stop', id }); setTimeout(() => { if (takeJobs.delete(id)) r(null); }, 4000); }).then(async (t) => {
-      if (!t?.x?.length || B.session !== s) return null;
-      const lag = (app.input.audio.latency.get() || 0) + E.comp + (E.strip('master')?.latency() || 0);
-      const n = Math.max(1, Math.round((h.grid.secAt(s.length) - h.grid.secAt(0)) * sr0)), from = Math.round((h.grid.secAt(0) + lag) * sr0) - t.f0, x = new Float32Array(n);
-      const a = Math.max(0, from), z = Math.min(t.x.length, from + n);
-      if (z > a) x.set(t.x.subarray(a, z), a - from);
-      asset = newId('a'); s0audio = { [asset]: { sr: sr0, channels: [x.slice()] } };
-      await engine.assets.put(asset, { sr: sr0, channels: [x] });
-      s.player = { kind: 'audio', asset, start: 0, length: s.length, offset: 0, notes: s.player.notes, sound: s.player.sound, assetInfo: { sr: sr0, channels: 1, duration: n / sr0 } };
-      changed();
-      return asset;
-    }).catch((e) => { console.warn('band: the take', e); B.error = 'Your guitar’s recording didn’t save. The band’s part did.'; changed(); return null; });
+  // The take. A jam can have more than one piece of it (a cable pulled and put back): each is asked of the Worker that
+  // has it as the piece ends, and they are laid on the band's grid when the jam does
+  const lagNow = () => (app.input.audio.latency.get() || 0) + E.comp + (E.strip('master')?.latency() || 0);
+  function record() { if (!ear || !jam) return; ear.seg = `s${++segN}`; jam.lags[ear.seg] = lagNow(); ear.worker.postMessage({ type: 'record', jam: jam.id, seg: ear.seg }); }
+  function endTake(j) {
+    if (!ear?.seg) return;
+    const id = ++takeN, seg = ear.seg, w = ear.worker;
+    j.lags[seg] = lagNow(); ear.seg = null;
+    const job = new Promise((r) => { takeJobs.set(id, r); w.postMessage({ type: 'stop', id }); setTimeout(() => { if (takeJobs.delete(id)) r(null); }, 15000); }).then((t) => (t?.x?.length ? { seg, f0: t.f0, sr: t.sr, x: t.x } : null));
+    j.segs.push(job); (ear.jobs ||= []).push(job);
   }
-  function dropAsset() { if (asset && B.session && !B.session.used) { const a = asset; try { Promise.resolve(engine.assets.remove(a)).catch(() => {}); } catch { /* fine */ } } asset = null; }
+  // the pieces as one recording, its first sample what you played on the band's 1, and the session's player from then on
+  async function setTake(j, segs) {
+    const s = j.session, g = createGrid(s.tempo[0].bpm, 0);
+    for (const t of s.tempo.slice(1)) g.setTempo(t.beat, t.bpm);
+    const t = joinTake({ segs, zero: j.zero, seconds: g.secAt(s.length), lags: j.lags });
+    if (!t) return false;
+    const asset = newId('a');
+    await engine.assets.put(asset, { sr: t.sr, channels: [t.x] });
+    s.player = { kind: 'audio', asset, start: 0, length: s.length, offset: 0, notes: s.player.notes, sound: s.player.sound, assetInfo: { sr: t.sr, channels: 1, duration: t.x.length / t.sr } };
+    return true;
+  }
+  async function keepTake(h, j) {
+    endTake(j);
+    let ok = false;
+    try {
+      const segs = await Promise.all(j.segs);
+      // (a Worker that never answered: what it had written down is on the shelf)
+      if (segs.includes(null)) { const got = segs.filter(Boolean); for (const b of await shelf.blocks(j.id)) if (!got.some((x) => x.seg === b.seg)) got.push(b); ok = await setTake(j, got); } else ok = await setTake(j, segs);
+    } catch (e) { console.warn('band: the take', e); }
+    j.segs = [];
+    if (!ok) { j.session.takeLost = true; ui.toast('Your guitar’s recording didn’t save. The band’s part did.', { kind: 'bad' }); }
+    await shelve(j);
+    if (ok) shelf.wipe(j.id).catch(() => {});
+    return ok ? j.session.player.asset : null;
+  }
 
   /* ------------------------------------------------------------------------------------------- directing */
   function tell(x, { by = 'you' } = {}) {
@@ -409,18 +485,22 @@ export default function (app) {
   async function openAs(project, said) {
     if (B.mode === 'replay') endReplay();
     if (!app.exporter?.openSong) { B.error = 'The studio can’t open a song yet. Try again in a moment.'; changed(); return false; }
-    if (B.session) B.session.used = true;
+    // (the song has the recording too, so the shelf never deletes it)
+    const j = B.jam;
+    if (j) { j.used = true; await shelf.save(recOf(j)).catch(() => {}); }
     const ok = await app.exporter.openSong(project, { from: 'band', name: project.title, said });
+    if (ok && j) { j.kept = true; shelf.save(recOf(j)).then(relist).catch(() => {}); }
     if (ok) ui.show('arranger');
     return ok;
   }
   // The song this jam would be, worked out as soon as it's over, so the screen can show it before it's asked for
   let made = null;
+  const takeOf = (s) => { const b = s.player.kind === 'audio' ? engine.assets.peek(s.player.asset) : null; return b ? { [s.player.asset]: { sr: b.sampleRate, channels: [b.getChannelData(0)] } } : null; };
   function arrange() {
     const s = B.session;
     if (!s || !song?.sessionToSong) return null;
     if (made?.s === s && made.kind === s.player.kind) return made.r;
-    const r = song.sessionToSong(s, { seed: s.seed, assets: s.player.kind === 'audio' ? s0audio : null });
+    const r = song.sessionToSong(s, { seed: s.seed, assets: takeOf(s) });
     if (!r?.project) throw new Error('no song came back');
     // (a script played it: the song doesn't call that You)
     if (s.player.standIn) for (const t of r.project.tracks) if (t.id === 't_you' || t.name === 'You') { t.name = 'Stand-in'; for (const c of t.clips) c.name = 'Stand-in'; }
@@ -466,7 +546,7 @@ export default function (app) {
   const api = app.liveBand = {
     open: () => ui.show('band'), start, listen, stop, tell, guitar, replay, makeSong, keepRaw, set, tapTempo, pad, padUp, press, release,
     hear(ev) { if (ev?.type === 'chord') return pad(ev.name, ev.v); if (ev?.type === 'on') return Number.isFinite(ev.beat) ? host?.hear({ id: `h${++idN}`, ...ev }) : press(ev.p, ev.v); if (ev?.type === 'off') return release(ev.p); return host?.hear(ev); },
-    session: () => B.session,
+    session: () => B.session, jams: () => B.jams, openJam,
     ready: () => parts.then(tune), get taking() { return B.taking || Promise.resolve(null); },
     state: () => ({ mode: B.mode, style: B.style, key: B.key, tempo: host ? host.grid.bpmAt(heardBeat()) : B.tempo, sound: B.sound, standIn: B.standIn && !!script, beat: host ? heardBeat() : null, asked: B.asked.map((a) => ({ label: a.label, bar: a.bar, landed: a.landed, by: a.by })), plan: B.plan, reply: B.reply, error: B.error, guitar: { ...B.guitar }, band: host?.state() || null }),
     stats: () => (host ? E.stats : lastStats || E.stats),
@@ -484,7 +564,7 @@ export default function (app) {
   for (let i = 0; i < 7; i++) ui.keys.add({ key: `Digit${i + 1}`, first: true, when: here, run: (e) => { if (e?.repeat) return; const c = padsFor(B.key, B.style)[i]; if (c) { padDown.set(`Digit${i + 1}`, 1); pad(c.name, 0.75, e?.timeStamp || performance.now()); } }, label: `Chord ${i + 1} of the key`, group: 'Band' });
   window.addEventListener('keyup', (e) => { if (padDown.delete(e.code)) padUp(); });
 
-  app.input?.on?.('audio', () => { if (ear && !app.input.audio.state.open && !app.input.audio.state.opening) { lent = false; guitar.close(); B.guitar.error = 'The input went away. Plug it back in, then press Plug in a guitar.'; changed(); } });
+  app.input?.on?.('audio', () => { if (ear && !app.input.audio.state.open && !app.input.audio.state.opening) { const mid = !!(jam && ear.seg); lent = false; guitar.close(); B.guitar.error = `The input went away.${mid ? ' What you played is kept.' : ''} Plug it back in, then press Plug in a guitar.`; changed(); } });
   // MIDI and musical typing play the band's own sound here, and never make a track in the song to do it
   if (app.input) {
     const I = app.input, on = I.noteOn, off = I.noteOff, ex = I.expr, kt = I.recorder?.keysTrack;
@@ -502,13 +582,14 @@ export default function (app) {
 
   // Coming in, the detail pane steps aside, as it does for the Jam room (which is handed the pane if you go there next);
   // leaving stops the band and lets the input go: nothing plays that the screen doesn't show
-  let inRoom = false, tucked = false;
+  let inRoom = false, tucked = false, looked = false;
   const centerBox = ui.regions?.center?.parentElement;
   function enter() {
     if (inRoom) return;
     inRoom = true; centerBox?.classList.add('lb-on');
     if (ui.isOpen?.('bottom')) { tucked = true; ui.setOpen('bottom', false); }
     warm();
+    if (!looked) { looked = true; recover().catch((e) => console.warn('band: the shelf', e)); }
   }
   function leave(to) {
     if (!inRoom) return;

@@ -1555,6 +1555,11 @@ directions and the session are in `app/src/core/liveband/CONTRACT.md`. In short:
 - **After the last bar** the session (your take, the band's notes, the log) can be played back, opened as tracks, or made
   a song (`song.js` `sessionToSong`): your best passages placed, never rewritten; a form, a mix, and a summary.
 
+- **No take is lost.** `ui/liveband/shelf.js` keeps the last five jams in its own IndexedDB (`overdub-band`): the notes
+  every three seconds as a jam goes, the guitar about once a second from the ears' Worker. Closing the input asks the
+  Worker for its piece first; what a reload cut off is put together when the room is next opened. A recording a song
+  uses is never deleted with its jam.
+
 `tools/liveband/sim.js` plays scripted people at it, causally, with no browser; `judge.js` counts, `sim.js --score`
 prints what it played, `directions-test.js` checks each direction does what it says. `tools/liveband-test.js` is the page.
 

@@ -8,14 +8,15 @@
 //      core/liveband/song.js is there
 //   5. counting it in by playing; the stand-in, which steps out when you play; the killswitch; leaving the room
 //   6. a guitar (a fake input): the ears' Worker hears it, it's recorded on the grid, the take is the player's part
+//      no take is lost: Space twice, the input closed or gone mid-jam, a Worker that never answers, a reload mid-jam
 //   7. a phone: one column, no sideways pan, 44 px targets, the pads in view; 8. no page errors
-// usage: node tools/liveband-test.js     (screenshots: tools/.out/liveband-*.png)
+// usage: node tools/liveband-test.js [room|guitar|phone]     (one part of it; screenshots: tools/.out/liveband-*.png)
 import { open, tally, OUTDIR } from './pw.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 
-const T = tally('liveband');
+const T = tally('liveband'), only = process.argv[2];
 const ignorable = (e) => /Failed to load resource|favicon|net::ERR|the server responded with a status of 404/.test(e);
 const step = async (name, fn) => { try { await fn(); } catch (e) { T.ok(false, `${name}: ${String((e && e.message) || e).split('\n')[0].slice(0, 200)}`); } };
 const boot = async (opts = {}) => {
@@ -42,7 +43,7 @@ function fakeGuitar(file) {
   return file;
 }
 
-{
+if (!only || only === 'room') {
   const { page, E, sleep, until, shot, errors, close } = await boot();
   await step('starting', async () => {
     T.ok(await E(() => window.overdub.ui.visible('band') && !document.querySelector('.lb-hello').hidden), '#band opens the room on its one button');
@@ -179,8 +180,8 @@ T.ok(await until(() => /^(Heard you|Last heard): Am/.test(document.querySelector
   T.ok(!bad.length, `no page errors ${bad.slice(0, 3).join(' | ')}`);
   await close();
 }
-{
-  const { E, sleep, until, shot, errors, close } = await boot({ fakeAudio: fakeGuitar(path.join(os.tmpdir(), `lb-guitar-${process.pid}.wav`)) });
+if (!only || only === 'guitar') {
+  const { page, E, sleep, until, shot, errors, close } = await boot({ fakeAudio: fakeGuitar(path.join(os.tmpdir(), `lb-guitar-${process.pid}.wav`)) });
   await step('a guitar', async () => {
     await E(() => window.overdub.liveBand.guitar.open());
     const g = await E(() => window.overdub.liveBand.state().guitar);
@@ -197,6 +198,51 @@ T.ok(await until(() => /^(Heard you|Last heard): Am/.test(document.querySelector
     await E(() => window.overdub.liveBand.keepRaw()); await sleep(300);
     T.ok(await E(() => { const t = window.overdub.store.get().tracks[0]; return t.kind === 'audio' && t.clips[0].by === 'you'; }), 'and it is your audio track in the raw jam');
     T.ok(await until(() => !window.overdub.input.audio.state.open, null, 5000), 'leaving the room lets the input go');
+  });
+  await step('no take is lost', async () => {
+    const jams = () => E(() => window.overdub.liveBand.jams().map((j) => ({ id: j.id, audio: j.audio, cut: !!j.cut, bars: j.bars })));
+    // the player's recording: how loud each beat of it is
+    const beats = () => E(async () => { const b = window.overdub.liveBand, s = b.session(), p = s.player, a = p.asset && await window.overdub.engine.assets.get(p.asset); if (!a) return []; const x = a.getChannelData(0), n = (x.length / s.length) | 0; return Array.from({ length: s.length }, (_, k) => { let e = 0; for (let i = k * n; i < (k + 1) * n; i++) e += x[i] * x[i]; return Math.sqrt(e / n); }); });
+    const go = async (ms) => { await E(() => window.overdub.liveBand.start({ style: 'funk', key: { root: 'E', scale: 'minor' }, tempo: 120, count: 1 })); await until(modeIs, 'playing', 40000); await sleep(ms); };
+    await E(async () => { window.overdub.ui.show('band'); await window.overdub.liveBand.guitar.open(); });
+    await go(3200); await E(() => window.overdub.liveBand.stop()); await E(() => window.overdub.liveBand.taking);
+    const one = await E(() => window.overdub.liveBand._.B.jam.id), a1 = await E(() => window.overdub.liveBand.session().player.asset);
+    await E(() => { document.activeElement?.blur(); });
+    await page.keyboard.press('Space'); await sleep(250); await page.keyboard.press('Space');
+    T.ok(await until((id) => window.overdub.liveBand._.B.jam?.id === id && window.overdub.liveBand.state().mode === 'done', one, 4000), 'Space twice by mistake: the last jam is still there');
+    await go(2200); await E(() => window.overdub.liveBand.stop()); await E(() => window.overdub.liveBand.taking);
+    T.ok(await until((id) => [...document.querySelectorAll('.lb-jam')].some((e) => e.dataset.jam === id && /with your guitar/.test(e.textContent)), one, 4000), 'a new jam leaves the last one on the shelf, guitar and all');
+    await shot('shelf');
+    await page.locator(`.lb-jam[data-jam="${one}"]`).click();
+    T.ok(await until((id) => window.overdub.liveBand._.B.jam?.id === id, one, 4000) && await E(async (a) => window.overdub.liveBand.session().player.asset === a && !!(await window.overdub.engine.assets.get(a)), a1), 'and a press brings it back');
+    // Unplug in the middle, plug in again, stop: both pieces, on the grid, the gap between them silent
+    await go(2500); await E(() => window.overdub.liveBand.guitar.close()); await sleep(2000);
+    T.ok(await E(() => window.overdub.liveBand.state().mode === 'playing' && /kept with the jam/.test(document.querySelector('.lb-plug').textContent)), 'Unplug mid-jam: the band plays on, and the screen says the take is kept');
+    await E(() => window.overdub.liveBand.guitar.open()); await sleep(2500); await E(() => window.overdub.liveBand.stop()); await E(() => window.overdub.liveBand.taking);
+    const b = await beats(), loud = b.map((v) => v > 0.01), gap = loud.indexOf(false);
+    T.ok(loud[1] && gap > 2 && loud.indexOf(true, gap) > gap + 1, `both pieces are in the one take, with the gap: ${b.map((v) => v.toFixed(2)).join(' ')}`);
+    // the cable
+    await go(2500); await E(() => { const i = window.overdub.input; i.audio.close(); i.emit('audio'); });
+    T.ok(await until(() => /What you played is kept/.test(window.overdub.liveBand.state().guitar.error), null, 3000), 'the input goes away mid-jam: it says so, and that what you played is kept');
+    await sleep(600); await E(() => window.overdub.liveBand.stop()); await E(() => window.overdub.liveBand.taking);
+    const c = await beats(); T.ok(c[1] > 0.01 && c[2] > 0.01, `and it is: ${c.map((v) => v.toFixed(2)).join(' ')}`);
+    // a Worker that dies with the take in its hands: what it wrote down as it went
+    await E(() => window.overdub.liveBand.guitar.open()); await go(4500);
+    await E(() => { const w = window.overdub.liveBand._.ear.worker, st = window.setTimeout; w.terminate(); window.setTimeout = (f, ms, ...a) => st(f, ms === 15000 ? 200 : ms, ...a); window.overdub.liveBand.stop(); window.setTimeout = st; });
+    await E(() => window.overdub.liveBand.taking); const d = await beats();
+    T.ok(d[1] > 0.01 && d[3] > 0.01, `the ears die mid-jam: the take comes off the shelf: ${d.map((v) => v.toFixed(2)).join(' ')}`);
+    await E(() => window.overdub.liveBand.guitar.close());
+    // a reload in the middle
+    await E(() => window.overdub.liveBand.guitar.open()); await go(7000);
+    const id = await E(() => { window.__cost = 0; return window.overdub.liveBand._.B.jams.length; });
+    await page.reload(); await page.waitForSelector('html[data-ready="1"]', { timeout: 60000 }); await E(() => { location.hash = '#band'; window.overdub.ui.show('band'); });
+    T.ok(await until(() => window.overdub.liveBand.jams().some((j) => j.cut && j.audio), null, 8000), `a reload mid-jam: it is on the shelf, cut off, with the guitar (${id} before)`);
+    await shot('recovered');
+    await page.locator('.lb-jam', { hasText: 'cut off' }).click(); await until(modeIs, 'done', 4000);
+    const e = await beats(); T.ok(e.length >= 8 && e[1] > 0.01 && e[4] > 0.01, `and plays from where it was last written down: ${e.map((v) => v.toFixed(2)).join(' ')}`);
+    T.ok(await until(() => document.querySelectorAll('.lb-sec').length > 0, null, 4000), 'and can still be a song');
+    const left = await E(() => new Promise((r) => { const q = indexedDB.open('overdub-band'); q.onsuccess = () => { const n = q.result.transaction('blocks').objectStore('blocks').count(); n.onsuccess = () => { q.result.close(); r(n.result); }; }; }));
+    T.ok((await jams()).length <= 5 && left === 0, `five jams at most, and no loose pieces: ${(await jams()).length}, ${left}`);
   });
   // a microphone in the room with the band and nobody playing: the band's own sound, late and quieter, is all it gets
   await step('an open microphone', async () => {
@@ -219,7 +265,7 @@ T.ok(await until(() => /^(Heard you|Last heard): Am/.test(document.querySelector
   T.ok(!bad.length, `no page errors with a guitar in ${bad.slice(0, 3).join(' | ')}`);
   await close();
 }
-{
+if (!only || only === 'phone') {
   const { E, sleep, until, shot, errors, close } = await boot({ width: 390, height: 844 });
   await step('a phone', async () => {
     await shot('phone-idle');

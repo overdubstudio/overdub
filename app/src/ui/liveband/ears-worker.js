@@ -1,12 +1,30 @@
 // The ears at work, off the page's thread: blocks come straight from the audio thread (ears-worklet.js), core/liveband/
 // ears.js reads them, and what it heard goes to the page as events stamped in the audio clock's seconds. It also keeps
-// the take: the raw blocks from the moment the band starts, handed over whole when the jam stops.
+// the take: the raw blocks from the moment the band starts, handed over whole when the jam stops, and written to the
+// band's shelf (shelf.js) every second or so as they come, so a page that goes away doesn't take them with it.
+import { done } from '../liveroom/idb.js';
+import { openShelf } from './shelf.js';
+
 let ears = null, sr = 48000, take = null, cost = 0, blocks = 0, level = 0;
-const flush = (id) => {
+const whole = (bs) => { const f = bs[0].f, last = bs[bs.length - 1], x = new Float32Array(last.f + last.d.length - f); for (const b of bs) x.set(b.d, b.f - f); return { f, x }; };
+async function shelve(t) {
+  const bs = t.b.slice(t.saved);
+  if (!bs.length || t.full) return;
+  t.saved = t.b.length;
+  try {
+    const db = await openShelf();
+    if (!db) { t.full = true; return; }
+    const { f, x } = whole(bs), tx = db.transaction('blocks', 'readwrite');
+    tx.objectStore('blocks').add({ jam: t.jam, seg: t.seg, f, sr, x });
+    await done(tx);
+  } catch (e) { t.full = true; console.warn('band: the take isn’t on the shelf', e); }     // (it is still here, whole)
+}
+const flush = async (id) => {
   const t = take; take = null;
+  // (nothing is written to the shelf after the take is handed over: the page clears its blocks then)
+  if (t) { t.full = true; await t.writing; }
   if (!t || !t.b.length) { postMessage({ type: 'take', id, x: null }); return; }
-  const f0 = t.b[0].f, last = t.b[t.b.length - 1], x = new Float32Array(last.f + last.d.length - f0);
-  for (const b of t.b) x.set(b.d, b.f - f0);      // (placed by frame: a gap in the capture is a gap in the take)
+  const { f: f0, x } = whole(t.b);      // (placed by frame: a gap in the capture is a gap in the take)
   postMessage({ type: 'take', id, x, f0, sr }, [x.buffer]);
 };
 function block({ f, d, ref }) {
@@ -14,7 +32,7 @@ function block({ f, d, ref }) {
   let pk = 0;
   for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > pk) pk = v; }
   level = Math.max(pk, level * 0.85);
-  if (take) take.b.push({ f, d });
+  if (take) { take.b.push({ f, d }); if (take.jam && take.b.length - take.saved >= 94) take.writing = Promise.all([take.writing, shelve(take)]); }
   if (ears) {
     try {
       ears.push(d, f / sr, ref || undefined);
@@ -32,6 +50,6 @@ self.onmessage = async (e) => {
     e.ports[0].onmessage = (x) => block(x.data);
     try { ears = (await import('../../core/liveband/ears.js')).createEars({ sr }); postMessage({ type: 'open', ears: true }); } catch (err) { postMessage({ type: 'open', ears: false, message: String(err && err.message || err) }); }
   }
-  if (m.type === 'record') take = { b: [] };
+  if (m.type === 'record') take = { b: [], saved: 0, jam: m.jam, seg: m.seg };
   if (m.type === 'stop') flush(m.id);
 };

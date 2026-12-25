@@ -6,7 +6,8 @@
 //
 // app.live = {
 //   state: 'off' | 'invited' | 'joining' | 'on' | 'away'   away: this studio, or the host's, has dropped out for now
-//   shared: someone else is, or has been, in it (an agent's deletions wait for Keep then: agent/keep.js)
+//   shared: someone else is, or has been, in the song on screen (an agent's deletions wait for Keep then: agent/keep.js).
+//           It stays so when the session ends, since what they wrote is still in it, until another song is open or this tab closes
 //   on, host, people, link, invited, session                 session: core/live.js's, while there is one
 //   start({ name }) -> { ok, link }      host the song on screen        join({ name })     into the link's session
 //   stop()                               end it (host) or leave it (a guest goes back to their own song)
@@ -26,12 +27,18 @@ import { guestId } from '../core/share.js';
 import { createLive } from '../core/live.js';
 import { openWire, newBox, boxFor, newSecret, liveSecret, identity, hostedBy, markOf } from '../core/live-wire.js';
 
-const KEPT = 'overdub:live', KEY = 'overdub:live-key';
+const KEPT = 'overdub:live', PLAYED = 'overdub:live-shared', KEY = 'overdub:live-key';
 // The live site and its preview meet at the relay; a studio served from anywhere else (this machine) at its own server
 const base = () => relayOverride() || (/(^|\.)overdubstudio\.com$/.test(location.hostname) ? RELAY : location.origin);
 const kept = {
   get() { try { return JSON.parse(sessionStorage.getItem(KEPT) || 'null'); } catch { return null; } },
   set(v) { try { if (v) sessionStorage.setItem(KEPT, JSON.stringify(v)); else sessionStorage.removeItem(KEPT); } catch { /* blocked: a reload ends it */ } },
+};
+// The song others have been in here, while it's open in this tab
+let lastShared = null;
+const played = {
+  get() { try { return sessionStorage.getItem(PLAYED) || lastShared; } catch { return lastShared; } },
+  set(id) { lastShared = id; try { sessionStorage.setItem(PLAYED, id); } catch { /* blocked: as long as the page */ } },
 };
 // "Sam", "Sam and Jo", "Sam, Jo and Kit", as bylines
 const names = (list, app) => list.flatMap((p, i) => [i ? (i === list.length - 1 ? ' and ' : ', ') : '', byline(p.id, { app, name: p.name })]);
@@ -57,10 +64,10 @@ export default function (app) {
     return by;
   }
 
-  async function open(host, key, taken = []) {
+  async function open(host, key, taken = [], owners = []) {
     const by = await sign(), box = await newBox(), name = share.name || 'Guest', me = { id: guestId({ name, mark: markOf(by.peer) }), name };
-    const s = S = { host, secret: key, song: host ? store.get().id : null, live: null, wire: null, by, box, checks: 0, taken, free: null };
-    s.live = createLive({ store, host, me, peer: by.peer, pk: box.pub, taken, fromHost: (p) => hostedBy(s.secret, p), proves: (p, id) => id.split('-').pop() === markOf(p), on: (type, d) => { if (S === s) heard(type, d); }, send: (m) => s.wire?.send(m) });
+    const s = S = { host, secret: key, song: host ? store.get().id : null, live: null, wire: null, by, box, checks: 0, taken, owners, free: null };
+    s.live = createLive({ store, host, me, peer: by.peer, pk: box.pub, taken, owners, fromHost: (p) => hostedBy(s.secret, p), proves: (p, id) => id.split('-').pop() === markOf(p), on: (type, d) => { if (S === s) heard(type, d); }, send: (m) => s.wire?.send(m) });
     await connect(s);
     s.checks = setInterval(() => s.live.check(), 1500);
     return s;
@@ -78,7 +85,7 @@ export default function (app) {
     });
     if (S === s && s.secret === key) s.wire = wire; else wire.close(0);
   }
-  const note = (s) => kept.set({ secret: s.secret, song: s.song, taken: s.taken });
+  const note = (s) => kept.set({ secret: s.secret, song: s.song, taken: s.taken, owners: s.owners });
   // The same session in another room, under another link. -> the wire to the old room, still open
   async function move(s, key) {
     const old = s.wire;
@@ -125,7 +132,7 @@ export default function (app) {
   async function resume(was) {
     const free = hostedBy(was.secret, (await sign()).peer) ? await hold(was.secret) : null;
     if (!free || S || store.get().id !== was.song) { free?.(); kept.set(null); return; }
-    await open(true, was.secret, Array.isArray(was.taken) ? was.taken : []);
+    await open(true, was.secret, Array.isArray(was.taken) ? was.taken : [], Array.isArray(was.owners) ? was.owners : []);
     S.free = free;
     set('on');
   }
@@ -184,7 +191,7 @@ export default function (app) {
       for (const p of now) if (!was.some((x) => x.id === p.id) && (S.host || S.were)) ui.toast([byline(p.id, { app, name: p.name }), ' is in the song with you.'], { kind: 'ok' });
       for (const p of was) if (!now.some((x) => x.id === p.id)) ui.toast([byline(p.id, { app, name: p.name }), ' left. Their parts stay.'], {});
       S.were = now;
-      if (now.length) S.shared = true;
+      if (now.length && S.host) played.set(S.song);
       paint();
     } else if (type === 'edit') {
       last = d;
@@ -306,10 +313,10 @@ export default function (app) {
   }
 
   app.live = {
-    get state() { return state; }, get on() { return !!S; }, get host() { return !!S?.host; }, get shared() { return !!S?.shared; }, get people() { return S?.live.people || []; },
+    get state() { return state; }, get on() { return !!S; }, get host() { return !!S?.host; }, get shared() { return played.get() === store.get().id; }, get people() { return S?.live.people || []; },
     get link() { return S ? linkOf(S.secret) : null; }, get invited() { return state === 'invited' || state === 'joining'; }, get session() { return S?.live || null; },
     start, join, stop, remove, keep, sheet, row,
-    saved() { if (S?.host) { S.taken = S.live.taken; note(S); } },
+    saved() { if (S?.host) { S.taken = S.live.taken; S.owners = S.live.owners; note(S); } },
   };
   window.addEventListener('hashchange', () => { const k = liveSecret(location.hash); if (k && k !== S?.secret) invite(k); });
   window.addEventListener('pagehide', () => { if (S && !S.host) S.live.stop(); });

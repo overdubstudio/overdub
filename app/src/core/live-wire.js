@@ -118,7 +118,8 @@ export async function boxFor(pub, msg) {
  */
 export async function openWire({ base, secret, me, onMessage, onOpen, onDown, onGone, onRefused, beat }) {
   const room = await roomFor(secret), key = await keyFor(secret);
-  const at = (what, to = null) => `${base}/live/${room}/${what}?peer=${me.peer}${to ? `&to=${to}` : ''}`;
+  const own = url64(crypto.getRandomValues(new Uint8Array(16)));   // (so nobody else opens a stream in this studio's place)
+  const at = (what, to = null) => `${base}/live/${room}/${what}?peer=${me.peer}&own=${own}${to ? `&to=${to}` : ''}`;
   const heard = new Map();   // peer -> the newest c from it: the relay keeps each studio's order, so an older one is a repeat
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let up = false, closed = false, sending = false, backoff = 500, stream = /** @type {EventSource | null} */ (null);

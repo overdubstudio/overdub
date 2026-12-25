@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 168 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 169 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -2051,7 +2051,12 @@ needs the new link. The link is <code>/app/#live=&lt;secret&gt;.&lt;the host's k
 the room's name and the AES-GCM key are both made from the secret one way, so the relay carries only sealed text. Each
 message is signed too (<code>identity</code>): a studio's id is made from its public key, so only the studio the link names is
 the host, an id belongs to the first key that joins with it, and a part signed as someone who never played such a part
-is signed by its sender instead. While others are in the song the host's agents' deletions wait for Keep, as a guest's do. One tab hosts a session (a Web Lock), and what the host had taken from each guest is saved with
+is signed by its sender instead: what kind of part it is goes by where it sits in the op, and a device is known by its
+whole code and a lyric by its words. Taking someone out takes out every studio with their key, and one key has three
+at most. The relay lets a stream be opened, or sent for, only with the token it was first opened with (<code>own</code>). An
+edit that's turned away puts the song back from a copy, never by undoing it. While others are in the song, and after
+the session for as long as it stays open in that tab, the host's agents' deletions wait for Keep, as a guest's do.
+Undo says once what it can't take back past someone else's change, then goes on to the step before. One tab hosts a session (a Web Lock), and what the host had taken from each guest, and whose id is whose, are saved with
 the song, so a reload takes nothing twice. A
 guest is <code>app.share.listening</code> (nothing autosaves; agents' deletions wait for Keep). <code>test/unit/live.test.js</code> runs
 whole sessions over a connection that drops.</li>

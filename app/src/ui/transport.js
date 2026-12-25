@@ -759,7 +759,7 @@ function mountTransport(el, app) {
   /* ------------------------------------------------ undo / redo */
   const undoB = btn('undo', 'Undo', () => {
     const r = store.undo();
-    if (!r.ok) ui.toast(r.error); else ui.toast(`Undid “${r.txn.label}”${store.isAgent(r.txn.by) ? ` (by ${store.author(r.txn.by).name})` : ''}`);
+    if (!r.ok) ui.toast(r.error); else ui.toast(`Undid “${r.txn.label}”${store.isAgent(r.txn.by) ? ` (by ${store.author(r.txn.by).name})` : ''}${r.passed ? `. “${r.passed.label}” stays: someone here has changed it since.` : ''}`);
   }, '.tp-undo');
   const redoB = btn('redo', 'Redo', () => { const r = store.redo(); if (!r.ok) ui.toast(r.error); }, '.tp-redo');
   redoB.dataset.feature = 'redo';

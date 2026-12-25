@@ -2190,7 +2190,12 @@ local relay instead).
   the room's name and the AES-GCM key are both made from the secret one way, so the relay carries only sealed text. Each
   message is signed too (`identity`): a studio's id is made from its public key, so only the studio the link names is
   the host, an id belongs to the first key that joins with it, and a part signed as someone who never played such a part
-  is signed by its sender instead. While others are in the song the host's agents' deletions wait for Keep, as a guest's do. One tab hosts a session (a Web Lock), and what the host had taken from each guest is saved with
+  is signed by its sender instead: what kind of part it is goes by where it sits in the op, and a device is known by its
+  whole code and a lyric by its words. Taking someone out takes out every studio with their key, and one key has three
+  at most. The relay lets a stream be opened, or sent for, only with the token it was first opened with (`own`). An
+  edit that's turned away puts the song back from a copy, never by undoing it. While others are in the song, and after
+  the session for as long as it stays open in that tab, the host's agents' deletions wait for Keep, as a guest's do.
+  Undo says once what it can't take back past someone else's change, then goes on to the step before. One tab hosts a session (a Web Lock), and what the host had taken from each guest, and whose id is whose, are saved with
   the song, so a reload takes nothing twice. A
   guest is `app.share.listening` (nothing autosaves; agents' deletions wait for Keep). `test/unit/live.test.js` runs
   whole sessions over a connection that drops.

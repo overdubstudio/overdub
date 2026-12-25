@@ -1,12 +1,13 @@
 // The live band without a browser: a scene (scenes.js) plays, a brain answers, in the order a studio would have it.
 // Causal: an event reaches the brain `latency` after it was played, and a plan is asked for `lead` beats before it sounds.
-//   node tools/liveband/sim.js --brain a [--scene funk-vamp,...] [--score] [--bars 0-8] [--wav DIR] [--json]
+//   node tools/liveband/sim.js --brain a [--scene funk-vamp,...] [--score] [--bars 0-8] [--wav DIR [--full]] [--json]
 //     --brain: a name in app/src/core/liveband/brains/ (or a path); --score: print the parts bar by bar
 import { pathToFileURL } from 'node:url';
 import { resolve, join } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { scenes } from './scenes.js';
 import { judge } from './judge.js';
+import { rigFor } from '../../app/src/core/liveband/rigs.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 export async function loadBrain(name) {
@@ -72,14 +73,15 @@ export function score(run, [b0, b1] = [0, 999]) {
   return out.join('\n');
 }
 
-const SOUND = { drums: ['core.drums', -5], bass: ['core.bassguitar', -6], keys: ['core.ep', -7], guitar: ['core.eguitar', -9], you: ['core.guitar', 3] };
-export function toProject(run) {
-  const len = run.end, T = (id, ns) => ({ id: 't_' + id, name: id, kind: 'instrument', instrument: { device: SOUND[id][0], params: {} }, inserts: [], gain: SOUND[id][1], pan: 0, mute: false, solo: false, clips: [{ id: 'c_' + id, kind: 'notes', start: 0, length: len, by: 'overdub', notes: ns.map((n, i) => ({ id: 'n' + i.toString(36), p: n.p, t: n.t, d: n.d, v: n.v })) }] });
-  return { tempo: run.scene.tempo, meter: [4, 4], tracks: ['you', 'drums', 'bass', 'keys', 'guitar'].map((id) => T(id, id === 'you' ? run.you : run.notes.filter((n) => n.part === id))) };
+// The rig of the scene's style (core/liveband/rigs.js): the one with nothing to download, or --full with the sampled kits
+export function toProject(run, { player = 'keys', light = true } = {}) {
+  const len = run.end, rig = rigFor(run.scene.style, { player, light }), ids = (id, xs) => xs.map((x, i) => ({ id: `fx_${id}${i}`, on: true, ...x }));
+  const T = (id, ns) => ({ id: 't_' + id, name: id, kind: 'instrument', instrument: { device: rig[id].device, params: rig[id].params }, inserts: ids(id, rig[id].inserts), gain: rig[id].gain, pan: rig[id].pan, mute: false, solo: false, clips: [{ id: 'c_' + id, kind: 'notes', start: 0, length: len, by: 'overdub', notes: ns.map((n, i) => ({ id: 'n' + i.toString(36), p: n.p, t: n.t, d: n.d, v: n.v })) }] });
+  return { tempo: run.scene.tempo, meter: [4, 4], master: { gain: rig.master.gain, inserts: ids('m', rig.master.inserts) }, tracks: ['you', 'drums', 'bass', 'keys', 'guitar'].map((id) => T(id, id === 'you' ? run.you : run.notes.filter((n) => n.part === id))) };
 }
-async function wav(run, file) {
+async function wav(run, file, light = true) {
   const { createProject } = await import('../../app/src/core/project.js'); const { renderSong } = await import('../../app/src/engine/node/render.js'); const { encodeWav } = await import('../../app/src/engine/node/io.js').catch(() => ({}));
-  const r = renderSong({ ...createProject({}), ...toProject(run) }, { from: 0, to: run.end, tail: 1 });
+  const r = renderSong({ ...createProject({}), ...toProject(run, { light }) }, { from: 0, to: run.end, tail: 1 });
   if (encodeWav) return writeFileSync(file, encodeWav(r));
   const n = r.channels[0].length, b = Buffer.alloc(44 + n * 4); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(r.sr, 24); b.writeUInt32LE(r.sr * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 4, 40);
   for (let i = 0; i < n; i++) for (const c of [0, 1]) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, r.channels[c][i])) * 32767), 44 + i * 4 + c * 2);
@@ -92,7 +94,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   for (const s of scenes(only)) {
     const run = simulate(create, s), j = judge(run);
     if (arg('score')) console.log(`\n### ${s.id}: ${s.title} (${s.style}, ${s.key.root} ${s.key.scale}, ${s.tempo} BPM)\n` + score(run, String(arg('bars', '0-999')).split('-').map(Number)));
-    if (arg('wav')) { mkdirSync(String(arg('wav')), { recursive: true }); await wav(run, join(String(arg('wav')), `${s.id}.wav`)); }
+    if (arg('wav')) { mkdirSync(String(arg('wav')), { recursive: true }); await wav(run, join(String(arg('wav')), `${s.id}.wav`), !arg('full')); }
     rows.push({ scene: s.id, ...j });
   }
   console.log(arg('json') ? JSON.stringify(rows, null, 1) : rows.map((r) => `${r.scene.padEnd(13)} ${Object.entries(r).filter(([k]) => k !== 'scene').map(([k, v]) => `${k} ${v}`).join('  ')}`).join('\n'));

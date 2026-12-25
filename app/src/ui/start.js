@@ -123,6 +123,7 @@ export function doorOf(app, ctx = {}) {
     h('p.st-notime', h('span.t3', 'No playing in time: '),
       h('button.btn.btn-txt', { type: 'button', title: 'Click squares in the Beat tab: nothing to play in time', onclick: () => { expect('draw'); return app.beat?.draw ? app.beat.draw() : app.ui.show('drumgrid'); } }, 'Draw a beat'), ' ',
       h('button.btn.btn-txt', { type: 'button', onclick: () => { expect('groove'); app.ui.show('grooves'); } }, 'Pick a groove'), ' ',
+      h('button.btn.btn-txt.st-band', { type: 'button', title: 'Four players that follow what you play', onclick: () => app.ui.show('band') }, 'Play with a band'), ' ',
       h('button.btn.btn-txt.ar-empty-agent', { type: 'button', onclick: () => { expect('ask'); ctx.showAgent?.(); app.ui.emit('agent:compose', { text: 'I have an idea. Help me get it down.' }); } }, name ? `Ask ${name}` : 'Ask your agent')),
     h('p.ar-empty-foot', 'Or ', h('span', { dataset: { feature: 'tracks' } }, h('button.ar-link', { type: 'button', onclick: (e) => ctx.addTrackMenu?.(e.currentTarget) }, 'add a track'), ' yourself, or '), 'hear a finished one: ', h('button.ar-link.ar-empty-demo', { type: 'button', onclick: () => ctx.openDemo?.() }, 'Night Shift'), '.'));
 }

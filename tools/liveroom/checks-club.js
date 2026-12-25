@@ -232,9 +232,15 @@ export async function run(T, ctx) {
     const d5 = await jam();
     await press(page, 'KeyK');
     await settle(800);
-    await page.click('.grd-pin[data-pin="p1"] .grd-grid button[data-k="step:p1:kick:6"]');
+    // (read with the button still down too: a step that takes the focus then can keep it, if the book redraws before the
+    // room's own click handler gives it back)
+    await page.hover('.grd-pin[data-pin="p1"] .grd-grid button[data-k="step:p1:kick:6"]');
+    await page.mouse.down();
+    const down = await E(() => document.activeElement?.closest?.('button')?.dataset.k || null);
+    await page.mouse.up();
     await settle();
-    const ed = await E(() => ({ hits: window.overdub.store.get().room.pins.find((x) => x.id === 'p1').hits?.length, n: window.overdub.store.history.length }));
+    const ed = await E(() => ({ hits: window.overdub.store.get().room.pins.find((x) => x.id === 'p1').hits?.length, n: window.overdub.store.history.length, focus: document.activeElement?.closest?.('button')?.dataset.k || null }));
+    T.ok(down === null && ed.focus === null, `a step clicked with the mouse never takes the focus, so Enter after it is the room's (pressed: ${down || 'no button has it'}; after: ${ed.focus || 'no button has it'})`);
     await press(page, 'Meta+KeyZ');
     await press(page, 'Escape');
     await settle(700);
@@ -326,6 +332,20 @@ export async function run(T, ctx) {
     await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle');
     await settle(300);
     T.ok(JSON.stringify(await history(page)) === JSON.stringify(he) && (await READ()).overlay !== 'review', `Esc in a take tosses it: nothing in History ("${await said('.')}")`);
+    // a punch ends itself and keeps only its bar, from 30 ms before the 1 (a pick just ahead of the beat isn't cut)
+    const pun = await E(async (track) => {
+      const o = window.overdub, st = o.store, { deck, sleep } = window.__ck, n = st.history.length;
+      let got = null;
+      const off = deck.on('take', (x) => { got = x; }), t = await deck.take({ track, punch: { from: 16, to: 20 } });
+      for (const end = performance.now() + 20000; t.ok && performance.now() < end && !(got && !o.engine.playing);) await sleep(20);
+      off();
+      const c = got?.take && st.track(got.take.track)?.clips.find((x) => x.id === got.take.clip), a = c && st.get().assets[c.asset], spb = 60 / st.get().tempo;
+      const out = { error: t.error || null, steps: st.history.length - n, by: st.history.at(-1).by, lead: c ? (16 - c.start) * spb * 1000 : null, end: c ? c.start + c.length : null, short: c ? ((c.offset || 0) + c.length * spb - a.duration) * 1000 : null };
+      while (st.history.length > n) st.undo();
+      return out;
+    }, g.guitarL);
+    T.ok(!pun.error && pun.lead > 25 && pun.lead < 35 && Math.abs(pun.end - 20) < 1e-3 && pun.short < 1 && pun.steps === 1 && pun.by === 'you',
+      `a punch of bar 5 ends itself at beat ${pun.end}, its clip from ${pun.lead?.toFixed(1)} ms before the 1 and its recording as long, one step by you${pun.error ? ` (${pun.error})` : ''}`);
 
     /* ---- 5. the tape */
     await E(async () => { const o = window.overdub, db = await import('/app/src/ui/liveroom/riffs-db.js'); window.__ck.db = db; window.__ck.n = await db.count(); await o.engine.start(); o.engine.play(0); });

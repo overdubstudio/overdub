@@ -16,6 +16,7 @@ import {
   fillsOf,
   guitarChain,
   setupOf,
+  bandTracks,
 } from '../../app/src/core/liveroom/places.js';
 import { bandFor, bandNotes, planLearn, planFeel, HOUSE_RULES, MUTE_V } from '../../app/src/core/liveroom/band.js';
 import { planDouble, planUseAsRight, planPans } from '../../app/src/core/liveroom/double.js';
@@ -27,6 +28,12 @@ import '../../app/src/devices/builtin/index.js';
 import { getDevice } from '../../app/src/devices/registry.js';
 import { riffDI, riffOf, SR } from '../../tools/liveroom/fake.js';
 import { fixtureRiff, bareSong } from '../../tools/liveroom/band-scene.js';
+import { renderSong } from '../../app/src/engine/node/render.js';
+import { KITS } from '../../app/src/engine/node/data.js';
+import { measure } from '../../app/src/audio/measure.js';
+import { METALKIT_HASH } from '../../app/src/devices/builtin/metalkit.js';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const EPS = 1e-6;
 // [beat, midi, held beats (0: a palm-muted chug)]
@@ -555,5 +562,40 @@ test("the prototype's band", async () => {
     );
   }
 
+  T.done();
+});
+
+// Each place's drums as loud as they were set (places.js gain.drums, with the kit and its bus): a bar of the place's
+// verse at its tempo, the drum track alone, before the master. A place moved on purpose gets its new level here.
+test('the drums of every place come out at their level, within half a dB', () => {
+  const LUFS = { basement: -20.2, metal: -22.3, bluesbar: -16.9 };
+  // (the metal club's kit is samples, fetched: without them, as in CI's unit job, its synthesized stand-in plays)
+  const hex = METALKIT_HASH.replace('sha256-', '');
+  if (!['odk', 'odkz'].some((x) => fs.existsSync(path.join(KITS, `${hex}.${x}`)))) LUFS.metal = -26.6;
+  const T = checks();
+  for (const [id, P] of Object.entries(PLACES)) {
+    const notes = realize(P.drums.verse, { tempo: P.prefer, seed: 'level', length: 4, rules: 'band' });
+    const drums = {
+      ...bandTracks(id).drums,
+      id: 't_drums',
+      clips: [
+        {
+          id: 'c',
+          kind: 'notes',
+          start: 0,
+          length: 4,
+          by: 'overdub',
+          notes: notes.map((n, i) => ({ id: `n${i}`, ...n })),
+        },
+      ],
+    };
+    const p = createProject({ tempo: P.prefer });
+    const song = { ...p, id: 'p_level', tracks: [drums], master: { ...p.master, inserts: [] } };
+    const { lufs } = measure(renderSong(song, { from: 0, to: 4, tail: 0 }));
+    T.ok(
+      Math.abs(lufs - LUFS[id]) <= 0.5,
+      `${P.name}: the drums at ${lufs.toFixed(1)} LUFS (${LUFS[id] ?? 'no level recorded here for this place'})`,
+    );
+  }
   T.done();
 });

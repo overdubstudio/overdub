@@ -150,7 +150,7 @@ export async function runMock(app, text, { signal, emit, setStatus, fast = false
 /* ------------------------------------------------------------------ the timing of a take (Start a song) */
 // "Tidy the timing" / "tighten it" is Tight, "loosen it" Loose (input/timing.js LEVELS), on the selected notes clip.
 // A clip that went in from Start a song has its take in capture (capture.ofClip: what was played as played): the
-// readings are found again from it (rounds.js takeOf for a tap, humReadingsOf for a hum), the one that is this clip
+// readings are found again from it (rounds.js takeOf for a tap, humReadingsOf for a hum or the keys), the one that is this clip
 // (its length, the song's tempo, as many notes) is put at the level, and only the notes' times change (notes.set, by
 // id). With no take behind the clip, tightening is a Quantize to 16ths, and loosening can't be done ("From here it can
 // only go tighter."). The reply counts the change it made.
@@ -174,7 +174,7 @@ function readingOfClip(app, track, clip) {
   let readings = [];
   try {
     if (ph.src === 'tap') readings = takeOf(ph.raw, { bpb })?.readings || [];
-    else if (ph.src === 'hum') readings = humReadingsOf({ segs: ph.raw }, { bpb });
+    else readings = humReadingsOf({ segs: ph.raw }, { bpb });
   } catch { readings = []; }
   const n = clip.notes.length;
   return readings.find((rd) => Math.abs(rd.length - clip.length) < 1e-6 && Math.abs(Math.round(rd.bpm) - tempo) <= 1 && rd.notes.length === n) || null;

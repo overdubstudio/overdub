@@ -14,7 +14,7 @@
 // STYLES, each with its blurb): ↓/↑ hear one on the loop (agent/arrange-tool.js buildBand({ preview: true }): a
 // store.preview, nothing in History), Keep the band is one dispatch signed 'overdub' (measured, as the house band is),
 // Not this one goes back to the rows; with an agent connected a sixth row asks it to build one (arrange_around). Then
-// the song, counted: "Your song: {n} tracks, {b} bars at {bpm} BPM. Take one was yours.", Make it longer and Share; then
+// the song, counted: "Your song: {n} tracks, {b} bars at {bpm} BPM. Take one was yours.", Make it longer, a part from the agent and Share; then
 // "Done. Find (⌘K) gets you anywhere." for 6 s, and the strip goes. × ends the run at any step and changes nothing.
 //
 // It docks when app.start closes to the song after a landing (Back to the song, Esc on 'in', a next part), or, for
@@ -107,7 +107,7 @@ export default function (app) {
       const p = store.get(), bars = Math.max(1, Math.ceil(songEnd(p) / bpbOf() - 1e-6));
       const longer = app.song?.longerPlan?.({ bars: 8 })?.ok;
       return { line: `Your song: ${plural(p.tracks.length, 'track')}, ${plural(bars, 'bar')} at ${Math.round(p.tempo)} BPM. Take one was yours.`,
-        go: longer ? ['Make it longer', () => longer8()] : null, more: app.share?.copy ? [['Share', (b) => share(b)]] : [] };
+        go: longer ? ['Make it longer', () => longer8()] : null, more: [app.onboard?.ask ? [agentName() ? `Ask ${agentName()} for a part` : 'Ask the demo agent for a part', () => askPart()] : null, app.share?.copy ? ['Share', (b) => share(b)] : null].filter(Boolean) };
     }
     if (step === 'bye') return { line: 'Done. Find (⌘K) gets you anywhere.', go: null, more: [] };
     return { line: '', go: null, more: [] };
@@ -247,6 +247,8 @@ export default function (app) {
     bye();
   }
   function share(b) { try { app.share.copy({ anchor: b || null }); } catch (e) { console.error('coach: share', e); } bye(); }
+  // (your tune, or your beat when that's all there is; with no agent on, the demo agent: its takes come as cards)
+  function askPart() { const c = tuneClip() || beatClip(); try { if (c) ui.select({ ...c, notes: [] }); ui.setOpen?.('right', true); app.onboard.ask(); } catch (e) { console.error('coach: ask', e); } bye(); }
   function bye() {
     if (!R) return;
     stopPreview();

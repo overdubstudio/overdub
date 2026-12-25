@@ -16,6 +16,8 @@
 // It never blocks the studio (a small card over the arranger's quiet corner; clicks elsewhere go where they always
 // go), it can be skipped a step at a time or closed for good, and it remembers where you were. It never starts
 // under navigator.webdriver (the checks), unless forced: ?coach in the URL or app.onboard.start({ force: true }).
+// Nor by itself on a song with nothing in it: Start a song's door (ui/start.js) is that song's one way in, and the coach
+// strip its next steps; the tour over them said the same words and its buttons did something else.
 // Nor by itself in the simple view (ui/workspace.js): there a door (Tap a beat), Song → Take one or ?coach starts it.
 // It never runs on someone else's song by itself: a tour left half-way doesn't resume on a link, and a link opened
 // mid-tour sends it aside until a song of yours is back. Closing it gives back the loop it set only on the song it set
@@ -98,6 +100,7 @@ export default function (app) {
       if (!waitOff && app.liveRoom.on) waitOff = app.liveRoom.on('close', () => { const w = waiting; waiting = null; if (w) start(w); });
       return false;
     }
+    if (!force && !store.get().tracks.some((t) => t.clips.length)) return false;
     paused = false;
     const was = ls.get();
     if (!force && was && (was.state === 'done' || was.state === 'dismissed')) return false;

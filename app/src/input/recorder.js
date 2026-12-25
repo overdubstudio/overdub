@@ -1500,7 +1500,7 @@ export function createRecorder(app, input, opts = {}) {
       const text = merged.length ? `${plan.summary} Nothing new to add.` : 'Nothing played in that take, so the song is as it was.';
       if (r.nothing) res.nothing = r.nothing;
       if (r.quiet) return res;
-      if (!(r.audioTrack && !audioRes)) { try { app.ui?.toast?.(text, { ms: 4000 }); } catch { /* ok */ } }   // (the mic said why already)
+      if (!(r.audioTrack && !audioRes) && !app.start?.step) { try { app.ui?.toast?.(text, { ms: 4000 }); } catch { /* ok */ } }   // (the mic said why already; Start a song's stage says it in its own line)
       try { app.ui?.announce?.(text); } catch { /* ok */ }
       return res;
     }

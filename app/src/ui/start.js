@@ -30,6 +30,9 @@
 //               the beat and the tune are one undo step). "No beat; I'll hum freely" stays on the stage: the pitch
 //               trace and the notes as they form, the ruler once the pulse is steady, and Done lands it at the best
 //               reading. Both are ui/start-hum.js.
+//               Play the keys (kind 'keys' on a blank song) is the free hum with the computer's keys, a MIDI keyboard or
+//               the keys on a touch screen in place of the mic: heard on a previewed Keys track, no click, nothing to
+//               press first; Done finds the beat and lands it.
 //   'in'        Your beat (or tune) is in the song: what was kept and left out, counted; Timing (Tight / Loose / As
 //               played, ← →), each a change joined to the landing's undo step (a hum: the In tune lamp on that line
 //               too); the sound card (ui/sounds.js, hosted here: Keep is its own undo step, ↓ tries the next sound);
@@ -74,7 +77,7 @@ import { takeOf, atLevel, moved, foldRounds } from '../input/rounds.js';
 import { LEVELS, findPulse, snapGentle } from '../input/timing.js';
 import { mountBeatWindow, OPEN } from './beatwindow.js';
 import { humStage, tuned } from './start-hum.js';
-import { noteName, keyLabel } from '../core/music.js';
+import { spellNote, keyLabel } from '../core/music.js';
 import { planStart } from '../core/start.js';
 import { isDrumTrack } from '../input/recorder.js';
 import { TYPE_MAP } from '../input/qwerty.js';
@@ -96,7 +99,7 @@ export function doorOf(app, ctx = {}) {
   const hum = () => (st() ? st().open({ kind: 'hum' }) : app.ui.show('sketch'));
   // (the doors that don't use the stage: the coach strip docks when their first part lands, app.coach.expect)
   const expect = (door) => { try { app.coach?.expect?.(door); } catch { /* ok */ } };
-  const keys = () => { expect('keys'); return app.onboard?.keysOver ? app.onboard.keysOver() : app.ui.show('sketch'); };
+  const keys = () => (st() ? st().open({ kind: 'keys' }) : app.ui.show('sketch'));
   const flip = () => (app.flip ? app.flip.pick() : app.importers?.pickAudio?.());
   const row = (label, why, run, primary = false, key = null) => h('li.st-way', { onclick: (e) => { if (!e.target.closest('button')) run(); } },
     h(primary ? 'button.btn.btn-go.st-way-b' : 'button.btn.st-way-b', { type: 'button', onclick: go(run), dataset: { way: label }, 'aria-describedby': null }, label),
@@ -106,7 +109,7 @@ export function doorOf(app, ctx = {}) {
     row('Tap a beat', 'F J K L on your keys, or the pads on screen. Any speed.', tap, true),
     row('Hum a tune', 'Over a simple beat, or on its own. Nothing records until you press Hum.', hum),
     row('Play the keys', 'Your computer keys or a MIDI keyboard. Any speed.', keys),
-    row('Flip a song', 'Bring a song you own. It gets split, mapped and marked; the drop is yours.', flip));
+    row('Flip a song', 'Bring a song you own. The studio finds its beat, key and sections; you play over it.', flip));
   // ↑ ↓ walk the ways
   ledger.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -135,7 +138,7 @@ export default function (app) {
   const emit = (t, d) => { if (t === 'land' && d?.clip) S.everLanded = { track: d.track, clip: d.clip }; for (const fn of fns.get(t) || []) { try { fn(d); } catch (e) { console.error('start listener', e); } } };
 
   // the session's state (never the song's): what is open, what has been played, what landed
-  const S = { step: null, kind: null, view: 'free', hits: [], read: null, pads: null, guide: null, ckTempo: null, ckFold: null, speed: 100, beat: BEATS[0][1], landed: null, level: 'tight', reading: 0, before: null, asking: false, gridAt: 0, flash: new Map(), ck: null, clickLent: false, hum: null, under: null, tune: true, tick: null, inLine: '', trying: null, over: null, everLanded: null, choice: null };
+  const S = { step: null, kind: null, view: 'free', hits: [], read: null, pads: null, guide: null, ckTempo: null, ckFold: null, speed: 100, beat: BEATS[0][1], landed: null, level: 'tight', reading: 0, before: null, asking: false, gridAt: 0, flash: new Map(), ck: null, clickLent: false, hum: null, under: null, tune: true, tick: null, keysPv: null, inLine: '', trying: null, over: null, everLanded: null, choice: null };
   let stage = null, body = null, statusEl = null, opener = null;
   const mainEl = () => document.querySelector('.ew-main');
   const under = () => { const m = mainEl(); return m ? [...m.children].filter((c) => c !== stage) : []; };
@@ -144,10 +147,10 @@ export default function (app) {
   /* ---------------------------------------------------------------- previews: heard, never in History */
   function release() {
     // (last made, first given back: the fold's clip sits on the pads' track)
-    for (const k of ['tick', 'ckFold', 'ckTempo', 'pads', 'guide']) { const p = S[k]; S[k] = null; if (p) { try { p.release(); } catch (e) { console.error('start: preview release', e); } } }
+    for (const k of ['tick', 'ckFold', 'ckTempo', 'pads', 'keysPv', 'guide']) { const p = S[k]; S[k] = null; if (p) { try { p.release(); } catch (e) { console.error('start: preview release', e); } } }
   }
   // (a page going away gives the previews back first, before the autosave's flush: capture runs ahead of it)
-  window.addEventListener('pagehide', () => { if (S.pads || S.guide || S.ckTempo || S.tick) { try { engine.stop?.(); } catch { /* ok */ } release(); } }, true);
+  window.addEventListener('pagehide', () => { if (S.pads || S.keysPv || S.guide || S.ckTempo || S.tick) { try { engine.stop?.(); } catch { /* ok */ } release(); } }, true);
   function padsTrack() {
     // (Tap more on the drums: the pads sound on the Drums track itself)
     if (S.over?.drums && store.track(S.over.track)) return S.over.track;
@@ -230,7 +233,7 @@ export default function (app) {
     try { if (engine.playing) engine.stop(); } catch { /* ok */ }
     Object.assign(S, { kind, view: 'free', ck: null, hits: [], read: null, landed: null, level: 'tight', reading: 0, before: null, gridAt: 0, hum: null, under: null, tune: true, inLine: '', trying: null, over: ov, everLanded: null, take: null });
     mount();
-    if (kind === 'hum' || kind === 'keys') { S.hum = { mode: kind === 'keys' ? 'keys' : 'beat', rec: false, busy: false }; setStep('hum'); if (ov) hum.overLoop(); else if (free) hum.freeStart(); else guideOn(); }
+    if (kind === 'hum' || kind === 'keys') { S.hum = kind === 'keys' && !ov ? { mode: 'free', keys: true, on: false } : { mode: kind === 'keys' ? 'keys' : 'beat', rec: false, busy: false }; setStep('hum'); if (ov) hum.overLoop(); else if (kind === 'keys') hum.keysStart(); else if (free) hum.freeStart(); else guideOn(); }
     else { setStep('play'); padsTrack(); if (ov || view === 'click') setView('click'); }
     requestAnimationFrame(() => { const b = stage?.querySelector('.st-first') || stage; try { b?.focus({ preventScroll: true }); } catch { /* ok */ } });
     return true;
@@ -625,7 +628,9 @@ export default function (app) {
   }
   // the hum's steps (ui/start-hum.js): Hum over the beat, and the free hum, both on the stage
   const hum = humStage(app, {
-    S, say: (t) => say(t), setStep: (x) => setStep(x), draw: () => draw(), emit, bpbOf, guideOn, statusEl: () => statusEl, body: () => body,
+    S, say: (t) => say(t),
+    sayMic: (t) => statusEl?.replaceChildren(t, h('button.btn.btn-txt', { type: 'button', onclick: () => open({ kind: 'keys', over: S.over ? { track: S.over.track, clip: S.over.clip } : null }) }, 'play the keys instead'), '.'),
+    release: () => release(), setStep: (x) => setStep(x), draw: () => draw(), emit, bpbOf, guideOn, statusEl: () => statusEl, body: () => body,
     dropGuide: () => dropPreview('guide'), longerPlan: (o) => longerPlan(app, o),
     // a hum landed: the stage's step 'in', as a tapped beat's
     landed(take, landed) {
@@ -677,7 +682,7 @@ export default function (app) {
       try { hostWas = snd.setHost(mine) ?? null; } catch { hostWas = null; }
     }
     const isHum = S.take.kind === 'hum';
-    const take = { kind: isHum ? 'notes' : 'drums', src: isHum ? 'hum' : 'tap', committed: true, start: 0, end: S.take.length };
+    const take = { kind: isHum ? 'notes' : 'drums', src: isHum ? (S.take.keys ? null : 'hum') : 'tap', committed: true, start: 0, end: S.take.length };
     try { snd.offer({ track: S.landed.track, from: 'take', take, asked: true, focus: false }); } catch (e) { console.error('start: sounds', e); }
   }
   function giveHost() {
@@ -703,7 +708,7 @@ export default function (app) {
     if (hs && !S.asking && ((hs.mode === 'free' && hs.notes) || (hs.mode === 'beat' && hs.rec))) {
       S.asking = true;
       const rec = hs.mode === 'beat';
-      statusEl.replaceChildren(rec ? 'Stop here? What you hummed goes in as it is. ' : 'Leave without keeping this hum? It stays in Takes. ',
+      statusEl.replaceChildren(rec ? 'Stop here? What you hummed goes in as it is. ' : `Leave without keeping this ${hs.keys ? 'take' : 'hum'}? It stays in Takes. `,
         h('button.btn.btn-txt', { type: 'button', onclick: () => { S.asking = false; if (rec) hum.beatDone(); else close({ to: 'studio' }); } }, rec ? 'Stop' : 'Leave'), ' ',
         h('button.btn.btn-txt', { type: 'button', onclick: () => { S.asking = false; say(''); } }, rec ? 'Keep going' : 'Stay'));
       return;
@@ -817,7 +822,7 @@ export default function (app) {
         h('div.st-head', h('div', h('h2.st-title.disp', 'Which one nods along with you?'), h('p.st-sub', isHum ? 'Each plays your tune, with a soft tick on every beat. Pick the one that feels right; it plays as soon as you pick it.' : 'Each plays your beat. Pick the one that feels right; it plays as soon as you pick it.'))),
         list,
         h('footer.st-foot', statusEl,
-          isHum ? (r.free ? h('button.btn.btn-txt.st-overbeat', { type: 'button', onclick: () => againOverBeat() }, 'Hum it again over a beat') : null)
+          isHum ? (r.free && !r.keys ? h('button.btn.btn-txt.st-overbeat', { type: 'button', onclick: () => againOverBeat() }, 'Hum it again over a beat') : null)
             : r.click ? null : h('button.btn.btn-txt', { type: 'button', onclick: () => againOverClick() }, 'Or play it again over a click.'),
           h('button.btn.btn-txt', { type: 'button', onclick: () => leave() }, 'Back'),
           h('button.btn.btn-go.st-use', { type: 'button', onclick: () => useReading(S.reading, { back: true }) }, 'Use this one')));
@@ -862,12 +867,12 @@ export default function (app) {
     const bpm = Math.round(rd.bpm), key = r.key ? keyLabel(r.key) : 'no key';
     const barsW = bars === 1 ? 'bar 1' : `bars 1–${bars}`;
     const sub = r.free
-      ? [`${t?.name || 'Melody'}, ${barsW} at ${bpm} BPM, in ${key}, sung by `, byline('you', { app }), '. ', h('span.t3', 'Undo takes it out.')]
+      ? [`${t?.name || 'Melody'}, ${barsW} at ${bpm} BPM, in ${key}, ${r.keys ? 'played' : 'sung'} by `, byline('you', { app }), '. ', h('span.t3', 'Undo takes it out.')]
       : r.keys ? [`${t?.name || 'Keys'}, ${barsW} at ${bpm} BPM, over ${r.over}, played by `, byline('you', { app }), '. ', r.rounds > 1 ? `Kept round ${r.kept}, the steadiest of ${r.rounds}.` : 'One time round, kept as you played it.', ' ', h('span.t3', 'Undo takes it out.')]
       : [`${t?.name || 'Melody'}, ${barsW} at ${bpm} BPM, in ${key}, over ${r.over}. `, r.rounds > 1 ? `Kept round ${r.kept}, the steadiest of ${r.rounds}.` : 'One time round, kept as you sang it.', ' ', h('span.t3', 'Undo takes it out.')];
     grid = canvas('st-grid');
     const mv = moved(rd.notes, S.level, { bpm: rd.bpm });
-    const levelLine = S.level === 'played' ? 'As you sang it.' : `${LEVEL_WORD[S.level]} moved ${plural(mv.n, 'note')}${mv.n ? `, ${mv.ms} ms on average` : ''}.`;
+    const levelLine = S.level === 'played' ? `As you ${r.keys ? 'played' : 'sang'} it.` : `${LEVEL_WORD[S.level]} moved ${plural(mv.n, 'note')}${mv.n ? `, ${mv.ms} ms on average` : ''}.`;
     const tune = r.keys ? null : h('button.tog.st-tune', { type: 'button', 'aria-pressed': String(!!S.tune), title: `On: your notes in ${key}. Off: as sung`, onclick: () => setTune(!S.tune) }, 'In tune');
     const weak = r.free && r.readings.length > 1 && !(r.fit?.fit >= 0.5);
     const other = r.readings.length > 1 ? h('button.btn.btn-txt.st-notquite', { type: 'button', onclick: () => { S.before = S.reading; setStep('readings'); } }, weak ? 'Hear the other ways it could go' : 'Not quite? Hear the other ways it could go.') : null;
@@ -875,7 +880,7 @@ export default function (app) {
       h('div.st-head', h('div', h('h2.st-title.disp', r.keys ? 'Your part is in the song.' : 'Your tune is in the song.'), h('p.st-sub', ...sub))),
       h('div.st-inrow', h('div.st-inleft', h('div.st-gridwrap', grid.cv), timingLine(levelLine, tune)), slot()),
       h('footer.st-foot', statusEl,
-        weak ? h('p.st-unsure.st-promoted', `It’s in at ${bpm} BPM, but the hum didn’t settle on a steady beat. `, other, ', or ', h('button.btn.btn-txt.st-overbeat', { type: 'button', onclick: () => againOverBeat() }, 'hum it again over a beat'), '.')
+        weak ? h('p.st-unsure.st-promoted', `It’s in at ${bpm} BPM, but ${r.keys ? 'your playing' : 'the hum'} didn’t settle on a steady beat. `, other, r.keys ? null : [', or ', h('button.btn.btn-txt.st-overbeat', { type: 'button', onclick: () => againOverBeat() }, 'hum it again over a beat')], '.')
           : h('span', other),
         nextPart() ? h('button.btn.btn-txt.st-back', { type: 'button', onclick: () => close({ to: 'song' }) }, 'Back to the song') : null,
         nextBtn()));
@@ -978,7 +983,7 @@ export default function (app) {
     const bpb = bpbOf();
     for (let b = 0; b <= L; b += 0.5) { g.fillStyle = b % bpb === 0 ? line2 : lineC; if (b % 1 === 0) g.fillRect(Math.round(bx(b)), 0, 1, H); }
     g.font = `600 11px ${tok('--font-ui') || 'sans-serif'}`; g.textBaseline = 'middle';
-    const name = (p) => (S.take.kind === 'hum' ? noteName(p) : { 35: 'Kick', 36: 'Kick', 38: 'Snare', 40: 'Snare', 42: 'Hat', 46: 'Open', 49: 'Crash' }[p] || `Note ${p}`);
+    const name = (p) => (S.take.kind === 'hum' ? spellNote(p, S.take.key || store.get().key) : { 35: 'Kick', 36: 'Kick', 38: 'Snare', 40: 'Snare', 42: 'Hat', 46: 'Open', 49: 'Crash' }[p] || `Note ${p}`);
     rowsP.forEach((p, i) => { g.fillStyle = text3; g.fillText(name(p), 0, rowH * (i + 0.5)); });
     const cw = Math.max(4, (W - lab) / (L * 4) - 3);
     for (const n of notes) {
@@ -1004,9 +1009,9 @@ export default function (app) {
   // the studio's own keys wait under the stage (Space is the stage's on every step, below; added first: ui.keys tries the last-added `first` key first, so the
   // stage's own keys below win over these) (R, M, S, the panes, Tap, the keys' octave...)
   // (Play keys over it: musical typing plays through, its notes and its octave keys)
-  const keysStep = () => S.step === 'hum' && S.hum?.mode === 'keys';
+  const keysStep = () => S.step === 'hum' && (S.hum?.mode === 'keys' || !!S.hum?.keys);
   const typed = new Set([...Object.keys(TYPE_MAP), 'KeyZ', 'KeyX', 'KeyC', 'KeyV']);
-  for (const key of ['KeyR', 'KeyM', 'KeyS', 'KeyB', 'KeyD', 'KeyA', 'KeyT', 'KeyH', 'KeyC', 'KeyE', 'KeyN', 'KeyZ', 'KeyX', 'KeyG', 'KeyQ', 'KeyW', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'KeyY', 'KeyV', 'Digit0', 'Delete', 'Backspace', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Comma', 'Period', 'Slash']) {
+  for (const key of ['KeyR', 'KeyM', 'KeyS', 'KeyB', 'KeyD', 'KeyA', 'KeyT', 'KeyH', 'KeyC', 'KeyE', 'KeyN', 'KeyZ', 'KeyX', 'KeyG', 'KeyQ', 'KeyW', 'KeyU', 'KeyI', 'KeyO', 'KeyP', 'KeyY', 'KeyV', 'Digit0', 'Delete', 'Backspace', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Comma', 'Period', 'Slash', 'Backquote']) {
     K(key, typed.has(key) ? () => isOpen() && !keysStep() : isOpen, () => {}, 'Held while Start a song is open', { hidden: true });
   }
 
@@ -1049,6 +1054,22 @@ export default function (app) {
   });
   // (the sound on trial, by name, for that line)
   ui.on?.('sounds', (d) => { const tr = d?.trying; if (tr && S.landed && tr.track === S.landed.track && tr.name) S.trying = tr.name; });
+  // A blank song on a phone: the bottom sheet covered all but the door's first way in, so it starts tucked away (its tabs
+  // stay; whatever opens a panel there brings it up)
+  const isBlank = () => store.get().tracks.length === 0;
+  const tuck = () => { if (isBlank() && window.matchMedia('(max-width: 640px)').matches && ui.isOpen?.('bottom')) ui.setOpen?.('bottom', false, { save: false }); };
+  tuck();
+  store.on('change', (e) => { if (e.kind === 'load') tuck(); });
+  // Play on a song with nothing in it: the playhead runs and nothing sounds, so it says why, once
+  let saidEmpty = false;
+  engine.on?.('transport', (e) => {
+    if (!e?.playing || saidEmpty) return;
+    setTimeout(() => {
+      if (saidEmpty || !engine.playing || S.step || engine.metronome || !isBlank() || app.liveRoom?.isOpen?.() || (app.input?.recorder?.state || 'idle') !== 'idle') return;
+      saidEmpty = true;
+      ui.toast('The song is empty, so there’s nothing to hear yet.', { action: { label: 'Tap a beat', run: () => open({ kind: 'tap' }) } });
+    }, 400);
+  });
   // while a take is played on the stage, the agent's song-changing tools wait (agent/tools.js reads app.start.busy)
   const api = app.start = {
     open, close: (o) => close(o), tap, done, again, setLevel, useReading: (i) => useReading(i), humNow, humFree, leave, choose, pickChoice, setView, setSpeed, tapTempo,
@@ -1119,6 +1140,12 @@ const CSS = `
 .st-readings .ledger-row { --ledger-cols: 132px 1fr auto; cursor: pointer; padding: 12px 8px; }
 .st-choose .ledger-row { --ledger-cols: 136px 1fr auto; }
 .st-hwin { display: block; width: 100%; height: clamp(140px, 26vh, 220px); }
+/* (a full-size keyboard: it's the thing to press) */
+.st-keys .ew-qw.docked { padding: 0; border: 0; box-shadow: none; background: none; }
+.st-keys .ew-qw.docked .ew-qw-k, .st-keys .ew-qw.docked .ew-qw-gap { flex: 1 1 0; }
+.st-keys .ew-qw.docked .ew-qw-k { height: clamp(48px, 9vh, 76px); }
+.st-keys .ew-qw.docked .ew-qw-k.blk { height: clamp(36px, 6vh, 52px); }
+.st-keys .ew-qw-k kbd { font-size: 15px; }
 .st-tune { margin-left: auto; }
 .st-inrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 28px; align-items: start; }
 .st-inleft { display: flex; flex-direction: column; gap: 18px; min-width: 0; }

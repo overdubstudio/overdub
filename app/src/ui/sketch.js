@@ -92,6 +92,88 @@ export function newPart(kind, project) {
 // the aim's kind for a take in Takes (a beat, a hum, or notes played)
 const aimKindOf = (p) => (!p ? 'keys' : p.kind === 'drums' ? 'pads' : p.src === 'hum' ? 'hum' : 'keys');
 
+// A touch screen's keyboard: one octave of the song's key (C major when it has none), so nothing is out of key; with
+// Scale lock off (input.qwerty.scaleLock, shared with musical typing), all twelve notes, the ones out of the key dimmed.
+// Pointer events, a finger each (multi-touch); a finger slid onto the next key plays it; lower on a key is louder.
+// Notes play and are captured like musical typing (src 'touch'), snapped the same way: musical typing's line sits
+// over the keys ("Snapping to 1/16, in C minor", input/qwerty.js snapLine), each part a tap that turns its helper off
+// and on, so what the keys do to what you play is in view whenever they are, a take recording or not.
+// The register a track plays in: the middle of its notes (the median), or what its instrument is for; the keyboard
+// starts on the octave of the song's key that holds it (a bass part three octaves up was the A4 default's doing)
+function registerOf(t) {
+  if (!t) return 62;
+  const ps = [];
+  for (const c of t.clips || []) if (!c.mute) for (const n of c.notes || []) ps.push(n.p);
+  if (ps.length) { ps.sort((a, b) => a - b); return ps[Math.floor(ps.length / 2)]; }
+  const what = `${t.name || ''} ${t.instrument?.device || ''}`;
+  return /bass|sub\b|808/i.test(what) ? 40 : /pad|string|choir|organ/i.test(what) ? 60 : 62;
+}
+// (Sketch's Play it, and Start a song's Play the keys, ui/start-hum.js: both share these)
+export function touchKeys({ input, store }) {
+  let octave = 4, sig = '', forTrack = null;
+  const held = new Map();   // pointerId -> { p, k }
+  const keysEl = h('div.sk-tk-keys', { role: 'group', 'aria-label': 'Keyboard: an octave in the song’s key' });
+  const octL = h('span.sk-tk-oct');
+  const snap = input.qwerty.snapLine({ touch: true });
+  const step = (d) => { octave = clamp(octave + d, 0, 7); build(); };
+  // the target track's own register: on first show and whenever the keys play another track (a picked octave stays
+  // while the track does)
+  function fitTrack() {
+    const t = input.target();
+    const id = t ? t.id : null;
+    if (id === forTrack) return false;
+    forTrack = id;
+    const root = parsePc(keyOf().root), mid = registerOf(t);
+    // the octave of the key (root .. root + 12) with the track's middle note nearest its centre
+    octave = clamp(Math.round((mid - root - 6) / 12) - 1, 0, 7);
+    return true;
+  }
+  const el = h('div.sk-tk',
+    h('div.sk-tk-bar', h('button.btn.sk-tk-o', { onclick: () => step(-1), 'aria-label': 'Octave down' }, '−'), octL, h('button.btn.sk-tk-o', { onclick: () => step(1), 'aria-label': 'Octave up' }, '+'), snap.el),
+    keysEl);
+  const keyOf = () => store.get().key || { root: 'C', scale: 'major' };
+  const locked = () => input.qwerty?.scaleLock !== false;
+  function pitches() {
+    const key = keyOf(), root = parsePc(key.root), base = (octave + 1) * 12 + root;
+    if (!locked()) return Array.from({ length: 13 }, (_, i) => base + i);
+    const deg = [...new Set(scalePcs(key).map((pc) => (pc - root + 12) % 12))].sort((a, b) => a - b);
+    return [...deg.map((d) => base + d), base + 12];
+  }
+  function build() {
+    releaseAll();
+    const key = keyOf(); sig = `${key.root} ${key.scale} ${locked()}`;
+    const ps = pitches(), pcs = new Set(scalePcs(key));
+    // (each key spelled for the song's key: C minor's Eb, Ab, Bb, as the piano roll writes them; the line says the key)
+    const nm = (p) => spellNote(p, key);
+    octL.textContent = `${nm(ps[0])}–${nm(ps[ps.length - 1])}`;
+    keysEl.setAttribute('aria-label', locked() ? `Keyboard: an octave of ${keyLabel(key)}` : 'Keyboard: an octave, every note');
+    snap.paint();
+    keysEl.replaceChildren(...ps.map((p, i) => h('button.sk-tk-k' + (i === 0 || i === ps.length - 1 ? '.root' : '') + (pcs.has(((p % 12) + 12) % 12) ? '' : '.out'), { dataset: { p: String(p) }, tabindex: '-1', 'aria-label': nm(p) },
+      h('b', nm(p).replace(/-?\d+$/, '')), h('small', nm(p)))));
+  }
+  const vel = (k, y) => { const r = k.getBoundingClientRect(); return Math.round(clamp(0.4 + 0.6 * (y - r.top) / Math.max(1, r.height), 0.35, 1) * 100) / 100; };
+  function down(id, k, y) { const p = Number(k.dataset.p); held.set(id, { p, k }); k.classList.add('on'); input.noteOn('touch' + id, p, vel(k, y), 'touch'); }
+  function up(id) { const x = held.get(id); if (!x) return; held.delete(id); if (![...held.values()].some((o) => o.k === x.k)) x.k.classList.remove('on'); input.noteOff('touch' + id, x.p, 'touch'); }
+  function releaseAll() { for (const id of [...held.keys()]) up(id); }
+  keysEl.addEventListener('pointerdown', (e) => {
+    const k = e.target.closest?.('.sk-tk-k'); if (!k) return;
+    e.preventDefault();
+    try { keysEl.setPointerCapture(e.pointerId); } catch { /* ok */ }
+    up(e.pointerId); down(e.pointerId, k, e.clientY);
+  });
+  keysEl.addEventListener('pointermove', (e) => {
+    const x = held.get(e.pointerId); if (!x) return;
+    const k = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.sk-tk-k');
+    if (k && k !== x.k && keysEl.contains(k)) { up(e.pointerId); down(e.pointerId, k, e.clientY); }
+  });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) keysEl.addEventListener(t, (e) => up(e.pointerId));
+  keysEl.addEventListener('contextmenu', (e) => e.preventDefault());
+  fitTrack();
+  build();
+  // (keyed: the song's key, Scale lock or the grid may have changed; the line says so either way)
+  return { el, keyed() { const key = keyOf(); if (`${key.root} ${key.scale} ${locked()}` !== sig) { forTrack = null; fitTrack(); build(); } else snap.paint(); }, retarget() { if (fitTrack()) build(); }, destroy: releaseAll, get octave() { return octave; } };
+}
+
 export default function (app) {
   if (!app.input) initInput(app);
   loadSounds(app);
@@ -1693,7 +1775,7 @@ function mount(el, app) {
     // musical typing's key strip docks here (in place of the spiral) while it's on, so it covers nothing; a touch
     // screen gets its own keyboard instead
     const dock = h('div.sk-qwdock');
-    const tk = touch ? touchKeys() : null;
+    const tk = touch ? touchKeys({ input, store }) : null;
     body.append(tk ? tk.el : h('div.sk-spiral', sp.el), dock, h('div.sk-rollwrap', h('div.sk-cv', roll.cv), readEl));
     if (!tk) input.qwerty.dock?.(dock);
     // the keys and Record above them, not the blurb, in view
@@ -1773,87 +1855,6 @@ function mount(el, app) {
       refresh() { dirty = true; },
       destroy() { for (const o of offs2) o(); tk?.destroy(); if (!tk) input.qwerty.dock?.(null); },
     };
-  }
-
-  // A touch screen's keyboard: one octave of the song's key (C major when it has none), so nothing is out of key; with
-  // Scale lock off (input.qwerty.scaleLock, shared with musical typing), all twelve notes, the ones out of the key dimmed.
-  // Pointer events, a finger each (multi-touch); a finger slid onto the next key plays it; lower on a key is louder.
-  // Notes play and are captured like musical typing (src 'touch'), snapped the same way: musical typing's line sits
-  // over the keys ("Snapping to 1/16, in C minor", input/qwerty.js snapLine), each part a tap that turns its helper off
-  // and on, so what the keys do to what you play is in view whenever they are, a take recording or not.
-  // The register a track plays in: the middle of its notes (the median), or what its instrument is for; the keyboard
-  // starts on the octave of the song's key that holds it (a bass part three octaves up was the A4 default's doing)
-  function registerOf(t) {
-    if (!t) return 62;
-    const ps = [];
-    for (const c of t.clips || []) if (!c.mute) for (const n of c.notes || []) ps.push(n.p);
-    if (ps.length) { ps.sort((a, b) => a - b); return ps[Math.floor(ps.length / 2)]; }
-    const what = `${t.name || ''} ${t.instrument?.device || ''}`;
-    return /bass|sub\b|808/i.test(what) ? 40 : /pad|string|choir|organ/i.test(what) ? 60 : 62;
-  }
-  function touchKeys() {
-    let octave = 4, sig = '', forTrack = null;
-    const held = new Map();   // pointerId -> { p, k }
-    const keysEl = h('div.sk-tk-keys', { role: 'group', 'aria-label': 'Keyboard: an octave in the song’s key' });
-    const octL = h('span.sk-tk-oct');
-    const snap = input.qwerty.snapLine({ touch: true });
-    const step = (d) => { octave = clamp(octave + d, 0, 7); build(); };
-    // the target track's own register: on first show and whenever the keys play another track (a picked octave stays
-    // while the track does)
-    function fitTrack() {
-      const t = input.target();
-      const id = t ? t.id : null;
-      if (id === forTrack) return false;
-      forTrack = id;
-      const root = parsePc(keyOf().root), mid = registerOf(t);
-      // the octave of the key (root .. root + 12) with the track's middle note nearest its centre
-      octave = clamp(Math.round((mid - root - 6) / 12) - 1, 0, 7);
-      return true;
-    }
-    const el = h('div.sk-tk',
-      h('div.sk-tk-bar', h('button.btn.sk-tk-o', { onclick: () => step(-1), 'aria-label': 'Octave down' }, '−'), octL, h('button.btn.sk-tk-o', { onclick: () => step(1), 'aria-label': 'Octave up' }, '+'), snap.el),
-      keysEl);
-    const keyOf = () => store.get().key || { root: 'C', scale: 'major' };
-    const locked = () => input.qwerty?.scaleLock !== false;
-    function pitches() {
-      const key = keyOf(), root = parsePc(key.root), base = (octave + 1) * 12 + root;
-      if (!locked()) return Array.from({ length: 13 }, (_, i) => base + i);
-      const deg = [...new Set(scalePcs(key).map((pc) => (pc - root + 12) % 12))].sort((a, b) => a - b);
-      return [...deg.map((d) => base + d), base + 12];
-    }
-    function build() {
-      releaseAll();
-      const key = keyOf(); sig = `${key.root} ${key.scale} ${locked()}`;
-      const ps = pitches(), pcs = new Set(scalePcs(key));
-      // (each key spelled for the song's key: C minor's Eb, Ab, Bb, as the piano roll writes them; the line says the key)
-      const nm = (p) => spellNote(p, key);
-      octL.textContent = `${nm(ps[0])}–${nm(ps[ps.length - 1])}`;
-      keysEl.setAttribute('aria-label', locked() ? `Keyboard: an octave of ${keyLabel(key)}` : 'Keyboard: an octave, every note');
-      snap.paint();
-      keysEl.replaceChildren(...ps.map((p, i) => h('button.sk-tk-k' + (i === 0 || i === ps.length - 1 ? '.root' : '') + (pcs.has(((p % 12) + 12) % 12) ? '' : '.out'), { dataset: { p: String(p) }, tabindex: '-1', 'aria-label': nm(p) },
-        h('b', nm(p).replace(/-?\d+$/, '')), h('small', nm(p)))));
-    }
-    const vel = (k, y) => { const r = k.getBoundingClientRect(); return Math.round(clamp(0.4 + 0.6 * (y - r.top) / Math.max(1, r.height), 0.35, 1) * 100) / 100; };
-    function down(id, k, y) { const p = Number(k.dataset.p); held.set(id, { p, k }); k.classList.add('on'); input.noteOn('touch' + id, p, vel(k, y), 'touch'); }
-    function up(id) { const x = held.get(id); if (!x) return; held.delete(id); if (![...held.values()].some((o) => o.k === x.k)) x.k.classList.remove('on'); input.noteOff('touch' + id, x.p, 'touch'); }
-    function releaseAll() { for (const id of [...held.keys()]) up(id); }
-    keysEl.addEventListener('pointerdown', (e) => {
-      const k = e.target.closest?.('.sk-tk-k'); if (!k) return;
-      e.preventDefault();
-      try { keysEl.setPointerCapture(e.pointerId); } catch { /* ok */ }
-      up(e.pointerId); down(e.pointerId, k, e.clientY);
-    });
-    keysEl.addEventListener('pointermove', (e) => {
-      const x = held.get(e.pointerId); if (!x) return;
-      const k = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.sk-tk-k');
-      if (k && k !== x.k && keysEl.contains(k)) { up(e.pointerId); down(e.pointerId, k, e.clientY); }
-    });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) keysEl.addEventListener(t, (e) => up(e.pointerId));
-    keysEl.addEventListener('contextmenu', (e) => e.preventDefault());
-    fitTrack();
-    build();
-    // (keyed: the song's key, Scale lock or the grid may have changed; the line says so either way)
-    return { el, keyed() { const key = keyOf(); if (`${key.root} ${key.scale} ${locked()}` !== sig) { forTrack = null; fitTrack(); build(); } else snap.paint(); }, retarget() { if (fitTrack()) build(); }, destroy: releaseAll, get octave() { return octave; } };
   }
 
   /* ======================================================== RECORD */

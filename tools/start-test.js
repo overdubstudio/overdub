@@ -69,7 +69,7 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
     walk.push(await E(page, () => document.activeElement?.textContent.trim()));
     t.ok(walk.join() === 'Hum a tune,Play the keys,Flip a song,Tap a beat,Flip a song', `↓ and ↑ walk all four ways, round (${walk.join(' → ')})`);
     const why = await E(page, () => document.querySelector('.st-way-b[data-way="Flip a song"]')?.closest('li')?.querySelector('.st-way-why')?.textContent);
-    t.ok(why === 'Bring a song you own. It gets split, mapped and marked; the drop is yours.', `Flip a song says what it does ("${why}")`);
+    t.ok(why === 'Bring a song you own. The studio finds its beat, key and sections; you play over it.', `Flip a song says what it does ("${why}")`);
     await page.screenshot({ path: path.join(OUTDIR, 'start-door.png') });
     // every blank song has it: a song with a track doesn't
     await E(page, () => window.overdub.store.dispatch({ type: 'track.add', track: { name: 'Keys', kind: 'instrument', instrument: { device: 'core.keys' } } }, { by: 'you' }));
@@ -790,7 +790,7 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
     const k = await E(page, () => { const o = window.overdub, p = o.store.get(); const bpb = 4; let end = 0; for (const tr of p.tracks) for (const c of tr.clips) end = Math.max(end, c.start + c.length); return { st: o.coach.state(), hist: o.store.history.map((x) => ({ by: x.by, label: x.label })), tracks: p.tracks.map((tr) => tr.name), n: p.tracks.length, bars: Math.ceil(end / bpb - 1e-6), tempo: p.tempo, line: document.querySelector('.cs-line')?.textContent, go: document.querySelector('.cs-go')?.textContent, more: [...document.querySelectorAll('.cs-more')].map((x) => x.textContent) }; });
     const toBand = presses;
     t.ok(toBand === 7 && k.st?.step === 'end' && k.hist.length === 3 && k.hist[2].by === 'overdub' && k.n > 2, `a band kept by press ${toBand} (Build a band around it, Keep the band): one History entry by overdub, "${k.hist[2]?.label}" (${k.tracks.join(', ')})`);
-    t.ok(k.line === `Your song: ${k.n} tracks, ${k.bars} bars at ${k.tempo} BPM. Take one was yours.` && k.go === 'Make it longer' && k.more.join() === 'Share', `counted from the song: "${k.line}" [${k.go}] ${k.more.join()}`);
+    t.ok(k.line === `Your song: ${k.n} tracks, ${k.bars} bars at ${k.tempo} BPM. Take one was yours.` && k.go === 'Make it longer' && k.more.join() === 'Ask the demo agent for a part,Share', `counted from the song: "${k.line}" [${k.go}] ${k.more.join()}`);
     await page.screenshot({ path: path.join(OUTDIR, 'start-strip-end.png') });
     t.ok(presses === 7, `the budget, press by press: a beat by 2, a tune by 5, a band by 7 (${toBeat}, ${toTune}, ${toBand})`);
     // Undo takes the whole band out; redo puts it back for the end of the run
@@ -826,8 +826,16 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
     const { page } = o;
     try {
       await page.click('.st-way-b[data-way="Play the keys"]');
-      await holds(page, () => window.overdub.store.get().tracks.some((tr) => tr.name === 'Keys') && !!window.overdub.input.qwerty?.on && window.overdub.engine.playing);
-      await addClip(page, { name: 'Keys', device: 'core.keys', by: 'you', p: 60 });
+      // on the stage, with the computer's keys: nothing to press first and nothing in History, then Done lands every note
+      await holds(page, () => window.overdub.start.step === 'hum' && !!document.querySelector('.st-keys .ew-qw-k')?.getClientRects().length);
+      for (const key of ['a', 'd', 'g', 'd', 'a', 'd', 'g', 'd']) { await page.keyboard.press(key, { delay: 180 }); await page.waitForTimeout(100); }
+      const before = await E(page, () => ({ hist: window.overdub.store.history.length, playing: window.overdub.engine.playing }));
+      await page.keyboard.press('Space');
+      await holds(page, () => window.overdub.start.step === 'in');
+      const land = await song(page);
+      const keysLeft = await E(page, () => window.overdub.input.qwerty.on);
+      t.ok(before.hist === 0 && !before.playing && land.hist.length === 1 && land.hist[0].by === 'you' && land.tracks.length === 1 && land.tracks[0].clips[0]?.notes.length === 8 && !keysLeft, `Play the keys: 8 notes typed with nothing running, and Done puts all of them in as one step by you ("${land.hist[0]?.label}", ${land.tracks[0]?.clips[0]?.notes.length} notes; History before it: ${before.hist})`);
+      await page.keyboard.press('Escape');
       await holds(page, () => !!window.overdub.coach.state()?.door && !!document.querySelector('.cs-go'));
       const k = await words(page);
       t.ok(k.st?.door === 'keys' && k.words.join(' · ') === 'Tune ✓ · Beat · Band' && k.go === 'Put a beat under it' && k.more.join() === 'Tap a beat over it', `Play the keys: ${k.words.join(' · ')} [${k.go}] ${k.more.join()}`);
@@ -852,6 +860,22 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
       await E(page, () => window.overdub.start.close({ quiet: true }));
       t.ok(!real(o.errors).length, `Play the keys: no page errors${real(o.errors).length ? ': ' + real(o.errors).slice(0, 2).join(' | ') : ''}`);
     } catch (e) { t.ok(false, 'the keys door threw: ' + (e.stack || e)); }
+    finally { await o.close(); }
+  }
+  // Hum with the mic blocked: nothing counts in and nothing goes in the song; the line says so and offers the keys
+  {
+    const o = await blank();
+    const { page } = o;
+    try {
+      await E(page, () => { navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Permission denied', 'NotAllowedError'); }; });
+      await page.click('.st-way-b[data-way="Hum a tune"]');
+      await page.click('.st-hum');
+      await holds(page, () => !!document.querySelector('.st-status button'));
+      const m = await E(page, () => ({ line: document.querySelector('.st-status')?.textContent, hist: window.overdub.store.history.length, rec: window.overdub.input.recorder.state }));
+      await page.click('.st-status button');
+      const kind = await E(page, () => window.overdub.start.kind);
+      t.ok(/^The mic is blocked\./.test(m.line || '') && m.hist === 0 && m.rec === 'idle' && kind === 'keys', `Hum with the mic blocked: "${m.line}", nothing in the song (${m.hist}), and the keys are a click away (${kind})`);
+    } catch (e) { t.ok(false, 'the blocked mic threw: ' + (e.stack || e)); }
     finally { await o.close(); }
   }
   // Draw a beat, Pick a groove, Ask your agent

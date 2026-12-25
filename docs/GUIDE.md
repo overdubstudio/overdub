@@ -8,8 +8,8 @@ then shows where everything else lives. In the studio, `?` shows every key.
 
 1. **Open the studio.** [overdubstudio.com/app/](/app/) in Chrome, Safari or Firefox, on a computer or a phone.
    Nothing to install, no account. The first time, it opens on the [**live room**](#the-live-room)'s door, *Where are
-   we playing?*, for a guitar and a band; its **Control room →** link, or **No guitar? Hum, tap or play keys in the
-   control room.**, brings you here. [/app/?studio](/app/?studio) opens a new song in the control room straight away,
+   we playing?*, for a guitar and a band. **No guitar? Start here** has three ways in with nothing to plug in, **Tap a
+   beat**, **Hum a tune** and **Play the keys**, each straight onto [its stage](#start-a-song); **Control room →** brings you here. [/app/?studio](/app/?studio) opens a new song in the control room straight away,
    [/app/?demo](/app/?demo) opens on **Night Shift**, a finished song, with a card on who played what, and
    [/app/?room](/app/?room) opens the live room. The Song menu's **Demos** has more songs, in other genres. Nothing
    plays until you press something. **Make your own** on the Night Shift card starts a blank song and **Take one**, a
@@ -160,6 +160,10 @@ it in the song at once: the tempo, a Drums track, the clip and a loop over it, o
 **Start again** (`⌫`) clears it (the take stays in **Takes**). While the BPM isn't showing yet, the top bar's tempo
 reads "~".
 
+**Play the keys** is the same with notes: your computer's letter keys are the piano (the keys to press are drawn on the
+stage), or a MIDI keyboard, or on a phone the keys on screen. Nothing to press first and no click: play at any speed, one
+note at a time or together, and **Done** (`Space`) finds the beat and puts it in on a Keys track, one undo step.
+
 **Play to a click instead** keeps you on the stage with two bars and a ball that bounces on each beat. Pick a
 **Speed** (Slow 80, Easy 100, Upbeat 120) or **Tap it** (`T`, four times; `←` `→` step the speed), and a bar of count-in
 (4 3 2 1, *Come in on 1.*) brings you in. Keep going round: at each wrap the rounds fold, what you played most often
@@ -179,7 +183,8 @@ Then it loops while you decide:
 - **Hum over it** (`Enter`) is the next part, on the stage over your beat. **Back to the song** (`Esc`) folds it away.
 
 **Hum a tune** starts a simple beat looping at 100 BPM so you have something to hum against. **Speed** (Slow 80, Easy
-100, Upbeat 120) and **Beat** (Simple, Rock, Lo-fi) change what you hear, not the song. **Hum** (`H`) puts the beat in
+100, Upbeat 120) and **Beat** (Simple, Rock, Lo-fi) change what you hear, not the song. **Hum** (`H`) asks for the mic the
+first time (if it's blocked, the stage says so and offers the keys), then puts the beat in
 the song and counts you in for a bar; hum as many times round as you like, and `Space` stops. The steadiest round
 lands on a new Melody track, the others kept muted under it, and the beat and the tune are one undo step. **In tune**
 on the Timing line puts it in the key's scale, or leaves it as you sang it. **No beat; I'll hum freely** stays on the
@@ -191,8 +196,8 @@ on a steady beat it says so, and you can hear the other ways it could go (each w
 takes you to that step). **Hum over it**, **Play keys over it** and **Tap more on the drums** reopen the stage over
 your song at its tempo. **Put a beat under it** opens Grooves at your song's tempo (**Use it** puts one in). **Build a
 band around it**: `↓` `↑` hear each style on the loop, nothing kept until **Keep the band** (one undo step); **Not
-this one** goes back to the styles. At the end the strip counts your song, offers **Make it longer** and **Share**, and
-goes. `×` ends it at any step.
+this one** goes back to the styles. At the end the strip counts your song, offers **Make it longer**, a part from your agent (the demo agent if
+none is on) and **Share**, and goes. `×` ends it at any step.
 
 `Esc` before you've played anything closes the stage; after, it asks once (*Leave without keeping this take? It stays
 in Takes.*). **Skip to the studio** is always top right. While you play on the stage, an agent's changes to the song

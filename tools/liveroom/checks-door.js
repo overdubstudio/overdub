@@ -185,7 +185,7 @@ async function frontDoor(T, ctx) {
     T.ok(cards.every((c) => c.lit > c.w * c.h * 0.5), `each card draws its room’s crop (${cards.map((c) => `${c.place} ${c.lit}/${c.w * c.h}`).join(', ')})`);
     T.ok(cards[0].slate === 'ELECTRIC · 132 · ONE STACK AND A BIG KIT' && cards[0].kick === 'VOID' && /the tape rolling/.test(cards[0].line), `the card’s slate, kick head and line (“${cards[0].slate}”, ${cards.map((c) => c.kick).join(', ')})`);
     const quiet = await s.E(() => [...document.querySelectorAll('.lrd-quiet button, .lrd-quiet p')].filter((x) => !x.hidden).map((x) => x.textContent));
-    T.ok(quiet.join(' | ') === 'No guitar? Hum, tap or play keys in the control room. | Your takes stay in this browser.', `the quiet links under the card (the control room's; the house's song held): ${quiet.join(' | ')}`);
+    T.ok(quiet.join(' | ') === 'Or look round the control room first. | Your takes stay in this browser.', `the quiet links under the card (the control room's; the house's song held): ${quiet.join(' | ')}`);
     await s.shot('liveroom-door');
 
     // previews: nothing before a gesture; after one, a bar of the band, and nothing in History
@@ -264,12 +264,19 @@ async function frontDoor(T, ctx) {
     await until(s, () => window.overdub.ui.state.liveRoom.screen === 'door' && window.overdub.liveRoom.isOpen());
     st = await state(s);
     T.ok(st.open && st.screen === 'door' && st.title === 'Untitled' && st.tracks === 0, `the control room’s New song opens the door on a blank song (${st.screen}, “${st.title}”)`);
-    // No guitar? the control room's own door
+    // the control room's own door
     await s.page.click('.lrd-nogtr');
     await until(s, () => !window.overdub.liveRoom.isOpen());
     st = await state(s);
-    const startDoor = await s.E(() => !!document.querySelector('.st-door'));
-    T.ok(!st.open && st.tracks === 0 && startDoor, `No guitar? goes through the glass to the control room’s own door on the blank song (start door: ${startDoor})`);
+    const startDoor = await s.E(() => !!document.querySelector('.st-door') && !document.querySelector('.ob'));
+    T.ok(!st.open && st.tracks === 0 && startDoor, `Or look round goes through the glass to the control room’s own door on the blank song, with no tour card over it (${startDoor})`);
+    // No guitar? Start here: straight onto the stage
+    await s.E(() => window.overdub.liveRoom.open({ screen: 'door' }));
+    const starts = await s.E(() => [...document.querySelectorAll('.lrd-start button')].map((b) => b.textContent));
+    await s.page.click('.lrd-start [data-start="keys"]');
+    await until(s, () => !window.overdub.liveRoom.isOpen() && window.overdub.start.step);
+    const stage = await s.E(() => { const k = window.overdub.start.kind; window.overdub.start.close({ quiet: true }); return k; });
+    T.ok(starts.join() === 'Tap a beat,Hum a tune,Play the keys' && stage === 'keys', `No guitar? Start here: ${starts.join(' · ')}, each straight onto its stage (${stage})`);
     // Hear one the house made: Boiler Room, playing, in the control room
     await s.E(() => window.overdub.liveRoom.open({ screen: 'door' }));
     await s.E(() => window.overdub.liveRoom.press('house'));

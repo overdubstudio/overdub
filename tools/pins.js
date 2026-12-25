@@ -4,8 +4,11 @@
 //
 //   cases(def)        [{ label, params }]: 'default', each preset, then the params, up to three moved at a time, on the
 //                     defaults and each preset in turn (so a param that is silent at the defaults is heard on a preset)
-//   renderCase(def, params, { long })   { sha, rms, peak, voices }: a short phrase (or a slice of guitar and drums)
-//                     through the KernelCore the AudioWorklet runs
+//                     and four ways of playing it: every knob swept through its range (what is wrong only between the
+//                     ends), at 44.1 and at 96 kHz, and with all its voices held at once
+//   renderCase(def, params, { long, sr, sweep, held })   { sha, rms, peak, errs, secs }: a short phrase (or a slice of
+//                     guitar and drums) through the KernelCore the AudioWorklet runs
+//   latencyOf(def)    { says, is }: the latency its def declares and its kernel reports, in samples at 48 kHz
 //   rings(def)        an instrument's notes let go: seconds until its last voice is free (Infinity: it never is)
 //   PINNED()          the defs pinned: every registered kernel device and the showcase's
 //   quickOpts(scene)  the seconds of a golden scene every run renders (null: the whole of it)
@@ -29,7 +32,7 @@ import { diStrum, drumLoop } from '../app/src/audio/testsignals.js';
 
 const SR = 48000,
   Q = 128;
-let K = null;
+const cores = new Map(); // a KernelCore class for each sample rate
 export const CPU_MAX = 0.25; // of real time: the device check's budget (kernel/check.js)
 
 export const PINNED = () =>
@@ -60,7 +63,19 @@ function valuesOf(def) {
     });
 }
 
+// the ways of playing it, on the defaults (the amps are one engine: three stand for them)
+const WAYS = [
+  { label: 'every knob swept', how: { long: true, sweep: true } },
+  { label: 'at 44.1 kHz', how: { sr: 44100 } },
+  { label: 'at 96 kHz', how: { sr: 96000 } },
+  { label: 'every voice held', how: { held: true }, kind: 'instrument' },
+];
+const waysOf = (def) => (def.id.startsWith('amp.') && !AMPS_IN_FULL.has(def.id) ? [] : WAYS.filter((w) => !w.kind || w.kind === def.kind).map(({ label, how }) => ({ label, how, params: {} })));
+
 export function cases(def) {
+  return [...settings(def), ...waysOf(def)];
+}
+function settings(def) {
   const presets = (def.presets || []).map((p) => ({ label: p.name, params: p.params }));
   const out = [{ label: 'default', params: {} }, ...presets];
   const bases = out.slice();
@@ -85,8 +100,9 @@ export function cases(def) {
   return out;
 }
 
-function make(def, params) {
-  K ||= kernelCore(SR, makeDsp(SR), kernelCompiler);
+function make(def, params, sr = SR) {
+  if (!cores.has(sr)) cores.set(sr, kernelCore(sr, makeDsp(sr), kernelCompiler));
+  const K = cores.get(sr);
   const errs = [];
   const got = {};
   const values = paramValues(def, params);
@@ -109,12 +125,14 @@ function make(def, params) {
   );
   if (errs.length || !core.cur) throw new Error(`${def.id}: ${errs.join('; ') || 'no kernel'}`);
   core.msg({ type: 'params', values, jump: true });
-  return { core, errs, got };
+  return { core, errs, got, values };
 }
 
 // what an instrument plays: a kit, every note of its map (its default), or its main pieces with a choke; anything
 // else, notes over four octaves with a bend, softly and hard, let go inside the render
-function notesOf(def, long) {
+function notesOf(def, long, held) {
+  // (sixteen, or as many as it has: a kit's pieces at once, or a wide chord)
+  if (held) return Array.from({ length: Math.min(16, def.poly || 16) }, (_, i) => ({ p: 36 + 3 * i, v: 0.8, t: 0.004 * i, d: 0.4 }));
   if (def.cat === 'drums') {
     if (long) return Array.from({ length: 56 }, (_, i) => ({ p: 28 + i, v: 0.35 + 0.65 * (((i * 7) % 11) / 10), t: i * 0.03, d: 0.1 }));
     return [36, 38, 46, 42, 45, 49, 39, 51].map((p, i) => ({ p, v: [1, 0.8, 0.9, 0.4][i % 4], t: i * 0.055, d: 0.1 }));
@@ -130,12 +148,29 @@ function notesOf(def, long) {
 let INPUT = null;
 const inputs = () => (INPUT ||= { strum: diStrum(2, SR), drums: drumLoop(2, SR, 120).channels });
 
-export function renderCase(def, params, { long = false } = {}) {
-  const { core, errs } = make(def, params);
-  const n = Math.round((long ? (def.cat === 'drums' ? 2 : 1.6) : 0.55) * SR / Q);
+// every continuous knob at `u` (0..1) of the way through the render: up its range and back, each from a place of its own.
+// (What only sets the level or the mix stays put, so nothing hides the rest.)
+function swept(def, values, u) {
+  const out = { ...values };
+  def.params.forEach((p, i) => {
+    if (p.opts || p.min === p.max || p.role === 'level' || p.role === 'mix') return;
+    const x = 1 - Math.abs(1 - ((2 * (u + 0.37 * i)) % 2)); // 0..1..0
+    out[p.key] = p.curve === 'log' && p.min > 0 ? p.min * (p.max / p.min) ** x : p.min + (p.max - p.min) * x;
+  });
+  return out;
+}
+
+export function latencyOf(def) {
+  const { core } = make(def, {});
+  return { says: Math.round((+def.latency || 0) * SR * 100) / 100, is: +core.cur.latency || 0 };
+}
+
+export function renderCase(def, params, { long = false, sr = SR, sweep = false, held = false } = {}) {
+  const { core, errs, values } = make(def, params, sr);
+  const n = Math.round((long ? (def.cat === 'drums' ? 2 : 1.6) : 0.55) * sr / Q);
   const inst = def.kind === 'instrument';
   if (inst)
-    for (const e of notesOf(def, long)) {
+    for (const e of notesOf(def, long, held)) {
       core.msg({ type: 'on', p: e.p, v: e.v, time: e.t, x: e.x });
       core.msg({ type: 'off', p: e.p, time: e.t + e.d });
     }
@@ -146,6 +181,7 @@ export function renderCase(def, params, { long = false } = {}) {
     iR = new Float32Array(Q),
     quiet = Math.round(n * 0.7) * Q; // (then silence: an effect's tail)
   for (let f = 0; f < n * Q; f += Q) {
+    if (sweep && f % (8 * Q) === 0) core.msg({ type: 'params', values: swept(def, values, f / (n * Q)) });
     const oL = L.subarray(f, f + Q),
       oR = R.subarray(f, f + Q);
     if (inst) core.block(null, null, oL, oR, f);
@@ -160,7 +196,7 @@ export function renderCase(def, params, { long = false } = {}) {
       else core.block(iL, iR, oL, oR, f);
     }
   }
-  return { ...sum([L, R]), errs, secs: (n * Q) / SR };
+  return { ...sum([L, R]), errs, secs: (n * Q) / sr };
 }
 
 // a hash, and what another engine (whose Math.exp rounds differently in the last bit) can be held to instead

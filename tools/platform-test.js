@@ -131,6 +131,16 @@ async function browser(t) {
     t.ok(pk > 0.05 && dB(worst) <= -90, `the AudioWorklet plays a note's bend curve, the channel's bend and the pedal like the Node renderer: they differ by at most ${worst ? fmt(dB(worst)) : '-inf'} dBFS (peak ${fmt(dB(pk))} dBFS)`);
     t.ok(dB(held) - dB(after) > 30, `the pedal held the strings past their key-up (${fmt(dB(held))} dBFS at 1.2 s) and lifting it damped them (${fmt(dB(after))} dBFS at 1.8 s)`);
     t.ok(r.hasLive && r.hasInput, 'the studio has engine.liveExpr and input.expr for the wheels');
+    // presets by genre: the browser's filter lists every sound tagged with it, and a click tries one
+    const want = registry.presetsTagged('bass-music').map((x) => x.preset?.name || x.name);
+    await page.evaluate(() => { const a = window.overdub; const r = a.store.dispatch({ type: 'track.add', ref: 'b', track: { name: 'Bass', instrument: { device: 'core.bass' } } }, { by: 'you', label: 'bass' }); a.ui.select({ track: r.created.b }); a.ui.show('browser'); });
+    await page.click('.br-g[data-genre="bass-music"]');
+    await page.waitForSelector('.br-pre[data-preset="Fixer"]');
+    const rows = await page.$$eval('.br-pre', (els) => els.map((e) => e.dataset.preset));
+    await page.click('.br-pre[data-preset="Fixer"]');
+    const tried = await page.waitForFunction(() => window.overdub.sounds?.trying?.()?.preset, null, { timeout: 8000 }).then((h) => h.jsonValue(), () => null);
+    const lost = want.filter((n) => !rows.includes(n));
+    t.ok(want.length > 10 && !lost.length && tried === 'Fixer', `the browser's Bass music filter lists all ${want.length} sounds tagged with it, and a click tries one (${tried})${lost.length ? `: not ${lost.slice(0, 4).join(', ')}` : ''}`);
     // the wheels in the studio: a MIDI bend reaches the selected track's live instrument
     const live = await page.evaluate(async () => {
       const app = window.overdub;

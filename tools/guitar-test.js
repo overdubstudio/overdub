@@ -224,7 +224,8 @@ looks.catch(() => {}); // (awaited below)
       const rec = new AudioWorkletNode(c, 'gt-rec2', { numberOfInputs: 2 }), blocks = [];
       rec.port.onmessage = (e) => blocks.push(e.data);
       g.connect(rec, 0, 0); g.connect(inst.input); inst.output.connect(rec, 0, 1); rec.connect(c.destination); o.start();
-      await new Promise((r) => setTimeout(r, 400));
+      // (400 ms of sound, however long a busy machine takes to play it)
+      for (let k = 0; k < 200 && blocks.length < (0.4 * c.sampleRate) / 128; k++) await new Promise((r) => setTimeout(r, 25));
       rec.port.postMessage('stop'); o.stop(); await new Promise((r) => setTimeout(r, 60));
       inst.dispose(); g.disconnect(); rec.disconnect();
       // how far what comes out is from the dry signal, over the last 200 ms: off, it's the dry exactly (-inf)

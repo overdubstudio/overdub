@@ -41,8 +41,8 @@ The studio makes two keys, one from the other:
 
 - **The tab secret**: 32 random bytes from `crypto.getRandomValues`, base64url (43 characters, 256 bits), kept in
   this browser. It leaves the browser only in the `x-overdub-tab-secret` header of the tab's requests to the relay:
-  never in a URL, never in a log. The tab reads its event stream with `fetch`, not `EventSource`, because
-  `EventSource` can't send a header.
+  never in a URL, never in a log. The tab reads its event stream with an `XMLHttpRequest`, because `EventSource`
+  can't send a header and WebKit holds back the end of what `fetch` streams (a call waited for the next keep-alive).
 - **The connector token**: the first 22 characters of base64url(SHA-256(`"overdub-relay-token/v1:"` + secret)), 132
   bits. The prefix means this hash is a connector token and nothing else. The connector URL carries only the token.
 

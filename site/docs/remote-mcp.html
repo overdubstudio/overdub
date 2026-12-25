@@ -95,8 +95,8 @@ on/off switch (<code>'overdub:remote-on'</code>). A reload reconnects by itself.
 <ul>
 <li><strong>The tab secret</strong>: 32 random bytes from <code>crypto.getRandomValues</code>, base64url (43 characters, 256 bits), kept in
 this browser. It leaves the browser only in the <code>x-overdub-tab-secret</code> header of the tab's requests to the relay:
-never in a URL, never in a log. The tab reads its event stream with <code>fetch</code>, not <code>EventSource</code>, because
-<code>EventSource</code> can't send a header.</li>
+never in a URL, never in a log. The tab reads its event stream with an <code>XMLHttpRequest</code>, because <code>EventSource</code>
+can't send a header and WebKit holds back the end of what <code>fetch</code> streams (a call waited for the next keep-alive).</li>
 <li><strong>The connector token</strong>: the first 22 characters of base64url(SHA-256(<code>&quot;overdub-relay-token/v1:&quot;</code> + secret)), 132
 bits. The prefix means this hash is a connector token and nothing else. The connector URL carries only the token.</li>
 </ul>

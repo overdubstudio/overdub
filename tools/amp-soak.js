@@ -213,7 +213,7 @@ async function openStrict(route, { fakeAudio, init }) {
   const { startServer, ready } = await imp('server/serve.js');
   await ready;
   const srv = await startServer({ port: 0, quiet: true });
-  const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--mute-audio', ...PW.QUIET, ...PW.TEXT, `--use-file-for-fake-audio-capture=${fakeAudio}`];
+  const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...PW.QUIET, ...PW.TEXT, `--use-file-for-fake-audio-capture=${fakeAudio}`];
   if (process.env.STRICT !== '1') args.push('--autoplay-policy=no-user-gesture-required');
   let exe = process.env.CHROMIUM;
   if (!exe) { const base = path.join(os.homedir(), 'Library/Caches/ms-playwright'); if (fs.existsSync(base)) for (const d of fs.readdirSync(base)) if (d.startsWith('chromium_headless_shell')) exe = path.join(base, d, 'chrome-headless-shell-mac-arm64/chrome-headless-shell'); }

@@ -147,6 +147,18 @@ redistribution and claims nothing of the songs made with it. Contributed sounds 
 | Kit | `sha256-52ba966f3e588348bcd9bd743576b12160648c87e31058aadfb08f290aafde6d` |
 | Verified | 2026-12-25 |
 
+## Meta Nylon Guitar: Rosette (`core.nylon`)
+
+| | |
+|---|---|
+| Source | https://github.com/facebookincubator/Meta-open-sound (Meta Open Sound) |
+| Pinned | commit `a35af6ccc89efbb119778d41d12db03ecafb3889` for its LICENSE (sha256 `a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499`), the instrument's own LICENSE and README.md, each by sha256; the 24-bit files from the release `meta-nylon-guitar-v1.0.0`, `meta-nylon-guitar-wav.zip`, sha256 `d76a23d438c7e6002aad61c564173141daac3a89f7bae5400f996d1a59b4eb76`; 126 WAV files, each by sha256, in [`tools/kits/meta-nylon.js`](../tools/kits/meta-nylon.js) |
+| Licence | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/) (the repository's LICENSE and the instrument's are each the full CC0 1.0 Universal text; the README: "The instruments are public domain under CC0 1.0 Universal"). The repository's Oculus Audio Pack is CC BY 4.0; nothing here comes from it. |
+| Author | Meta's Creative Audio team. |
+| Modifications | A subset: every semitone from E2 to A#5 on the string its own map picks (six takes from the next string down, for noise), all three dynamics, less three takes left out. Every key alternates between its own sample and a neighbour's, two semitones away at most. The mid of a near-mono pair, 24-bit to 16-bit by rounding, kept at 48 kHz. Each note cut where its 100 ms RMS falls 50 dB under its attack, or at 5, 4.2, 3.2 or 2.4 s by register, with a squared fade over its last 1.5 s. A `tune` field on a note read 5 cents or more off. Each start 2 ms before its attack. A gain per sample, so every note plays at one level; the dynamics come from a velocity curve. |
+| Kit | `sha256-2b3cdb6f82ef8c4f9185ab62bb4dcf66c960f87d3b3566d1baef655b61b065a0` |
+| Verified | 2026-12-25 |
+
 ## Bear Sax: Bell Up (`core.barisax`)
 
 | | |

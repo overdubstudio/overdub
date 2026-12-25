@@ -34,6 +34,7 @@ export const REPORTS = {
   "core.ebass": {"hash":"145i1og","kind":"instrument","ok":true,"lufs":-15.7,"deltaLU":-1.7,"truePeak":-1.1,"cpu":1.1,"tail":0.1,"warnings":0,"measured":"2026-10-07"},
   "core.eguitar": {"hash":"1wfvvni","kind":"instrument","ok":true,"lufs":-17,"deltaLU":-3,"truePeak":-1.2,"cpu":1.1,"tail":0.1,"warnings":0,"measured":"2026-10-07"},
   "core.acoustic": {"hash":"lssedp","kind":"instrument","ok":true,"lufs":-16.1,"deltaLU":-2.1,"truePeak":-1.3,"cpu":2.6,"tail":0.2,"warnings":0,"measured":"2026-12-25"},
+  "core.nylon": {"hash":"bp5hge","kind":"instrument","ok":true,"lufs":-17.6,"deltaLU":-3.6,"truePeak":-1.4,"cpu":2.8,"tail":0.1,"warnings":0,"measured":"2026-12-25"},
   "core.barisax": {"hash":"g8isvy","kind":"instrument","ok":true,"lufs":-15.5,"deltaLU":-1.5,"truePeak":-1.2,"cpu":0.9,"tail":0.2,"warnings":0,"measured":"2026-10-07"},
   "core.cello": {"hash":"1m7o8i2","kind":"instrument","ok":true,"lufs":-15,"deltaLU":-1,"truePeak":-1.1,"cpu":1.1,"tail":0.3,"warnings":0,"measured":"2026-10-07"},
   "core.flute": {"hash":"6xpaw","kind":"instrument","ok":true,"lufs":-15.8,"deltaLU":-1.8,"truePeak":-1.3,"cpu":0.8,"tail":0.2,"warnings":0,"measured":"2026-10-07"},

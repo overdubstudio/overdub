@@ -1948,7 +1948,7 @@ AGENTS.md documents each tool in the catalog; by job:
   `provenance_report` (`ui/provenance.js`). Their schemas live in `agent/extra-schemas.js` (no DOM), and
   `catalogSchemas()` lists them with the static ones, so `server/mcp.js` and `server/bridge.js` list them all before a
   studio tab connects. `tools/relay-catalog.js` writes the same list to `server/relay-catalog.json`, which is all the
-  relay ever lists, tab or no tab (`relay-test` checks it is current). `register()` emits ui `agent:tools` and the
+  relay ever lists, tab or no tab (`test/unit/relay-policy.test.js` checks it is current). `register()` emits ui `agent:tools` and the
   local bridge says hello again; `mcp.js` advertises `tools.listChanged` and sends
   `notifications/tools/list_changed` when the tab's catalog differs from the one it listed.
 - **Annotations.** Every tool has MCP annotations beside its name, in `TOOLS` or in its `extra-schemas.js` schema:
@@ -1983,7 +1983,7 @@ AGENTS.md documents each tool in the catalog; by job:
   its job, the drop is the person's, and `arrange_song`, `arrange_around`, `make_jam_track`, `drum_track` and
   `suggest_riff` are never offered there); get_project's summary says a map in one line ("Grid follows Original: 68.4
   BPM nominal, 66.9–70.2, 2 free spans; key D minor", `core/project.js` `mapLine`, with the conformed clip's drift)
-  and each section's key; `tools/agent-test.js` caps the prompt's size and the
+  and each section's key; `test/unit/agent-tools.test.js` caps the prompt's size and the
   catalog's. The in-app agent gets `IN_APP_DESCRIPTIONS` (`agent/tools.js`) in place of a few catalog descriptions
   that would repeat its prompt. The system prompt is frozen per conversation (prompt caching); the live context
   travels in each user message.
@@ -2405,7 +2405,7 @@ point a local studio at local services and do nothing on any other host.
 
 ## Testing
 
-`tools/pw.js` opens the studio in Chromium (WebKit and Firefox too, for `compat-test` and `phone-test`) on its own
+`tools/pw.js` opens the studio in Chromium (WebKit and Firefox too, for `compat-test`) on its own
 server on a free port (`open('/app/')`), with fake media and autoplay allowed, so suites run in parallel. The fake mic plays a file
 (`open(…, { fakeAudio })`): `tools/fake-wav.js` writes the ones the checks use (a hummed line, a beatbox; `fakeSong`, a whole band with its beats, chords and sections known). Each area
 adds `tools/<area>-test.js` that prints `ok`/`FAIL` lines and exits 1 on failure; fail on page errors (`errors` from

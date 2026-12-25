@@ -94,7 +94,7 @@ Ask it "where is the mixer" and it shows the Mixer and says where it is, in one 
 ## The rules of the room
 
 These are the studio's etiquette, the eight rules the in-app agent's system prompt carries and outside agents read
-with `get_guide "etiquette"`, word for word (`app/src/agent/prompt.js`, `ETIQUETTE`; `tools/agent-test.js` holds the
+with `get_guide "etiquette"`, word for word (`app/src/agent/prompt.js`, `ETIQUETTE`; `test/unit/agent-tools.test.js` holds the
 two together):
 
 1. **The human's material is the seed.** Act on the current selection (`get_selection`). A track or parameter they
@@ -170,8 +170,8 @@ Every path that sets a device's params keeps them inside each param's range, one
 - **A value the studio works out stays inside the range and says so.** `adjust` turns a word into moves on the knobs
   there; a move that would go past a knob's end stops at it, and the result says *"(the top of its range)"*; a fader
   already at an end says nothing can move and changes nothing. The values `set_tone`, the presets (by name), jam
-  tracks, Band and the groove tools bring are the studio's own, inside their ranges (`tools/agent-test.js` checks
-  every rig and preset).
+  tracks, Band and the groove tools bring are the studio's own, inside their ranges (`test/unit/agent-tools.test.js`
+  checks every rig and preset).
 
 `preset: "<name>"` sets a named sound in one op: on `instrument.set`, on `track.add`'s instrument or one of its
 inserts, on `insert.add`'s insert, or in `insert.set`'s patch. It is the preset's whole params, with any `params` the
@@ -745,4 +745,4 @@ and browser, and which are deleted after 90 days. The code: `app/src/analytics.j
 | `app/src/agent/bridge.js` / `remote.js` | the page side of the local MCP bridge (`app.bridge`) and of the claude.ai relay (`app.remote`) |
 | `server/mcp.js` / `server/bridge.js` | the MCP stdio server and the local bridge routes (`/bridge/*`) |
 | `server/relay.js` | the hosted relay for claude.ai ([REMOTE-MCP.md](REMOTE-MCP.md)) |
-| `tools/agent-test.js` / `tools/mcp-e2e-test.js` | the checks: every tool, the cards, the demo agent; MCP end to end the way Claude Code drives it |
+| `tools/agent-node-test.js` / `tools/agent-test.js` / `tools/mcp-e2e-test.js` | the checks: what the tools and the demo agent answer, in Node; the panels, the cards and held songs, in the studio; MCP end to end the way Claude Code drives it |

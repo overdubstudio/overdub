@@ -2,7 +2,7 @@
 // tools, its presence and the agent itself (claude.js, with the scripted demo behind ?agent=mock), and the canonical
 // Node renderer (engine/node/render.js) where the page has its OfflineAudioContext. What an agent is told, what it
 // changes and what it measures are checked here; tools/agent-test.js keeps what needs a browser: the panels, keys,
-// focus, the worklet, held devices and the bridges. Not a test (the unit glob is *.test.js).
+// focus, the worklet, held devices and the bridges. tools/agent-node-test.js runs on it.
 //
 //   const app = await headless({ project: demoProject() });
 //   const r = await app.tools.run('adjust', { ... }, { by: 'claude' });
@@ -11,18 +11,18 @@
 // The demo agent types its words out and pauses as it "thinks", for a person to watch. Nobody watches here, so while
 // a turn runs every wait under PACE_MS is no wait at all; longer ones (a wait on a pick, a deadline) are what they are.
 import { createHash } from 'node:crypto';
-import installArrange from '../../../app/src/agent/arrange-tool.js';
-import installArrangement from '../../../app/src/agent/arrangement-tool.js';
-import { createAgent } from '../../../app/src/agent/claude.js';
-import { installPresence } from '../../../app/src/agent/presence.js';
-import { chipFor, installTools, scopeLabel } from '../../../app/src/agent/tools.js';
-import installTransforms from '../../../app/src/agent/transforms-tool.js';
-import { beatToSec } from '../../../app/src/core/music.js';
-import { songEnd } from '../../../app/src/core/project.js';
-import { createStore } from '../../../app/src/core/store.js';
-import * as devices from '../../../app/src/devices/registry.js';
-import { checkDeviceNode } from '../../../app/src/engine/node/check.js';
-import { renderSong } from '../../../app/src/engine/node/render.js'; // (registers every device library too)
+import installArrange from '../app/src/agent/arrange-tool.js';
+import installArrangement from '../app/src/agent/arrangement-tool.js';
+import { createAgent } from '../app/src/agent/claude.js';
+import { installPresence } from '../app/src/agent/presence.js';
+import { chipFor, installTools, scopeLabel } from '../app/src/agent/tools.js';
+import installTransforms from '../app/src/agent/transforms-tool.js';
+import { beatToSec } from '../app/src/core/music.js';
+import { songEnd, summarize } from '../app/src/core/project.js';
+import { createStore } from '../app/src/core/store.js';
+import * as devices from '../app/src/devices/registry.js';
+import { checkDeviceNode } from '../app/src/engine/node/check.js';
+import { renderSong } from '../app/src/engine/node/render.js'; // (registers every device library too)
 
 const PACE_MS = 250;
 
@@ -155,7 +155,9 @@ export async function headless({ project = null, mock = true, check = true, prop
   const store = createStore(project, { getDevice: devices.getDevice });
   syncDevices(store);
   store.on('change', () => syncDevices(store));
-  const app = { store, devices, engine: nodeEngine(store), ui: headlessUi(), ...props };
+  // (the song as text, as main.js hands it to the tools)
+  const said = (o) => summarize(store.get(), { ...o, devices: devices.getDevice, held: devices.heldDevice });
+  const app = { store, devices, engine: nodeEngine(store), ui: headlessUi(), summarize: said, ...props };
   if (check) app.checkDevice = checkDeviceNode;
   installPresence(app);
   installTools(app);

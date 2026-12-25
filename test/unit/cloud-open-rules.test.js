@@ -106,3 +106,56 @@ test('the open rules and the canonical form', async () => {
     );
   }
 });
+
+test('the site config: only cloud.api names the service; a page that is no config says so, and is read once', async () => {
+  const { loadSiteConfig } = await import('../../app/src/site-config.js');
+  const read = (body, { status = 200, type = 'application/json' } = {}) =>
+    loadSiteConfig({
+      fetch: async () =>
+        new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+          status,
+          headers: { 'content-type': type },
+        }),
+      search: '',
+      host: 'overdubstudio.com',
+      fresh: true,
+    });
+  const api = 'https://api.example.com';
+  assert.deepEqual((await read({ cloud: { api: `${api}/x` } })).cloud, { api });
+  for (const other of [
+    {},
+    { api },
+    { cloud: api },
+    { cloud: { origin: api, url: api } },
+    { other: { api } },
+    { accounts: { api } },
+    { cloud: { api: 'http://api.example.com' } },
+  ])
+    assert.equal((await read(other)).cloud, null, JSON.stringify(other));
+  // CloudFront's 503 page, a 404, JSON that doesn't parse, no network: off, and whether there may be a file
+  const html = { type: 'text/html' };
+  const seen = [
+    await read('<html>', { ...html, status: 503 }),
+    await read('<html>', { ...html, status: 404 }),
+    await read('<html>', html),
+    await read('{"cloud":'),
+  ];
+  assert.deepEqual(
+    seen.map((c) => [c.cloud, c.read]),
+    [
+      [null, 'failed'],
+      [null, 'absent'],
+      [null, 'failed'],
+      [null, 'failed'],
+    ],
+  );
+  let n = 0;
+  const fetch = async () => {
+    n++;
+    throw new Error('no network');
+  };
+  const first = await loadSiteConfig({ fetch, search: '', host: 'x', fresh: true });
+  assert.equal(first.read, 'failed');
+  assert.equal(await loadSiteConfig({ fetch }), first);
+  assert.equal(n, 1, 'one read per load, shared');
+});

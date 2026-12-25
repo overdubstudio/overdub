@@ -8,7 +8,8 @@
 //      core/liveband/song.js is there
 //   5. counting it in by playing; the stand-in, which steps out when you play; the killswitch; leaving the room
 //   6. a guitar (a fake input): the ears' Worker hears it, it's recorded on the grid, the take is the player's part
-//      no take is lost: Space twice, the input closed or gone mid-jam, a Worker that never answers, a reload mid-jam
+//      no take is lost: Space twice, the input closed or gone mid-jam, a Worker that never answers, a reload mid-jam,
+//      a full disk, three tabs coming back at once
 //   7. a phone: one column, no sideways pan, 44 px targets, the pads in view; 8. no page errors
 // usage: node tools/liveband-test.js [room|guitar|phone]     (one part of it; screenshots: tools/.out/liveband-*.png)
 import { open, tally, OUTDIR } from './pw.js';
@@ -241,6 +242,27 @@ if (!only || only === 'guitar') {
     await page.locator('.lb-jam', { hasText: 'cut off' }).click(); await until(modeIs, 'done', 4000);
     const e = await beats(); T.ok(e.length >= 8 && e[1] > 0.01 && e[4] > 0.01, `and plays from where it was last written down: ${e.map((v) => v.toFixed(2)).join(' ')}`);
     T.ok(await until(() => document.querySelectorAll('.lb-sec').length > 0, null, 4000), 'and can still be a song');
+    // the disk is full for the recording: the pieces stay, and the next visit makes the take from them under the same id
+    await E(() => { const P = IDBObjectStore.prototype, put = P.put; P.put = function (...a) { if (this.name === 'assets') throw new DOMException('full', 'QuotaExceededError'); return put.apply(this, a); }; });
+    await E(() => window.overdub.liveBand.guitar.open()); await go(3500); await E(() => window.overdub.liveBand.stop()); await E(() => window.overdub.liveBand.taking);
+    const full = await E(() => ({ id: window.overdub.liveBand._.B.jam.id, asset: window.overdub.liveBand.session().player.asset, said: [...document.querySelectorAll('.ew-toast')].some((e) => /no room to store/.test(e.textContent)) })), f0 = await beats();
+    T.ok(full.said && full.asset, 'no room for the recording: it says so');
+    const back = async (p) => { await p.waitForSelector('html[data-ready="1"]', { timeout: 60000 }); await p.evaluate(() => window.overdub.ui.show('band')); };
+    await page.reload(); await back(page);
+    T.ok(await until((id) => window.overdub.liveBand.jams().some((j) => j.id === id && j.audio), full.id, 8000), 'after a reload the jam still has its guitar');
+    await sleep(500); await E((id) => window.overdub.liveBand.openJam(id), full.id);
+    const f1 = await beats(), same = await E(() => window.overdub.liveBand.session().player.asset);
+    T.ok(same === full.asset && f1.length === f0.length && f0.every((v, i) => Math.abs(v - f1[i]) < 0.01), `the same take, whole: ${f1.map((v) => v.toFixed(2)).join(' ')}`);
+    // a crash with three tabs coming back at once: one of them puts it together
+    await E(() => window.overdub.liveBand.guitar.open()); await go(5500);
+    const was = await E(() => window.overdub.liveBand.jams().map((j) => j.id)), url = page.url(), ctx = page.context();
+    await page.goto('about:blank');
+    const tabs = [page, await ctx.newPage(), await ctx.newPage()];
+    await Promise.all(tabs.map((p) => p.goto(url))); await Promise.all(tabs.map(back));
+    await sleep(2500);
+    const seen = await Promise.all(tabs.map((p) => p.evaluate(async (was) => { const b = window.overdub.liveBand, j = b.jams().find((x) => !was.includes(x.id)); if (!j) return 'none'; await b.openJam(j.id); const p = b.session()?.player; return `${j.cut ? 'cut' : ''} ${p?.kind} ${p?.asset}`; }, was)));
+    T.ok(/^cut audio a/.test(seen[0]) && new Set(seen).size === 1, `three tabs at once: one take, the same in each (${seen.join('; ')})`);
+    for (const p of tabs.slice(1)) await p.close();
     const left = await E(() => new Promise((r) => { const q = indexedDB.open('overdub-band'); q.onsuccess = () => { const n = q.result.transaction('blocks').objectStore('blocks').count(); n.onsuccess = () => { q.result.close(); r(n.result); }; }; }));
     T.ok((await jams()).length <= 5 && left === 0, `five jams at most, and no loose pieces: ${(await jams()).length}, ${left}`);
   });

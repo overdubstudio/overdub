@@ -21,8 +21,8 @@ async function shelve(t) {
 }
 const flush = async (id) => {
   const t = take; take = null;
-  // (nothing is written to the shelf after the take is handed over: the page clears its blocks then)
-  if (t) { t.full = true; await t.writing; }
+  // (the end of it goes on the shelf too, then nothing more: once the take is handed over the page may clear its blocks)
+  if (t) { await t.writing; if (t.jam) await shelve(t); t.full = true; }
   if (!t || !t.b.length) { postMessage({ type: 'take', id, x: null }); return; }
   const { f: f0, x } = whole(t.b);      // (placed by frame: a gap in the capture is a gap in the take)
   postMessage({ type: 'take', id, x, f0, sr }, [x.buffer]);

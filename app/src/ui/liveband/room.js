@@ -54,12 +54,12 @@ export function mountRoom(root, app, band) {
   const sumT = h('h2.disp'), sumP = h('p');
   const after = h('section.lb-after', h('div', sumT, sumP), planEl, told, h('div.lb-acts', songB, playB, rawB, againB), h('p.lb-small', 'The song opens and plays. The one on screen goes to Recent songs.'));
   // the shelf: the jams before this one, a press from being the one in the room again
-  const jamsL = h('ul.lb-jams-l'), jamsEl = h('section.lb-jams', { 'aria-label': 'Your last jams' }, h('h3.lb-lab', 'Your last jams'), jamsL, h('p.lb-small', 'The last five stay in this browser. Make one a song to keep it.'));
+  const jamsT = h('p.lb-small'), jamsL = h('ul.lb-jams-l'), jamsEl = h('section.lb-jams', { 'aria-label': 'Your last jams' }, h('h3.lb-lab', 'Your last jams'), jamsL, jamsT);
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }); };
   let jamsSig = '';
   function drawJams(m) {
     const js = ['idle', 'done'].includes(m) ? B.jams.filter((j) => j.id !== B.jam?.id) : [];
-    jamsEl.hidden = !js.length;
+    jamsEl.hidden = !js.length; text(jamsT, B.fleeting ? 'This browser isn’t storing them: they go when the page closes. Make one a song and export it to keep it.' : 'The last five stay in this browser. Make one a song to keep it.');
     const sig = JSON.stringify(js.map((j) => [j, ago(j.at)]));
     if (sig === jamsSig) return;
     jamsSig = sig;

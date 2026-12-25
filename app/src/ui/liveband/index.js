@@ -192,26 +192,42 @@ export default function (app) {
 
   /* ------------------------------------------------------------------------------------------- the jams kept */
   const shelf = createShelf({ assets: engine.assets });
-  const recOf = (j) => ({ id: j.id, at: j.at, live: !!j.live, cut: !!j.cut, used: !!j.used, kept: !!j.kept, zero: j.zero, lags: j.lags, wrote: Date.now(), session: j.session });
+  const recOf = (j) => ({ id: j.id, at: j.at, live: !!j.live, cut: !!j.cut, used: !!j.used, kept: !!j.kept, unstored: !!j.unstored, zero: j.zero, lags: j.lags, wrote: Date.now(), session: j.session });
   // which jam the screen has: the one just played, or one taken off the shelf
   function show(j) { B.jam = j; B.session = j?.session || null; B.taking = j?.taking || null; if (!j) B.plan = null; }
   // nothing new came of it: the last jam is still the one in the room
   function none() { if (!B.jam && prior) { show(prior); prior = null; } mode(B.session ? 'done' : 'idle'); if (B.session) setTimeout(() => { if (B.session && !host) arrange(); }, 60); }
   function checkpoint(beat) { jam.wrote = performance.now(); if (ear?.seg) jam.lags[ear.seg] = lagNow(); shelf.save({ ...recOf({ ...jam, session: snapshot(host, beat) }), live: true }).catch((e) => console.warn('band: the shelf', e)); }
   async function shelve(j) {
-    try { await shelf.save(recOf(j)); j.letGo?.(); await shelf.tidy(B.jam?.id || j.id); } catch (e) { console.warn('band: the shelf', e); }
-    return relist();
+    let saved = false;
+    try { saved = await shelf.save(recOf(j)); j.letGo?.(); await shelf.tidy(B.jam?.id || j.id); } catch (e) { console.warn('band: the shelf', e); }
+    await relist();
+    return saved;
   }
-  async function relist() { try { B.jams = (await shelf.list()).map((j) => ({ id: j.id, at: j.at, cut: j.cut, kept: j.kept, style: j.session.style, key: j.session.key, audio: j.session.player.kind === 'audio', ...(({ bars, seconds }) => ({ bars, seconds }))(summarize(j.session)) })); } catch (e) { console.warn('band: the shelf', e); } changed(); }
+  async function relist() { try { B.fleeting = !(await shelf.persistent()); B.jams = (await shelf.list()).map((j) => ({ id: j.id, at: j.at, cut: j.cut, kept: j.kept, style: j.session.style, key: j.session.key, audio: j.session.player.kind === 'audio', ...(({ bars, seconds }) => ({ bars, seconds }))(summarize(j.session)) })); } catch (e) { console.warn('band: the shelf', e); } changed(); }
   // what a reload or a crash cut off: the notes as last written down, and the guitar from its blocks
-  async function recover() {
+  // (one tab at a time: two reopened together would each take the other's pieces)
+  const recover = () => (navigator.locks ? navigator.locks.request('overdub:band-recover', recoverAll) : recoverAll());
+  async function recoverAll() {
     for (const j of await shelf.lost()) {
-      if (!j.session) { await shelf.drop(j.id); continue; }
-      j.live = false; j.cut = true;
-      await setTake(j, await shelf.blocks(j.id));
-      await shelf.save(recOf(j)); await shelf.wipe(j.id);
+      try {
+        if (!j.session) { await shelf.drop(j.id); continue; }
+        j.live = false; j.cut = true;
+        await setTake(j, await shelf.blocks(j.id));
+        await settle(j);
+      } catch (e) { console.warn('band: a jam that was cut off', e); }
     }
+    for (const j of await shelf.list()) if (j.unstored) await restore(j).catch((e) => console.warn('band: the take', e));
     await shelf.sweep(); await shelf.tidy(); await relist();
+  }
+  // on the shelf for good: only then do the pieces of its take go
+  async function settle(j) { if ((await shelf.save(recOf(j))) && !j.unstored) await shelf.wipe(j.id); }
+  // a recording the disk had no room for, made again from its pieces, under the id a song may know it by
+  async function restore(j) {
+    const segs = await shelf.blocks(j.id);
+    if (!(await setTake(j, segs))) return false;
+    await settle(j);
+    return true;
   }
   async function openJam(id) {
     if (host || !['idle', 'done', 'replay'].includes(B.mode)) return false;
@@ -220,7 +236,7 @@ export default function (app) {
     const j = await shelf.get(id);
     if (!j?.session || host || !['idle', 'done'].includes(B.mode)) return false;
     const p = j.session.player;
-    if (p.kind === 'audio' && !(await engine.assets.get(p.asset))) { p.kind = 'notes'; j.session.takeLost = true; }
+    if (p.kind === 'audio' && !(await engine.assets.get(p.asset)) && !(await restore(j))) { p.kind = 'notes'; j.session.takeLost = true; }
     if (host || !['idle', 'done'].includes(B.mode)) return false;
     B.plan = null; B.error = ''; show(j); mode('done'); setTimeout(() => { if (B.session === j.session && !host) arrange(); }, 60);
     return true;
@@ -383,8 +399,9 @@ export default function (app) {
     for (const t of s.tempo.slice(1)) g.setTempo(t.beat, t.bpm);
     const t = joinTake({ segs, zero: j.zero, seconds: g.secAt(s.length), lags: j.lags });
     if (!t) return false;
-    const asset = newId('a');
-    await engine.assets.put(asset, { sr: t.sr, channels: [t.x] });
+    const asset = s.player.asset || newId('a');
+    // (a full disk: its pieces on the shelf are the only copy a reload would find, so they stay)
+    j.unstored = !(await engine.assets.put(asset, { sr: t.sr, channels: [t.x] })).stored;
     s.player = { kind: 'audio', asset, start: 0, length: s.length, offset: 0, notes: s.player.notes, sound: s.player.sound, assetInfo: { sr: t.sr, channels: 1, duration: t.x.length / t.sr } };
     return true;
   }
@@ -398,8 +415,9 @@ export default function (app) {
     } catch (e) { console.warn('band: the take', e); }
     j.segs = [];
     if (!ok) { j.session.takeLost = true; ui.toast('Your guitar’s recording didn’t save. The band’s part did.', { kind: 'bad' }); }
-    await shelve(j);
-    if (ok) shelf.wipe(j.id).catch(() => {});
+    const saved = await shelve(j);
+    if (saved && ok && !j.unstored) shelf.wipe(j.id).catch(() => {});
+    if (ok && !B.fleeting && (j.unstored || !saved)) ui.toast('This browser has no room to store your guitar’s recording. Make some room, or export the song before you close the page.', { kind: 'bad' });
     return ok ? j.session.player.asset : null;
   }
 
@@ -589,7 +607,7 @@ export default function (app) {
     inRoom = true; centerBox?.classList.add('lb-on');
     if (ui.isOpen?.('bottom')) { tucked = true; ui.setOpen('bottom', false); }
     warm();
-    if (!looked) { looked = true; recover().catch((e) => console.warn('band: the shelf', e)); }
+    if (!looked) { looked = true; relist().then(recover).catch((e) => console.warn('band: the shelf', e)); }
   }
   function leave(to) {
     if (!inRoom) return;

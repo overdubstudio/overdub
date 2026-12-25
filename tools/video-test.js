@@ -181,6 +181,32 @@ try {
     await E(() => window.overdub.liveRoom.close());
     await pg.waitForTimeout(300);
     T.ok(await E(() => !window.overdub.input.camera.state.open), 'leaving the room lets the camera go');
+    // a camera slow to open (they take a second or so), let go before it has: nothing keeps filming, no light left on
+    const slow = await E(async () => {
+      const o = window.overdub, cam = o.input.camera, md = navigator.mediaDevices, gum = md.getUserMedia.bind(md);
+      const w = (ms) => new Promise((res) => setTimeout(res, ms));
+      const got = [];
+      md.getUserMedia = async (c) => { const s = await gum(c); if (c.video) { got.push(...s.getVideoTracks()); await w(500); } return s; };
+      const live = () => got.filter((t) => t.readyState === 'live').length;
+      const out = {};
+      cam.setOn(true); await w(50); cam.setOn(false); await w(1200);
+      out.twice = { asked: got.length, live: live(), on: cam.state.on, open: cam.state.open };
+      cam.setOn(true); await w(50); cam.setOn(false); await w(50); await cam.setOn(true); await w(1200);
+      out.thrice = { live: live(), on: cam.state.on, open: cam.state.open, error: cam.state.error };
+      await cam.setOn(false);
+      out.off = live();
+      o.liveRoom.open({ screen: 'guitar' });
+      for (let i = 0; i < 100 && !document.querySelector('.gr')?.__gr?.parts?.takes; i++) await w(50);
+      const n = got.length;
+      document.querySelector('.gr').__gr.press('film'); await w(50);
+      o.liveRoom.close(); await w(1200);
+      out.left = { asked: got.length - n, live: live(), on: cam.state.on, open: cam.state.open };
+      md.getUserMedia = gum;
+      return out;
+    });
+    T.ok(slow.twice.asked === 1 && !slow.twice.live && !slow.twice.on && !slow.twice.open, `V twice before the camera has opened: it's let go (${slow.twice.live} live)`);
+    T.ok(slow.thrice.live === 1 && slow.thrice.on && slow.thrice.open && !slow.thrice.error && slow.off === 0, `on, off and on again: one camera (${slow.thrice.live} live), and off lets it go (${slow.off})`);
+    T.ok(slow.left.asked === 1 && !slow.left.live && !slow.left.on && !slow.left.open, `leaving the room before the camera has opened lets it go (${slow.left.live} live)`);
     const errs = s2.errors.filter((e) => !/Failed to load resource/.test(e));
     T.ok(!errs.length, `the room with the camera: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
   } finally { await s2.close(); }

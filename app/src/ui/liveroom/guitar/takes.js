@@ -338,6 +338,8 @@ export function mount(R) {
       if (vt?.clips?.some((c) => c.kind === 'audio')) { const h0 = store.preview([{ type: 'track.set', track: vt.id, patch: { mute: true } }], { by: 'overdub' }); pass.hold = h0.ok ? h0 : null; }
     } else {
       // (R before plugging in: the input every opener picks, and the channel that moves on the first strum, input/audioin.js)
+      // (a voice take's mic still open, the guitar's input on its way back: the guitar's first)
+      if (R.voice?.isAway?.()) { await R.voice.settled(); if (P !== pass) return; }
       if (a && !a.state?.open) { try { await (a.openBest ? a.openBest({ role: 'instrument', capture: true }) : a.ensureOpen?.()); } catch { /* said below */ } }
       if (P !== pass) return;
       if (!a?.state?.open) { done(pass); monitorHome(); tell('gtake.input'); return; }

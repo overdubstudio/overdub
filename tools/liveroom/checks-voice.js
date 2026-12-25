@@ -335,6 +335,28 @@ async function singOver(T, ctx) {
     T.ok(rec3.label === 'MacBook Pro Microphone' && JSON.stringify(st4.voiceClips) === before && st4.label === 'Scarlett Solo USB' && st4.kind === 'interface',
       `Esc while a voice take records: nothing goes in, the input back on ${st4.label}`);
 
+    // Again the moment a voice take lands, the guitar's input still on its way back (an interface takes a moment to open):
+    // the next take is on the mic all through, and the guitar's input comes back after it
+    await E(() => {
+      const md = navigator.mediaDevices, gum = md.getUserMedia.bind(md);
+      window.__gum = gum;
+      md.getUserMedia = async (c) => { const s = await gum(c); if (s.getAudioTracks()[0]?.label === 'Scarlett Solo USB') await new Promise((r) => setTimeout(r, 700)); return s; };
+    });
+    await take('Shift+KeyV');
+    const inFlight = await state();
+    await press(page, 'KeyR');
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'take', null, 20000);
+    await page.waitForTimeout(1500);
+    const again = await state();
+    await press(page, 'Escape');
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle', null, 10000).catch(() => {});
+    await home();
+    await page.waitForTimeout(900);
+    const st5 = await state();
+    await E(() => { navigator.mediaDevices.getUserMedia = window.__gum; });
+    T.ok(inFlight.label === 'MacBook Pro Microphone' && again.label === 'MacBook Pro Microphone' && st5.label === 'Scarlett Solo USB' && !st5.away,
+      `Again straight after a voice take, the guitar's input still opening: the take is on ${again.label}, and after it the input is ${st5.label}`);
+
     // Yes, with the guitar stays refused once there's a take
     const w = await E(() => { const o = window.overdub, r = o.liveRoom.press('front:voice:with'); return { ok: !!r?.ok, error: r?.error || '', voice: o.store.get().room.voice }; });
     T.ok(!w.ok && w.voice === 'over' && /there’s a take/.test(w.error), `Yes, with the guitar is refused after a take (“${w.error}”)`);
@@ -343,7 +365,8 @@ async function singOver(T, ctx) {
     const errs = s.errors.filter((e) => !/Failed to load resource/.test(e));
     T.ok(!errs.length, `singing over it: no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
   } catch (e) {
-    T.ok(false, `singing over it: ${String(e?.message || e).split('\n')[0]}`);
+    const z = await state().catch(() => null), last = (await said().catch(() => [])).slice(-3);
+    T.ok(false, `singing over it: ${String(e?.message || e).split('\n')[0]} (${z ? `the run ${z.run}, ${z.overlay || 'nothing'} up, the input ${z.open ? z.label : 'closed'}` : 'no page'}; said last: ${last.join(' / ')})`);
     await shot('fail');
   } finally { await s.close(); }
   await phonesByName(T, ctx);

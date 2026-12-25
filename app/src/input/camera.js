@@ -47,24 +47,29 @@ export function createCamera(app, input) {
   try { saved = JSON.parse(localStorage.getItem(SAVE) || '{}') || {}; } catch { /* private mode */ }
   const md = globalThis.navigator?.mediaDevices;
   const state = { supported: !!(md?.getUserMedia && globalThis.MediaRecorder), on: false, open: false, deviceId: saved.deviceId || '', label: '', error: '', recording: '', width: 0, height: 0, fps: 0, mime: '', last: null };
-  let stream = null, opening = null;
+  let stream = null, opening = null, asked = 0;   // (opening: { n, p }; asked: goes up at every close, so an open knows it was let go)
   const views = new Set();
   const changed = () => emit('state', { ...state });
   const remember = () => { try { localStorage.setItem(SAVE, JSON.stringify({ deviceId: state.deviceId })); } catch { /* ok */ } };
 
   async function open() {
     if (stream) return stream;
-    if (opening) return opening;
-    opening = (async () => {
+    if (opening?.n === asked) return opening.p;
+    // (let go while the browser was still opening it: V again, the room left, another camera picked. Nobody holds that
+    // stream, so its tracks stop here or its light stays on)
+    const n = asked, over = () => n !== asked;
+    const me = { n, p: (async () => {
       const want = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
       let s = null;
       try {
         s = await md.getUserMedia({ video: state.deviceId ? { ...want, deviceId: { exact: state.deviceId } } : want, audio: false });
       } catch (e) {
         // (a remembered camera that's gone: any camera)
+        if (over()) return null;
         if (state.deviceId && /NotFound|Overconstrained/i.test(e?.name || '')) s = await md.getUserMedia({ video: want, audio: false });
         else throw e;
       }
+      if (over()) { for (const t of s.getTracks()) t.stop(); return null; }
       const tr = s.getVideoTracks()[0], st = tr?.getSettings?.() || {};
       stream = s;
       Object.assign(state, { open: true, error: '', label: tr?.label || 'Camera', deviceId: st.deviceId || state.deviceId, width: st.width || 0, height: st.height || 0, fps: Math.round(st.frameRate || 30) });
@@ -73,10 +78,12 @@ export function createCamera(app, input) {
       for (const v of views) show(v);
       changed();
       return s;
-    })();
-    try { return await opening; } finally { opening = null; }
+    })() };
+    opening = me;
+    try { return await me.p; } catch (e) { if (over()) return null; throw e; } finally { if (opening === me) opening = null; }
   }
   function close() {
+    asked++;
     const s = stream;
     stream = null;
     if (s) for (const t of s.getTracks()) { try { t.stop(); } catch { /* ok */ } }

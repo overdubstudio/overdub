@@ -9,7 +9,7 @@
 //   as you step (← →), each with the bar before it for context, the line's pick held as a preview while it plays. Enter
 //   circles the one playing (one step by you), a digit circles that take, ↑ ↓ go to the line before or after, X marks
 //   the one playing no, ⇧↑ sharp, ⇧↓ flat, ? not sure (the same mark again takes it off), Space plays it again or stops
-//   it, R sings the line again (the punch below), Esc closes it. It starts on the line last touched in the margin, else
+//   it, ⌘Z and ⇧⌘Z stop it and undo or redo, R sings the line again (the punch below), Esc closes it. It starts on the line last touched in the margin, else
 //   the first line two takes sang.
 //   The line punch (R in the listen-back, or its Sing this line again): a voice take of that part through the takes
 //   view's frozen record('V', { section, punch: { from, to } }): counted in to the bar before the line's join with the
@@ -183,8 +183,10 @@ export function mount(R) {
   function pick(part, line, asset) {
     if (R.busy()) { tell('gcomp.busy'); return { ok: false, error: lineOf('gcomp.busy') }; }
     sel = { part, line };
-    const listening = C && C.part === part && C.line === line;
-    if (listening) { stopListen(); C.take = asset; }
+    // (whichever line is playing: its preview's out before the song changes. Letting a preview go puts the clips back as
+    // they were when it began, so one still in would take this pick's cuts with it)
+    stopListen();
+    if (C && C.part === part && C.line === line) C.take = asset;
     const pl = planLinePick(store.get(), { part, line, take: asset, levels });
     if (pl.error) { R.say(pl.say); render(); return { ok: false, error: pl.error }; }
     if (pl.ops.length) {
@@ -216,6 +218,14 @@ export function mount(R) {
     R.say(pl.say);
     render();
     return { ok: true };
+  }
+  // ⌘Z and ⇧⌘Z while a line plays: its preview's out first, as a pick's is
+  function undo(redo = false) {
+    stopListen();
+    const r = redo ? store.redo() : store.undo();
+    R.say(r.ok ? `${redo ? 'Redid' : 'Undid'} “${r.txn.label}”.` : `${redo ? 'Nothing to redo' : 'Nothing to undo'}.`);
+    render();
+    return r.ok ? { ok: true } : { ok: false, error: r.error };
   }
   function punch() {
     if (!C) return { ok: false };
@@ -269,6 +279,7 @@ export function mount(R) {
     if (a === 'pick') return pick(C.part, C.line, C.take);
     if (a === 'space') { if (C.playing) { stopListen(); render(); return { ok: true }; } return play(); }
     if (a === 'punch') return punch();
+    if (a === 'undo' || a === 'redo') return undo(a === 'redo');
     if (a.startsWith('take:')) return pickNumber(Number(a.slice(5)));
     if (a.startsWith('mark:')) return mark(a.slice(5));
     return false;

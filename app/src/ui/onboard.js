@@ -11,7 +11,7 @@
 // Your part never goes over the song's own: in a song with parts that aren't yours (a demo), the beat and the keys
 // each get a track of their own (Taps, Tune) rather than layering into the song's drums or taking over its chords.
 // When a step sets the loop, the playhead goes to the loop's start (a song left playing past it would run on).
-// Make your own (app.onboard.ownSong(), the welcome's main action): a new song, then the first minute on it.
+// Make your own (app.onboard.ownSong(), the welcome's main action): a new song, at Start a song's door.
 // The last card counts what you played: the hits and the notes, the beat and the keys together.
 // It never blocks the studio (a small card over the arranger's quiet corner; clicks elsewhere go where they always
 // go), it can be skipped a step at a time or closed for good, and it remembers where you were. It never starts
@@ -491,17 +491,24 @@ export default function (app) {
     return true;
   }
   // Make your own (the welcome's main action, the Song menu's too): a new song (the one on screen goes to Recent songs,
-  // the toast's Undo brings it back), then the first minute on it: a beat, then a tune over it
+  // the toast's Undo brings it back), and its door, Start a song (ui/start.js): a beat, a tune or the keys at your own
+  // speed, nothing playing until you do. (It went straight to the first minute: a loop and a click already running, and
+  // R to find before anything counted. That's still the way with no stage loaded.)
   async function ownSong() {
     const ex = app.exporter;
     if (!ex?.newSong) { ui.toast('The Song menu is still loading.'); return false; }
+    // (the door is the song's one way in: a tour still running would talk over it. It stops first, because on a phone its
+    // card shows the toasts, and would take "Undo brings it back" with it)
+    if (app.start && idx >= 0) stop('dismissed');
     await ex.newSong();
     if (store.get().tracks.length) return false;   // (it didn't go: the song on screen stays)
     // a fresh start: nothing from a tour on the last song carries over (its take, the agent's, the loop it lent)
     Object.assign(take, { phrase: null, track: null, clip: null, notes: 0, drums: false, rec: null, recN: null, keys: null });
     Object.assign(two, { by: null, label: null });
     lent = null;
-    return firstMinute('tap');
+    if (!app.start) return firstMinute('tap');
+    requestAnimationFrame(() => [...document.querySelectorAll('.st-way-b')].find((b) => b.getClientRects().length)?.focus({ preventScroll: true }));
+    return true;
   }
   function askAgent() {
     const ag = app.agent;

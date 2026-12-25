@@ -12,8 +12,9 @@ then shows where everything else lives. In the studio, `?` shows every key.
    control room.**, brings you here. [/app/?studio](/app/?studio) opens a new song in the control room straight away,
    [/app/?demo](/app/?demo) opens on **Night Shift**, a finished song, with a card on who played what, and
    [/app/?room](/app/?room) opens the live room. The Song menu's **Demos** has more songs, in other genres. Nothing
-   plays until you press something. **Make your own** on the Night Shift card starts a blank song and **Take one**, a
-   small card that walks you through the steps below.
+   plays until you press something. **Make your own** on the Night Shift card starts a blank song at its
+   door, [**Start a song**](#start-a-song). **Take one** (the card's **the tour**, or the Song menu) is a small card that
+   walks you through the steps below.
    It waits for each one to really happen, and you can close it. It stays out of songs someone sends you, and closing
    it puts back the loop it set, unless you've changed that loop since. If you've used Overdub in this browser before,
    it opens where you left off. Everything is on screen, and [**Find anything**](#find-anything) (`⌘K`) gets you to

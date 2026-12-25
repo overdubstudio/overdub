@@ -184,7 +184,7 @@ try {
   /* -------- selecting a piece shows its controls; a knob drag is one undo step by you */
   await clickAt('snare');
   const sel = await E(() => ({ selected: window.overdub.drumroom.selected, shown: [...document.querySelectorAll('.dr-sel:not([hidden]) .pk-ctl[data-key]')].map((x) => x.dataset.key), head: document.querySelector('.dr-sel:not([hidden]) h3')?.textContent, arts: [...document.querySelectorAll('.dr-sel:not([hidden]) .dr-art')].map((b) => b.dataset.note).join(' ') }));
-  ok(sel.selected === 'snare' && sel.head === 'Snare' && ['snare_tune', 'snare_decay', 'snare_level', 'snare_wires'].every((k) => sel.shown.includes(k)) && sel.shown.length === 4, `a click selects the piece: its tune, decay, level and wires beside the kit (${sel.shown.join(', ')})`);
+  ok(sel.selected === 'snare' && sel.head === 'Snare' && ['snare_tune', 'snare_decay', 'snare_level', 'snare_wires', 'snare_model'].every((k) => sel.shown.includes(k)) && sel.shown.length === 5, `a click selects the piece: its tune, decay, level, wires and model beside the kit (${sel.shown.join(', ')})`);
   ok(sel.arts === '38 34 40 37 31 32 33', `and a key for every way to play it (${sel.arts})`);
   const kd = await E(() => { const d = document.querySelector('.dr-sel:not([hidden]) .pk-ctl[data-key="snare_tune"] [role=slider]'); d.scrollIntoView({ block: 'nearest' }); const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, h0: window.overdub.store.history.length }; });
   await page.mouse.move(kd.x, kd.y); await page.mouse.down();

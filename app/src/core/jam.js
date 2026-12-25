@@ -34,6 +34,7 @@ import { SCALES, scalePcs, parsePc, spellPc, beatsPerBar, noteName } from './mus
 import { rng, guessKey, isDrumDevice } from './transforms.js';
 import { createProject, stableIds, cleanProject } from './project.js';
 import { STYLES, strongOffsets, drumBar, bassLine, chordPart, voice, nearestPitch } from './arrange.js';
+import { newKitParams } from './newkit.js';
 import { tuningOf, boxStart, boxOf, fingering, formatTab, stringNumber, positionsOf } from './fretboard.js';
 
 const r4 = (x) => Math.round(x * 10000) / 10000;
@@ -784,7 +785,7 @@ export function jamTrack({ style = 'blues', key = null, tempo = null, progressio
   const tracks = order.map((pk) => {
     const P = S[pk];
     return {
-      name: P.name, color: PART_COLOR[pk], kind: 'instrument', instrument: { device: P.device, params: { ...(P.params || {}) } },
+      name: P.name, color: PART_COLOR[pk], kind: 'instrument', instrument: { device: P.device, params: newKitParams(P.device, P.params) },
       inserts: (P.inserts || []).map((fx) => ({ device: fx.device, params: { ...fx.params }, on: true, by })),
       clips: [{ kind: 'notes', start: 0, length, name: clipName[pk], by, notes: parts[pk].map((n) => ({ ...n, by })) }],
       gain: S.gain[pk] ?? -10, pan: pk === 'chords' ? -0.18 : pk === 'pad' ? 0.18 : 0, mute: false, solo: false, arm: false, by,

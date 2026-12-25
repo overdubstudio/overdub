@@ -76,6 +76,7 @@ import {
   LANE_H, LANE_H_PHONE, laneState, trackLanes, shownLanes, laneParams, laneInfo, staticValue, fmtValue, drawLaneRow, laneHead,
   laneEditor, laneKeysOn, SHAPES, laneHeight, setLaneHeight, heightsSig, masterTrack, tipHide, laneSigners,
 } from './lanes.js';
+import { newKitParams } from '../core/newkit.js';
 
 const HEAD_W = 244;
 const RULER_H = 50;          // sections 0..20, loop 20..32, bars 32..50
@@ -1289,7 +1290,7 @@ function mountArranger(el, app) {
       if (items.length) items.push('-');
       items.push({ head: label });
       for (const d of ds) {
-        const spec = { kind: 'instrument', name: d.name, instrument: { device: d.id, params: {} } };
+        const spec = { kind: 'instrument', name: d.name, instrument: { device: d.id, params: newKitParams(d.id) } };
         items.push(cat === 'drums'
           ? { label: d.name, sub: d.blurb ? cutWords(d.blurb) : 'drum grid', title: d.blurb, run: () => { const id = addTrack(spec); if (id) newClipAt(id, floorTo(Math.max(0, engine.beat || 0), bpbOf()), { open: true }); } }
           : { label: d.name, sub: d.blurb ? cutWords(d.blurb) : d.cat, title: d.blurb, run: () => addTrack(spec) });
@@ -2356,7 +2357,7 @@ function mountArranger(el, app) {
     if (!def) { ui.toast(`No device "${info?.id}"`, { kind: 'bad' }); return; }
     const kind = info.kind || def.kind;
     if (track && kind === 'instrument' && track.kind === 'instrument' && mismatch(def, track)) {
-      const id = addTrack({ kind: 'instrument', name: def.name, instrument: { device: def.id, params: {} } });
+      const id = addTrack({ kind: 'instrument', name: def.name, instrument: { device: def.id, params: newKitParams(def.id) } });
       if (id) ui.toast(`New track with ${def.name}; ${track.name} keeps ${deviceName(app, track.instrument?.device)}.`, { kind: 'ok', action: { label: 'Undo', run: () => store.undo({ by: 'you' }) } });
     } else if (track && kind === 'instrument' && track.kind === 'instrument') {
       const was = deviceName(app, track.instrument?.device);
@@ -2365,7 +2366,7 @@ function mountArranger(el, app) {
       const tr = app.sounds?.trying?.();
       if (tr && !tr.newTrack && tr.track === track.id) app.sounds.back({ quiet: true });
       const name = track.name;
-      const ops = [{ type: 'instrument.set', track: track.id, device: def.id }];
+      const ops = [{ type: 'instrument.set', track: track.id, device: def.id, params: newKitParams(def.id) }];
       if (name === was && def.name !== name) ops.push({ type: 'track.set', track: track.id, patch: { name: def.name } });
       const r = store.dispatch(ops, { by: 'you', label: `${name}: ${def.name} (was ${was})` });
       if (!r.ok) { ui.toast(r.error, { kind: 'bad' }); return; }
@@ -2375,7 +2376,7 @@ function mountArranger(el, app) {
       store.dispatch({ type: 'insert.add', track: track.id, insert: { device: def.id } }, { by: 'you', label: `add ${def.name} to ${track.name}` });
       ui.select({ track: track.id });
     } else if (kind === 'instrument') {
-      addTrack({ kind: 'instrument', name: def.name, instrument: { device: def.id, params: {} } });
+      addTrack({ kind: 'instrument', name: def.name, instrument: { device: def.id, params: newKitParams(def.id) } });
     } else {
       addTrack({ kind: 'audio', name: def.name, instrument: null, inserts: [{ device: def.id }] });
     }

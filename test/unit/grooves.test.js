@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NEW_KIT } from '../../app/src/core/newkit.js';
 import * as G from '../../app/src/core/grooves.js';
 import { rng } from '../../app/src/core/transforms.js';
 import { createStore } from '../../app/src/core/store.js';
@@ -415,11 +416,14 @@ test('Studio A, kits and the metal families', () => {
       afrobeat: 'f648ab2b97fdedd0',
     };
     const fixed = { ...createProject(), tempo: 120 };
+    // (the models a new kit is given came after these were pinned: core/newkit.js, test/unit/newkit.test.js)
+    const added = new Set(Object.values(NEW_KIT).flatMap((k) => Object.keys(k)));
+    const older = (k, v) => (added.has(k) ? undefined : v);
     const moved = [];
     for (const [id, want] of Object.entries(MAIN)) {
       const h = crypto.createHash('sha256');
       for (const sa of [fakeA, null])
-        h.update(JSON.stringify(G.planDrumTrack(fixed, { style: id, seed: 7, studioA: sa }).ops));
+        h.update(JSON.stringify(G.planDrumTrack(fixed, { style: id, seed: 7, studioA: sa }).ops, older));
       if (h.digest('hex').slice(0, 16) !== want) moved.push(id);
     }
     assert.ok(

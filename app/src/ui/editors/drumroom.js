@@ -218,8 +218,8 @@ export function mount(el, ctx) {
   const side = h('div.dr-side', kitBox);
   const panels = {};
   const metaEls = {};
-  const knob = (key, label, aria) => {
-    const c = ctx.control(key, key === 'hat_model' ? { kind: 'select', label } : { size: 48, label });   // a switch: a select keeps the row one line
+  const knob = (key, label, aria, size = 48) => {
+    const c = ctx.control(key, key === 'hat_model' || key === 'snare_model' ? { kind: 'select', label } : { size, label });   // a switch: a select keeps the row one line
     const d = c?.querySelector('[role=slider]');
     if (d && aria) d.setAttribute('aria-label', aria);
     return c;
@@ -230,7 +230,7 @@ export function mount(el, ctx) {
     metaEls[id] = meta;
     const whole = id === 'kit' ? null : h('button.btn.btn-txt.dr-whole', { type: 'button', onclick: () => select(null, { focus: false }) }, 'Whole kit');
     const head = h('header.dr-sel-h', h('h3', { id: hid }, title), meta, whole);
-    const knobs = h('div.dr-knobs', keys.map(([k, label, aria]) => knob(k, label, aria)));
+    const knobs = h('div.dr-knobs' + (keys.length > 4 ? '.dr-five' : ''), keys.map(([k, label, aria]) => knob(k, label, aria, keys.length > 4 ? 38 : 48)));   // (the snare's five keep to one row)
     const arts = notes.length ? h('div.dr-arts', { role: 'group', 'aria-label': `${title}: every way to play it` }, notes.map(([p, piece]) => artKey(p, piece))) : null;
     const sec = h('section.dr-sel', { 'aria-labelledby': hid, hidden: true, dataset: { panel: id } }, head, knobs, arts);
     panels[id] = sec;
@@ -243,7 +243,7 @@ export function mount(el, ctx) {
     if (PERC.includes(piece)) continue;
     const nm = NAME[piece];
     const keys = [[`${piece}_tune`, 'TUNE', `${nm} tune`], [`${piece}_decay`, 'DECAY', `${nm} decay`], [`${piece}_level`, 'LEVEL', `${nm} level`]];
-    if (piece === 'snare') keys.push(['snare_wires', 'WIRES', 'Snare wires']);
+    if (piece === 'snare') keys.push(['snare_wires', 'WIRES', 'Snare wires'], ['snare_model', 'MODEL', 'Snare model']);
     if (piece === 'hat') keys.push(['hat_model', 'MODEL', 'Hi-hat model']);
     panel(piece, nm, keys, notesOf(piece).map((p) => [p, piece]));
   }
@@ -1045,6 +1045,8 @@ const CSS = `
 .dr-sel-m { flex: 1 1 100%; order: 3; min-width: 0; font-size: 12px; line-height: 1.4; color: var(--text-3); }
 .dr-whole { margin-left: auto; font-size: 12px; }
 .dr-knobs { display: flex; flex-wrap: wrap; gap: 14px 10px; margin-top: 10px; }
+.dr-five { flex-wrap: nowrap; gap: 4px; }
+.dr-five > * { min-width: 0; }
 .dr-arts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin-top: 10px; border-top: var(--rule); }
 .dr-art { display: grid; grid-template-columns: 2.1em 1fr; align-items: baseline; column-gap: 6px; min-height: 30px; margin: 0; padding: 5px 4px; border: 0; border-bottom: var(--rule); border-radius: 0; background: none; color: var(--text); font: 600 12px/1.3 var(--font-ui); text-align: left; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dr-art:hover { background: var(--bg-3); }

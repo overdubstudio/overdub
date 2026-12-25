@@ -26,6 +26,7 @@ import { h, css, icon, byline } from './dom.js';
 import { DEVICE_CATS, presetParams } from '../devices/registry.js';
 import { addDevice, applyRig, guitar, swatchOf, authorKind, authorName, currentTrack, rankDevices, isMismatch } from './rack.js';
 import { songColor, touchFirst, menu } from './arrange-kit.js';
+import { newKitParams } from '../core/newkit.js';
 
 const DT_DEV = 'application/x-overdub-device', DT_RIG = 'application/x-overdub-rig';
 const PREF = 'overdub:browser';
@@ -322,7 +323,7 @@ export default async function (app) {
       function newTrackWith(d) {
         // (a trial elsewhere goes back first: the new track is the choice)
         if (S().trying()) backTrial('new');
-        const r = store.dispatch({ type: 'track.add', ref: 'n', track: { name: d.name, kind: 'instrument', instrument: { device: d.id, params: {} } } }, { by: 'you', label: `new track: ${d.name}` });
+        const r = store.dispatch({ type: 'track.add', ref: 'n', track: { name: d.name, kind: 'instrument', instrument: { device: d.id, params: newKitParams(d.id) } } }, { by: 'you', label: `new track: ${d.name}` });
         if (r.ok) {
           ui.select({ track: r.created.n, clip: null, insert: null });
           // (what happened, then how notes get onto it: the track is empty, and selected, so R records onto it)
@@ -463,7 +464,7 @@ function localTrials(app) {
       const was = cur && cur.track === track ? cur.was : t.instrument?.device;
       if (cur) { cur.handle.release(); cur = null; }
       if (was === device && !preset) { told(); return { ok: true, same: true }; }
-      const op = { type: 'instrument.set', track, device };
+      const op = { type: 'instrument.set', track, device, params: newKitParams(device) };
       if (preset) op.preset = preset;
       const handle = store.preview(op, { by: 'you' });
       if (!handle.ok) { told(); return { ok: false, error: handle.error }; }
@@ -478,7 +479,7 @@ function localTrials(app) {
       const t = store.track(c.track);
       if (!t) { told(); return null; }
       const name = nameOf(c.device), wasName = nameOf(c.was);
-      const op = { type: 'instrument.set', track: c.track, device: c.device };
+      const op = { type: 'instrument.set', track: c.track, device: c.device, params: newKitParams(c.device) };
       if (c.preset) op.preset = c.preset;
       const ops = [op];
       // (a name that was its old instrument's says the new one; a name the person typed is never touched)
@@ -501,7 +502,7 @@ function localTrials(app) {
         ui.toast(`Back to ${nameOf(c.was)} on ${t.name}; ${name} wasn’t kept.`, { action: { label: 'Keep it', run: () => {
           const tt = store.track(c.track);
           if (!tt || tt.instrument?.device !== c.was) return;
-          const wasName = nameOf(c.was), ops = [{ type: 'instrument.set', track: c.track, device: c.device, ...(c.preset ? { preset: c.preset } : {}) }];
+          const wasName = nameOf(c.was), ops = [{ type: 'instrument.set', track: c.track, device: c.device, params: newKitParams(c.device), ...(c.preset ? { preset: c.preset } : {}) }];
           if (tt.name === wasName && name !== wasName) ops.push({ type: 'track.set', track: c.track, patch: { name } });
           const tn = tt.name;
           const r = store.dispatch(ops, { by: 'you', label: `${tn}: ${name} (was ${wasName})` });

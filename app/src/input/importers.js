@@ -26,6 +26,7 @@ import { beatsPerBar, validMeter, hasTempoMap, beatToSec, secToBeat } from '../c
 import { labelStem, labelFiles, songNameOf } from '../core/flip.js';
 export { labelStem };
 import { css } from '../ui/dom.js';
+import { newKitParams } from '../core/newkit.js';
 
 /* ================================================================ SMF */
 const PITCH_NAMES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -249,7 +250,7 @@ export function planMidiImport(smf, project, { at = 0, adopt = null, name = 'the
     const cStart = Math.floor(first / bpb) * bpb;
     const length = Math.max(bpb, Math.ceil((last - cStart) / bpb - 1e-9) * bpb);
     const ref = 'mid' + i;
-    ops.push({ type: 'track.add', ref, track: { name: tname, kind: 'instrument', instrument: { device, params: {} } } });
+    ops.push({ type: 'track.add', ref, track: { name: tname, kind: 'instrument', instrument: { device, params: newKitParams(device) } } });
     ops.push({ type: 'clip.add', track: '$' + ref, clip: { start: at + cStart, length, name: tname, notes: part.notes.map((n) => ({ p: n.p, t: Math.round((n.t - cStart) * 10000) / 10000, d: n.d, v: n.v })) } });
     tracks.push({ name: tname, device, notes: part.notes.length, drums: part.drums });
     notes += part.notes.length;

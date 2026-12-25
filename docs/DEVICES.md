@@ -440,7 +440,9 @@ a track with one gets the drum grid.
   plates of struck modes that chatter), BANDS (banded noise) or SQUARES (six squares with a body). On the last three
   a hat note's `mod` (0..1) sets how open the hats are, and moves them while the note plays.
   `snare_voice` and `clap_voice` swap in a candidate snare (MODAL, TWO HEADS, SNAPPY) or clap (HANDS, CIRCUIT, ROOM)
-  on any character; 0 (KIT) is each character's own, as before.
+  on any character; 0 (KIT) is each character's own, as before. AUTO on `hat_model`, `cym_model` and `snare_voice`
+  follows the character: PLATES, FDN and TWO HEADS on the acoustic ones (FIELD, DUST, ACOUSTIC+), the machines' own
+  circuits on the machines (with FDN cymbals on the 909). A new Gobo Kit starts on AUTO ([New kits](#new-kits)).
 - **Studio A** (`core.drumroom`): an acoustic kit in a big tracking room, miked like a recording. It has
   articulations, velocity that changes the sound, strokes that never repeat, and a mic mix you balance.
   Its design note is `docs/research/STUDIO-A.md`.
@@ -457,6 +459,14 @@ a track with one gets the drum grid.
   (below: [Rusty Brushes](#rusty-brushes-corebrushkit-brushes-and-mallets)).
 - **Hand Crate** (`core.handkit`): real hand percussion, which plays a kit's beat as a hand player would
   (below: [Hand Crate](#hand-crate-corehandkit-hand-percussion)).
+
+### New kits
+
+A drum kit put on a track today starts with the newer models, which measure closer to recorded drums; a param's default
+never moves, so a song that was saved without them plays as it did. The table is `app/src/core/newkit.js`:
+`newKitParams(device, given)` gives the params a new track (or a swap to that kit) stores, and what is given wins. Every
+way of adding a kit goes through it: the browser, the rack, a recorded beat, the groove library, an arrangement, and an
+agent's `track.add` or `instrument.set`. A copied track, a paste and an undo never do.
 
 **Cymbal models.** Gobo Kit and Studio A take `cym_model` (CYMBALS): CLASSIC (the default: each kit's own cymbals, so old songs
 play as they did), FDN or MODAL. These two are new models of the crashes, ride (bow, bell and edge), china and splash,
@@ -527,6 +537,8 @@ is the same layout `drumroom.js` builds the mics from, so the picture and the st
   crash2, china and splash.
 - `snare_wires` (0 is snares off) and `perc_level`.
 - `hat_model`: ORIGINAL (the default) or PLATES (two plates of dense modes that chatter as they ring).
+- `snare_model`: ORIGINAL (the default) or WARM (the same drum, with the hiss its wires and crack made above 9.5 kHz and
+  5 kHz rolled off).
 - Every param carries a `group` (its piece, `mics`, `kit` or `perc`), so an editor can lay them out by piece.
 
 **A kernel technique it uses: probes.** A voice renders into one stereo pair and doesn't know where in the block it
@@ -560,6 +572,8 @@ of overheads. `app/src/devices/builtin/drumkit.js`; the samples come by [kernel 
   timbre changes. On the snare, each step of 0.02 in velocity moves the level by under 2 dB.
 - **Strokes.** Which of a layer's two strokes plays is drawn from the instance's seed, in the order notes arrive (the
   other stroke three times in four), so a render repeats exactly and two tracks of the kit differ.
+  With `strokes` on VARIED, which a [new kit](#new-kits) has, the other stroke always plays, moved by up to 12 cents
+  and half a dB, so no recorded stroke sounds twice running.
 - **The hats are one instrument.** A hat note chokes what the hats were ringing: a closed or pedal note within 30 ms,
   an open or half-open one within 80 ms. A piece keeps at most three strokes ringing; the oldest fades in 50 ms.
 - **Each stroke lands on its note.** It starts 2 ms before it first comes within 20 dB of its peak (the overheads'

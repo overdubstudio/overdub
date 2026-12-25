@@ -1,0 +1,30 @@
+// @ts-check
+// What a drum part made today starts with. A kit's first cymbals, hats, snare and stroke picking are what every
+// stored song without those params plays, so the params' defaults can never move; the newer ones, which measure
+// closer to recorded drums, are given to a kit when it is put on a track. An old song sounds as it did; a new drum part
+// gets the better drums. Pure data: test/unit/newkit.test.js holds it to the devices' own params.
+//
+//   newKitParams(device, given?)   the params to store for this instrument, new on a track (given wins); any other
+//                                  device gets just what was given
+//
+// Never for a copy of a track, a paste or an undo: those keep exactly what they had.
+
+/** @type {Readonly<Record<string, Readonly<Record<string, number>>>>} */
+export const NEW_KIT = Object.freeze({
+  // AUTO on each: the acoustic characters take the new models, the machines keep their own circuits
+  'core.drums': Object.freeze({ hat_model: 4, cym_model: 3, snare_voice: 4 }),
+  // PLATES hats, FDN cymbals, the WARM snare
+  'core.drumroom': Object.freeze({ hat_model: 1, cym_model: 1, snare_model: 1 }),
+  // no recorded stroke twice running
+  'core.drumkit': Object.freeze({ strokes: 1 }),
+});
+
+/**
+ * @param {string | null | undefined} device
+ * @param {Record<string, any> | null} [given]
+ * @returns {Record<string, any>}
+ */
+export function newKitParams(device, given = null) {
+  const own = device && Object.hasOwn(NEW_KIT, device) ? NEW_KIT[device] : null;
+  return { ...own, ...given };
+}

@@ -42,6 +42,7 @@ import { kernelPrint } from '../agent/keep.js';
 import { communityTool } from '../agent/community-tool.js';
 import { demoProject } from '../core/demo.js';
 import { parseNotes } from '../core/music.js';
+import { newKitParams } from '../core/newkit.js';
 
 const STORE_KEY = 'overdub:community';
 const catName = (c) => (DEVICE_CATS.find(([k]) => k === c) || [c, c])[1];
@@ -307,7 +308,7 @@ export default async function (app) {
     if (target.track === 'new') {
       const part = tryPart(e);
       const clips = [{ kind: 'notes', start: 0, length: 8, name: part.name, notes: typeof part.notes === 'string' ? parseNotes(part.notes) : part.notes }];
-      const instrument = e.kind === 'effect' ? { device: part.device, params: {} } : { device: e.id, params: {} };
+      const instrument = e.kind === 'effect' ? { device: part.device, params: newKitParams(part.device) } : { device: e.id, params: newKitParams(e.id) };
       return [{ type: 'track.add', ref: 'n', track: { name: e.name, kind: 'instrument', instrument, inserts: e.kind === 'effect' ? [{ device: e.id }] : [], clips } }];
     }
     if (e.kind === 'effect') return [{ type: 'insert.add', track: target.track, insert: { device: e.id } }];

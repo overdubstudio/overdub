@@ -58,7 +58,7 @@
 <li><a href="#expression-pitch-bend-the-mod-wheel-and-the-sustain-pedal">Expression: pitch bend, the mod wheel and the sustain pedal</a></li>
 <li><a href="#presets">Presets</a></li>
 <li><a href="#the-library-and-device-files-v0">The library and device files (v0)</a></li>
-<li><a href="#drum-kits-and-the-note-map">Drum kits and the note map</a></li>
+<li><a href="#drum-kits-and-the-note-map">Drum kits and the note map</a><ol><li><a href="#new-kits">New kits</a></li></ol></li>
 <li><a href="#virtuosity-kit-coredrumkit-a-sampled-kit">Virtuosity Kit (core.drumkit): a sampled kit</a></li>
 <li><a href="#rusty-brushes-corebrushkit-brushes-and-mallets">Rusty Brushes (core.brushkit): brushes and mallets</a></li>
 <li><a href="#hand-crate-corehandkit-hand-percussion">Hand Crate (core.handkit): hand percussion</a></li>
@@ -82,7 +82,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Devices: writing instruments and effects</a></h1>
-    <p class="doc-meta">From <code>docs/DEVICES.md</code> (<a href="/docs/DEVICES.md">the Markdown</a>), about 73 min to read</p>
+    <p class="doc-meta">From <code>docs/DEVICES.md</code> (<a href="/docs/DEVICES.md">the Markdown</a>), about 74 min to read</p>
     <article class="prose">
 <p>Overdub's instruments and effects are <strong>devices</strong>: a small definition (id, name, params, look) plus either a Web Audio
 graph (<code>build(c, kit)</code>, trusted built-ins like the ported pedals and amps) or a <strong>kernel</strong>: a few dozen lines of pure DSP
@@ -496,7 +496,9 @@ ACOUSTIC+. <code>hat_model</code> picks the hi-hats' model: ORIGINAL (each chara
 plates of struck modes that chatter), BANDS (banded noise) or SQUARES (six squares with a body). On the last three
 a hat note's <code>mod</code> (0..1) sets how open the hats are, and moves them while the note plays.
 <code>snare_voice</code> and <code>clap_voice</code> swap in a candidate snare (MODAL, TWO HEADS, SNAPPY) or clap (HANDS, CIRCUIT, ROOM)
-on any character; 0 (KIT) is each character's own, as before.</li>
+on any character; 0 (KIT) is each character's own, as before. AUTO on <code>hat_model</code>, <code>cym_model</code> and <code>snare_voice</code>
+follows the character: PLATES, FDN and TWO HEADS on the acoustic ones (FIELD, DUST, ACOUSTIC+), the machines' own
+circuits on the machines (with FDN cymbals on the 909). A new Gobo Kit starts on AUTO (<a href="#new-kits">New kits</a>).</li>
 <li><strong>Studio A</strong> (<code>core.drumroom</code>): an acoustic kit in a big tracking room, miked like a recording. It has
 articulations, velocity that changes the sound, strokes that never repeat, and a mic mix you balance.
 Its design note is <code>docs/research/STUDIO-A.md</code>.</li>
@@ -514,6 +516,12 @@ metal kit: <a href="#rusty-sticks-coremetalkit-a-metal-kit">Rusty Sticks</a>).</
 <li><strong>Hand Crate</strong> (<code>core.handkit</code>): real hand percussion, which plays a kit's beat as a hand player would
 (below: <a href="#hand-crate-corehandkit-hand-percussion">Hand Crate</a>).</li>
 </ul>
+<h3 id="new-kits"><a class="h-link" href="#new-kits">New kits</a></h3>
+<p>A drum kit put on a track today starts with the newer models, which measure closer to recorded drums; a param's default
+never moves, so a song that was saved without them plays as it did. The table is <code>app/src/core/newkit.js</code>:
+<code>newKitParams(device, given)</code> gives the params a new track (or a swap to that kit) stores, and what is given wins. Every
+way of adding a kit goes through it: the browser, the rack, a recorded beat, the groove library, an arrangement, and an
+agent's <code>track.add</code> or <code>instrument.set</code>. A copied track, a paste and an undo never do.</p>
 <p><strong>Cymbal models.</strong> Gobo Kit and Studio A take <code>cym_model</code> (CYMBALS): CLASSIC (the default: each kit's own cymbals, so old songs
 play as they did), FDN or MODAL. These two are new models of the crashes, ride (bow, bell and edge), china and splash,
 built in <code>app/src/devices/builtin/metal.js</code> and measured against real cymbal recordings. Each cymbal is one model that
@@ -576,6 +584,8 @@ the bottom, the mic mix is laid out as channel strips.</li>
 crash2, china and splash.</li>
 <li><code>snare_wires</code> (0 is snares off) and <code>perc_level</code>.</li>
 <li><code>hat_model</code>: ORIGINAL (the default) or PLATES (two plates of dense modes that chatter as they ring).</li>
+<li><code>snare_model</code>: ORIGINAL (the default) or WARM (the same drum, with the hiss its wires and crack made above 9.5 kHz and
+5 kHz rolled off).</li>
 <li>Every param carries a <code>group</code> (its piece, <code>mics</code>, <code>kit</code> or <code>perc</code>), so an editor can lay them out by piece.</li>
 </ul>
 <p><strong>A kernel technique it uses: probes.</strong> A voice renders into one stereo pair and doesn't know where in the block it
@@ -606,7 +616,9 @@ drums linearly, since two strokes of one drum add at the attack, and cymbals and
 follows a curve through each layer's measured level (the RMS of its first 150 ms), so it doesn't jump where the
 timbre changes. On the snare, each step of 0.02 in velocity moves the level by under 2 dB.</li>
 <li><strong>Strokes.</strong> Which of a layer's two strokes plays is drawn from the instance's seed, in the order notes arrive (the
-other stroke three times in four), so a render repeats exactly and two tracks of the kit differ.</li>
+other stroke three times in four), so a render repeats exactly and two tracks of the kit differ.
+With <code>strokes</code> on VARIED, which a <a href="#new-kits">new kit</a> has, the other stroke always plays, moved by up to 12 cents
+and half a dB, so no recorded stroke sounds twice running.</li>
 <li><strong>The hats are one instrument.</strong> A hat note chokes what the hats were ringing: a closed or pedal note within 30 ms,
 an open or half-open one within 80 ms. A piece keeps at most three strokes ringing; the oldest fades in 50 ms.</li>
 <li><strong>Each stroke lands on its note.</strong> It starts 2 ms before it first comes within 20 dB of its peak (the overheads'

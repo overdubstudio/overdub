@@ -36,6 +36,7 @@ import { lexiconSummary } from './lexicon.js';
 import { catalog as transformCatalog } from '../core/transforms.js';
 import { installKeep, keepFirst, itemsText, whoseIds, takenBy, heldCodeFirst, HELD_CODE_FINE, kernelPrint } from './keep.js';
 import { keyChosen } from '../input/hum.js';
+import { NEW_KIT, newKitParams } from '../core/newkit.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -1374,6 +1375,24 @@ function expandPresets(app, ops) {
   }
   return { ops: out, named };
 }
+// A drum kit an agent puts on a track starts as a new one does by hand (core/newkit.js); what the op gives wins. A
+// device already on the track keeps what it has. Run after expandPresets, whose presets name every param.
+function startKits(app, ops) {
+  const on = {};   // a track made earlier in this call -> its device
+  return ops.map((o) => {
+    if (o.type === 'track.add' && isObj(o.track) && isObj(o.track.instrument)) {
+      const inst = o.track.instrument;
+      if (o.ref) on['$' + o.ref] = inst.device;
+      if (!Object.hasOwn(NEW_KIT, inst.device)) return o;
+      return { ...o, track: { ...o.track, instrument: { ...inst, params: newKitParams(inst.device, isObj(inst.params) ? inst.params : null) } } };
+    }
+    if (o.type === 'instrument.set' && o.device && o.device !== (on[o.track] || findTrack(app, o.track)?.instrument?.device)) {
+      if (on[o.track]) on[o.track] = o.device;
+      if (Object.hasOwn(NEW_KIT, o.device)) return { ...o, params: newKitParams(o.device, isObj(o.params) ? o.params : null) };
+    }
+    return o;
+  });
+}
 // The presets an apply_ops call set, in words: ['Pad: Light Table, Bokeh (flt_cutoff set on top)']
 function presetsSet(app, named, created) {
   return named.map((x) => {
@@ -1413,7 +1432,7 @@ function applyOps(app, by, ops, label, reason) {
   if (clean.error) return clean;
   const pre = expandPresets(app, clean.ops);
   if (pre.error) return pre;
-  ops = autoRefs(pre.ops);
+  ops = autoRefs(startKits(app, pre.ops));
   const unknown = paramProblems(app, ops) || emptyClear(app, ops);
   if (unknown) return unknown;
   const before = clone(P(app));
@@ -2700,7 +2719,7 @@ async function proposeVariations(app, by, input, ctx, extra = null) {
     if (clean.error) return { ...clean, error: `variation ${i + 1} ("${v.label}"): ${clean.error}`, index: i, nothing_shown: true };
     const pre = expandPresets(app, clean.ops);
     if (pre.error) return { ...pre, error: `variation ${i + 1} ("${v.label}"): ${pre.error}`, index: i, nothing_shown: true };
-    ops = autoRefs(pre.ops);
+    ops = autoRefs(startKits(app, pre.ops));
     const unknown = paramProblems(app, ops);
     if (unknown) return { ...unknown, error: `variation ${i + 1} ("${v.label}"): ${unknown.error}`, index: i, nothing_shown: true };
     const scratch = createStore(clone(P(app)), { getDevice: app.devices.getDevice });

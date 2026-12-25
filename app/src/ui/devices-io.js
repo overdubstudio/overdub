@@ -13,6 +13,7 @@
 // parseDeviceFile(text | object), exportable(def).
 
 import { HOUSE_NS, MAX_KERNEL_CHARS, isHouseId } from '../core/share.js';
+import { newKitParams } from '../core/newkit.js';
 
 export const FORMAT = 'overdub-device/0';
 export const FILE_EXT = '.overdub-device.json';
@@ -206,7 +207,7 @@ export default function (app) {
       } catch { /* no showcase: fall through */ }
     }
     if (!def) { ui.toast(`No device "${id}" in this studio`, { kind: 'bad' }); return null; }
-    if (def.kind === 'instrument') ops.push({ type: 'track.add', ref: 't', track: { name: def.name, kind: 'instrument', instrument: { device: id, params: {} } } });
+    if (def.kind === 'instrument') ops.push({ type: 'track.add', ref: 't', track: { name: def.name, kind: 'instrument', instrument: { device: id, params: newKitParams(id) } } });
     else ops.push({ type: 'track.add', ref: 't', track: { name: def.name, kind: 'instrument', instrument: { device: 'core.keys', params: {} }, inserts: [{ device: id }] } });
     const r = store.dispatch(ops, { by: 'you', label: `new song with ${def.name}` });
     if (!r.ok) { ui.toast(r.error, { kind: 'bad' }); return null; }

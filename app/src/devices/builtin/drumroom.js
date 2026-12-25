@@ -36,6 +36,9 @@
 import { defineDevice } from '../registry.js';
 import { kernel } from './lib.js';
 import { metalSource } from './metal.js';
+import { NEW_KIT } from '../../core/newkit.js';
+
+const NEW = NEW_KIT['core.drumroom'];   // the presets play the newer snare, hats and cymbals
 
 export const PIECES = ['kick', 'snare', 'hat', 'tom1', 'tom2', 'tom3', 'tom4', 'crash1', 'crash2', 'ride', 'china', 'splash', 'tamb', 'cowbell', 'shaker', 'clap'];
 // articulations, by piece (index = the code the kernel uses)
@@ -154,6 +157,7 @@ export default defineDevice({
     ...pieceParams('kick', 'the kick', 'K'),
     ...pieceParams('snare', 'the snare', 'S'),
     { key: 'snare_wires', label: 'WIRES', min: 0, max: 1, def: 0.6, role: 'tone', group: 'snare', desc: 'the snare wires: 0 off (a tom-like snare), 1 loose and buzzy (more sympathetic buzz from the toms and kick)' },
+    { key: 'snare_model', label: 'SNARE', opts: ['ORIGINAL', 'WARM'], def: 0, role: 'shape', group: 'snare', desc: "the snare's model: the original, or the same drum with its wires and crack rolled off where a real snare's are" },
     ...pieceParams('hat', 'the hi-hat', 'H'),
     { key: 'hat_model', label: 'HAT MODEL', opts: ['ORIGINAL', 'PLATES'], def: 0, role: 'shape', group: 'hat', desc: 'the hi-hat model: the original, or two plates of dense modes that chatter as they ring (fuller under 3 kHz, never pitched)' },
     ...pieceParams('tom1', 'rack tom 1 (high)', 'T1'),
@@ -168,14 +172,14 @@ export default defineDevice({
     { key: 'perc_level', label: 'PERC', min: -40, max: 6, def: 0, unit: 'dB', role: 'level', group: 'perc', desc: 'tambourine, cowbell, shaker and claps (-40 is off)' },
   ],
   presets: [
-    { name: 'Maple 70s', params: { kit: 0 }, blurb: 'warm maple, coated heads, felt beater' },
-    { name: 'Birch modern', params: { kit: 1, mix_oh: -3, mix_room: -10, bleed: 0.35 }, blurb: 'punchy and focused, close mics up front' },
-    { name: 'Jazz club', params: { kit: 2, mix_close: -3, mix_oh: -1, mix_room: -9, room_size: 0.35, bleed: 0.7 }, blurb: 'a small kit, open heads, the overheads carry it' },
-    { name: 'Arena', params: { kit: 3, mix_room: -4, mix_crush: -12, room_size: 0.85 }, blurb: 'a big kit in a big room, a touch of crush' },
-    { name: 'Dead 70s', params: { kit: 4, mix_close: 2, mix_oh: -6, mix_room: -24, bleed: 0.25, room_size: 0.2 }, blurb: 'towels on the heads, dry and close' },
-    { name: 'Dry and tight', params: { mix_close: 2, mix_oh: -8, mix_room: -40, mix_crush: -40, bleed: 0.15, decay: 0.75 }, blurb: 'close mics only, short and dry' },
-    { name: 'Big room', params: { mix_close: -3, mix_oh: -1, mix_room: -2, room_size: 0.9, bleed: 0.6 }, blurb: 'the room pair pushed up in a big room' },
-    { name: 'Crushed', params: { mix_room: -10, mix_crush: -4, room_size: 0.7 }, blurb: 'the squashed mono room under the close mics' },
+    { name: 'Maple 70s', params: { ...NEW, kit: 0 }, blurb: 'warm maple, coated heads, felt beater' },
+    { name: 'Birch modern', params: { ...NEW, kit: 1, mix_oh: -3, mix_room: -10, bleed: 0.35 }, blurb: 'punchy and focused, close mics up front' },
+    { name: 'Jazz club', params: { ...NEW, kit: 2, mix_close: -3, mix_oh: -1, mix_room: -9, room_size: 0.35, bleed: 0.7 }, blurb: 'a small kit, open heads, the overheads carry it' },
+    { name: 'Arena', params: { ...NEW, kit: 3, mix_room: -4, mix_crush: -12, room_size: 0.85 }, blurb: 'a big kit in a big room, a touch of crush' },
+    { name: 'Dead 70s', params: { ...NEW, kit: 4, mix_close: 2, mix_oh: -6, mix_room: -24, bleed: 0.25, room_size: 0.2 }, blurb: 'towels on the heads, dry and close' },
+    { name: 'Dry and tight', params: { ...NEW, mix_close: 2, mix_oh: -8, mix_room: -40, mix_crush: -40, bleed: 0.15, decay: 0.75 }, blurb: 'close mics only, short and dry' },
+    { name: 'Big room', params: { ...NEW, mix_close: -3, mix_oh: -1, mix_room: -2, room_size: 0.9, bleed: 0.6 }, blurb: 'the room pair pushed up in a big room' },
+    { name: 'Crushed', params: { ...NEW, mix_room: -10, mix_crush: -4, room_size: 0.7 }, blurb: 'the squashed mono room under the close mics' },
   ],
   look: { color: '#2f3a33', ink: '#e9e0c8', shape: 'wide', finish: 'brushed', knob: 'cream', label: 'plate', led: '#ff8a3d' },
   tail: 6,
@@ -360,6 +364,10 @@ class Pulse {
 // one stroke on a piece, at a frame of the block: articulation, force (0..1+), where it lands (0..1), contact (ms)
 function strokes(k) { const a = []; for (let i = 0; i < k; i++) a.push({ at: 0, art: 0, F: 0, r: 0, tc: 1, w: 0 }); return a; }
 
+// snare_model 1 (WARM): bounding the wires' and the crack's noise (sat) makes a top octave a real snare hasn't got, so
+// each goes through a fourth-order low-pass: the wires' corner fw, the crack's fc (Hz), their levels gw and gc, and g,
+// the whole drum, matched to the ORIGINAL's loudness
+const SNW = { fw: 9500, fc: 5000, gw: 1, gc: 0.8, g: 1.1 };
 // ------------------------------------------------------------------------------------------------ the drums
 // A membrane (kick 0, snare 1, tom 2): the head's modes, the other head's partner of (0,1), the shell; the snare adds
 // its hoop, the side stick, and the wires.
@@ -373,6 +381,7 @@ class Drum {
     this.nk = new SV(sr); this.kz = 0; this.kzK = 0;                          // the knock: the head's dense middle
     this.wh = new SV(sr); this.wb = new SV(sr); this.wl = new SV(sr);          // the wires: high pass, sizzle, buzz
     this.sy = new SV(sr);                                                      // the head's sympathetic resonance
+    this.rw = new SV(sr); this.rc = new SV(sr); this.rw2 = new SV(sr); this.rc2 = new SV(sr); this.warm = false;   // snare_model WARM: the wires' and the crack's top, rolled off
     this.we = 0; this.wa = 1 - Math.exp(-1 / (0.0002 * sr)); this.wr = Math.exp(-1 / (0.006 * sr)); this.wire = 0; this.wthr = 0.01;
     this.mm = new Int8Array(20); this.mj = new Float64Array(20); this.ma = new Float64Array(20);
     this.H = 0; this.spec = null; this.tm = 1; this.dm = 1; this.G = 0; this.ref2 = 1; this.gl = 0;
@@ -404,6 +413,14 @@ class Drum {
   params(tm, dm, wires) {
     this.tm = tm; this.dm = dm;
     if (this.type === 1) { this.wire = wires; this.wthr = 0.004 + 0.03 * (1 - wires); }
+  }
+  // the snare's model (0 ORIGINAL, 1 WARM): WARM's filters start empty
+  model(m) {
+    const on = m === 1;
+    if (on === this.warm) return;
+    this.warm = on;
+    for (const f of [this.rw, this.rw2, this.rc, this.rc2]) f.reset();
+    this.rw.set(SNW.fw, 0.54); this.rw2.set(SNW.fw, 1.31); this.rc.set(SNW.fc, 0.54); this.rc2.set(SNW.fc, 1.31);
   }
   strike(e) {
     const B = this.bank, s = this.spec, sr = this.sr, F = e.F, art = e.art;
@@ -447,7 +464,7 @@ class Drum {
       B.run(body, E, p, q, drive);
     }
     let ns = this.ns, nz = this.nz, kz = this.kz;
-    const nzK = this.nzK, nf = this.nf, nk = this.nk, kzK = this.kzK, kick = this.type === 0;
+    const nzK = this.nzK, nf = this.nf, nk = this.nk, kzK = this.kzK, kick = this.type === 0, warm = this.warm;
     if (this.type === 1 && (this.wire > 0 || symp)) {
       // the wires: noise gated by the head's motion, an envelope over a threshold plus the motion itself (the buzz)
       const wh = this.wh, wb = this.wb, wl = this.wl, sy = this.sy, wa = this.wa, wr = this.wr, thr = this.wthr, wg = this.wire * s.wires;
@@ -463,18 +480,22 @@ class Drum {
         const g = (we > thr ? we - thr : 0) * 1.4 + ax * 0.35;
         const v = w * g * wg;
         wh.tick(v); wb.tick(wh.hp); wl.tick(v);
-        const wires = sat((wb.bp * 1.25 + wl.bp * 0.35) * 5) * 0.36;   // (a rattle has no Gaussian spikes: bounded)
-        nf.tick(w); const c = sat(nf.bp * 2.5) * 0.4 * nz; nz *= nzK;
+        let wires = sat((wb.bp * 1.25 + wl.bp * 0.35) * 5) * 0.36;   // (a rattle has no Gaussian spikes: bounded)
+        nf.tick(w); let c = sat(nf.bp * 2.5) * 0.4 * nz; nz *= nzK;
+        if (warm) { this.rw.tick(wires); this.rw2.tick(this.rw.lp); wires = this.rw2.lp * SNW.gw; this.rc.tick(c); this.rc2.tick(this.rc.lp); c = this.rc2.lp * SNW.gc; }
         nk.tick(w); const kk = nk.bp * kz; kz *= kzK;
         near[i] = body[i] + wires + c + kk; far[i] = body[i] + wires * 0.8 + c * 0.35 + kk * 0.7;
+        if (warm) { near[i] *= SNW.g; far[i] *= SNW.g; }
       }
       this.we = we;
     } else {
       for (let i = a; i < e; i++) {
         ns = (Math.imul(ns, 1664525) + 1013904223) >>> 0; const w = ns * 4.656612873077393e-10 - 1;
-        nf.tick(w); const c = sat(nf.bp * 2.5) * 0.4 * nz; nz *= nzK;
+        nf.tick(w); let c = sat(nf.bp * 2.5) * 0.4 * nz; nz *= nzK;
+        if (warm) { this.rc.tick(c); this.rc2.tick(this.rc.lp); c = this.rc2.lp * SNW.gc; }
         nk.tick(w); const kk = nk.bp * kz; kz *= kzK;
         near[i] = body[i] + c + kk; far[i] = body[i] + c * (kick ? 0.2 : 0.35) + kk * 0.7;
+        if (warm) { near[i] *= SNW.g; far[i] *= SNW.g; }
       }
     }
     this.ns = ns; this.nz = nz < 1e-9 ? 0 : nz; this.kz = kz < 1e-9 ? 0 : kz;
@@ -1194,6 +1215,7 @@ return {
         for (let p = 0; p < 12; p++) {
           const tm = tg * Math.pow(2, Pm[TKEY[p]] / 12), dm = dg * Pm[DKEY[p]];
           P[p].params(tm, dm, Pm.snare_wires);
+          if (p === SNARE) P[p].model(Pm.snare_model | 0);
         }
         for (let p = TAMB; p <= CLAP; p++) if (P[p].tm !== tg) P[p].params(tg);
         // ---- the hits the probes started in this block

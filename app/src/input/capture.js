@@ -36,6 +36,7 @@
 import { formatNotes, formatGrid, beatsPerBar, quantize } from '../core/music.js';
 import { guessTempo } from './hum.js';
 import { newPartFor } from '../core/sounds.js';
+import { newKitParams } from '../core/newkit.js';
 
 // Where notes played along with the song sit in it (each { t: seconds from the first, d, b: song beat at note-on,
 // be: at note-off, g / ge: the same on the engine's unwrapped grid }): from the bar the first one started in. Where each
@@ -267,7 +268,7 @@ export function createCapture(app, input) {
       if (newTrack || !tid) {
         const np = newPartFor(aimOf(p), doc);
         const dev = pickDevice((newTrack && newTrack.device) || np.device, p.kind);
-        ops.push({ type: 'track.add', ref: 't', track: { name: (newTrack && newTrack.name) || np.name, kind: 'instrument', instrument: { device: dev, params: (newTrack && dev === newTrack.device && newTrack.params) || {} } } });
+        ops.push({ type: 'track.add', ref: 't', track: { name: (newTrack && newTrack.name) || np.name, kind: 'instrument', instrument: { device: dev, params: newKitParams(dev, newTrack && dev === newTrack.device ? newTrack.params : null) } } });
         tid = '$t';
       } else {
         const t = store.track(tid);

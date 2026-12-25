@@ -80,6 +80,7 @@ import { isDrumTrack } from '../input/recorder.js';
 import { TYPE_MAP } from '../input/qwerty.js';
 import { longerPlan } from './sketch.js';
 import { putGroove } from '../agent/grooves-tool.js';
+import { newKitParams } from '../core/newkit.js';
 
 const LEVEL_WORD = { tight: 'Tight', loose: 'Loose', played: 'As played' };
 const SPEEDS = [['Slow', 80], ['Easy', 100], ['Upbeat', 120]];
@@ -152,7 +153,7 @@ export default function (app) {
     // (Tap more on the drums: the pads sound on the Drums track itself)
     if (S.over?.drums && store.track(S.over.track)) return S.over.track;
     if (S.pads && store.track(S.pads.created?.pads)) return S.pads.created.pads;
-    const r = store.preview({ type: 'track.add', ref: 'pads', track: { name: 'Drums', kind: 'instrument', instrument: { device: 'core.drums', params: {} } } }, { by: 'you' });
+    const r = store.preview({ type: 'track.add', ref: 'pads', track: { name: 'Drums', kind: 'instrument', instrument: { device: 'core.drums', params: newKitParams('core.drums') } } }, { by: 'you' });
     if (!r.ok) return null;
     S.pads = r;
     return r.created.pads;

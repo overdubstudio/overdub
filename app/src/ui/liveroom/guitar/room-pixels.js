@@ -16,7 +16,13 @@
 //   KIT = { px, w, h, cx, base, x, y }                  the kit's own canvas: bigger pixels (6 world units), world x, y
 //   TAPE = { x, y, w, h }                               the tape machine's live canvas, room pixels on the core
 //   shifted(g, ox, oy) -> g'                            a context whose fillRects land ox, oy pixels over
-//   drawStage(g, { doorHover })                         the room, once (and again when the door's hovered)
+//   drawStage(g, { doorHover, place })                  the room, once (and again when the door's hovered); place
+//                                                       'acoustic' is the front room: panelled walls and wallpaper,
+//                                                       three bulbs on flex, a rug, a sampler for a banner
+//   SPOT = { x, y, w, h }                               the front room's spot, room pixels: where the stack stands
+//                                                       in the club (the room stream draws it when there's no amp)
+//   drawSpot(g)                                         the spot on its own canvas: a guitar on its stand, a stool,
+//                                                       a mic on a boom stand pointing at where the soundhole goes
 //   drawTape(g, { rolling, bar, input, hot, spin, reduced })   the machine: reels turning while the tape rolls, the
 //                                                       bar counter in leader green, the input's little lamps
 //   drawKit(g, { kick, snare, hat, crash, tom, count, tap, reduced })   the club's double-kick kit, sticks resting on
@@ -63,6 +69,7 @@ export function sign(g, str, x, y, c, k = 1, sp = k) {
 }
 
 export function drawStage(g, view = {}) {
+  if (view.place === 'acoustic') return drawFrontRoom(g, view);
   const R = rnd(7);
   // the back wall: painted black brick, a little violet in the black
   rect(g, X0, Y0, W - 2 * X0, H - 2 * Y0, '#120f16');
@@ -123,6 +130,108 @@ export function drawStage(g, view = {}) {
   sign(g, 'NO STAIRWAY', sx + 3, 45, '#16130f');
   // the stack's shadow on the floor under the cab, and the board's
   alpha(g, 0.45, () => { rect(g, 14, 134, 126, 3, '#000000'); rect(g, 4, 198, 352, 3, '#000000'); });
+}
+
+// The front room: the club's frame (the riser, the tape machine, the door to the shop and its sign) in a house's front
+// room: wood panelling under green wallpaper, three bulbs hung on flex, a floor of boards with a rug, and a sampler
+// over the kit where the club hangs its banner.
+const WOOD = '#3a2a1c', WOOD_LO = '#2e2116', WOOD_HI = '#4a3624', PAPER = '#1f2a24', PAPER_HI = '#283630', CREAM = '#e8e0cc', INK = '#16130f';
+function drawFrontRoom(g, view) {
+  const R = rnd(11), F = PIX.floorY, rail = 84;
+  // the wallpaper, a small sprig repeated
+  rect(g, X0, Y0, W - 2 * X0, rail - Y0, PAPER);
+  for (let y = Y0 + 3; y < rail - 2; y += 8) for (let x = X0 + (((y - Y0) / 8) % 2 ? 4 : 0); x < W - X0; x += 8) { px(g, x, y, PAPER_HI); px(g, x + 1, y + 1, '#33443a'); }
+  // the panelling under the rail, boards running up
+  rect(g, X0, rail, W - 2 * X0, F - rail, WOOD);
+  for (let x = X0; x < W - X0; x += 9) { rect(g, x, rail + 2, 1, F - rail - 2, WOOD_LO); if (R() < 0.5) rect(g, x + 4, rail + 6 + Math.floor(R() * 20), 1, 6, WOOD_HI); }
+  rect(g, X0, rail - 2, W - 2 * X0, 3, '#5a4430'); rect(g, X0, rail - 2, W - 2 * X0, 1, '#77593e');
+  // three bulbs on flex, and their light
+  // (none behind the sampler: one over the spot, one between it and the kit, one over the tape machine)
+  const bulbs = [44, 132, 300];
+  for (const x of bulbs) alpha(g, 0.06, () => { for (let y = 26; y < F + 10; y++) { const half = Math.round(4 + (y - 26) * 0.4); rect(g, x - half, y, half * 2, 1, LAMP); } });
+  for (const x of bulbs) {
+    rect(g, x, Y0, 1, 22 - Y0, '#2a2420');
+    rect(g, x - 2, 20, 5, 2, '#5a4a3a');
+    disc(g, x, 24, 2, LAMP_HI);
+    glow(g, x, 24, 4, LAMP, 0.45);
+  }
+  // the sampler over the kit, where the club hangs its banner
+  const B = PIX.banner;
+  rect(g, B.x - 2, B.y - 2, B.w + 4, B.h + 4, '#5a4430'); rect(g, B.x - 2, B.y - 2, B.w + 4, 1, '#77593e');
+  rect(g, B.x, B.y, B.w, B.h, CREAM);
+  dither(g, B.x, B.y, B.w, B.h, '#ddd4be', 2);
+  for (let i = 2; i < B.w - 2; i += 4) { px(g, B.x + i, B.y + 1, '#6a8a5a'); px(g, B.x + i, B.y + B.h - 2, '#6a8a5a'); }
+  const word = 'FRONT ROOM', tw = signWidth(word);
+  sign(g, word, B.x + Math.floor((B.w - tw) / 2), B.y + 5, '#2c3a5a');
+  rect(g, B.x + Math.floor(B.w / 2), B.y - 8, 1, 6, '#2a2420');
+  // the floor: boards running across, and a rug in front of the riser
+  rect(g, X0, F, W - 2 * X0, H - F - Y0, '#33251a');
+  for (let y = F; y < H - Y0; y += 5) {
+    rect(g, X0, y, W - 2 * X0, 1, '#271c13');
+    for (let x = X0 + ((y * 7) % 37); x < W - X0; x += 37 + ((y * 3) % 13)) rect(g, x, y + 1, 1, 4, '#271c13');
+  }
+  alpha(g, 0.16, () => { for (const x of bulbs) oval(g, x, F + 14, 30, 7, LAMP); });
+  const rug = { x: 6, y: F + 3, w: 150, h: 18 };
+  rect(g, rug.x, rug.y, rug.w, rug.h, '#3e5a5a'); rect(g, rug.x + 2, rug.y + 2, rug.w - 4, rug.h - 4, '#5a4a2a');
+  for (let i = rug.x + 4; i < rug.x + rug.w - 4; i += 6) { px(g, i, rug.y + 4, '#c9a66b'); px(g, i + 3, rug.y + rug.h - 5, '#c9a66b'); }
+  // the riser: a low platform with a runner on it
+  const Rz = PIX.riser;
+  rect(g, Rz.x - 2, Rz.y - 2, Rz.w + 4, 3, WOOD_HI); rect(g, Rz.x - 2, Rz.y - 2, Rz.w + 4, 1, '#6a5644');
+  rect(g, Rz.x, Rz.y + 1, Rz.w, Rz.h, '#2a2019'); dither(g, Rz.x, Rz.y + 1, Rz.w, Rz.h, '#33271d');
+  rect(g, Rz.x, Rz.y + Rz.h, Rz.w, 1, '#0e0c10');
+  // the tape machine on a low cabinet, the door to the shop and its sign (the shop's still through there)
+  cabinet(g, PIX.tape.x - 1, 104, PIX.tape.w + 2, 35);
+  door(g, PIX.door, view);
+  const sw = signWidth('NO STAIRWAY') + 6, sx = Math.min(PIX.door.x + Math.floor((PIX.door.w - sw) / 2), W - 4 - sw);
+  rect(g, sx, 43, sw, 10, CREAM); rect(g, sx, 52, sw, 1, '#9a917e');
+  rect(g, sx + 4, 40, 1, 3, '#77736c'); rect(g, sx + sw - 5, 40, 1, 3, '#77736c');
+  sign(g, 'NO STAIRWAY', sx + 3, 45, INK);
+  // a picture or two on the wallpaper (a wide window shows them)
+  frame(g, -40, 30, 24, 18, '#6a8a5a'); frame(g, 368, 26, 20, 26, '#4a6a8a');
+  alpha(g, 0.4, () => rect(g, 4, 198, 352, 3, '#000000'));
+}
+function cabinet(g, x, y, w, h) {
+  rect(g, x, y, w, h, '#4a3624'); rect(g, x, y, w, 1, '#6a5038');
+  rect(g, x + 2, y + 3, w - 4, h - 6, '#3e2d1e');
+  rect(g, x + Math.floor(w / 2), y + 3, 1, h - 6, '#2e2116');
+  rect(g, x + Math.floor(w / 2) - 3, y + Math.floor(h / 2), 2, 2, '#c9b98a'); rect(g, x + Math.floor(w / 2) + 2, y + Math.floor(h / 2), 2, 2, '#c9b98a');
+}
+function frame(g, x, y, w, h, c) {
+  rect(g, x - 1, y - 1, w + 2, h + 2, '#5a4430');
+  rect(g, x, y, w, h, c);
+  alpha(g, 0.35, () => rect(g, x + 2, y + h - 6, w - 4, 4, '#1a1a1e'));
+}
+
+export const SPOT = Object.freeze({ x: 6, y: 40, w: 132, h: 96 });
+// the spot on its own canvas (SPOT's size, 0, 0 its top-left): the floor line is its bottom
+export function drawSpot(g) {
+  const base = SPOT.h - 2;
+  // the guitar on its stand, at the left
+  const gx = 24;
+  line(g, gx - 8, base, gx, base - 18, '#2a2a30'); line(g, gx + 8, base, gx, base - 18, '#2a2a30');
+  rect(g, gx - 10, base - 16, 20, 2, '#3a3a44');
+  rect(g, gx - 2, 8, 4, 50, '#4a2e18'); rect(g, gx - 1, 8, 1, 50, '#6a4a2a');
+  rect(g, gx - 3, 2, 6, 8, '#2a1a0e');
+  for (const yy of [3, 5, 7]) { px(g, gx - 4, yy, '#c4c4d0'); px(g, gx + 3, yy, '#c4c4d0'); }
+  oval(g, gx, base - 30, 13, 14, '#8a5a2c'); oval(g, gx, base - 50, 9, 10, '#8a5a2c');
+  oval(g, gx, base - 30, 12, 13, '#c08a48'); oval(g, gx, base - 50, 8, 9, '#c08a48');
+  disc(g, gx, base - 42, 4, '#1a120a');
+  rect(g, gx - 5, base - 26, 10, 2, '#2a1a0e');
+  alpha(g, 0.5, () => { for (const dx of [-1, 0, 1]) rect(g, gx + dx, 10, 1, base - 36 - 10, '#e8e0cc'); });
+  // the stool, in the middle
+  const sx = 70, seat = base - 34;
+  oval(g, sx, seat, 14, 3, '#5a3c24'); oval(g, sx, seat - 1, 14, 3, '#9a6c44');
+  line(g, sx - 11, seat + 2, sx - 15, base, '#5a3c24'); line(g, sx + 11, seat + 2, sx + 15, base, '#5a3c24');
+  line(g, sx - 4, seat + 3, sx - 5, base, '#4a3020'); line(g, sx + 4, seat + 3, sx + 5, base, '#4a3020');
+  rect(g, sx - 13, base - 12, 26, 1, '#4a3020');
+  // the mic on a boom stand, at the right, pointing back at the stool, about where a soundhole sits
+  const mx = 112;
+  line(g, mx - 9, base, mx, base - 4, '#3a3a44'); line(g, mx + 9, base, mx, base - 4, '#3a3a44'); line(g, mx, base, mx, base - 4, '#3a3a44');
+  rect(g, mx, base - 52, 1, 48, '#5a5a66'); rect(g, mx - 1, base - 53, 3, 3, '#77736c');
+  line(g, mx + 6, base - 56, mx - 22, base - 44, '#5a5a66');
+  rect(g, mx - 30, base - 45, 8, 4, '#8a8a96'); rect(g, mx - 30, base - 45, 3, 4, '#c4c4d0'); px(g, mx - 29, base - 44, '#e8e0cc');
+  // its lead, down the stand and off along the floor toward the board
+  line(g, mx + 1, base - 50, mx + 3, base - 2, '#141418'); rect(g, mx + 3, base - 1, SPOT.w - mx - 3, 1, '#141418');
 }
 
 function flyer(g, x, y, w, h, c, lines, ink) {

@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { TOOL as EXPORT_TAKE } from '../app/src/agent/take-export.js';
+import { TOOL as EXPORT_VIDEO } from '../app/src/video/tool.js';
 
 const BASE = (process.env.OVERDUB_URL || `http://localhost:${process.env.OVERDUB_PORT || 3279}`).replace(/\/$/, '');
 const STUDIO = BASE + '/app/';
@@ -203,6 +204,37 @@ async function exportTake(args) {
   }
 }
 
+// export_video (app/src/video/index.js) is this server's own too: the tab leaves each file on the bridge (GET
+// /bridge/file?id=<call>&n=<k>, once each) and names them; this writes them into one folder, `to` or
+// ~/Downloads/Overdub videos/<song>/, and answers with the paths.
+export function videoDir(to, folder, home = os.homedir()) {
+  const t = String(to || '').trim().replace(/^~(?=$|\/)/, home);
+  // (the folder's name comes from the tab, from the song's title: one name, never a way out of Overdub videos)
+  const name = path.basename(String(folder || '').replace(/\\/g, '/'));
+  return t ? path.resolve(t) : path.join(home, 'Downloads', 'Overdub videos', /^\.*$/.test(name) ? 'Overdub' : name);
+}
+async function exportVideo(args) {
+  const r = await callTool(EXPORT_VIDEO.name, args);
+  let res; try { res = JSON.parse(r.content[r.content.length - 1].text); } catch { return r; }
+  if (r.isError || !Array.isArray(res?.files)) return r;
+  try {
+    const dir = videoDir(args?.to, res.folder), wrote = [];
+    for (const f of res.files) {
+      const got = await fetch(`${BASE}/bridge/file?id=${encodeURIComponent(f.id)}&n=${f.n}`);
+      if (!got.ok) throw new Error(`the bridge said HTTP ${got.status} for ${f.name}`);
+      const file = path.join(dir, ...String(f.name).split('/').filter((x) => x && x !== '..'));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const bytes = Buffer.from(await got.arrayBuffer());
+      fs.writeFileSync(file, bytes);
+      wrote.push({ path: file, bytes: bytes.length, what: f.what });
+    }
+    const { files: _, folder: __, ...rest } = res;
+    return { content: [{ type: 'text', text: JSON.stringify({ folder: dir, files: wrote, ...rest }, null, 1) }], isError: false };
+  } catch (e) {
+    return { content: [{ type: 'text', text: JSON.stringify({ error: `could not write the video's files: ${e.message}` }) }], isError: true };
+  }
+}
+
 async function callTool(name, args) {
   if (!(await ensureServer())) return { content: [{ type: 'text', text: JSON.stringify({ error: `Overdub is not running at ${BASE}`, hint: 'start it with: node server/serve.js' }) }], isError: true };
   let note = '';
@@ -245,11 +277,11 @@ async function handle(msg) {
       case 'tools/list': {
         const tools = await listTools();
         listed = namesOf(tools);
-        reply(id, { tools: [...tools, EXPORT_TAKE].map(toMcpTool) });
+        reply(id, { tools: [...tools, EXPORT_TAKE, EXPORT_VIDEO].map(toMcpTool) });
         return;
       }
       case 'tools/call': {
-        const r = params.name === EXPORT_TAKE.name ? await exportTake(params.arguments) : await callTool(params.name, params.arguments);
+        const r = params.name === EXPORT_TAKE.name ? await exportTake(params.arguments) : params.name === EXPORT_VIDEO.name ? await exportVideo(params.arguments) : await callTool(params.name, params.arguments);
         reply(id, r);
         return;
       }

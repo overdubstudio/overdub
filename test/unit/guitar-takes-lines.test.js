@@ -17,6 +17,7 @@ test("the takes' lines and the part line's plans", async () => {
   /* ---------------------------------------------------------------------------------------- Node */
   {
     const V = [
+      // (a voice take's too: its length, the guitar take under it, the voice device and its input)
       {
         part: 'Chorus',
         take: 2,
@@ -28,8 +29,27 @@ test("the takes' lines and the part line's plans", async () => {
         side: 'L',
         where: 'before the chorus',
         tape: true,
+        time: '0:24',
+        guitar: 2,
+        label: 'MacBook Pro Microphone',
+        ch: null,
       },
-      { part: 'Verse', take: 1, bars: 1, ring: 0, next: null, stopped: 1, n: 1, side: 'R', where: '', tape: false },
+      {
+        part: 'Verse',
+        take: 1,
+        bars: 1,
+        ring: 0,
+        next: null,
+        stopped: 1,
+        n: 1,
+        side: 'R',
+        where: '',
+        tape: false,
+        time: '1:05',
+        guitar: null,
+        label: 'Scarlett Solo USB',
+        ch: 1,
+      },
       // (the other side's verdicts, measurePair's)
       ...['tight', 'fine', 'bar', 'loose'].map((verdict, i) => ({
         part: 'Rdn Intro',
@@ -46,6 +66,10 @@ test("the takes' lines and the part line's plans", async () => {
         ms: [4, -12.6, 58, 31][i],
         bar: i + 1,
         dir: i % 2 ? 'late' : 'early',
+        time: '0:12',
+        guitar: 1,
+        label: 'MacBook Pro Microphone',
+        ch: null,
       })),
     ];
     const bad = [];

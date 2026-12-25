@@ -975,6 +975,44 @@ test('the tool boundary: takes, signing, squash, band deltas, adjust, automation
         other.ok,
       `node: arming a track mid-take is refused (${arm.error}: ${arm.hint}); an edit to another track goes through`,
     );
+    // a voice take onto the live room's Voice track (the front room's V side, docs/research/SINGING-SHEET.md §4.7): the
+    // singer reads the words off the sheet, so sheet.* edits wait; recording on another track, they go through
+    {
+      const v = store.dispatch([{ type: 'track.add', ref: 'v', track: { name: 'Voice', kind: 'audio' } }], {
+        by: 'you',
+      }).created.v;
+      const set = store.dispatch(
+        [{ type: 'room.set', patch: { place: 'acoustic', voice: 'over', tracks: { voice: v } } }],
+        { by: 'you' },
+      );
+      const verse = {
+        label: 'probe',
+        ops: [
+          { type: 'sheet.section.add', section: { name: 'Verse', lines: [{ text: 'Somewhere a [G]paper moon' }] } },
+        ],
+      };
+      recordOn(v);
+      const words = await app.tools.run('apply_ops', verse, { by: 'mcp:probe' });
+      recordOn(KEYS);
+      const elsewhere = await app.tools.run('apply_ops', verse, { by: 'mcp:probe' });
+      t.ok(
+        set.ok &&
+          words.error === 'recording' &&
+          words.recording?.blocked === 'the words' &&
+          /reading the words/.test(words.hint) &&
+          elsewhere.ok &&
+          store.get().sheet?.sections?.length === 1,
+        `node: a sheet edit waits while a voice take records onto the room's Voice track (${words.error}: ${words.hint}); recording on another track it goes through (${elsewhere.ok ? 'ok' : elsewhere.error})`,
+      );
+      store.dispatch(
+        [
+          { type: 'room.set', clear: true },
+          { type: 'sheet.set', clear: true },
+          { type: 'track.remove', track: v },
+        ],
+        { by: 'you' },
+      );
+    }
     rec.state = 'idle';
     rec.tracks = [];
     rec.target = null;

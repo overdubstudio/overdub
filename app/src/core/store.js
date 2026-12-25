@@ -58,6 +58,11 @@ export function createStore(project, { getDevice = null } = {}) {
     return out;
   }
 
+  // Previews held for a listener (preview's yields): each is taken back out, exactly, before anything else changes the
+  // song. A preview's inverse puts back what it found, so a change made over it would be lost at its release.
+  const yielding = new Set();
+  function letGo() { for (const y of [...yielding]) { y.release(); try { y.told(); } catch (e) { console.error('store: a preview let go', e); } } }
+
   function emit(type, detail) {
     for (const fn of listeners.get(type) || []) {
       try { fn(detail); } catch (e) { console.error('store listener', type, e); }
@@ -174,6 +179,7 @@ export function createStore(project, { getDevice = null } = {}) {
     dispatch(opOrOps, { by = 'you', label = '', reason = '', coalesce = null, silent = false, audition = false, kept = false, as = null, join = null } = {}) {
       const ops = (Array.isArray(opOrOps) ? opOrOps : [opOrOps]).map(clone);
       if (!ops.length) return { ok: true, txn: null, created: {} };
+      letGo();   // (before the guard: it reads the song the change will land on, not a preview over it)
       if (!kept && typeof store.guard === 'function') {
         let g = null;
         try { g = store.guard(ops, { by, label, reason, as: Array.isArray(as) ? as.map(clone) : null }); } catch (e) { console.error('store guard', e); }
@@ -210,16 +216,20 @@ export function createStore(project, { getDevice = null } = {}) {
 
     // Hear ops without keeping them (hold-to-audition): applies them silently to the song and returns release(),
     // which takes them back out exactly. Nothing reaches the history. Listeners get kind 'preview' both ways.
-    preview(opOrOps, { by = 'you' } = {}) {
+    // yields: a function; the preview then lets go by itself just before anyone changes the song (a dispatch, an undo or
+    // redo, a revert, a load, another preview), and yields() hears that it did.
+    preview(opOrOps, { by = 'you', yields = null } = {}) {
       const ops = (Array.isArray(opOrOps) ? opOrOps : [opOrOps]).map(clone);
+      letGo();
       let r;
       try { r = run(ops, by); } catch (e) { return { ok: false, error: e.message, release() {} }; }
       emit('change', { txn: null, ops, by, kind: 'preview' });
       let done_ = false;
       // release() -> { ok, skipped }: if a later edit made the exact inverse impossible (the track is gone), each inverse
       // op is put back on its own and the ones that can't apply are skipped, so as little of the preview as possible stays.
-      return { ok: true, created: r.created, release() {
+      const held = { ok: true, created: r.created, told: () => yields?.(), release() {
         if (done_) return { ok: true, skipped: 0 }; done_ = true;
+        yielding.delete(held);
         let skipped = 0;
         try { run(r.inverse, by, { restore: true }); } catch (e) {
           for (const inv of r.inverse) { try { run([inv], by, { restore: true }); } catch { skipped++; } }
@@ -228,6 +238,8 @@ export function createStore(project, { getDevice = null } = {}) {
         emit('change', { txn: null, ops: r.inverse, by, kind: 'preview' });
         return { ok: skipped === 0, skipped };
       } };
+      if (yields) yielding.add(held);
+      return held;
     },
 
     canUndo: (by) => (by ? done.some((t) => t.by === by) : done.length > 0),
@@ -239,6 +251,7 @@ export function createStore(project, { getDevice = null } = {}) {
     revertAuthor(by, { since = null } = {}) {
       const start = since ? done.findIndex((t) => t.id === since) : 0;
       if (start < 0) return { ok: false, reverted: 0, skipped: [], error: `no change ${since} in the history (it was undone, or is older than the last ${HISTORY_MAX} changes); nothing was reverted` };
+      letGo();
       const targets = done.slice(start).filter((t) => t.by === by).reverse();
       const reverted = [], skipped = [], back = [];
       for (const txn of targets) {
@@ -264,6 +277,7 @@ export function createStore(project, { getDevice = null } = {}) {
       else if (by) while (i >= 0 && done[i].by !== by) i--;
       if (i < 0) return { ok: false, error: id ? `no change ${id} to undo` : by ? `nothing by ${by} to undo` : 'nothing to undo' };
       const txn = done[i];
+      letGo();
       let r;
       try { r = run(txn.inverse, txn.by, { restore: true }); } catch (e) { return { ok: false, error: 'could not undo: ' + e.message }; }
       done.splice(i, 1);
@@ -279,6 +293,7 @@ export function createStore(project, { getDevice = null } = {}) {
     redo() {
       const txn = undone.pop();
       if (!txn) return { ok: false, error: 'nothing to redo' };
+      letGo();
       if (txn.revert) return redoRevert(txn);
       let r;
       try { r = run(txn.forward, txn.by, { restore: true }); } catch (e) { undone = []; return { ok: false, error: 'could not redo: ' + e.message }; }
@@ -290,6 +305,7 @@ export function createStore(project, { getDevice = null } = {}) {
     },
 
     load(project, { by = 'you', keepHistory = false } = {}) {
+      letGo();
       doc = cleanProject(project);
       if (!keepHistory) { done.length = 0; undone = []; }
       seedNoteIds(!keepHistory); // (history kept: so are the counters it may name)
@@ -341,6 +357,7 @@ export function describe(ops) {
       case 'sheet.line.add': return 'add a line';
       case 'sheet.line.set': return 'edit a line';
       case 'sheet.line.remove': return 'delete a line';
+      case 'sheet.line.alts': return 'alternates for a line';
       case 'section.move': return 'move section';
       default: return o.type;
     }

@@ -214,14 +214,17 @@ room, so they feel printed, not rendered.
 
 ## Typography
 
-Three faces, all free (the SIL Open Font License), served from the site itself (`app/style/fonts.css`, beside
-each family's files and licence in `app/style/fonts/`), so a page asks no font host for anything:
+Three faces for the studio and the site, and a hand for the live room's paper, all free (the SIL Open Font License),
+served from the site itself (`app/style/fonts.css`, beside each family's files and licence in `app/style/fonts/`), so
+a page asks no font host for anything. (Rubik Dirt and Silkscreen, also there, are the device faces' lettering, not
+the brand's type.)
 
 | token | face | why |
 |---|---|---|
 | `--font-display` | **Archivo**, at its widest (`wdth` 125, set by `--font-display-vars`), ExtraBold (800) Italic | It looks like the logo on a tape box: wide, leaning forward, loud in a confident way. The width carries the whimsy so nothing else has to. Headlines, the song title, device names, big numbers. |
 | `--font-ui` | **Atkinson Hyperlegible Next** | Drawn by the Braille Institute so look-alike characters (1 l I, 0 O, rn m) can't be confused. A DAW is a wall of tiny labels read for hours at night; legibility is the feature. |
 | `--font-mono` | **Atkinson Hyperlegible Mono** | The same family's mono, for notes text (`C4@0:0.5`), op names, measurements, code and the slates. |
+| `--font-hand` | **Kalam**: Bold for chords, section names and the title (the felt pen), Regular for the words (ink), Light for pencil at 15 px and over | The live room's paper only: the words and chords a musician writes. Never in the control room, never on a button. Its figures are Atkinson's (`fonts.css` leaves Kalam's digits out, because its 1 reads as l), and *Print the words* puts the words back in `--font-ui`. |
 
 `tokens.css` imports `fonts.css`, which has Archivo with both its italic and roman, its width axis (62-125) and weights
 400-900, so the studio can set display text upright where italic would be noisy (the song title in the top bar) and
@@ -337,8 +340,11 @@ What the room may do:
   the title, the key and the tempo).
 - **Gear moves with the signal.** Your amp follows your input, the kit follows the drummer's hits, the reels turn
   while the tape rolls, the needles read the master. Nothing in a scene moves on its own: a quiet view holds still.
-- **The kitchen's paper.** The words and chords sit on `--paper` in `--ink`, as real, selectable text, with a pencil
-  tick on the line under the playhead. Bylines on it use the paper's inks (`--ink-human`, `--ink-agent`).
+- **The paper.** The words and chords sit on `--paper` in `--ink`, as real, selectable text, with a pencil
+  tick on the line under the playhead. Bylines on it use the paper's inks (`--ink-human`, `--ink-agent`). The kitchen
+  table's is printed; the front room's is in the hand (`--font-hand`), on ruled lines, the singer's marks in pencil
+  (`--ink-3`), and while you sing, the line now sits big on a music stand with the highlighter (`--marker`) behind
+  it, a marker for "now", never for who wrote it.
 - **The talkback.** One line under the stage, two sentences at most, with a small square lamp that lights when the
   line is new. The house speaks unsigned; an agent's line carries its byline.
 

@@ -14,6 +14,11 @@
 //   3. Timing    eight clicks to strum along to, the round trip measured and kept for the interface (input/calibrate.js)
 //   4. Your sound   the stack on the stage, keep it or go through the door to the shop
 //   5. The tour  the amp, the cab, the board, the drummer, the tape, the shop's door, the strip
+// In the front room (room.place 'acoustic'): Plug in asks how the guitar comes in (Mic'd / Pickup) and whether you sing
+// (No / Yes, with the guitar), one press each and one step by you (./front.js optionsEl; core/liveroom/guitar/
+// acoustic.js), and once the input's open it can set the faders from eight seconds of your playing ('front:level');
+// singing, the meter reads input 2, the guitar's. Your sound says what's there (the board and Slide Rule, no amp), and
+// the tour skips the amp and the cab for the spot (start-plan.js tourOf). A tuning keeps the front room's low cut.
 // It comes up by itself once (the first time the room opens in a visitor's browser, gprefs gs.done false and no step
 // begun); every step is skippable; Esc pauses it where it is (the header's Getting started button carries on); the
 // button opens it again any time. While it's up, the room's keys are the 'gs' context's (./keys.js): Enter is the
@@ -54,9 +59,10 @@ import { pickChannel } from '../../../input/audioin.js';
 import { READING_NONE, TUNER_TUNINGS, tuningName, tuningOf } from '../../../input/tuner.js';
 import { TUNINGS } from '../../../core/fretboard.js';
 import { roomOf } from '../../../core/liveroom/model.js';
-import { lowCut } from '../../../core/liveroom/places.js';
+import { lowCutOf, isAcousticRoom, sourceOf, voiceOf } from '../../../core/liveroom/guitar/acoustic.js';
 import { REGIONS } from './layout.js';
-import { STEPS, stepAfter, TOUR, shotOf, W, tuningLabel, soundSays, plugSays, strumsWord } from './start-plan.js';
+import { STEPS, stepAfter, tourOf, shotOf, W, tuningLabel, soundSays, frontSoundSays, plugSays, frontPlugAsk, strumsWord } from './start-plan.js';
+import { FRONT_WORDS, optionsEl } from './front.js';
 import { createTunerPanel } from './start-tuner.js';
 import { CSS } from './start-style.js';
 
@@ -78,6 +84,10 @@ export function mount(R) {
   /* ------------------------------------------------------------------------------------------- the tuning */
   // the tuner reads the tuning you picked on it (gprefs), else the song's (room.tuning), else standard
   const songTuning = () => roomOf(store.get())?.tuning || null;
+  // the front room's (room.place 'acoustic'): its tour skips the amp and the cab, its Plug in asks how the guitar comes
+  // in and whether you sing (./front.js), its Your sound says what's there
+  const front = () => isAcousticRoom(store.get());
+  const tour = () => tourOf(roomOf(store.get())?.place);
   const tuningId = () => { const g = gprefs.get().tuning; return (g && TUNER_TUNINGS[g] ? g : null) || (TUNER_TUNINGS[songTuning()] ? songTuning() : null) || 'standard'; };
   const tuningWords = () => tuningName(tuningOf(tuningId()));
   function chooseTuning(id) {
@@ -88,7 +98,8 @@ export function mount(R) {
       gprefs.set({ tuning: null });
       if (rm.tuning !== id) {
         const ops = [{ type: 'room.set', patch: { tuning: id } }];
-        const hz = lowCut(id);
+        // (the front room keeps its own low cut, its source's, whatever the tuning: acoustic.js lowCutOf)
+        const hz = lowCutOf(p, id);
         for (const role of GUITARS) {
           const t = (p.tracks || []).find((x) => x.id === rm.tracks?.[role]);
           const eq = t?.inserts?.find((fx) => fx.device === 'core.eq8' && fx.params?.b1_on);
@@ -230,10 +241,20 @@ export function mount(R) {
   // the channel that moves on the first strum (an interface's other inputs quiet), as the live room's lamps picked it
   function pickFrame(now) {
     const a = audio();
+    // (singing turned on or off in the front room: the channel is picked again)
+    const sing = front() ? voiceOf(store.get()) : '';
+    if (sing !== G.sing) { G.sing = sing; if (!G.byHand) { G.picked = null; G.holds = []; } }
     if (!a?.state.open || G.picked || G.byHand) return;
     let lv = [];
     try { lv = a.levels(); } catch { lv = []; }
     if (lv.length < 2) { G.picked = +a.state.channel || 1; return; }
+    // (singing in the front room: the guitar is input 2, the voice input 1, so the meter reads the guitar's)
+    if (front() && voiceOf(store.get()) === 'with') {
+      G.picked = 2;
+      if (String(a.state.channel) !== '2') { a.useChannel(2, { auto: true }); level?.reset?.(); }
+      if (G.step === 'plug') paintSlate();
+      return;
+    }
     G.holds.push({ t: now, v: lv.map((x) => x.db) });
     while (G.holds.length && G.holds[0].t < now - 500) G.holds.shift();
     const hold = lv.map((_, i) => Math.max(...G.holds.map((x) => x.v[i] ?? -Infinity)));
@@ -248,7 +269,7 @@ export function mount(R) {
 
   /* ------------------------------------------------------------------------------------------- Getting started */
   // (the session's own: what the slate shows; the step itself is gr.gs.step, and gprefs gs remembers it)
-  const G = { step: null, tour: 0, close: false, tuned: false, err: '', openedAt: 0, picked: null, byHand: false, holds: [], together: 0, devices: [], side: 'right' };
+  const G = { step: null, tour: 0, close: false, tuned: false, err: '', openedAt: 0, picked: null, byHand: false, holds: [], together: 0, devices: [], side: 'right', sing: '' };
   let level = null, timing = null, slateKey = '', goNow = null;
   let lastNext = null;   // (the slate's Next as the frame last lit it; null after a repaint: light it again)
   const callout = R.el.callout;
@@ -279,7 +300,8 @@ export function mount(R) {
   function paintSlate() {
     if (!G.step) { callout.hidden = true; return; }
     const a = audio(), open = !!a?.state.open, step = G.step, idx = STEPS.findIndex((s) => s.id === step);
-    const key = JSON.stringify([step, G.tour, open, a?.state.label, a?.state.channel, a?.state.channels, !!a?.state.monitoring, G.picked, G.err, gr.tuner.on, G.tuned, G.devices.length, opening ? 1 : 0, tuningId(), G.side]);
+    const fr = front() ? { source: sourceOf(store.get()), voice: voiceOf(store.get()), listening: !!gr.front?.level } : null;
+    const key = JSON.stringify([step, G.tour, open, a?.state.label, a?.state.channel, a?.state.channels, !!a?.state.monitoring, G.picked, G.err, gr.tuner.on, G.tuned, G.devices.length, opening ? 1 : 0, tuningId(), G.side, fr]);
     if (key === slateKey && callout.childNodes.length) return;
     slateKey = key;
     lastNext = null;
@@ -289,16 +311,20 @@ export function mount(R) {
     goNow = null;
     if (step === 'plug') {
       const pick = h('div.gr-co-chips', { role: 'group', 'aria-label': 'Interface' }, G.devices.length > 1 ? G.devices.map((d) => h('button.gr-co-chip', { type: 'button', 'aria-pressed': String(d.id === a.state.deviceId), title: d.label, onclick: () => openInput({ device: d.id, channel: '1' }) }, d.label)) : null);
+      // (the front room asks how the guitar comes in and whether you sing, first: one press each, ./front.js)
+      const opts = fr ? [h('p.gr-co-small', W.plugFront), optionsEl(R, fr)] : [];
       if (!open) {
         goNow = () => openInput();
-        body = [h('h2', 'Plug in'), h('p', plugSays({ open: false })), G.err ? h('p.gr-co-v', G.err) : null,
+        body = [h('h2', 'Plug in'), h('p', fr ? frontPlugAsk(fr) : plugSays({ open: false })), ...opts, G.err ? h('p.gr-co-v', G.err) : null,
           h('div.gr-co-acts', btn(opening ? 'Opening…' : 'Plug in', goNow, { go: true, kbd: 'Enter', disabled: !!opening }), skipBtn())];
       } else {
         goNow = () => next();
         const gauge = h('div.gr-co-gauge');
         keep.add('level');
-        body = [h('h2', 'Plug in'), h('p.gr-co-from', plugSays({ open: true, label: a.state.label, input: +a.state.channel || null, channels: a.state.channels, monitoring: !!a.state.monitoring })), h('p', W.plugIn), gauge,
-          h('p.gr-co-small', W.plugKnob), G.devices.length > 1 ? pick : null,
+        // (and, once you're in, the faders from eight seconds of your playing: ./front.js, core/liveroom/guitar/front-level.js)
+        const listen = fr ? h('p.gr-co-small', btn(fr.listening ? FRONT_WORDS.listening : FRONT_WORDS.levelBtn, () => R.press('front:level'), { disabled: fr.listening, cls: 'gr-co-level' }), ' ', FRONT_WORDS.levelWhy) : null;
+        body = [h('h2', 'Plug in'), h('p.gr-co-from', plugSays({ open: true, label: a.state.label, input: +a.state.channel || null, channels: a.state.channels, monitoring: !!a.state.monitoring })), ...opts, h('p', W.plugIn), gauge,
+          h('p.gr-co-small', W.plugKnob), listen, G.devices.length > 1 ? pick : null,
           h('div.gr-co-acts', btn('Next: tune', () => next(), { go: true, kbd: 'Enter', cls: 'gr-co-next' }), skipBtn())];
         // (the meter, kept across paints: it listens over seconds)
         if (!level) level = mountLevel(gauge, { source: a, device: a.state.label, onPickChannel: (ch) => { G.byHand = true; G.picked = ch; a.useChannel(ch); level?.reset(); paintSlate(); } });
@@ -335,14 +361,16 @@ export function mount(R) {
       }
     } else if (step === 'sound') {
       goNow = () => next();
-      body = [h('h2', 'Your sound'), h('p', soundSays(rigWords())), h('p', W.soundMore),
+      // (the front room: the board and Slide Rule, no amp; the club: its stack)
+      const says = fr ? frontSoundSays({ source: fr.source, pedals: (R.rig.now()?.board || []).filter((s) => s.on).map((s) => R.getDevice(s.device)?.name || '') }) : soundSays(rigWords());
+      body = [h('h2', 'Your sound'), h('p', says), h('p', fr ? W.soundMoreFront : W.soundMore),
         h('div.gr-co-acts.one', btn('Keep this one', goNow, { go: true, kbd: 'Enter' }), btn('Through the door', () => toShop()), skipBtn())];
     } else if (step === 'tour') {
-      const s = TOUR[G.tour];
+      const stops = tour(), s = stops[Math.min(G.tour, stops.length - 1)];
       goNow = () => next();
       const amp = (() => { const rg = R.rig.now(); return rg?.amp ? R.getDevice(rg.amp.device)?.name || '' : ''; })();
-      body = [h('h2', s.title), h('p', s.text({ amp })), h('p.gr-co-small', `${G.tour + 1} of ${TOUR.length}`),
-        h('div.gr-co-acts', G.tour > 0 ? btn('Back', () => { G.tour--; gr.gs.tour = G.tour; paintSlate(); gsCam(); }) : null, btn(G.tour === TOUR.length - 1 ? 'Done' : 'Next', goNow, { go: true, kbd: 'Enter' }), skipBtn())];
+      body = [h('h2', s.title), h('p', s.text({ amp, source: fr?.source })), h('p.gr-co-small', `${G.tour + 1} of ${stops.length}`),
+        h('div.gr-co-acts', G.tour > 0 ? btn('Back', () => { G.tour--; gr.gs.tour = G.tour; paintSlate(); gsCam(); }) : null, btn(G.tour >= stops.length - 1 ? 'Done' : 'Next', goNow, { go: true, kbd: 'Enter' }), skipBtn())];
     }
     if (!keep.has('level') && level) { try { level.unmount(); } catch { /* gone */ } level = null; }
     if (!keep.has('timing') && timing) { try { timing.stop(); timing.unmount(); } catch { /* gone */ } timing = null; }
@@ -361,7 +389,7 @@ export function mount(R) {
   let offGs = null;
   function gsCam() {
     if (!G.step || gr.world !== 'stage') return;
-    const shot = shotOf(G.step, { rect, tour: G.tour, close: G.close });
+    const shot = shotOf(G.step, { rect, tour: G.tour, close: G.close, place: roomOf(store.get())?.place });
     G.side = shot.side;
     const top = shot.side === 'top' ? (callout.offsetHeight || 200) + 24 : 0;
     offGs?.();
@@ -396,7 +424,7 @@ export function mount(R) {
     for (let i = 0; i < 3 && gr.overlay && gr.overlay !== 'gs'; i++) R.press('back');
     if (gr.world === 'shop') { R.camera.zoomTo('stage'); later(() => open(id), (reducedMotion() ? 30 : 600) + 60); return { ok: true }; }
     G.step = id; G.close = false; G.err = '';
-    if (id === 'tour') G.tour = Math.max(0, Math.min(TOUR.length - 1, gr.gs.tour || 0));
+    if (id === 'tour') G.tour = Math.max(0, Math.min(tour().length - 1, gr.gs.tour || 0));
     if (id === 'tune') G.tuned = false;
     gr.gs.step = id; gr.gs.tour = G.tour;
     gprefs.set({ gs: { step: id } });
@@ -432,7 +460,7 @@ export function mount(R) {
   function next(skip = false) {
     if (!G.step) return { ok: false, error: 'Getting started isn’t up.' };
     if (skip) { const sk = new Set(gprefs.get().gs.skipped); sk.add(G.step); gprefs.set({ gs: { skipped: [...sk] } }); }
-    if (G.step === 'tour' && !skip && G.tour < TOUR.length - 1) { G.tour++; gr.gs.tour = G.tour; paintSlate(); gsCam(); return { ok: true }; }
+    if (G.step === 'tour' && !skip && G.tour < tour().length - 1) { G.tour++; gr.gs.tour = G.tour; paintSlate(); gsCam(); return { ok: true }; }
     if (gr.tuner.on) tuner(false, { quiet: true, camera: false });
     if (timing?.cal.state.phase === 'listening') timing.stop();
     const after = G.step === 'tour' ? null : stepAfter(G.step);
@@ -472,7 +500,7 @@ export function mount(R) {
 
   /* ------------------------------------------------------------------------------------------- the bus */
   const offs = [];
-  const spotNow = () => { if (G.step && gr.cam === 'gs') spot(shotOf(G.step, { rect, tour: G.tour, close: G.close }).at); else spot([]); };
+  const spotNow = () => { if (G.step && gr.cam === 'gs') spot(shotOf(G.step, { rect, tour: G.tour, close: G.close, place: roomOf(store.get())?.place }).at); else spot([]); };
   // the camera taken elsewhere while Getting started is up (a click on the gear): it waits, quietly
   offs.push(R.on('cam', (d) => {
     if (G.step && d.to !== 'gs' && d.to !== 'tuner' && d.to !== 'stage') close({ quiet: true });
@@ -518,6 +546,8 @@ export function mount(R) {
       if (G.step !== 'time' && gr.sticks) gr.sticks = null;
       if (!G.step) return;
       if (G.step === 'plug') {
+        // (the front room's answers and its level check change the slate: paintSlate keeps it when nothing did)
+        if (front()) paintSlate();
         pickFrame(now);
         level?.frame(now);
         // (Next lights once the strum has held in the window)

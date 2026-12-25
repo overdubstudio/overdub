@@ -54,7 +54,7 @@ import { beatsPerBar } from '../../../core/music.js';
 import { sameChain } from '../../../core/stacks.js';
 import { CLUB_STACK } from '../../../core/liveroom/guitar/setup.js';
 import { REGIONS, PX, MARGIN, STAGE } from './layout.js';
-import { PIX, KIT, TAPE, shifted, drawStage, drawTape, drawKit } from './room-pixels.js';
+import { PIX, KIT, TAPE, SPOT, shifted, drawStage, drawTape, drawKit, drawSpot } from './room-pixels.js';
 import { cabOf, micsOf, buildCab, buildMic, placeMic, tunerFace, noSelects, syncPicks, drawCables, onCone, inches } from './room-rig.js';
 import { CSS } from './room-style.js';
 
@@ -98,9 +98,13 @@ export function mount(R) {
   G.pixels.append(bg, kitCv, tapeCv);
   const gBg = bg.getContext('2d'), gKit = kitCv.getContext('2d'), gTape = tapeCv.getContext('2d');
   let doorHover = false;
+  // (the place's look: the club's brick, or the front room's panelling; painted again when a song in another place loads)
+  const placeNow = () => R.store.get()?.room?.place || 'metal';
+  let painted = '';
   function paintRoom() {
+    painted = placeNow();
     gBg.clearRect(0, 0, bg.width, bg.height);
-    drawStage(shifted(gBg, MARGIN.x / PX, MARGIN.y / PX), { doorHover });
+    drawStage(shifted(gBg, MARGIN.x / PX, MARGIN.y / PX), { doorHover, place: painted });
   }
   paintRoom();
   const P = (r) => ({ x: r.x * PX, y: r.y * PX, w: r.w * PX, h: r.h * PX });
@@ -229,19 +233,25 @@ export function mount(R) {
         // its input, at the left end of the panel (the compact face has no jacks of its own)
         built.hin = { x: hd.x + hd.w * 0.045, y: hd.y + hd.h * 0.7 };
         // the input meter, on the head
-        const leds = Array.from({ length: 24 }, (_, i) => { const db = -60 + i * 2.5; return h('i' + (db >= WINDOW.lo && db < WINDOW.hi ? '.gr-r-win' : db >= -3 ? '.gr-r-over' : '')); });
-        const dbEl = h('span.gr-r-db', '–');
-        const lo = ((WINDOW.lo + 60) / 2.5) * 7, hi = ((WINDOW.hi + 60) / 2.5) * 7;
-        const meter = h('div.gr-r-meter', { role: 'meter', 'aria-label': 'Input level', 'aria-valuemin': -60, 'aria-valuemax': 0 }, 'INPUT', h('span.gr-r-leds', leds, h('span.gr-r-winmark', { style: `left:${lo}px;width:${hi - lo - 2}px` })), dbEl);
-        tmp.append(meter);
-        const mw = meter.offsetWidth || 292, mh = meter.offsetHeight || 24;
-        place(meter, hd.x + 14, hd.y - 30);
-        G.gear.append(meter);
-        built.meter = { el: meter, leds, db: dbEl, n: -1, text: '' };
-        boxes.set('meter', { x: hd.x + 14, y: hd.y - 30, w: mw, h: mh }); els.set('meter', meter);
+        inputMeter(tmp, hd.x + 14, hd.y - 30);
         // the mics, in front of the grille
         built.mics = micsOf(values, rig.amp.device).map((m, i) => { const el = buildMic(i); G.gear.append(el); wireMic(el, i); return el; });
         placeMics(values);
+      } else {
+        // no amp (the front room, or a board with its amp taken off): where the stack stands, the spot, a guitar on its
+        // stand, a stool and a mic on a boom, in the room's pixels; the input meter on the wall over them. Its box is
+        // the camera's cab and head (C and H come here)
+        const sp = { x: SPOT.x * PX, y: SPOT.y * PX, w: SPOT.w * PX, h: SPOT.h * PX };
+        const cv = h('canvas.gr-r-spot', { 'aria-hidden': 'true' });
+        cv.width = SPOT.w; cv.height = SPOT.h;
+        Object.assign(cv.style, { position: 'absolute', imageRendering: 'pixelated' });
+        place(cv, sp.x, sp.y, sp.w, sp.h);
+        try { const g = cv.getContext('2d'); if (g) drawSpot(g); } catch (e) { console.error('guitar room: the spot', e); }
+        G.gear.append(cv);
+        built.spot = { ...sp, el: cv };
+        boxes.set('cab', sp); els.set('cab', cv);
+        boxes.set('head', { x: sp.x, y: sp.y, w: sp.w, h: Math.round(sp.h * 0.6) }); els.set('head', cv);
+        inputMeter(tmp, sp.x + 40, sp.y - 44);
       }
 
       /* the board, its pedals in signal order (the loop's after the amp), as big as its height allows */
@@ -334,6 +344,19 @@ export function mount(R) {
     refocus(hand);
   }
 
+  // the input meter (input/level.js: the window lit), at x, y in world units: on the head, or on the wall without one
+  function inputMeter(tmp, x, y) {
+    const leds = Array.from({ length: 24 }, (_, i) => { const db = -60 + i * 2.5; return h('i' + (db >= WINDOW.lo && db < WINDOW.hi ? '.gr-r-win' : db >= -3 ? '.gr-r-over' : '')); });
+    const dbEl = h('span.gr-r-db', '–');
+    const lo = ((WINDOW.lo + 60) / 2.5) * 7, hi = ((WINDOW.hi + 60) / 2.5) * 7;
+    const meter = h('div.gr-r-meter', { role: 'meter', 'aria-label': 'Input level', 'aria-valuemin': -60, 'aria-valuemax': 0 }, 'INPUT', h('span.gr-r-leds', leds, h('span.gr-r-winmark', { style: `left:${lo}px;width:${hi - lo - 2}px` })), dbEl);
+    tmp.append(meter);
+    const mw = meter.offsetWidth || 292, mh = meter.offsetHeight || 24;
+    place(meter, x, y);
+    G.gear.append(meter);
+    built.meter = { el: meter, leds, db: dbEl, n: -1, text: '' };
+    boxes.set('meter', { x, y, w: mw, h: mh }); els.set('meter', meter);
+  }
   function place(el, x, y, w, hh) {
     el.style.left = x + 'px'; el.style.top = y + 'px';
     if (w != null) el.style.width = w + 'px';
@@ -541,7 +564,13 @@ export function mount(R) {
     if (key === panelKey) return;
     panelKey = key;
     panel.replaceChildren();
-    if (!d) { const n = listDevices().filter((x) => /^amp\./.test(x.id)).length; panel.append(h('p', `There’s no amp on the rig. The shop’s amp wall has ${n}: S.`)); return; }
+    if (!d) {
+      const n = listDevices().filter((x) => /^amp\./.test(x.id)).length;
+      panel.append(placeNow() === 'acoustic'
+        ? h('p', `No amp in the front room: the guitar goes through the board and straight to the desk. The shop’s amp wall has ${n} if you want one: S.`)
+        : h('p', `There’s no amp on the rig. The shop’s amp wall has ${n}: S.`));
+      return;
+    }
     panel.append(
       h('div.gr-r-kind', `${TONE_WORD[d.tone] || 'Amp'} · your stack`),
       h('h2.disp', d.name),
@@ -631,11 +660,15 @@ export function mount(R) {
   }));
   offs.push(R.on('drawer', () => { renderStrip(); countRiffs(); }));
   for (const e of ['tape:grab', 'tape:riff', 'tape:riffs']) offs.push(R.on(e, () => countRiffs()));
-  if (R.store.on) { const off = R.store.on('change', () => { renderStrip(); renderPanel(); }); if (typeof off === 'function') offs.push(off); }
+  if (R.store.on) { const off = R.store.on('change', () => { renderStrip(); renderPanel(); if (placeNow() !== painted) paintRoom(); }); if (typeof off === 'function') offs.push(off); }
   build();
   // the rig in a line, once a visit (on a first visit Getting started has the room's first words)
   function rigLine() {
     const rig = R.rig.now();
+    if (rig && !rig.amp && placeNow() === 'acoustic') {
+      const on = rig.board.filter((s) => s.on).map((s) => nameOf(s.slot));
+      return `The front room’s set: no amp, ${on.length ? on.join(' and ') + ' on the board' : 'nothing on the board'}. Space starts the drummer.`;
+    }
     if (!rig?.amp) return '';
     const name = R.store.get()?.room?.stack?.name || 'Your stack', cab = built?.cab?.info;
     const an = (w) => (/^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;

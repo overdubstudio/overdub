@@ -32,6 +32,7 @@ const FROZEN = {
     'ORDER',
     'putKey',
     'placeKey',
+    'COMP_MARKS',
   ],
   'core/liveroom/room-ops.js': ['ROOM_OPS'],
   'core/liveroom/sheet-ops.js': ['SHEET_OPS'],
@@ -331,6 +332,7 @@ test('the seams: every module imports and exports its frozen names', async () =>
         json(Object.keys(S || {}).sort()) ===
           json([
             'sheet.line.add',
+            'sheet.line.alts',
             'sheet.line.remove',
             'sheet.line.set',
             'sheet.section.add',
@@ -338,7 +340,7 @@ test('the seams: every module imports and exports its frozen names', async () =>
             'sheet.section.set',
             'sheet.set',
           ]),
-      `room-ops.js and sheet-ops.js hold the nine room and sheet ops (${Object.keys(R || {}).length} and ${Object.keys(S || {}).length})`,
+      `room-ops.js and sheet-ops.js hold the ten room and sheet ops (the singing sheet's sheet.line.alts the tenth) (${Object.keys(R || {}).length} and ${Object.keys(S || {}).length})`,
     );
   }
 

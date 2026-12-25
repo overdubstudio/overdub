@@ -44,6 +44,8 @@ const ROOM = [
     type: 'sheet.section.add',
     section: { id: 'ss_chorus', name: 'Chorus', lines: [{ id: 'sl_line03', text: '[G]Oh' }] },
   },
+  // (a line with an alternate in the margin, the singing sheet's: removing the line puts it back with it)
+  { type: 'sheet.line.alts', section: 'ss_verse1', line: 'sl_line02', alts: [{ text: 'over a [C]paper [D]sea' }] },
 ];
 
 // A small song with something of every kind in it, built through the store as the studio would. room: with the live
@@ -383,6 +385,46 @@ const CASES = [
     { room: true },
   ],
   ['sheet.line.remove', () => ({ type: 'sheet.line.remove', section: 'ss_verse1', line: 'sl_line02' }), { room: true }],
+  [
+    'sheet.line.alts',
+    () => ({
+      type: 'sheet.line.alts',
+      section: 'ss_verse1',
+      line: 'sl_line01',
+      alts: [{ text: "Somewhere the [G]moths don't [Em]mind" }, { text: 'a paper moon[*✓]' }],
+    }),
+    { room: true },
+  ],
+  [
+    'sheet.line.alts takes them out',
+    () => ({ type: 'sheet.line.alts', section: 'ss_verse1', line: 'sl_line02', alts: null }),
+    { room: true },
+  ],
+  [
+    'sheet.line.alts swaps one into the margin',
+    () => ({
+      type: 'sheet.line.alts',
+      section: 'ss_verse1',
+      line: 'sl_line02',
+      alts: [{ text: 'over a [C]cardboard [D]sea' }, { text: 'over a [C]paper [D]sea' }],
+    }),
+    { room: true },
+  ],
+  [
+    "room.part.set a part's line times and comp marks",
+    (i) => ({
+      type: 'room.part.set',
+      section: i.verse,
+      patch: { lines: { sl_line01: 0, sl_line02: 4.5 }, marks: { sl_line02: { a_take01: 'sharp' } } },
+    }),
+    { room: true },
+  ],
+  [
+    'room.part.set a new part with line times',
+    (i) => ({ type: 'room.part.set', section: i.chorus, patch: { lines: { sl_line03: 0.25 } } }),
+    { room: true },
+  ],
+  ['room.set singing over the guitar', () => ({ type: 'room.set', patch: { voice: 'over' } }), { room: true }],
   ['time.insert', () => ({ type: 'time.insert', at: 4, length: 4 })],
   ['time.remove', () => ({ type: 'time.remove', at: 2, length: 4 })],
   ['clip.repeat copies', (i) => ({ type: 'clip.repeat', track: i.keys, clip: i.c2, times: 3 })],

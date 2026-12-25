@@ -126,6 +126,7 @@ const trials = [
     { type: 'sheet.line.add', section: ss, line: { text: 'three [D]lines' }, index: 1 },
     { type: 'sheet.line.set', section: ss, line, patch: { text: 'two [Am]lines' } },
     { type: 'sheet.line.remove', section: ss, line },
+    { type: 'sheet.line.alts', section: ss, line, alts: [{ text: 'two [C]more' }] },
     { type: 'section.duplicate', section: s2.get().sections[0].id },
   ];
   for (const op of ops) {

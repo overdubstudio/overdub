@@ -6,11 +6,11 @@
 //   LEVELS: the guitars' fader (setup.js GUITAR_DB) measured again: the metal DI fixtures through the club's stack and
 //     through the old Half Stack at its fader, rendered offline in muted Chromium (the stack's devices are graph devices),
 //     BS.1770
-//   muted Chromium: the door offers the metal club and the control room alone; the club opens on the screen 'guitar' by
-//     default; every stream mounts with its frozen API; the camera goes to each target and back (Esc), through the
-//     door to the shop and back (S); keys land where they should (1 stomps pedal 1 on both sides, one step by you; a
-//     typed letter in a field stays in the field; G is the tape machine, ⌘G the glass); no <select> and no range slider
-//     in the room; no console or page errors
+//   muted Chromium: the door offers the metal club, the front room and the control room alone; the club opens on the
+//     screen 'guitar' by default; every stream mounts with its frozen API; the camera goes to each target and back
+//     (Esc), through the door to the shop and back (S); keys land where they should (1 stomps pedal 1 on both sides,
+//     one step by you; a typed letter in a field stays in the field; G is the tape machine, ⌘G the glass); no <select>
+//     and no range slider in the room; no console or page errors
 import { openRoom, press, history } from './harness.js';
 import '../../app/src/devices/builtin/index.js';
 
@@ -26,6 +26,8 @@ export const STREAM_API = {
   start: ['press', 'back', 'frame', 'unmount', 'open', 'done', 'tuner'],
   takes: ['press', 'back', 'frame', 'unmount', 'inReview', 'part', 'place'],
   tape: ['press', 'back', 'frame', 'unmount', 'riffs', 'grab'],
+  // (the singing sheet's: the front room's paper, docs/research/SINGING-SHEET.md §6)
+  sheet: ['press', 'frame', 'unmount', 'paper', 'editing'],
 };
 const TARGETS = ['head', 'cab', 'kit', 'board', 'tuner', 'tape'];
 const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : String(x));
@@ -84,7 +86,8 @@ export async function run(T, ctx) {
       const links = [...document.querySelectorAll('.lrd-quiet button')].filter((b) => b.offsetParent).map((b) => b.className.replace(/.*lrd-(\w+)$/, '$1'));
       return { cards, links };
     });
-    T.ok(door.cards.join() === 'metal' && door.links.join() === 'nogtr', `the door offers the metal club and the control room alone (cards: ${door.cards.join(', ')}; links: ${door.links.join(', ')})`);
+    // (the front room, the guitar room's acoustic place, joined the club on the door 2026-11-05: checks-acoustic.js)
+    T.ok(door.cards.join() === 'metal,acoustic' && door.links.join() === 'nogtr', `the door offers the metal club, the front room and the control room alone (cards: ${door.cards.join(', ')}; links: ${door.links.join(', ')})`);
     await press(page, 'Digit1');
     await page.waitForFunction(() => window.overdub.ui.state.liveRoom.screen === 'guitar', null, { timeout: 15000 }).catch(() => {});
     const opened = await E(() => {

@@ -5,8 +5,12 @@
 // It decides nothing: a click, a drag, a key or the × hands the stream an action.
 //
 //   createPartLine(R, on) -> { el, render(model), frame(beat), dropAt(x, y, { final, kind }), dragging(), dispose() }
-//     on = { pick(id | 'new'), play(id), remove(id), move(id, to), rename(id, name), add(at), other(), key(id) }
-//     model = { line (partLine), sel (section id | 'new' | null), beats: { [section]: name }, canOther, song }
+//     on = { pick(id | 'new'), play(id), remove(id), move(id, to), rename(id, name), add(at), other(), key(id), sing() }
+//     model = { line (partLine), sel (section id | 'new' | null), beats: { [section]: name }, canOther, song, other?,
+//       canSing?, voice? }
+//       other: the other side's button's words ('The other side'; the front room's 'Double it on Guitar R')
+//       canSing: the front room's Sing over it (⇧V: a voice take over the selected part's kept guitar); voice: the
+//       cards show the V side (the front room)
 //     dropAt(clientX, clientY, { final, kind: 'part' | 'riff', id }) -> index | null   where a card or a riff dropped
 //       there lands on the line (0: before the first part), lighting that gap while it's not final; the riff tray's
 //       drag asks it too (the tape stream's), then calls R.parts.takes.place(riff, { at })
@@ -48,6 +52,7 @@ export function createPartLine(R, on) {
   function card(c, i) {
     const p = model.song;
     const LG = takeGroups(p, { section: c.id, side: 'L' }), L = LG.map((g) => g.clip), Rt = takesIn(p, { section: c.id, side: 'R' });
+    const Vt = model.voice ? takesIn(p, { section: c.id, side: 'V' }) : [];
     const pick = Math.max(0, playingTake(LG));
     const tk = L.length ? `take ${pick + 1} of ${L.length}` : 'no take yet';
     const sel = model.sel === c.id;
@@ -58,9 +63,9 @@ export function createPartLine(R, on) {
     const x = h('button.grt-x', { type: 'button', 'aria-label': `Delete ${c.name}`, title: 'Delete it (⌘Z puts it back)', onclick: (e) => { e.stopPropagation(); on.remove(c.id); } }, '×');
     const nm = h('span.grt-cn', { title: 'Double-click to name it' }, c.name);
     const el2 = h('div.grt-card', { role: 'option', 'aria-selected': sel ? 'true' : 'false', tabindex: -1, id: `grt-card-${c.id}`, dataset: { part: c.id, i: String(i) },
-      'aria-label': `${c.name}, ${plural(c.bars, 'bar')}, ${tk}` },
-    h('div.grt-in', nm, h('span.grt-cm', `${plural(c.bars, 'bar')} · ${tk}`, L.length > 1 && sel ? ' ↑↓' : ''), h('span.grt-cs', sub)),
-    h('div.grt-sides', { 'aria-hidden': 'true' }, h('i' + (L.length ? '.grt-on' : ''), 'L'), h('i' + (Rt.length ? '.grt-on' : ''), 'R')),
+      'aria-label': `${c.name}, ${plural(c.bars, 'bar')}, ${tk}${Vt.length ? `, ${Vt.length} voice take${Vt.length === 1 ? '' : 's'}` : ''}` },
+    h('div.grt-in', nm, h('span.grt-cm', `${plural(c.bars, 'bar')} · ${tk}`, Vt.length ? ` · V ${Vt.length}` : '', L.length > 1 && sel ? ' ↑↓' : ''), h('span.grt-cs', sub)),
+    h('div.grt-sides', { 'aria-hidden': 'true' }, h('i' + (L.length ? '.grt-on' : ''), 'L'), h('i' + (Rt.length ? '.grt-on' : ''), 'R'), model.voice ? h('i' + (Vt.length ? '.grt-on' : ''), 'V') : null),
     x, cv);
     const w = waveOf(L[pick] || Rt.find((y) => !y.mute) || null);
     paint(cv, w);
@@ -109,7 +114,8 @@ export function createPartLine(R, on) {
       h('span.grt-name', 'The part line'),
       h('span', n ? `${plural(n, 'part')}, ${plural(bars, 'bar')}, ${Math.round(secs)} s` : 'empty'),
       h('span.grt-gap'),
-      m.canOther ? h('button.grt-txt', { type: 'button', onclick: () => on.other() }, 'The other side', kbd('D')) : null,
+      m.canOther ? h('button.grt-txt.grt-other', { type: 'button', onclick: () => on.other() }, m.other || 'The other side', kbd('D')) : null,
+      m.canSing ? h('button.grt-txt.grt-sing', { type: 'button', onclick: () => on.sing?.() }, 'Sing over it', kbd('⇧V')) : null,
       selCard ? h('span.grt-help', kbd('Enter'), 'play from the selected part') : null,
       n ? h('span.grt-help', kbd('Home'), 'from the top') : null,
       n ? h('span.grt-help', kbd('N'), 'a new part', kbd('⇧N'), 'before') : h('span.grt-help', kbd('N'), 'a new part'),

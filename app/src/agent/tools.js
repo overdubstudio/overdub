@@ -647,7 +647,7 @@ measure: true renders each take before showing it (a scratch copy over the targe
   {
     name: 'get_recording',
     annotations: { title: 'Check the recorder', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    description: 'Is the human recording? state: "idle", "count" (the count-in) or "rec"; the tracks the take goes onto (each with its mode: "fold" (drums: what most passes played), "layer" (passes add into one clip) or "take" (a new take each pass)), where it started, its loop and pass, and the notes in so far. While they record, edits to those tracks (named by track, clip, insert or a tool\'s default selection), to the timeline (tempo, meter, loop, sections, bars) or to any track\'s arm, and an undo or revert that would touch them, are refused with error "recording"; other tracks are fine. wait_seconds (max 120) waits for the take to end; then get_project shows it (a take\'s clips share a take group, the earlier passes muted) and get_capture has every pass.',
+    description: 'Is the human recording? state: "idle", "count" (the count-in) or "rec"; the tracks the take goes onto (each with its mode: "fold" (drums: what most passes played), "layer" (passes add into one clip) or "take" (a new take each pass)), where it started, its loop and pass, and the notes in so far. While they record, edits to those tracks (named by track, clip, insert or a tool\'s default selection), to the timeline (tempo, meter, loop, sections, bars) or to any track\'s arm, and an undo or revert that would touch them, are refused with error "recording" (and sheet.* edits during a voice take: the singer is reading); other tracks are fine. wait_seconds (max 120) waits for the take to end; then get_project shows it (a take\'s clips share a take group, the earlier passes muted) and get_capture has every pass.',
     input_schema: { type: 'object', properties: { wait_seconds: { type: 'number' } }, additionalProperties: false },
     async run(input, { app, signal }) { return getRecording(app, input, signal); },
   },
@@ -846,8 +846,13 @@ function recordingBlock(app, name, input, by) {
   const timeOp = (o) => o && (TIME_OPS.has(o.type) || (o.type === 'project.set' && o.patch && ['tempo', 'meter', 'loop'].some((k) => k in o.patch)));
   // arming (or disarming) any track moves where the rest of the take goes (the recorder prefers an armed track)
   const armOp = (o) => o && ((o.type === 'track.set' && o.patch && typeof o.patch === 'object' && 'arm' in o.patch) || (o.type === 'track.add' && o.track && typeof o.track === 'object' && o.track.arm));
+  // a voice take onto the live room's Voice track (the front room's V side, docs/research/SINGING-SHEET.md §4.7): the
+  // singer reads the words off the sheet, so the sheet holds still until the take is in
+  const voiceId = p?.room?.tracks?.voice;
+  const singing = !!voiceId && ids.has(voiceId);
+  const sheetOp = (o) => singing && !!o && typeof o.type === 'string' && o.type.startsWith('sheet.');
   const opsOf = (v) => { const x = parseMaybeJSON(v); return Array.isArray(x) ? x : x && typeof x === 'object' && x.type ? [x] : []; };
-  const judge = (ops) => (ops.some(timeOp) ? 'the timeline' : ops.some(armOp) ? 'arming' : ops.some((o) => names(o)) ? 'track' : null);
+  const judge = (ops) => (ops.some(timeOp) ? 'the timeline' : ops.some(armOp) ? 'arming' : ops.some(sheetOp) ? 'the words' : ops.some((o) => names(o)) ? 'track' : null);
   const sel = app.ui?.state?.selection || {};
   const selOn = () => ids.has(sel.track) || clipOn(sel.clip);
   const tg = parseMaybeJSON(input.target);
@@ -871,7 +876,9 @@ function recordingBlock(app, name, input, by) {
   const live = rec.live ? rec.live() : null;
   const where = live?.loop ? barsLabel(app, live.loop.start, live.loop.end) : live ? `from bar ${Math.floor(Math.max(0, live.from) / bpbOf(app)) + 1}` : '';
   const on = tracks.map((t) => t.name).join(' and ') || 'a track';
-  const hint = why === 'arming'
+  const hint = why === 'the words'
+    ? `The human is singing a voice take on ${on}${where ? ` (${where})` : ''}, reading the words off the sheet. Change the sheet when the take stops (get_recording with wait_seconds waits for it).`
+    : why === 'arming'
     ? `The human is recording on ${on}${where ? ` (${where})` : ''}, and arming or disarming a track moves the rest of their take. Arm it when the take stops (get_recording with wait_seconds waits for it).`
     : `The human is recording on ${on}${where ? ` (${where})` : ''}. Try again when the take stops (get_recording with wait_seconds waits for it); other tracks are fine.`;
   return err('recording', hint, { recording: { state: rec.state, tracks: tracks.map((t) => ({ id: t.id, name: t.name })), blocked: why } });
@@ -1196,6 +1203,7 @@ const OP_EXAMPLES = {
   'sheet.line.add': '{ "type": "sheet.line.add", "section": "Verse 1", "line": { "text": "over the [C]roofs of the [D]town" }, "index": 1 }',
   'sheet.line.set': '{ "type": "sheet.line.set", "section": "Verse 1", "line": "sl_ab12cd", "patch": { "text": "over the [C]roofs" } } (get_project\'s sheet has the line ids)',
   'sheet.line.remove': '{ "type": "sheet.line.remove", "section": "Verse 1", "line": "sl_ab12cd" }',
+  'sheet.line.alts': '{ "type": "sheet.line.alts", "section": "Verse 1", "line": "sl_ab12cd", "alts": [{ "text": "the moths don\'t mind" }] } (the whole list, 3 at most; null takes them out; one already there keeps its author)',
   'room.set': '{ "type": "room.set", "patch": { "finish": "loud" } } (the live room\'s own: get_project\'s room line says what it holds)',
   'room.part.set': '{ "type": "room.part.set", "section": "Verse", "patch": { "feel": "gallop", "busy": 1 } } (the live room\'s own; the band\'s clips don\'t follow it)',
   'time.insert': '{ "type": "time.insert", "at": 16, "length": 8 }',
@@ -1209,7 +1217,7 @@ const OP_EXAMPLES = {
 };
 function hintFor(message, op) {
   const m = String(message);
-  if (/unknown op type/.test(m)) return 'op types: project.set track.add track.remove track.move track.set instrument.set insert.add insert.remove insert.move insert.set clip.add clip.remove clip.set clip.move notes.add notes.remove notes.set notes.replace section.add section.set section.remove section.duplicate section.move time.insert time.remove clip.repeat clip.split clip.trim auto.write auto.clear auto.set tempo.map master.set sheet.set sheet.section.add sheet.section.set sheet.section.remove sheet.line.add sheet.line.set sheet.line.remove room.set room.part.set (devices: the define_device tool; the arrangement moves are also the arrange_song tool; room.* is the live room\'s own)';
+  if (/unknown op type/.test(m)) return 'op types: project.set track.add track.remove track.move track.set instrument.set insert.add insert.remove insert.move insert.set clip.add clip.remove clip.set clip.move notes.add notes.remove notes.set notes.replace section.add section.set section.remove section.duplicate section.move time.insert time.remove clip.repeat clip.split clip.trim auto.write auto.clear auto.set tempo.map master.set sheet.set sheet.section.add sheet.section.set sheet.section.remove sheet.line.add sheet.line.set sheet.line.remove sheet.line.alts room.set room.part.set (devices: the define_device tool; the arrangement moves are also the arrange_song tool; room.* is the live room\'s own)';
   if (/no device/.test(m)) return 'list_devices (or define_device) first; built-ins are core.*, pedal.*, amp.*';
   if (/bad point|points must be/.test(m)) return `points: "beat:value" space separated, e.g. "0:-60 16:-6" (beats; the param's own units), ~curve to bend: "32:400~0.5 48:8000"`;
   if (op && /^auto\./.test(op.type) && /lane|param|insert|no such/.test(m)) return `${OP_EXAMPLES[op.type]}; get_project lists each track's lanes and inserts, list_devices each device's param keys`;

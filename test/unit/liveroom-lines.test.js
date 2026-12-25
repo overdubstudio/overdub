@@ -115,6 +115,7 @@ test('agents: the summary has the room and the sheet, and the catalog knows thei
     const rm = cat.find((x) => x.name === 'render_and_measure'),
       ap = cat.find((x) => x.name === 'apply_ops'),
       say = cat.find((x) => x.name === 'say');
+    // (the ten of the live room's spec, and the singing sheet's sheet.line.alts)
     const TEN = [
       'room.set',
       'room.part.set',
@@ -126,6 +127,7 @@ test('agents: the summary has the room and the sheet, and the catalog knows thei
       'sheet.line.set',
       'sheet.line.remove',
       'section.move',
+      'sheet.line.alts',
     ];
     const { ROOM_OPS } = await import('../../app/src/core/liveroom/room-ops.js');
     const { SHEET_OPS } = await import('../../app/src/core/liveroom/sheet-ops.js');
@@ -138,7 +140,7 @@ test('agents: the summary has the room and the sheet, and the catalog knows thei
         /room\.\*/.test(ap.description) &&
         rm.input_schema.properties.targets.enum.includes('acoustic') &&
         /talkback/.test(say.description),
-      `the agent tools stay 40 (${cat.length}); apply_ops names section.move, sheet.* and room.* (the ten ops: ${theirs.join(' ')}); render_and_measure takes the acoustic targets; say knows the talkback`,
+      `the agent tools stay 40 (${cat.length}); apply_ops names section.move, sheet.* and room.* (the room's ops: ${theirs.join(' ')}); render_and_measure takes the acoustic targets; say knows the talkback`,
     );
   }
 

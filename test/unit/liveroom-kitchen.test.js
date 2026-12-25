@@ -4,6 +4,8 @@
 // stable; capo 3 on G shapes sounds in Bb; Nashville numbers read; an edited line keeps each chord on its syllable; a
 // fresh song starts at the kitchen's 84; the offered move in order; the two inputs' setup.
 import { test } from 'node:test';
+import fs from 'node:fs';
+import { splitTake } from '../../app/src/core/liveroom/split-take.js';
 import { checks } from './helpers/check.js';
 import {
   parseSheet,
@@ -232,6 +234,24 @@ test('the offered move, and two inputs', async () => {
         tr(R.tracks.voice).name === 'Voice' &&
         tr(R.tracks.kguitar).name === 'Guitar',
       `two inputs: one mic is the default (${one.mic}); picked, Voice on input ${tr(R.tracks.voice)?.input?.channel} and Guitar on input ${tr(R.tracks.kguitar)?.input?.channel}`,
+    );
+    // a guitar-only pass on two inputs, nothing sung: the kitchen's rule is the first channel's (the Voice), so it's
+    // under a bar and goes back out (take.short), as it always was; the front room's anyChannel is the guitar room's alone
+    const takes = [
+      { track: R.tracks.voice, clip: 'cv' },
+      { track: R.tracks.kguitar, clip: 'cg' },
+    ];
+    const kit = splitTake(takes, R.tracks.kguitar),
+      front = splitTake(takes, R.tracks.kguitar, { any: true });
+    const src = fs.readFileSync(new URL('../../app/src/ui/liveroom/kitchen.js', import.meta.url), 'utf8');
+    const judged = (x) => x.judge.map((c) => c.clip).join();
+    T.ok(
+      kit.take?.clip === 'cv' &&
+        judged(kit) === 'cv' &&
+        front.take?.clip === 'cg' &&
+        judged(front) === 'cg,cv' &&
+        !/anyChannel/.test(src),
+      `two inputs, a guitar-only pass: the kitchen's take is the Voice's and only it decides (${judged(kit)}), so nothing sung is under a bar; the kitchen never asks the deck for anyChannel (the front room's: ${front.take?.clip}, judged by ${judged(front)})`,
     );
   }
 

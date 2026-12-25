@@ -52,6 +52,9 @@
   --font-ui: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Archivo', 'Arial Black', 'Helvetica Neue', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* the hand: the live room's paper only, the words and chords a musician writes (never in the control room, never on
+     a button). Its figures fall through to --font-ui (fonts.css leaves Kalam's digits out of its range) */
+  --font-hand: 'Kalam', var(--font-ui);
 
   /* Corners: one radius, 2 px, for things you press (buttons, keys, pads, toggles, inputs, notes). Containers are
      square. No pills. */
@@ -78,6 +81,9 @@
   --ink-human: #9a4400;   /* WARM on paper: a person's byline (5.5:1) */
   --ink-agent: #085f92;   /* COOL on paper: an agent's byline (5.7:1) */
   --paper-rule: #cbbfa8;  /* a hairline on paper */
+  --marker: #fad998;      /* the highlighter on the line being sung: the room's amber lamp (#ffc85a) at half on cream.
+                             A marker for "now", never for authorship. Ink on it is 13.6:1 and ink 2 is 7.1:1, so the
+                             pencil marks on it are drawn in ink 2 (ink 3, pencil, would be 4.3:1) */
 
   /* Extras (not in the contract): washes and the motion curves. The warm and cool washes are NOT for authorship (no
      container is tinted by who made it); they stay for a held key or a live meter that is already warm or cool. */

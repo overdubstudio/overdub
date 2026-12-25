@@ -1,6 +1,6 @@
 // @ts-check
 // Inputs: meet the musician where they are. Hum it, tap it, play it, record it, and never lose an idea.
-// Builds app.input = { pitch, audio, path, hum, tap, midi, qwerty, capture, recorder, tape } (docs/ARCHITECTURE.md,
+// Builds app.input = { pitch, audio, path, hum, tap, midi, qwerty, capture, recorder, tape, camera } (docs/ARCHITECTURE.md,
 // "Capture"; path: the live path's check, input/livepath.js; tape: the rolling tape, input/tape.js, idle until the room
 // starts it) plus:
 //   input.on(type, fn) -> off ; input.emit(type, detail)
@@ -31,6 +31,7 @@ import { createQwerty } from './qwerty.js';
 import { createCapture } from './capture.js';
 import { createRecorder } from './recorder.js';
 import { createTape } from './tape.js';
+import { createCamera } from './camera.js';
 
 export default function (app) {
   if (app.input) return app.input; // (ui/sketch.js may have started it first)
@@ -109,6 +110,8 @@ export default function (app) {
   input.midi = createMidi(app, input);
   input.qwerty = createQwerty(app, input);
   input.tape = createTape(app, input);
+  // the camera: films each audio take while it's on, for the music video (input/camera.js, video/)
+  input.camera = createCamera(app, input);
   // musical typing turned on with the keys aimed at a new track: the track is made first, so the strip names it and
   // the first key sounds there
   const qtoggle = input.qwerty.toggle;

@@ -6,9 +6,11 @@
 //
 //   KIT = { px: 6, w: 100, h: 56, cx: 50, base: 50, x: 540, y: 160 }   the canvas in kit pixels and where it stands
 //                                    (world: 540..1140, 160..496; the feet on the riser's top at 460)
-//   createKit(el) -> { canvas, draw(s), dispose() }   s: { kick, snare, hat, crash, tom (0..1 envelopes), count (the
-//                                    count's number, or null), tap (0..1: a stick click just now), loading (0..1 or
-//                                    null), reduced }
+//   createKit(el, { look }) -> { canvas, draw(s), dispose() }   s: { kick, snare, hat, crash, tom (0..1 envelopes),
+//                                    count (the count's number, or null), tap (0..1: a stick click just now), loading
+//                                    (0..1 or null), reduced }; look() -> { name, double, palette } the kit as the place
+//                                    has it (the club's: VOID on a double kick, the metal palette; the front room's: HUSH
+//                                    on one kick, in wood), asked at every draw
 //   hitsAt(track, beat, spb) -> { kick, snare, hat, crash, tom }   the envelopes at a beat from a drum track's notes
 //                                    (1 on the hit, falling over about 120 ms; core/liveroom view.js's rule)
 
@@ -37,7 +39,8 @@ export function hitsAt(track, beat, spb) {
   return out;
 }
 
-export function createKit(el) {
+const CLUB = { name: 'VOID', double: true, palette: 'metal' };
+export function createKit(el, { look = () => CLUB } = {}) {
   const cv = document.createElement('canvas');
   cv.className = 'grd-kit';
   cv.dataset.kit = 'drummer';   // (the room's own kit hides: ./stage.js, one kit on the riser)
@@ -52,12 +55,13 @@ export function createKit(el) {
     draw(s) {
       // (nothing moved: nothing drawn; the frame asks every tick)
       const q = (x) => Math.round((x || 0) * 20);
-      const key = [q(s.kick), q(s.snare), q(s.hat), q(s.crash), q(s.tom), s.count ?? '', q(s.tap), s.loading == null ? '' : Math.floor(s.loading * 100), s.reduced ? 1 : 0].join();
+      const lk = look() || CLUB;
+      const key = [q(s.kick), q(s.snare), q(s.hat), q(s.crash), q(s.tom), s.count ?? '', q(s.tap), s.loading == null ? '' : Math.floor(s.loading * 100), s.reduced ? 1 : 0, lk.name, lk.double, lk.palette].join();
       if (key === last || !g) return;
       last = key;
       g.clearRect(0, 0, cv.width, cv.height);
-      const L = { ...LOOK.metal }, cx0 = KIT.cx, base = KIT.base;
-      kit(g, cx0, base, L, s, { double: true, name: s.count != null ? '' : 'VOID' });
+      const L = { ...(LOOK[lk.palette] || LOOK.metal) }, cx0 = KIT.cx, base = KIT.base;
+      kit(g, cx0, base, L, s, { double: lk.double !== false, name: s.count != null ? '' : lk.name || '' });
       const cx = cx0 - 24, cy = base - 40;
       if (s.count != null) {
         // the sticks crossed over the snare, clicking

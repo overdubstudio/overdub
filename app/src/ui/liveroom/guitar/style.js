@@ -13,7 +13,8 @@ export const CSS = `
 .lr-tools { display: inline-flex; align-items: center; gap: 8px; }
 .lr-tools:empty { display: none; }
 .gr { position: relative; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; margin: 0 calc(-1 * clamp(16px, 2.4vw, 32px)); }
-.gr-view { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: #0d0c0b; contain: strict; }
+.gr-main { position: relative; flex: 1 1 auto; display: flex; min-height: 0; min-width: 0; }
+.gr-view { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; overflow: hidden; background: #0d0c0b; contain: strict; }
 .gr-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .gr-layer { position: absolute; inset: 0; }
 /* (the stage's layers paint back to front in their order, whatever z-index a stream gives inside one: the amp's loop
@@ -39,5 +40,12 @@ export const CSS = `
 .gr-strip-talk { flex: 1 1 auto; min-width: 0; }
 .gr-strip-talk .lr-talkback { width: 100%; margin: 0; }
 .gr-strip-tools { flex: none; display: flex; align-items: center; gap: 8px; }
+/* (a phone: what's said and Talk to Claude on the first line, the riffs and the part line under it) */
+@media (max-width: 600px) {
+  .gr-strip { flex-wrap: wrap; gap: 0 12px; padding-top: 6px; padding-bottom: 6px; }
+  .gr-strip-talk { flex: 1 0 100%; }
+  .gr-strip-tools { flex: 1 0 100%; min-height: 40px; }
+  .gr-strip kbd { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { .gr-fade { transition: none; } .gr-world { transition: none !important; } }
 `;

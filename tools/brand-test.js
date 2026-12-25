@@ -9,7 +9,8 @@
 //   assets: the marks are the Weave (app/assets and site/assets match; tools/brand-marks.js regenerates them exactly),
 //           og.png is 1200x630
 //   copy: the old theme (worm, "stuck in your head", the spiral as the logo) is gone from the page
-//   type: app/style/fonts.css declares the five families (only the weights the pages use), every file a woff2 on the
+//   type: app/style/fonts.css declares the six families (only the weights the pages use; the hand's figures left to
+//         Atkinson, its files Latin subsets), every file a woff2 on the
 //         site beside its OFL licence; the studio, the landing page, a docs page and the device faces load each family
 //         they draw in from /app/style/fonts/, and ask no other host for anything
 //   landing page at 1440x900 and 390x844: no errors, no horizontal scroll, the Weave animates and its strands cross
@@ -153,11 +154,18 @@ side('type', async () => {
   const weights = (fam) => [...new Set(rules.filter((r) => r.family === fam).map((r) => `${r.style} ${r.weight}`))].sort().join(', ');
   T.ok(/^@import url\('fonts\.css'\);$/m.test(tokens) && !/https?:/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')) && !/googleapis|gstatic/.test(tokens),
     'tokens.css imports app/style/fonts.css, and neither names another host');
-  T.ok(rules.length >= 5 && !missing.length && JSON.stringify(families) === JSON.stringify(['Archivo', 'Atkinson Hyperlegible Mono', 'Atkinson Hyperlegible Next', 'Rubik Dirt', 'Silkscreen']),
+  T.ok(rules.length >= 5 && !missing.length && JSON.stringify(families) === JSON.stringify(['Archivo', 'Atkinson Hyperlegible Mono', 'Atkinson Hyperlegible Next', 'Kalam', 'Rubik Dirt', 'Silkscreen']),
     `fonts.css: ${rules.length} faces in ${families.length} families (${families.join(', ')}), every file on the site${missing.length ? '; missing: ' + missing.join(', ') : ''}`);
-  T.ok(dirs.length === 5 && !unlicensed.length && !strays.length, `each family's folder in app/style/fonts holds its woff2 files and its licence, the OFL 1.1 (${dirs.join(', ')})${unlicensed.length ? '; no licence: ' + unlicensed.join(', ') : ''}${strays.length ? '; other files: ' + strays.join(', ') : ''}`);
-  T.ok(weights('Archivo') === 'italic 400 900, normal 400 900' && weights('Atkinson Hyperlegible Next') === 'normal 400, normal 600, normal 700' && weights('Atkinson Hyperlegible Mono') === 'normal 400, normal 600' && weights('Rubik Dirt') === 'normal 400' && weights('Silkscreen') === 'normal 400',
-    `only the weights and styles the pages use, as they were declared before: Archivo ${weights('Archivo')}; Next ${weights('Atkinson Hyperlegible Next')}; Mono ${weights('Atkinson Hyperlegible Mono')}; Rubik Dirt ${weights('Rubik Dirt')}; Silkscreen ${weights('Silkscreen')}`);
+  T.ok(dirs.length === 6 && !unlicensed.length && !strays.length, `each family's folder in app/style/fonts holds its woff2 files and its licence, the OFL 1.1 (${dirs.join(', ')})${unlicensed.length ? '; no licence: ' + unlicensed.join(', ') : ''}${strays.length ? '; other files: ' + strays.join(', ') : ''}`);
+  T.ok(weights('Archivo') === 'italic 400 900, normal 400 900' && weights('Atkinson Hyperlegible Next') === 'normal 400, normal 600, normal 700' && weights('Atkinson Hyperlegible Mono') === 'normal 400, normal 600' && weights('Rubik Dirt') === 'normal 400' && weights('Silkscreen') === 'normal 400' && weights('Kalam') === 'normal 300, normal 400, normal 700',
+    `only the weights and styles the pages use, as they were declared before: Archivo ${weights('Archivo')}; Next ${weights('Atkinson Hyperlegible Next')}; Mono ${weights('Atkinson Hyperlegible Mono')}; Rubik Dirt ${weights('Rubik Dirt')}; Silkscreen ${weights('Silkscreen')}; the hand, Kalam ${weights('Kalam')}`);
+  // the hand (docs/research/SINGING-SHEET.md §2.3): its figures fall through to Atkinson (Kalam's 1 reads as l), so no
+  // Kalam rule's range takes a digit, and each file is a Latin subset, not the whole Devanagari font
+  const kalam = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]).filter((b) => /font-family:\s*'Kalam'/.test(b));
+  const digits = kalam.filter((b) => { const r = /unicode-range:\s*([^;]+);/.exec(b)?.[1] || 'U+0000-10FFFF'; return r.split(',').some((x) => { const [a, z = a] = x.trim().replace(/^U\+/i, '').split('-').map((h) => parseInt(h, 16)); return a <= 0x39 && z >= 0x30; }); });
+  const kb = kalam.map((b) => /src:\s*url\(([^)]+)\)/.exec(b)?.[1]).filter(Boolean).map((u) => { try { return fs.statSync(path.join(ROOT, 'app/style', u)).size; } catch { return Infinity; } });
+  T.ok(kalam.length === 3 && !digits.length && kb.every((b) => b < 40 * 1024) && /--font-hand:\s*'Kalam',\s*var\(--font-ui\)/.test(tokens),
+    `the hand: --font-hand is Kalam over --font-ui; no Kalam range takes a digit (figures are Atkinson's)${digits.length ? ` (${digits.length} do)` : ''}; each file a Latin subset under 40 KB (${kb.map((b) => (b / 1024).toFixed(1)).join(', ')} KB)`);
 
   // in the page: every family a page draws in is loaded, and every font file it fetched came from /app/style/fonts/
   const { page, base, errors, close } = await open('/app/', { query: 'demo', width: 1440, height: 900 });

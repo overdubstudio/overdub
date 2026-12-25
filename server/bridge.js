@@ -13,10 +13,11 @@
 //   any   -> GET  /bridge/tools  -> { tools, source: 'page' | 'catalog' }   tools: [{ name, description, input_schema,
 //                                                               annotations }], the tab's or (no tab) catalogSchemas()
 //   any   -> GET  /bridge/status -> { pages, agents, root, url }
-//   page  -> POST /bridge/file?id=<call>  (raw bytes)        export_take's WAV (app/src/agent/take-export.js), put here for
+//   page  -> POST /bridge/file?id=<call>[&n=<k>]  (raw bytes)  export_take's WAV (app/src/agent/take-export.js), or each of
+//                                                              export_video's files (n: 0, 1, ...; app/src/video/index.js), put here for
 //                                                              the call it answers, before the answer: a long take never
 //                                                              rides in the JSON (the 8 MB above); only while that call waits
-//   agent -> GET  /bridge/file?id=<call>  -> the bytes, once  server/mcp.js writes the file; gone after 10 minutes either way
+//   agent -> GET  /bridge/file?id=<call>[&n=<k>]  -> the bytes, once  server/mcp.js writes the file; gone after 10 minutes either way
 //
 // Safety: the server only listens on 127.0.0.1, any request carrying a browser Origin from another site is refused, and
 // so is any request whose Host isn't a loopback name (a DNS-rebound site has an Origin that matches its own Host), so a
@@ -34,7 +35,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pages = new Map();     // page id -> { res, tools, title, at, connected }
 const pending = new Map();   // call id -> { resolve, timer, page }
 const agents = new Map();    // agent name -> { at, calls }
-const files = new Map();     // call id -> { buf, timer }: export_take's bytes, until the agent takes them
+const files = new Map();     // call id (or 'id#n') -> { buf, timer }: export_take's and export_video's bytes, until the agent takes them
 const FILE_MAX = 1024 * 1024 * 1024;   // a 20-minute stereo take at 96 kHz in 32-bit float is about 0.9 GB
 let seq = 0;
 let catalog = null;
@@ -109,6 +110,8 @@ export function timeoutFor(tool, input = {}) {
   // adjust renders before and after, and a word people disagree on waits for the human's pick (default 90) first
   if (tool === 'adjust') return (wait(90) + 120) * 1000;
   if (tool === 'render_and_measure' || tool === 'define_device') return 120000;
+  // export_video renders the mix, and with render: true plays the whole song through once in the tab (real time)
+  if (tool === 'export_video') return (input && input.render ? 15 * 60 : 180) * 1000;
   return 45000;
 }
 
@@ -174,18 +177,20 @@ export function register({ addRoute }) {
       }
 
       if (route === 'file') {
-        const id = String(url.searchParams.get('id') || '');
+        const id = String(url.searchParams.get('id') || ''), n = url.searchParams.get('n');
+        // (n: one of several files a call hands over, export_video's: 0, 1, 2, ...)
+        const key = n != null && /^\d{1,4}$/.test(n) ? `${id}#${+n}` : id;
         if (req.method === 'POST') {
           if (!pending.has(id)) return json(res, 404, { error: 'no such call (it timed out?)' });
           const buf = await readRaw(req, FILE_MAX);
-          const was = files.get(id); if (was) clearTimeout(was.timer);
-          files.set(id, { buf, timer: setTimeout(() => files.delete(id), 10 * 60 * 1000) });
+          const was = files.get(key); if (was) clearTimeout(was.timer);
+          files.set(key, { buf, timer: setTimeout(() => files.delete(key), 10 * 60 * 1000) });
           return json(res, 200, { ok: true, bytes: buf.length });
         }
         if (req.method === 'GET') {
-          const f = files.get(id);
+          const f = files.get(key);
           if (!f) return json(res, 404, { error: 'no such file (taken already, or over 10 minutes old)' });
-          clearTimeout(f.timer); files.delete(id);
+          clearTimeout(f.timer); files.delete(key);
           res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': f.buf.length, 'cache-control': 'no-store' });
           res.end(f.buf);
           return true;

@@ -376,6 +376,41 @@ describe('guard and preview', () => {
     assert.deepEqual(pv.release(), { ok: true, skipped: 0 }, 'a second release is harmless');
   });
 
+  test('a preview that yields is out before anyone changes the song, so the change stays and undoes exactly', () => {
+    for (const how of ['dispatch', 'undo', 'preview', 'load']) {
+      const store = createStore();
+      const made = store.dispatch({ type: 'track.add', track: { name: 'Vox', kind: 'audio' } }, { by: 'you' });
+      const track = made.created.track,
+        gain = () => store.track(track)?.gain;
+      store.dispatch({ type: 'track.set', track, patch: { gain: -3 } }, { by: 'you' });
+      let told = 0;
+      const pv = store.preview(
+        { type: 'track.set', track, patch: { gain: -20 } },
+        { by: 'overdub', yields: () => told++ },
+      );
+      assert.equal(gain(), -20);
+      if (how === 'dispatch') {
+        assert.ok(store.dispatch({ type: 'track.set', track, patch: { gain: -6 } }, { by: 'claude' }).ok);
+        assert.equal(gain(), -6);
+        pv.release();
+        assert.equal(gain(), -6, 'released already: a second release changes nothing');
+        store.undo();
+        assert.equal(gain(), -3);
+      } else if (how === 'undo') {
+        store.undo();
+        assert.equal(gain(), 0);
+      } else if (how === 'preview') {
+        const two = store.preview({ type: 'track.set', track, patch: { gain: -9 } });
+        assert.equal(gain(), -9);
+        two.release();
+        assert.equal(gain(), -3);
+      } else {
+        store.load({ title: 'Other', tracks: [] });
+        assert.equal(gain(), undefined);
+      }
+      assert.equal(told, 1, how);
+    }
+  });
   test('a preview that fails changes nothing', () => {
     const store = createStore();
     const pv = store.preview({ type: 'track.set', track: 'nope', patch: {} });

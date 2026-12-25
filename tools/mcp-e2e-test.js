@@ -149,13 +149,15 @@ try {
   const PAGE_TOOLS = ['arrange_around', 'compare_to_reference', 'transform', 'share_link', 'provenance_report'];
   const { catalogSchemas } = await import('../app/src/agent/tools.js');
   const { TOOL: EXPORT_TAKE } = await import('../app/src/agent/take-export.js');
-  const fullNames = [...(await catalogSchemas()).map((x) => x.name), EXPORT_TAKE.name];
+  const { TOOL: EXPORT_VIDEO } = await import('../app/src/video/tool.js');
+  const LOCAL = [EXPORT_TAKE.name, EXPORT_VIDEO.name];
+  const fullNames = [...(await catalogSchemas()).map((x) => x.name), ...LOCAL];
   t.ok(PAGE_TOOLS.every((n) => tools.some((x) => x.name === n)) && tools.length === fullNames.length && fullNames.length >= 25,
-    `no tab: tools/list has all ${fullNames.length - 1} of the studio's tools, the page-registered ones too, and its own export_take (${tools.length} listed; missing: ${PAGE_TOOLS.filter((n) => !tools.some((x) => x.name === n)).join(', ') || 'none'})`);
+    `no tab: tools/list has all ${fullNames.length - LOCAL.length} of the studio's tools, the page-registered ones too, and its own export_take and export_video (${tools.length} listed; missing: ${PAGE_TOOLS.filter((n) => !tools.some((x) => x.name === n)).join(', ') || 'none'})`);
   // every tool's MCP annotations, as the client gets them: a title (top level too, where the 2025-06-18 schema puts a
   // display name) and the four hints, the same as the studio's catalog (app/src/agent/tools.js says how each is decided)
   const HINTS = ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'];
-  const catalogAnn = Object.fromEntries([...(await catalogSchemas()), EXPORT_TAKE].map((x) => [x.name, JSON.stringify(x.annotations)]));
+  const catalogAnn = Object.fromEntries([...(await catalogSchemas()), EXPORT_TAKE, EXPORT_VIDEO].map((x) => [x.name, JSON.stringify(x.annotations)]));
   const unannotated = tools.filter((x) => !(x.annotations && typeof x.title === 'string' && x.title && x.annotations.title === x.title && HINTS.every((k) => typeof x.annotations[k] === 'boolean') && JSON.stringify(x.annotations) === catalogAnn[x.name]));
   const ro = tools.filter((x) => x.annotations?.readOnlyHint).map((x) => x.name), de = tools.filter((x) => x.annotations?.destructiveHint).map((x) => x.name);
   t.ok(!unannotated.length && ro.includes('get_project') && ro.includes('render_and_measure') && de.includes('apply_ops') && !de.includes('play') && !ro.includes('apply_ops'),
@@ -208,8 +210,8 @@ try {
   {
     // the tab's catalog and the no-tab one name the same tools (agent/extra-schemas.js stays in step with the page)
     const live = await (await fetch(BASE + '/bridge/tools')).json();
-    // (mcp.js adds its own export_take, which the studio's catalog never has)
-    const a = live.tools.map((x) => x.name).sort().join(','), b = tools.map((x) => x.name).filter((n) => n !== 'export_take').sort().join(',');
+    // (mcp.js adds its own export_take and export_video, which the studio's catalog never has)
+    const a = live.tools.map((x) => x.name).sort().join(','), b = tools.map((x) => x.name).filter((n) => n !== 'export_take' && n !== 'export_video').sort().join(',');
     t.ok(live.source === 'page' && a === b, `the tab's catalog matches the no-tab list (${live.tools.length} vs ${tools.length}${a === b ? '' : `; tab only: ${live.tools.map((x) => x.name).filter((n) => !tools.some((x) => x.name === n)).join(', ')}; list only: ${tools.map((x) => x.name).filter((n) => !live.tools.some((x) => x.name === n)).join(', ')}`})`);
     for (const n of PAGE_TOOLS) {
       const x = live.tools.find((y) => y.name === n), y = tools.find((z) => z.name === n);
@@ -398,7 +400,7 @@ try {
     await call('get_selection', {});
     const tl = (await rpc('tools/list')).result?.tools || [];
     const size = JSON.stringify({ tools: tl }).length;
-    t.ok(size < 73000 && tl.find((x) => x.name === 'apply_ops')?.description.length < 3000, `tools/list is ${size} characters (under 73,000 with mcp.js's own export_take; 72,000 with suggest_sounds and find_community_device; 68,000 at 38 tools after the prompt diet; 70,000 before it; 73,165 before FRESH-EYES-6; apply_ops's description ${tl.find((x) => x.name === 'apply_ops')?.description.length}, it was 6,650)`);
+    t.ok(size < 73500 && tl.find((x) => x.name === 'apply_ops')?.description.length < 3000, `tools/list is ${size} characters (under 73,500 with mcp.js's export_video; 73,000 with its export_take; 72,000 with suggest_sounds and find_community_device; 68,000 at 38 tools after the prompt diet; 70,000 before it; 73,165 before FRESH-EYES-6; apply_ops's description ${tl.find((x) => x.name === 'apply_ops')?.description.length}, it was 6,650)`);
   }
 
   // 11. Claude Code behind the Agent panel (server/local-claude.js): the panel's own chat, answered by `claude -p` on

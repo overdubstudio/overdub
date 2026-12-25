@@ -11,14 +11,16 @@
 //
 // One deck per page: createDeck(app) again gives the same one (a check imports this module and asks for it).
 //
-//   countIn({ from = 0, bars, voice = 'sticks', hits, at, preroll = true }) -> { ok, from, beats, startT, downbeat }
+//   countIn({ from = 0, bars, voice = 'sticks', hits, at, preroll = true, pulse = 1 }) -> { ok, from, beats, startT, downbeat }
 //       the transport from `from`, counted in: `bars` bars (default: one, two at 160 BPM and up) of `voice` ('sticks',
 //       'click' or 'none': the pre-roll is the count), only the count's beats in `hits` sounding (from 0; the
 //       basement's [0, 2, 4, 5, 6, 7]); at: the audio-clock time of the count's first beat (default: as soon as the
 //       engine can). With preroll the song plays under the count (the bars before `from`: the last part, its fill).
 //       A sampled kit still coming in holds the count (state.kit says how far along) for up to 30 s; one that can't
-//       come in lets it go (state.kit 'missing': the stage says the drummer's on another kit).
-//   take({ track, from, punch, tail, lead, join, tailFrom }) -> { ok, take, from }   records onto `track` from `from` (the count's
+//       come in lets it go (state.kit 'missing': the stage says the drummer's on another kit). pulse (an addition):
+//       the sticks that many beats apart from each bar line (1.5: the front room's 6/8, two dotted quarters a bar;
+//       core/liveroom/guitar/guides.js countPulse), the engine's count-in pulse.
+//   take({ track, from, punch, tail, lead, join, tailFrom, anyChannel }) -> { ok, take, from }   records onto `track` from `from` (the count's
 //       downbeat: countIn first, or take counts in by itself with the defaults); punch { from, to }: the take ends
 //       itself at `to` and keeps only that range, the band playing `tail` beats on after it (default a bar), then the
 //       transport stops; tail without a punch: what stop({ at: 'bar' }) records past its line (default a bar, the
@@ -35,7 +37,11 @@
 //       deck.stopBeat(beat, { from, bpb }) -> beat, when the stage sets it, decides instead (the blues bar's chorus
 //       rule). The recorder runs on `tail` past the line and the take goes in then: one step by you, its txn in the
 //       result so the stage joins the part's ops to it. A take with less than a bar over -42 dBFS goes back out (its
-//       step undone): { empty, line: 'take.short' } (a punch: less than half its length, when that's under a bar). quietLead: the whole bars at its head under -50 dBFS (the first
+//       step undone): { empty, line: 'take.short' } (a punch: less than half its length, when that's under a bar). With
+//       the input split (input/audioin.js open's split), `takes` has every channel's, all in the one step, and `take`
+//       is the first channel's, which alone decides (the kitchen table's rule); anyChannel (an addition: the front
+//       room singing with it) makes `take` the armed track's, kept when any channel has a bar (core/liveroom/
+//       split-take.js). quietLead: the whole bars at its head under -50 dBFS (the first
 //       part drops them, §3.6). 'now' stops at once (Esc); keep: 'capture' puts nothing in the song, the pass kept in
 //       Capture ({ kept, line: 'take.esc' }). During the count either one stops it: { cancelled }.
 //   keepAfterAll() -> the take, as stop's   ⇧R: the pass stopped with keep: 'capture' put in the song after all, at
@@ -53,6 +59,7 @@
 
 import { beatsPerBar } from '../../core/music.js';
 import { roomOf } from '../../core/liveroom/model.js';
+import { splitTake } from '../../core/liveroom/split-take.js';
 import { instReady, kitHashes } from '../kitload.js';
 import { dataProgress, peekData } from '../../kernel/data.js';
 
@@ -135,7 +142,7 @@ export function createDeck(app) {
     return ok;
   }
 
-  async function countIn({ from = 0, bars = null, voice = 'sticks', hits = null, at = null, preroll = true } = {}) {
+  async function countIn({ from = 0, bars = null, voice = 'sticks', hits = null, at = null, preroll = true, pulse = 1 } = {}) {
     const e = engine();
     if (!e) return { ok: false, error: 'No engine here.' };
     if (state.run !== 'idle' || pending) return { ok: false, error: 'The deck is already rolling.' };
@@ -148,7 +155,7 @@ export function createDeck(app) {
     const job = (async () => {
       await waitKit();
       if (my !== countGen || state.run !== 'count') return { ok: false, error: 'stopped' };
-      const opts = n > 0 ? { countIn: { beats: n * bpb, preroll: preroll !== false, voice, hits: Array.isArray(hits) ? hits : null } } : {};
+      const opts = n > 0 ? { countIn: { beats: n * bpb, preroll: preroll !== false, voice, hits: Array.isArray(hits) ? hits : null, ...(+pulse > 0 && +pulse !== 1 ? { pulse: +pulse } : {}) } } : {};
       if (Number.isFinite(+at) && at != null) opts.at = +at;
       try { await e.play(f, opts); } catch (err) { setRun('idle'); return { ok: false, error: String(err?.message || err) }; }
       const k = n > 0 ? e.lastCount : null;
@@ -161,7 +168,7 @@ export function createDeck(app) {
     try { return await job; } finally { if (pending === job) pending = null; }
   }
 
-  async function take({ track = null, from = null, punch = null, tail = null, lead = null, join = null, tailFrom = null } = {}) {
+  async function take({ track = null, from = null, punch = null, tail = null, lead = null, join = null, tailFrom = null, anyChannel = false } = {}) {
     const r = rec(), e = engine();
     if (!r || !e) return { ok: false, error: 'No recorder here.' };
     if (armed || r.state !== 'idle') return { ok: false, error: 'A take is already going.' };
@@ -173,7 +180,7 @@ export function createDeck(app) {
     else if (!e.playing) { const c = await countIn({ from: Number.isFinite(+punch?.from) ? +punch.from : from ?? 0 }); if (!c.ok) return c; }
     const f = Number.isFinite(+punch?.from) ? +punch.from : Number.isFinite(+from) && from != null ? +from : state.from ?? 0;
     const to = Number.isFinite(+punch?.to) ? +punch.to : null;
-    armed = { track: t.id, from: f, punch: to != null ? { from: f, to } : null, tail: Number.isFinite(+tail) && tail != null ? Math.max(0, +tail) : bpb, id: null };
+    armed = { track: t.id, from: f, punch: to != null ? { from: f, to } : null, tail: Number.isFinite(+tail) && tail != null ? Math.max(0, +tail) : bpb, id: null, any: !!anyChannel };
     state.track = t.id; state.from = f; state.punch = armed.punch; state.stopping = null;
     const ld = Number.isFinite(+lead) && lead != null ? Math.max(0, +lead) : f > EPS ? 0.03 : 0;
     let res = null;
@@ -198,7 +205,9 @@ export function createDeck(app) {
       return out;
     }
     if (!res.ok) { setRun('idle'); return res; }
-    const tk = res.takes?.[0] || null;
+    // (a split take is a take on each channel's track: which is the take, and which decide it's kept, core/liveroom/
+    // split-take.js: the first channel's alone, the kitchen's rule; anyChannel, the armed track's and any channel's)
+    const { take: tk, judge } = splitTake(res.takes, a?.track, { any: !!a?.any });
     if (res.empty || !tk) {
       setRun('idle');
       const out = { ok: true, empty: true, why: res.nothing || 'nothing', line: 'take.short' };
@@ -207,29 +216,36 @@ export function createDeck(app) {
     }
     const bpb = bpbNow(), spb = spbNow();
     const from = a?.from ?? Math.max(0, Math.round(tk.start / bpb) * bpb), to = Number.isFinite(res.end) ? res.end : tk.start + tk.length;
-    // the take's peaks, bar by bar over the part, and how long it was over KEEP
-    let bars = [], over = 0;
-    try {
-      const buf = await engine().assets.get(tk.asset);
-      const d = buf?.getChannelData ? buf.getChannelData(0) : buf?.channels?.[0], sr = buf?.sampleRate || buf?.sr || 48000;
-      if (d) {
-        const at = (beat) => Math.round(((tk.offset || 0) + (beat - tk.start) * spb) * sr);
-        for (let b = from; b < to - EPS; b += bpb) {
-          const i0 = Math.max(0, at(b)), i1 = Math.min(d.length, at(Math.min(b + bpb, to)));
-          let pk = 0; for (let i = i0; i < i1; i++) { const v = Math.abs(d[i]); if (v > pk) pk = v; }
-          bars.push(Math.round(20 * Math.log10(pk + 1e-9) * 10) / 10);
+    // a take's peaks, bar by bar over the part, and how long it was over KEEP
+    async function readOf(x) {
+      const out = { bars: [], over: 0 };
+      try {
+        const buf = await engine().assets.get(x.asset);
+        const d = buf?.getChannelData ? buf.getChannelData(0) : buf?.channels?.[0], sr = buf?.sampleRate || buf?.sr || 48000;
+        if (d) {
+          const at = (beat) => Math.round(((x.offset || 0) + (beat - x.start) * spb) * sr);
+          for (let b = from; b < to - EPS; b += bpb) {
+            const i0 = Math.max(0, at(b)), i1 = Math.min(d.length, at(Math.min(b + bpb, to)));
+            let pk = 0; for (let i = i0; i < i1; i++) { const v = Math.abs(d[i]); if (v > pk) pk = v; }
+            out.bars.push(Math.round(20 * Math.log10(pk + 1e-9) * 10) / 10);
+          }
+          // (20 ms windows over KEEP, summed)
+          const W = Math.max(1, Math.round(0.02 * sr)), lim = 10 ** (KEEP / 20);
+          for (let i = Math.max(0, at(from)), end = Math.min(d.length, at(to)); i < end; i += W) {
+            let pk = 0; for (let j = i; j < Math.min(end, i + W); j++) { const v = Math.abs(d[j]); if (v > pk) pk = v; }
+            if (pk > lim) out.over += W / sr;
+          }
         }
-        // (20 ms windows over KEEP, summed)
-        const W = Math.max(1, Math.round(0.02 * sr)), lim = 10 ** (KEEP / 20);
-        for (let i = Math.max(0, at(from)), end = Math.min(d.length, at(to)); i < end; i += W) {
-          let pk = 0; for (let j = i; j < Math.min(end, i + W); j++) { const v = Math.abs(d[j]); if (v > pk) pk = v; }
-          if (pk > lim) over += W / sr;
-        }
-      }
-    } catch (err) { console.error('deck: reading the take', err); bars = []; over = Infinity; }
+      } catch (err) { console.error('deck: reading the take', err); return { bars: [], over: Infinity }; }
+      return out;
+    }
+    const read = await readOf(tk), bars = read.bars;
+    let over = read.over;
     // under a bar over -42 dBFS: not kept (its step undone, nothing left in History). A punch is held to half its
-    // length when that's less: a one-bar punch (Bar 5 again) is a bar long, so a bar of it would need no rest at all
+    // length when that's less: a one-bar punch (Bar 5 again) is a bar long, so a bar of it would need no rest at all.
+    // A split take armed with anyChannel is kept when any of its channels has it (a bar sung over a guitar left quiet)
     const need = a?.punch ? Math.min(bpb * spb, ((a.punch.to - a.punch.from) * spb) / 2) : bpb * spb;
+    for (const x of judge) { if (over >= need - 1e-3) break; if (x !== tk) over = Math.max(over, (await readOf(x)).over); }
     if (over < need - 1e-3) {
       try { if (res.txn) store().undo({ id: res.txn, redo: false }); } catch (err) { console.error('deck: taking the take back out', err); }
       setRun('idle');

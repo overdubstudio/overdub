@@ -62,7 +62,8 @@ rig on it is the song's. Everything in it is the same song, signed the same way:
 takes stay in this browser.
 
 **Where are we playing?** The door offers the metal club (VOID: an electric at 132 BPM, one stack and a big kit),
-and the control room for anyone without a guitar. `1` walks in.
+the front room (HUSH: an acoustic at 92 BPM, no amp, a drummer on brushes), and the control room for anyone without a
+guitar. `1` walks into the club, `2` into the front room.
 
 ### The stage
 
@@ -93,10 +94,120 @@ goes into the first pedal's jack, and the meter on the head wants your hardest s
 their sticks eight times and you strum on each, so takes land on the beat), **Your sound** (keep the club's stack, or
 go through the door), and a short tour. `Esc` pauses it; the button carries on where you left it.
 
+### The front room
+
+The same room as the club, for an acoustic guitar on a mic or its pickup: takes, the part line, the tape, the talkback
+and the camera all work the same way. Where the club's stack stands there's a stool, a mic on a stand and the input
+meter on the wall; there's no amp, so the guitar goes through the board (a soft compressor and a short plate, a delay
+off) and Slide Rule, and plays back clean. The drummer plays brushes. `S` still goes through to the shop if you want an
+amp after all.
+
+Walking in, the room asks two things, one press each, with the usual already picked:
+
+- **Your guitar: Mic'd / Pickup.** Mic'd is a mic on the guitar: Slide Rule cuts the rumble under 80 Hz and a little
+  of the box. Pickup is the guitar plugged in: a pickup sounds thin, quacky and spiky, so the board squeezes the spikes
+  harder, the plate is a little bigger, and Slide Rule puts the body back, takes the quack out and tames the top.
+- **Singing: No / Yes, with the guitar.** Yes adds a **Voice** track (a low cut, a gentle squeeze, a touch of plate)
+  on input 1, your vocal mic, and puts the guitar on input 2, the instrument input (on a Scarlett Solo, the mic is the
+  XLR on 1 and the guitar's cable goes in the jack on 2). A take then records both at once. No is just the guitar, on
+  whichever input moves.
+
+Each answer is one step in History (`⌘Z` takes it back). The **Setup** button at the top (it says what you picked,
+"Mic'd · no singing"), or `O`, opens them again any time until the song has a take; after that they stay as the takes
+were recorded. In it: `M` `P` mic'd or pickup, `N` `Y` singing or not, `Enter` done, `Esc` steps back. The first time
+through, Getting started asks them on its Plug in.
+
+**Set the faders from your playing** (`L` in the setup, the **LEVEL** button at the end of the input meter, or the
+button on Getting started's Plug in): play the way you will for the take, and sing if you're singing, for eight
+seconds. The room reads how hard you played, each input on its own (the loudest of it, a slap on the body left out),
+and sets the faders so the take lands where the house wants it, within about half a dB of loudness, the voice 3 dB over
+the guitar, in one step: "Your strum peaks at −14 dB. The guitars come up 5.0 dB." It moves them 12 dB at most; if
+you came in too quiet or clipped, it tells you which way to turn the interface's gain instead, and moves nothing. Play
+(and sing) right through the eight seconds: if only a second or two had you in them, it says so and moves nothing.
+Picking a tuning on the tuner keeps the front room's low cut.
+
+**Singing with it.** With the voice on (a guitar with a pickup in the interface's instrument input, input 2, and a
+vocal mic in input 1), every take records both at once: the guitar on its track, your voice on Voice. A small
+**VOICE** meter sits over the mic stand. Your voice isn't played through the speakers as you sing (you hear yourself
+in the room, or in headphones through the interface's direct monitor); the guitar plays through the board as always.
+A take and its voice are one take: the part line counts it once, the review shows the voice under the guitar, the
+handles trim both, `↑` `↓` pick both, Keep keeps both and Toss tosses both. The double (`D`, below) is the guitar
+alone: the voice from your first take stays. With the camera on, the take is one film, and the music video shows it once. On
+an input with only one channel, takes are the guitar alone, and the room says so.
+
+**Doubles.** Keep a take on Guitar L and the talkback asks "Double it on Guitar R (D)?". `D`, or **Double it on Guitar R**
+on the part line, records the same part again on Guitar R with the same count-in, the drums under it and Guitar L
+playing back; the talkback says how close it sits to Guitar L. Keep it and the pair plays panned L70 and R70, wide but
+not hard; a part with one take plays in the middle. With the camera on both takes are filmed, and the music video shows
+them side by side.
+
+### The paper, and singing over the guitar
+
+In the front room the song's paper is a column to the right of the stage (under it on a phone): the sections, the
+chords and the words, written in a hand. `W` (or **The paper** at the top) folds it away and brings it back; the choice
+is this browser's. **Print the words** sets the words in print, the chords staying in the hand. Click a line to type
+it: a chord goes in brackets where it changes, `[G]Left the porch light [Em]on`, and Enter starts the next line. **New
+verse** copies the last verse's chords into an empty verse, **Paste a song** reads a chord sheet or ChordPro, and the
+capo's `−` `+` sit in the header beside the key it sounds in. Nothing is written until you write something.
+
+**Your marks**, in pencil: type them in a line in brackets, or press the pencil buttons over the line you're typing.
+`[*✓]` after a word is a breath, `[*↑]` `[*↓]` over a word say the melody goes up or down, `[*~]` is hold it, and
+`[*_]` before a word leans on it (an underline). They stay on their words when you change the words around them, and
+the legend at the foot of the paper says what each one means. Another version of a line (yours, or one Claude
+suggested when you asked) sits in pencil above it, right: click it and it swaps with the line, `⌘Z` swaps back.
+
+**Singing over the guitar.** Once a part has a guitar take, `⇧V` (or **Sing Verse 2** under a section that has chords
+and no words yet) records a voice take of the selected part: counted in, the song playing as it is (the voice takes
+already there held quiet), and the same Keep, Toss and Again as a guitar take. The first one adds a Voice track (a
+low cut, a gentle squeeze, a touch of plate) and sets the room to sing over the guitar, in the same step; the guitars
+stay as they were recorded. The setup's third answer, **Over the guitar** (`V` in the setup, offered once there's a
+take), does the same on its own.
+
+- **The mic.** A voice take uses the MacBook's own mic, and the Scarlett stays on the guitar: the input moves to the
+  mic for the take and back after it. To sing into a mic on the interface's input 1 instead, pick it under **The
+  voice's mic** in the setup; this browser remembers it. **Sing a line** (`S` in the setup) listens for eight seconds
+  on that mic and sets the Voice fader from it.
+- **Headphones.** A voice take needs headphones: on speakers the guitar gets into the mic. Before the first voice take
+  of a visit the room asks *Headphones on?* (`Y` or `Space` yes, `N` speakers), and nothing records until you say yes.
+  It doesn't ask when your output's own name says headphones. You don't hear yourself through the room while you sing.
+- **The stand.** While a voice take rolls, the stage becomes a music stand at the top of the screen, under the camera:
+  the line now, big, with its chords, the next line under it, the next chord and the bar. It turns a beat before the
+  line starts. `Space` stops, `R` starts again, `Esc` tosses it.
+- **Words heard from your singing.** On a Mac in Chrome, what the room hears of a voice take comes back as a pencil
+  draft under each line, *heard down by the water line*: **Keep** writes it (one step, `⌘Z` takes it back), **Fix**
+  lets you correct it first. Heard words never go over words you typed; they go above the line as another version
+  instead. The words are heard on the Mac itself: nothing is sent, not to Google and not to Overdub. The first time,
+  Chrome needs a 60 MB language pack, once (**Get it**). In a browser that can't hear words on the computer, the room
+  says so, and typing works the same. Each take also tells the room where each line starts, which is what comping uses.
+
+**Comping, line by line.** Keep several voice takes of a part: every one stays. The paper's margin, headed *takes*,
+shows beside each line the takes that sang it, the one that plays it circled, and under the section *Plays 2, 1, 2,
+2.* Click a number to circle it: that take plays that line (one step, said in the talkback, `⌘Z` puts it back). The
+cut goes back into the breath before the line, so the join is quiet; if you ran two lines together, the talkback says
+the join may click. Until a part has line times (its first voice take gives them), `↑` `↓` pick the whole take.
+
+**Hear it line by line** (under the paper's header) plays one line, with the bar before it, from each take in turn:
+`←` `→` the takes, `Enter` (or the take's number) circles the one playing, `↑` `↓` the line before or after. Mark a
+take as you go: `X` no, `⇧↑` sharp, `⇧↓` flat, `?` not sure (the same key again takes the mark off). Marks are notes in
+the margin (✗ ♯ ♭ ?): they don't change what plays until you circle. `R` sings the line again: counted in from the bar
+before, the song playing, only that line kept, as a new take for that line alone. `Space` plays the line again, `Esc`
+closes it. While a take is only being heard, the margin still circles the one that's kept.
+
+With the camera on, voice takes are filmed like any take, and a voice take over a guitar take shows side by side,
+the voice first. A comped vocal's picture follows the sound: each line shows the take that sings it, so the mouth
+always matches, and no shot is shorter than half a second (a sliver keeps the shot before it).
+
 ### The drummer
 
 `Space` starts the drummer and stops them: a plain guide beat by default, played where the song has no drums of its
-own, never kept. The beat cards on the riser are this song's few (`[` `]` or a click picks one); `K` opens the book,
+own, never kept. The plate's **4/4** button (or `⇧T`) sets the meter, before the first part: 3/4 makes the guide a
+waltz (the kick on the 1, the hat on every beat) and the count-in three sticks, 6/8 puts the kick on the 1 and the
+snare on the 4. In the front room the cards on the riser change with the meter: in 3/4 a brush waltz, a jazz waltz
+and a kick on one; in 6/8 a ballad, a shuffle and a sparse one; in 4/4 the cards it opened with. The count-in in 6/8
+there is two sticks a bar, a dotted quarter apart, and the numbers on the kick and on the recording screen count 1 2
+with them. If you've changed the riser's cards, they stay. `⌘Z` takes the
+meter and its cards back together. Anywhere else the cards are grooves in 4/4; in another meter each plays the
+top of its bar and starts again on the 1. The beat cards on the riser are this song's few (`[` `]` or a click picks one); `K` opens the book,
 every groove the drummer knows, where you edit the cards on the riser, pin a new one or play one now. `←` `→` move
 the tempo (`⇧` for ten) until there's a take, and `T` taps it. Nothing else plays unless you ask: no bass, no fills.
 
@@ -111,6 +222,20 @@ records the other side of the part on the same rig, against your first, and Keep
 The part line (`L` puts it up over the board) is the song in order: `Enter` plays from the selected part, `Home` from the top,
 `N` adds a part after it and `⇧N` one before (an intro), `⌥←` `⌥→` or a drag move it, `⌫` deletes it, and `⌘Z` puts
 any of it back. Played top to bottom, the song puts **Send** at the top.
+
+### The camera
+
+`V` (or **Camera** in the header) turns your webcam on for this visit, and while it's on every take is filmed. A small
+monitor in the top corner shows the picture, mirrored, and stays up while you record so you can see you're in frame.
+After each take it says *The take is on film, in sync.*: Overdub finds the take's sound in the film, so the picture
+lines up with the sound exactly. A take you trim, comp or move takes its picture with it. The film stays in this
+browser, on this computer: never in a share link, a song file or your account. Leaving the room turns the camera off.
+Turn it off in the middle of a take and the film stops there; the take goes on. Films are big: the **Shelf** lists them
+under your songs, each with its size, a **Watch** and a **Delete** that asks first. Nothing else ever deletes one.
+
+When the takes are done, Song ▸ Export ▸ **Music video** puts them together: the mix, with each part's take on screen
+while it plays (two takes at once side by side). It plays the song through once to make it, so keep the tab in front.
+To cut it yourself, ask Claude Code: its `export_video` writes the mix, every film and a cut sheet to a folder.
 
 ### The tape, the riffs and Claude
 
@@ -915,6 +1040,7 @@ The Song menu's **Export** section:
 |---|---|
 | **Mix** (`⌘⇧E`) | the song as a WAV, 24-bit, 48 kHz |
 | **Release** | the song as a WAV from its first sound to the end of its tail, muted tracks left out, with its loudness and true peak in the toast (*Release: 3:41, −9.2 LUFS, peak −0.4 dBTP*) |
+| **Music video** | the mix with your filmed takes cut to it, as they play (the guitar room's camera films them); it plays the song through once to make it |
 | **Stems** | one WAV per track, in a zip |
 | **MIDI** | a Standard MIDI File, one track per part |
 | **DAWproject** | a `.dawproject` for Bitwig Studio, Studio One, Cubase and others: tempo, tracks with their mixer settings, notes, audio clips and sections. Overdub's own devices can't travel, so each becomes a named placeholder with its settings. Put your own instrument on each track; the notes are all there. |

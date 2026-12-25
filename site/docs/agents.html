@@ -66,7 +66,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub for agents (and their humans)</a></h1>
-    <p class="doc-meta">From <code>docs/AGENTS.md</code> (<a href="/docs/AGENTS.md">the Markdown</a>), about 61 min to read</p>
+    <p class="doc-meta">From <code>docs/AGENTS.md</code> (<a href="/docs/AGENTS.md">the Markdown</a>), about 62 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other: the human lays down a take, the agent
 plays over it, the human plays over that. This page is for both of you: the human who wants to plug an agent in, and
@@ -98,6 +98,15 @@ no effects, no amp, no clip gain. Name it by clip id, clip name or track name (n
 the clip's stretch of the recording, its ring included, or the whole recording (<code>whole: true</code>), at 24 bits (16 or
 32 float with <code>bits</code>), to <code>~/Downloads/Overdub takes/</code> or wherever <code>to</code> says, and answers with the path. The tab puts
 the bytes on the bridge (<code>/bridge/file</code>, taken once) rather than in its JSON answer, so a long take fits.</p>
+<p><code>export_video</code> is its sibling, local the same way: the makings of a music video from the takes the camera filmed (the
+guitar room's <strong>Camera</strong>). It writes <code>mix.wav</code> (the song from bar 1: song second 0 is its first sample), <code>footage/</code>
+(every film behind a take that plays, whole, MP4 or WebM) and <code>cut.json</code> into <code>~/Downloads/Overdub videos/&lt;song&gt;/</code>
+(or <code>to</code>): the sections in seconds, each film's <code>at</code> (where its recording starts in it) and <code>sync</code> (<code>heard</code>: found by
+ear, to the sample; <code>clock</code>: the audio clock's guess), each shot (<code>track</code>, <code>file</code>, <code>from</code>/<code>to</code> in song seconds and
+<code>src</code>, the film second at <code>from</code>: film second = <code>src + song second - from</code>) and a first cut's segments (<code>one</code>, <code>split</code>,
+<code>grid</code>, or <code>none</code> where nothing filmed plays). <code>render: true</code> adds the studio's own first cut, <code>first-cut.mp4</code>, which
+plays the song through once in the tab. With ffmpeg, a shot is <code>-ss &lt;src&gt; -t &lt;to - from&gt;</code> of its file, laid at <code>from</code>
+over <code>mix.wav</code>. Ask before cutting anything the musician didn't ask for.</p>
 <p>The bridge only listens on 127.0.0.1 and refuses requests that carry another site's browser <code>Origin</code>, are made to a
 name other than localhost, or come from another site's page, so web pages can't drive your studio. A result that
 carries the song's own text (names, notes, a device's code or blurb from the song, check reports, any error, since
@@ -407,16 +416,23 @@ the room's own, and <code>get_project</code> shows them as one line each:</p>
 kitchen's mic, the tracks by role (<code>guitarL</code>, <code>drums</code>, <code>bass</code>, …), each part's feel, busy and loud (−1, 0 or 1),
 repeats and sides, the take the band follows, and the levels the house set. What the band learned from a take is
 written into its clips when the take lands; the room's fields are its memory of how.</li>
-<li><strong><code>sheet</code></strong>: the kitchen table's paper: a capo, a time signature, and sections of lines, each line plain text with
-its chords as <code>[bracketed]</code> tokens on their syllables (<code>&quot;Somewhere a [G]paper [Em]moon&quot;</code>), signed by whoever wrote
-it. <code>sheet.set</code>'s capo is the paper's: it doesn't change the song's key.</li>
+<li><strong><code>sheet</code></strong>: the paper (the kitchen table's, and the front room's beside the stage): a capo, a time signature, and
+sections of lines, each line plain text with its chords as <code>[bracketed]</code> tokens on their syllables (<code>&quot;Somewhere a [G]paper [Em]moon&quot;</code>), signed by whoever wrote it. The singer's own marks are annotations in the same brackets, never
+chords: <code>[*✓]</code> a breath after a word, <code>[*↑]</code> <code>[*↓]</code> the melody, <code>[*~]</code> hold, <code>[*_]</code> before a word to lean on it. A
+line can keep up to three other versions of itself (<code>alts</code>, each signed): suggest one there rather than rewrite a
+line someone wrote. <code>sheet.set</code>'s capo is the paper's: it doesn't change the song's key.</li>
+<li><strong>A part's lines</strong> (the front room's voice takes): <code>room.parts[section].lines</code> is where each line of the part's sheet
+section starts, in beats from the part's first beat, and <code>marks</code> the singer's comp notes on each voice take (by its
+recording, the asset id) of a line: <code>'no'</code>, <code>'sharp'</code>, <code>'flat'</code> or <code>'unsure'</code>. Which take plays a line is the Voice
+track's clips (a take folder's pieces, one unmuted per line), as anywhere else.</li>
 </ul>
 <div class="code" data-lang="js"><pre><code>{ type: 'section.move', section, before }                         <span class="c">// also the arranger's; before: id or name, null the end</span>
 { type: 'sheet.set', patch: { capo? (0-11), time? ([n, d]), notes? } }   <span class="c">// null deletes a key; { clear: true } the sheet</span>
 { type: 'sheet.section.add', section: { name, lines?: [{ text }] }, index?, ref? }   <span class="c">// sheet.section.set { section, patch: { name } } / .remove { section }</span>
 { type: 'sheet.line.add', section, line: { text }, index?, ref? }   <span class="c">// sheet.line.set { section, line, patch: { text } } / .remove { section, line }</span>
-{ type: 'room.set', patch: { place?, rig?, tuning?, finish?, master?, mic?, tracks?, takes?, managed? } }   <span class="c">// whole values; null deletes</span>
-{ type: 'room.part.set', section, patch: { feel?, busy?, loud?, reps?, oneSide?, drop?, sheet?, learned? } }   <span class="c">// merged; { section, remove: true }</span></code></pre></div>
+{ type: 'sheet.line.alts', section, line, alts: [{ text }] | null }  <span class="c">// the whole list (at most 3); a new one is signed by you, a kept one keeps its author</span>
+{ type: 'room.set', patch: { place?, rig?, tuning?, finish?, master?, mic?, tracks?, takes?, managed?, source?, voice? } }   <span class="c">// whole values; null deletes</span>
+{ type: 'room.part.set', section, patch: { feel?, busy?, loud?, reps?, oneSide?, drop?, sheet?, learned?, lines?, marks? } }   <span class="c">// merged; { section, remove: true }</span></code></pre></div>
 <p>A sheet section is found by id or name and a line by id (<code>get_project</code> with <code>detail: &quot;full&quot;</code> lists them); a line is
 200 characters at most. <code>room.set</code> and <code>room.part.set</code> change the room's memory, not the sound: the band's clips
 don't follow them, so to change what the band plays, change its clips, as anywhere else. Each op is one undo step

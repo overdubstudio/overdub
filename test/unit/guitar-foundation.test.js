@@ -77,7 +77,7 @@ test('the foundation: frozen names, the setup, the plans, the key table', async 
     !bad.length,
     `every foundation module of the guitar room exports exactly its frozen names (${Object.keys(FROZEN).length} modules)${bad.length ? ': ' + bad.join('; ') : ''}`,
   );
-  for (const s of ['room', 'shop', 'drummer', 'start', 'takes', 'tape']) {
+  for (const s of ['room', 'shop', 'drummer', 'start', 'takes', 'tape', 'sheet']) {
     const file = { room: 'stage' }[s] || s;
     let ok = false;
     try {
@@ -152,7 +152,7 @@ test('the foundation: frozen names, the setup, the plans, the key table', async 
     // the key table: one meaning per key per place
     const seen = new Map(),
       dup = [];
-    const CTX = ['rec', 'review', 'talk', 'gs', 'tape', 'library', 'shop', 'stage', 'any'];
+    const CTX = ['rec', 'review', 'talk', 'gs', 'tape', 'library', 'front', 'phones', 'comp', 'shop', 'stage', 'any'];
     for (const k of KEYS)
       for (const c of k.in) {
         if (!CTX.includes(c)) dup.push(`${k.code} names a place there isn't: ${c}`);

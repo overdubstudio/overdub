@@ -7,9 +7,16 @@
 // What it owns: the recording view (R.el.over, ./takes-rec.js), the count-in into a part, recording on the deck
 // (R.deck.take({ tailFrom }): what rings past the part is its tail, core/project.js clipTail), take review
 // (R.sheet('review'), ./takes-review.js: the clip's in and out handles, clip.trim; Keep / Toss / Again; ↑↓ the takes),
-// the other side on the same rig and both together, hear-back, and the part line (R.el.drawer.parts, ./parts-line.js:
+// the other side on the same rig and both together (the front room's double: offered after a kept left take, called
+// the double, the pair at ACOUSTIC_PANS, core/liveroom/guitar/acoustic.js), hear-back, and the part line (R.el.drawer.parts, ./parts-line.js:
 // insert, drag, delete, play from, Home; ./parts-plans.js). It sets R.run ('count', 'take', 'play', 'idle') and moves the
 // monitor to the side it records (gr.monitorSide, read by the room's monitorVia resolver), back to Guitar L when the take's in or tossed.
+//
+// Singing with it (the room's voice on, ./voice.js): the input is split before the count (R.voice.arm), the recorder
+// makes a take on Voice with each guitar take in the same step, and the guitar's is the take (the part line counts it
+// once; the review, ↑ ↓, the handles are its), its voice following it in every op that moves it (R.voice.follow:
+// mute, trim, tail), so Keep keeps both and Toss (an undo of the one step) tosses both. gr.take.voice is its voice clip.
+// The other side is the guitar alone (R.voice.drop: what the split put on Voice goes back out in the take's step).
 //
 // One step by you per take: the recorder's commit (the take, its asset) with the part joined to it (a new part's
 // section and room.part.set, its tail; the drummer's beatOps for a new part; the sides' pans for the other side), and
@@ -39,6 +46,28 @@
 //                                             'takes:parts' with the same whenever it changes
 //     dropAt(clientX, clientY, { final, kind: 'riff' }) -> index | null   where a riff dragged there would land on the
 //                                             part line, lighting that gap (./parts-line.js)
+// The singing sheet's (docs/research/SINGING-SHEET.md §4.2, §4.6; frozen in its stream 0):
+//     record(side, { section, punch } = {}) -> { ok, error? }   a take from a count-in, as R does: side 'L' | 'R' | 'V'
+//                                             (V: the voice, a voice-only take on the room's Voice track, stream B);
+//                                             section: the part (a section id, 'new' for a new part at the end; left
+//                                             out: the selected card); punch: { from, to } in song beats, a line punch
+//                                             (V only, stream D: the room counts in to `from`, the bars before
+//                                             playing under the count, records from `from` and keeps what's sung up
+//                                             to `to`: the deck's punch). V waits on the headphones question the
+//                                             first time a visit: { ok: true, waiting: 'headphones' }
+// Added for the V side (stream B):
+//     press('record:V' | 'record:L' | 'record:R')   a take on that side of the selected part (⇧V: Sing over it); in
+//                                             review, the take kept first. 'take:phones' / 'take:speakers' answer the
+//                                             headphones question (Y or Space / N)
+//     asking() -> 'headphones' | null          the headphones question is up, holding a voice take
+// The voice side (V, the front room's: docs/research/SINGING-SHEET.md §4.2-§4.5): a voice-only take on the room's
+// Voice track over a part's kept guitar (singing set over the guitar first when it's off, in the take's step), on the
+// voice device (./voice.js away: the MacBook's mic unless gprefs.voiceInput names another), the input back on the
+// guitar's after it, after Esc and after one that didn't go in (./voice.js home; Again keeps the voice device);
+// headphones asked before the first one of a visit (gr.overlay 'phones', the take held until yes; skipped when the
+// output's name says headphones), the answer kept per output as the kitchen keeps it (the live room's prefs
+// outputs); the voice takes already on Voice held quiet while it records (a preview); Keep, Toss, Again and ↑ ↓ (the
+// side last recorded, on the stage) as on the guitar's sides; every voice take is kept, several a part
 //
 // The count-in: the deck's (the engine's count on the audio clock, the song's bars before the part pre-rolling under
 // it: "the parts around it play"), with the engine's sticks as its voice when the musician's count-in is on (prefs
@@ -54,7 +83,7 @@
 // never kept, never in History) until the transport stops. With no drummer mounted, the stream previews the room's
 // beat itself, released when the take lands.
 
-import { css } from '../../dom.js';
+import { h, css } from '../../dom.js';
 import { CSS } from './takes-style.js';
 import { say as sayLine } from './takes-lines.js';
 import * as PP from './parts-plans.js';
@@ -63,7 +92,10 @@ import { createRecView } from './takes-rec.js';
 import { createReview } from './takes-review.js';
 import { measurePair } from '../../../core/liveroom/tight.js';
 import { planPans } from '../../../core/liveroom/double.js';
+import { isAcousticRoom, voiceOf, planAcousticVoice } from '../../../core/liveroom/guitar/acoustic.js';
+import { voiceTrack, saysHeadphones, VOICE_CH } from './voice-plans.js';
 import { beatOps, jamOps, beatOf, grooveOfBeat } from '../../../core/liveroom/guitar/beats.js';
+import { countPulse } from '../../../core/liveroom/guitar/guides.js';
 
 const EPS = 1e-6;
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -76,6 +108,8 @@ export function mount(R) {
   const { store, L, gr, app } = R;
   const eng = () => app.engine || null;
   const tell = (id, vars) => sayLine(R, id, vars);
+  // (the front room: the other side is the double, said so, and the pair sits wide, not hard: core/liveroom/double.js)
+  const front = () => isAcousticRoom(store.get());
   const offs = [];
   const err = (e, fallback = 'That didn’t go through.') => ({ ok: false, error: String(e?.message || e?.error || e || fallback) });
   const tapeKept = () => { try { return !!app.input?.tape?.state?.rolling; } catch { return false; } };
@@ -87,6 +121,8 @@ export function mount(R) {
   let lineShape = '';     // the parts' ids, starts and lengths, as the last frame saw them
   let playAt = 0;        // when the room last started playback (the engine starts a beat later)
   let top = null;        // a play from the top: { song, reached } (heard to the end, Send comes up in the header)
+  let phones = null;     // the headphones question up: the voice take it holds ({ section, punch })
+  let outLabel = '';     // the output's name as the browser lists it ('External Headphones'), for the question
 
   /* ------------------------------------------------------------------------------------------- the views */
   const line = createPartLine(R, {
@@ -98,6 +134,7 @@ export function mount(R) {
     add: (at) => newPart(at),
     other: () => press('side'),
     key: (id) => press(id),
+    sing: () => press('record:V'),
   });
   R.el.drawer.parts.append(line.el);
   const rec = createRecView(R);
@@ -133,6 +170,8 @@ export function mount(R) {
     if (last && last.id === txn) { if (label) last.label = label; if (reason) last.reason = reason; }
   }
   const txnId = (t) => (typeof t === 'string' ? t : t?.id || null);
+  // (the voice sung over a guitar take follows it: its mute, trim and tail, in the same step; ./voice.js)
+  const follow = (ops) => (R.voice?.follow ? R.voice.follow(ops) : ops);
 
   /* ------------------------------------------------------------------------------------------- playing back */
   function playFrom(beat, { until = null } = {}) {
@@ -169,25 +208,31 @@ export function mount(R) {
   function stopHear() { if (gr.take?.hear || (L.run === 'play' && gr.take)) stopPlay(); }
 
   /* ------------------------------------------------------------------------------------------- a take */
-  function record(side = 'L', target = undefined) {
+  function record(side = 'L', target = undefined, { punch = null } = {}) {
     if (P || R.busy()) return { ok: false, error: 'A take is already going.' };
+    if (side === 'V') return recordV(target, punch);
     if (gr.take) closeReview();
     stopPlay();
     const p = store.get(), ln = PP.partLine(p);
     const tgt = target === undefined ? L.card : target;
     const sec = tgt && tgt !== 'new' ? ln.parts.find((x) => x.id === tgt) || null : null;
-    if (side === 'R' && (!sec || !sec.takes.L.length)) { tell('gtake.side'); return { ok: false, error: 'Play the part on the left first.' }; }
+    if (side === 'R' && (!sec || !sec.takes.L.length)) { tell('gtake.side', { front: front() }); return { ok: false, error: 'Play the part on the left first.' }; }
     const track = ln.roles[side === 'R' ? 'guitarR' : 'guitarL'];
     if (!track) return { ok: false, error: 'There’s no guitar track in this room.' };
+    return begin({ side, sec, track, ln });
+  }
+  // the pass, counted in: the drums told, the recording view up, the input opened (a guitar's, or the voice's)
+  function begin({ side, sec, track, ln, join = null, punch = null }) {
     const bpb = ln.bpb, bpm = ln.tempo || 120;
-    const from = sec ? sec.start : ln.end;
+    const from = punch ? punch.from : sec ? sec.start : ln.end;
     const countOn = R.gprefs.get().countIn !== false;
     const bars = countOn ? (bpm >= 160 ? 2 : 1) : from > EPS ? 1 : 0;
     const i = sec ? ln.parts.indexOf(sec) : ln.parts.length;
     const P0 = {
       gen: ++gen, side, section: sec?.id || null, name: sec ? sec.name : ln.next, n: (sec ? PP.takesIn(store.get(), { section: sec.id, side }).length : 0) + 1,
-      from, tailFrom: sec ? sec.start + sec.length : null, bars: sec ? sec.bars : null, count: countOn ? bars * bpb : 0, preBars: bars,
-      bpb, bpm, prev: ln.parts[i - 1]?.name || null, countOn, track, preview: null, landed: false, stopping: false, tossing: false, started: false, idleAt: null,
+      from, tailFrom: punch ? null : sec ? sec.start + sec.length : null, bars: sec ? sec.bars : null, count: countOn ? bars * bpb : 0, preBars: bars, pulse: countPulse(store.get()),
+      bpb, bpm, prev: ln.parts[i - 1]?.name || null, countOn, front: front(), track, preview: null, landed: false, stopping: false, tossing: false, started: false, idleAt: null,
+      join, punch, hold: null, again: false,
     };
     P = P0;
     try { R.parts.drummer?.stop?.(); } catch (e) { console.error('takes: the drummer', e); }
@@ -199,12 +244,112 @@ export function mount(R) {
     go(P0);
     return { ok: true };
   }
+
+  /* ------------------------------------------------------------------------------------------- a voice take (V) */
+  // The front room's third side (docs/research/SINGING-SHEET.md §4.2-§4.4): a voice-only take on the room's Voice track,
+  // over the kept guitar of a part that's there. Singing off, the first one sets it over the guitar (a step by you the
+  // take joins: ⌘Z or Toss takes out both). Headphones first, once a visit: the take waits for yes. The input reopens on
+  // the voice device for the take (the MacBook's mic unless gprefs.voiceInput names another; ./voice-plans.js
+  // voiceDeviceOf) and goes back to the guitar's after it, after Esc and after a take that didn't go in. The voice takes
+  // already in the part are held quiet while it records (a preview, never the song).
+  function recordV(target, punch = null) {
+    if (!front()) { tell('gtake.vhere'); return { ok: false, error: 'Voice takes are the front room’s.' }; }
+    const p0 = store.get(), ln0 = PP.partLine(p0);
+    const tgt = target === undefined ? L.card : target;
+    const sec0 = tgt && tgt !== 'new' ? ln0.parts.find((x) => x.id === tgt) || null : null;
+    if (!sec0 || !sec0.takes.L.length) { tell('gtake.vpart'); return { ok: false, error: 'Pick a part with a guitar take first.' }; }
+    const pn = punch && Number.isFinite(+punch.from) && Number.isFinite(+punch.to) && +punch.to > +punch.from ? { from: +punch.from, to: +punch.to } : null;
+    if (!phonesOn()) { if (gr.take) closeReview(); stopPlay(); askPhones({ section: sec0.id, punch: pn }); return { ok: true, waiting: 'headphones' }; }
+    if (gr.take) closeReview();
+    stopPlay();
+    // singing off (or its track gone): over the guitar, a step by you the take's commit joins
+    let join = null;
+    if (!voiceTrack(store.get()) || voiceOf(store.get()) === 'none') {
+      const pl = planAcousticVoice(store.get(), 'over');
+      if (pl.error) { R.say(pl.error); return { ok: false, error: pl.error }; }
+      if (pl.ops.length) {
+        const r = store.dispatch(pl.ops, { by: 'you', label: pl.label, reason: pl.reason });
+        if (!r.ok) return { ok: false, error: String(r.error) };
+        join = txnId(r.txn);
+        if (pl.say) R.say(pl.say);
+      }
+    }
+    const track = voiceTrack(store.get());
+    if (!track) { tell('gtake.vhere'); return { ok: false, error: 'There’s no Voice track in this room.' }; }
+    const ln = PP.partLine(store.get()), sec = ln.parts.find((x) => x.id === sec0.id) || null;
+    if (!sec) return { ok: false, error: 'That part isn’t there any more.' };
+    return begin({ side: 'V', sec, track, ln, join, punch: pn });
+  }
+  // the headphones: the output's own name says so (the MacBook's jack lists as External Headphones), or yes this visit
+  const phonesOn = () => !!gr.said['phones.yes'] || saysHeadphones(outLabel);
+  const sinkKey = () => { const sink = app.engine?.ctx?.sinkId; return String((typeof sink === 'string' && sink) || 'default'); };
+  async function readOut() {
+    try {
+      const id = sinkKey();
+      const all = (await navigator.mediaDevices?.enumerateDevices?.()) || [];
+      outLabel = all.find((d) => d.kind === 'audiooutput' && d.deviceId === id)?.label || '';
+    } catch { outLabel = ''; }
+  }
+  readOut();
+  const onDevices = () => { readOut(); };
+  try { navigator.mediaDevices?.addEventListener?.('devicechange', onDevices); offs.push(() => navigator.mediaDevices?.removeEventListener?.('devicechange', onDevices)); } catch { /* no devices here */ }
+  const phonesEl = R.sheet('phones');
+  phonesEl.setAttribute('role', 'dialog');
+  phonesEl.setAttribute('aria-label', 'Headphones');
+  function askPhones(hold) {
+    phones = hold;
+    const btn = (label, k, id, go) => h('button.grt-b' + (go ? '.grt-go' : ''), { type: 'button', onclick: () => press(id) }, label, h('kbd.grt-k', k));
+    phonesEl.replaceChildren(h('div.grt-rv-h', h('h2', 'Headphones on?')), h('p', 'On speakers the guitar gets into the mic. A voice take needs headphones; the answer holds for this visit.'),
+      h('div.grt-rv-f', btn('Yes, headphones', 'Y', 'take:phones', true), btn('No, speakers', 'N', 'take:speakers', false)));
+    // (where the review sits: the drawer down, the question over the board)
+    R.drawer(false);
+    R.overlay('phones');
+    tell('gtake.phones');
+  }
+  function closePhones({ drawer = true } = {}) {
+    const was = !!phones;
+    phones = null;
+    if (gr.overlay === 'phones') R.overlay(null);
+    phonesEl.replaceChildren();
+    if (was && drawer) R.drawer(true);
+  }
+  function answerPhones(yes) {
+    const hold = phones;
+    if (!hold) return { ok: false, error: 'Nothing’s waiting on the headphones.' };
+    closePhones({ drawer: !yes });
+    try { R.lr?.prefs?.set?.({ outputs: { [sinkKey()]: yes ? 'headphones' : 'speakers' } }); } catch (e) { console.error('takes: the headphones answer', e); }
+    if (!yes) { tell('gtake.speakers'); return { ok: true }; }
+    gr.said['phones.yes'] = true;
+    return recordV(hold.section, hold.punch);
+  }
+  // the voice device for this take, the guitar's input remembered once (an Again keeps it), and put back (./voice.js)
+  const goHome = () => R.voice?.home?.();
   async function go(pass) {
     const a = app.input?.audio;
-    // (R before plugging in: the input every opener picks, and the channel that moves on the first strum, input/audioin.js)
-    if (a && !a.state?.open) { try { await (a.openBest ? a.openBest({ role: 'instrument', capture: true }) : a.ensureOpen?.()); } catch { /* said below */ } }
-    if (P !== pass) return;
-    if (!a?.state?.open) { done(pass); monitorHome(); tell('gtake.input'); return; }
+    if (pass.side === 'V') {
+      // the voice device for the take (./voice-plans.js voiceDeviceOf), said once a visit for each device
+      const v = R.voice?.away ? await R.voice.away({ still: () => P === pass }) : { ok: false, line: 'gtake.input' };
+      // (called off meanwhile: done() sent the input home. Asked again here, it would come after the next take's away)
+      if (P !== pass) return;
+      if (!v.ok) { done(pass); monitorHome(); tell(v.line); return; }
+      const said = `vdevice:${v.dev.id}:${v.dev.channel || 1}`;
+      if (!gr.said[said]) { gr.said[said] = true; tell('gtake.vdevice', { label: v.dev.label, ch: v.dev.kind === 'interface' ? v.dev.channel || VOICE_CH : null }); }
+      // the voice takes already on Voice held quiet while this one records: a preview, released when the pass is over
+      const vt = store.get().tracks.find((t) => t.id === pass.track);
+      if (vt?.clips?.some((c) => c.kind === 'audio')) { const h0 = store.preview([{ type: 'track.set', track: vt.id, patch: { mute: true } }], { by: 'overdub' }); pass.hold = h0.ok ? h0 : null; }
+    } else {
+      // (R before plugging in: the input every opener picks, and the channel that moves on the first strum, input/audioin.js)
+      // (a voice take's mic still open, the guitar's input on its way back: the guitar's first)
+      if (R.voice?.isAway?.()) { await R.voice.settled(); if (P !== pass) return; }
+      if (a && !a.state?.open) { try { await (a.openBest ? a.openBest({ role: 'instrument', capture: true }) : a.ensureOpen?.()); } catch { /* said below */ } }
+      if (P !== pass) return;
+      if (!a?.state?.open) { done(pass); monitorHome(); tell('gtake.input'); return; }
+      // the voice on: the input split for this take, the mic to Voice and the guitar to this side (./voice.js)
+      if (R.voice?.on?.()) {
+        try { await R.voice.arm(pass.track); } catch (e) { console.error('takes: the voice', e); }
+        if (P !== pass) return;
+      }
+    }
     const drummer = R.parts.drummer;
     const loud = pass.countOn && !(drummer && drummer.countsAloud === true);
     // the drums under the take where the song has none (a new part past the end): the drummer's, told before the count
@@ -225,8 +370,8 @@ export function mount(R) {
     } catch (e) { console.error('takes: the drums under the take', e); }
     let cnt, tk;
     try {
-      cnt = R.deck.countIn({ from: pass.from, bars: pass.preBars, voice: loud ? 'sticks' : 'none', preroll: true });
-      tk = R.deck.take({ track: pass.track, from: pass.from, tailFrom: pass.tailFrom });
+      cnt = R.deck.countIn({ from: pass.from, bars: pass.preBars, voice: loud ? 'sticks' : 'none', preroll: true, pulse: countPulse(store.get()) });
+      tk = R.deck.take({ track: pass.track, from: pass.from, tailFrom: pass.tailFrom, anyChannel: true, ...(pass.join ? { join: pass.join } : {}), ...(pass.punch ? { punch: pass.punch } : {}) });
     } catch (e) { failed(pass, e); return; }
     Promise.resolve(cnt).then((c) => {
       if (P !== pass) return;
@@ -238,6 +383,9 @@ export function mount(R) {
   function done(pass) {
     if (P === pass) P = null;
     if (pass.preview) { try { pass.preview.release(); } catch { /* gone */ } pass.preview = null; }
+    if (pass.hold) { try { pass.hold.release(); } catch { /* gone */ } pass.hold = null; }
+    // (a voice take's input back to the guitar's: after it, after Esc, after one that didn't go in; an Again keeps it)
+    if (pass.side === 'V' && !pass.again) goHome();
     if (pass.drummer) { pass.drummer = false; try { R.parts.drummer?.stop?.(); } catch (e) { console.error('takes: the drummer', e); } }
     rec.hide();
     if (L.run === 'count' || L.run === 'take') L.run = 'idle';
@@ -294,10 +442,14 @@ export function mount(R) {
       else if (r?.error) R.say(r.error);
       return;
     }
+    // (the other side is the guitar alone: what the split put on Voice goes back out, in the take's step)
+    if (pass.side === 'R' && R.voice?.drop) {
+      try { const d = R.voice.drop(c.txn); if (d.length) { const j = store.dispatch(d, { by: 'you', join: c.txn }); if (!j.ok) console.error('takes: the other side’s voice', j.error); } } catch (e) { console.error('takes: the other side’s voice', e); }
+    }
     const plan = PP.planTakeIn(store.get(), { track: c.track, clip: c.clip, from: pass.from, section: pass.section, name: pass.name });
     if (plan.error) { console.error('takes: the take’s part', plan.error); monitorHome(); return; }
     if (plan.ops.length) {
-      const j = store.dispatch(plan.ops, { by: 'you', join: c.txn, label: plan.label, reason: plan.reason });
+      const j = store.dispatch(follow(plan.ops), { by: 'you', join: c.txn, label: plan.label, reason: plan.reason });
       if (!j.ok) console.error('takes: the take’s part', j.error);
     } else relabel(c.txn, plan.label, plan.reason);
     if (plan.isNew) {
@@ -309,19 +461,26 @@ export function mount(R) {
     relabel(c.txn, plan.label, plan.reason);
     L.card = plan.section;
     const clip = clipNow(c.track, c.clip);
-    gr.take = { section: plan.section, side: pass.side, track: c.track, clip: c.clip, txn: c.txn, isNew: plan.isNew, take: plan.take, recEnd: clip ? clip.start + clip.length : null, landed: performance.now(), hear: null, pairWords: null };
+    // (the voice recorded with it, when the room's voice is on: the same take, its voice clip; a voice take has none)
+    const voice = pass.side === 'V' ? null : R.voice?.partner?.(c.track, c.clip) || null;
+    // (punch: a line sung again, its { from, to }: the review says what it covered, and its Again sings the line again)
+    gr.take = { section: plan.section, side: pass.side, track: c.track, clip: c.clip, txn: c.txn, isNew: plan.isNew, take: plan.take, recEnd: clip ? clip.start + clip.length : null, landed: performance.now(), hear: null, pairWords: null, voice, punch: pass.side === 'V' && pass.punch ? { ...pass.punch } : null };
     R.drawer(false);
     R.overlay('review');
     review.render();
-    R.emit('takes:landed', { section: plan.section, side: pass.side, track: c.track, clip: c.clip, txn: c.txn, isNew: plan.isNew, take: plan.take });
+    R.emit('takes:landed', { section: plan.section, side: pass.side, track: c.track, clip: c.clip, txn: c.txn, isNew: plan.isNew, take: plan.take, voice });
     const sec = sectionOf(plan.section);
     const ln = lineNow(), nx = ln.parts[ln.parts.findIndex((x) => x.id === plan.section) + 1] || null;
     const bpb = ln.bpb;
     const ring = clip && sec ? Math.max(0, clip.start + clip.length - (sec.start + sec.length)) / bpb : 0;
     if (pass.side === 'R') pair(gr.take);
-    else if (plan.isNew) tell('gtake.newin', { part: sec?.name || plan.label, bars: sec ? sec.bars : 1, ring });
-    else if (clip && sec && clip.start + clip.length < sec.start + sec.length - 1e-3) tell('gtake.short', { take: plan.take, stopped: Math.max(1, Math.floor((clip.start + clip.length - sec.start) / bpb) + 1), bars: sec.bars });
-    else tell('gtake.in', { take: plan.take, bars: sec?.bars || 1, ring, next: nx?.name || null });
+    else if (pass.side === 'V') {
+      const g = PP.takeGroups(store.get(), { section: plan.section, side: 'L' }), gi = PP.playingTake(g);
+      const secs = clip ? Math.max(0, Math.round(((clip.length - (Number(clip.tail) > 0 ? Number(clip.tail) : 0)) * 60) / (ln.tempo || 120))) : 0;
+      tell('gtake.vin', { part: sec?.name || plan.label, take: plan.take, time: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, guitar: gi >= 0 && g.length > 1 ? gi + 1 : null });
+    } else if (plan.isNew) tell('gtake.newin', { part: sec?.name || plan.label, bars: sec ? sec.bars : 1, ring, voice: !!voice });
+    else if (clip && sec && clip.start + clip.length < sec.start + sec.length - 1e-3) tell('gtake.short', { take: plan.take, stopped: Math.max(1, Math.floor((clip.start + clip.length - sec.start) / bpb) + 1), bars: sec.bars, voice: !!voice });
+    else tell('gtake.in', { take: plan.take, bars: sec?.bars || 1, ring, next: nx?.name || null, voice: !!voice });
     hear();
   }
   // the other side is in: how tightly it sits on the left, bar by bar (core/liveroom/tight.js measurePair, the tight-pair
@@ -344,21 +503,24 @@ export function mount(R) {
         const [a, b] = [await di(left), await di(right)];
         if (gr.take !== T) return;
         if (a && b && a.sr === b.sr) {
-          const m = measurePair(a.di, b.di, { sr: a.sr, tempo: store.get().tempo, start: 0, bars: Math.round(sec.length / lineNow().bpb), grid: 4, place: 'metal' });
+          // (bars in the song's meter: the front room's 3/4 counts them in threes)
+          const bpb = lineNow().bpb, fr = front();
+          const m = measurePair(a.di, b.di, { sr: a.sr, tempo: store.get().tempo, start: 0, bars: Math.round(sec.length / bpb), grid: 4, place: fr ? 'acoustic' : 'metal', bpb });
           if (gr.take !== T) return;
           if (m?.verdict) {
             const ms = m.verdict === 'bar' ? m.worst?.ms ?? m.median : m.median;
-            tell('gtake.pair', { verdict: m.verdict, ms, bar: m.verdict === 'bar' ? m.worst?.bar : m.from, dir: m.worst?.dir });
+            tell('gtake.pair', { verdict: m.verdict, ms, bar: m.verdict === 'bar' ? m.worst?.bar : m.from, dir: m.worst?.dir, front: fr });
             said = true;
             const mm = Math.round(Math.abs(m.median ?? 0));
-            T.pairWords = m.verdict === 'bar' && m.worst ? `Bar ${m.worst.bar} runs ${m.worst.dir === 'early' ? 'early' : 'late'} against your left, about ${Math.max(5, Math.round(Math.abs(m.worst.ms) / 5) * 5)} ms.`
-              : m.verdict === 'loose' ? `It wanders off your left from bar ${m.from || 1}.` : `Within ${Math.max(1, mm)} ms of your left take, on the median.`;
+            const left = fr ? 'Guitar L' : 'your left', leftTake = fr ? 'Guitar L' : 'your left take';
+            T.pairWords = m.verdict === 'bar' && m.worst ? `Bar ${m.worst.bar} runs ${m.worst.dir === 'early' ? 'early' : 'late'} against ${left}, about ${Math.max(5, Math.round(Math.abs(m.worst.ms) / 5) * 5)} ms.`
+              : m.verdict === 'loose' ? `It wanders off ${left} from bar ${m.from || 1}.` : `Within ${Math.max(1, mm)} ms of ${leftTake}, on the median.`;
             review.render();
           }
         }
       }
     } catch (e) { console.error('takes: measuring the pair', e); }
-    if (!said && gr.take === T) tell('gtake.pair', { verdict: null });
+    if (!said && gr.take === T) tell('gtake.pair', { verdict: null, front: front() });
   }
   // hear what you just played: the part from its 1 to the take's out, once (any press stops it)
   function hear() {
@@ -387,12 +549,24 @@ export function mount(R) {
     dirty = true;
     const sec = sectionOf(T.section);
     if (!sec) return { ok: true };
-    if (T.side === 'R') {
-      tell('gtake.keptR', { part: sec.name });
+    if (T.side === 'V') {
+      // (the fifth voice take of a part: the comp's offer, once; it blocks nothing)
+      const n = PP.takesIn(store.get(), { section: sec.id, side: 'V' }).length, five = `vfive:${sec.id}`;
+      if (n === 5 && !gr.said[five]) { gr.said[five] = true; tell('gtake.vfive', { part: sec.name }); } else tell('gtake.vkept', { part: sec.name, n });
+    } else if (T.side === 'R') {
+      // (the front room says where the pair sits: Guitar R's pan, L its mirror, as the inspector shows them)
+      const Rt = store.get().tracks.find((t) => t.id === T.track);
+      if (front()) tell('gtake.doubled', { part: sec.name, wide: Math.round(Math.abs(Rt?.pan ?? 1) * 100) });
+      else tell('gtake.keptR', { part: sec.name });
       // both sides, wide: the part from its 1 to the end of its ring
       const c = clipNow(T.track, T.clip);
       playFrom(sec.start, { until: Math.max(sec.start + sec.length, c ? c.start + c.length : 0) + 0.25 });
-    } else tell('gtake.kept', { part: sec.name, n: PP.takesIn(store.get(), { section: sec.id, side: 'L' }).length });
+    } else {
+      const n = PP.takesIn(store.get(), { section: sec.id, side: 'L' }).length;
+      // (the front room offers the double, one press: D, or the part line's button; a part doubled already keeps it)
+      if (front()) tell('gtake.double', { part: sec.name, n, doubled: PP.takesIn(store.get(), { section: sec.id, side: 'R' }).length > 0 });
+      else tell('gtake.kept', { part: sec.name, n });
+    }
     return { ok: true };
   }
   function tossTake({ quiet = false } = {}) {
@@ -405,7 +579,7 @@ export function mount(R) {
     dirty = true;
     if (!u.ok) { R.say('That take is under later changes now, so it stays. ⌘Z takes them back first.'); return { ok: false, error: u.error }; }
     if (T.isNew) L.card = lineNow().parts.at(-1)?.id || 'new';
-    if (!quiet) tell('gtake.tossed', { take: T.take, tape: tapeKept() });
+    if (!quiet) tell(T.side === 'V' ? 'gtake.vtossed' : 'gtake.tossed', { take: T.take, tape: tapeKept(), voice: !!T.voice });
     return { ok: true };
   }
   function trim(which, beat, { free = false } = {}) {
@@ -413,7 +587,7 @@ export function mount(R) {
     if (!T) return { ok: false };
     const op = { type: 'clip.trim', track: T.track, clip: T.clip, [which === 'in' ? 'start' : 'end']: beat };
     if (!free) op.snap = 'beat';
-    const r = store.dispatch([op], { by: 'you', join: T.txn });
+    const r = store.dispatch(follow([op]), { by: 'you', join: T.txn });
     if (!r.ok) { R.say(String(r.error || 'That trim didn’t go through.')); review.render(); return r; }
     if (which === 'out') {
       const c = clipNow(T.track, T.clip), sec = sectionOf(T.section);
@@ -427,7 +601,7 @@ export function mount(R) {
     if (!T || !T.isNew) return { ok: false };
     const pl = PP.planPartEnd(store.get(), { section: T.section, track: T.track, clip: T.clip, bars });
     if (!pl.ops.length) { review.render(); return { ok: true }; }
-    const r = store.dispatch(pl.ops, { by: 'you', join: T.txn });
+    const r = store.dispatch(follow(pl.ops), { by: 'you', join: T.txn });
     if (!r.ok) { R.say(String(r.error)); return r; }
     try { const b = beatOps(store.get(), { section: T.section }); if (b?.ops?.length) store.dispatch(b.ops, { by: 'you', join: T.txn }); } catch (e) { console.error('takes: the part’s drums', e); }
     const sec = sectionOf(T.section);
@@ -439,7 +613,8 @@ export function mount(R) {
     const T = gr.take;
     const section = T ? T.section : selected()?.id || null;
     if (!section) return { ok: false, error: 'Pick a part first.' };
-    const side = T ? T.side : 'L';
+    // (on the stage, ↑ ↓ pick the side last recorded in the front room: the voice's after a voice take, else Guitar L's)
+    const side = T ? T.side : L.side === 'V' && front() ? 'V' : 'L';
     const pl = PP.planPick(store.get(), { section, side, dir });
     const sec = sectionOf(section);
     if (!pl.ops.length) {
@@ -447,9 +622,9 @@ export function mount(R) {
       else if (pl.edge) tell('gtake.edge', { part: sec?.name || 'That part', take: pl.take });
       return { ok: false, error: 'No other take that way.' };
     }
-    const r = store.dispatch(pl.ops, { by: 'you', label: pl.label, reason: pl.reason, ...(T ? { join: T.txn } : {}) });
+    const r = store.dispatch(follow(pl.ops), { by: 'you', label: pl.label, reason: pl.reason, ...(T ? { join: T.txn } : {}) });
     if (!r.ok) return r;
-    tell('gtake.pick', { part: sec?.name || 'It', take: pl.take });
+    tell(side === 'V' ? 'gtake.vpick' : 'gtake.pick', { part: sec?.name || 'It', take: pl.take });
     if (T) review.render();
     return { ok: true };
   }
@@ -519,6 +694,18 @@ export function mount(R) {
     // (playing back after a take: any press stops it first, then does what it does)
     if (gr.take?.hear && s !== 'hear' && s !== 'stop') stopHear();
     if (s.startsWith('card:')) return selectCard(s.slice(5));
+    // a take on a named side: 'record:V' (⇧V, Sing over it: a voice take over the selected part's kept guitar),
+    // 'record:L', 'record:R'; in review, the take kept first (as D does)
+    if (s.startsWith('record:')) {
+      const side = s.slice(7);
+      if (!['L', 'R', 'V'].includes(side)) return { ok: false, error: 'A side is L, R or V.' };
+      if (rec0()) return { ok: false, error: 'A take is running.' };
+      const T = gr.take;
+      if (T) { const section = T.section; keep(); return record(side, section); }
+      return record(side, side === 'L' ? undefined : selected()?.id || null);
+    }
+    if (s === 'take:phones') return answerPhones(true);
+    if (s === 'take:speakers') return answerPhones(false);
     switch (s) {
       case 'record':
         if (rec0()) return press('again');
@@ -528,13 +715,15 @@ export function mount(R) {
         if (rec0()) {
           const pass = P;
           tell('gtake.again');
-          return tossRec({ quiet: true, after: () => record(pass.side, pass.section || 'new') });
+          // (a voice take again: the voice device stays open for the next one)
+          if (pass.side === 'V') pass.again = true;
+          return tossRec({ quiet: true, after: () => record(pass.side, pass.section || 'new', { punch: pass.punch }) });
         }
         const T = gr.take;
         if (T) {
           const target = T.isNew ? 'new' : T.section;
           tossTake({ quiet: true });
-          return record(T.side, target);
+          return record(T.side, target, T.punch ? { punch: T.punch } : {});
         }
         return record('L');
       }
@@ -687,7 +876,8 @@ export function mount(R) {
       const beats = {};
       for (const c of ln.parts) beats[c.id] = beatName(p, c.id);
       const sel = selected();
-      if (!line.dragging()) line.render({ line: ln, sel: L.card, beats, song: p, canOther: !!(sel && sel.takes.L.length && !P && !gr.take) });
+      const fr = isAcousticRoom(p);
+      if (!line.dragging()) line.render({ line: ln, sel: L.card, beats, song: p, canOther: !!(sel && sel.takes.L.length && !P && !gr.take), other: fr ? 'Double it on Guitar R' : null, canSing: !!(fr && sel && sel.takes.L.length && !P && !gr.take), voice: fr && !!voiceTrack(p) });
       if (gr.take && !review.dragging()) review.render();
       const sm = summary(), key = JSON.stringify(sm);
       if (key !== lastSummary) { lastSummary = key; R.emit('takes:parts', sm); }
@@ -698,6 +888,7 @@ export function mount(R) {
   return {
     press,
     back() {
+      if (phones) { closePhones(); return true; }
       if (P) { tossRec(); return true; }
       if (gr.overlay === 'review' && gr.take) { keep(); return true; }
       if (L.run === 'play') { stopPlay(); return true; }
@@ -709,6 +900,7 @@ export function mount(R) {
       if (pass) { pass.tossing = true; pass.landed = true; Promise.resolve(R.deck.stop({ at: 'now', keep: 'capture' })).catch(() => {}); done(pass); }
       if (L.run === 'play') stopPlay();
       if (gr.take) closeReview();
+      closePhones({ drawer: false });
       rec.hide();
       for (const off of offs.splice(0)) { try { off(); } catch { /* fine */ } }
       line.dispose();
@@ -723,5 +915,12 @@ export function mount(R) {
     place,
     summary,
     dropAt: (x, y, o) => line.dropAt(x, y, o || {}),
+    record: (side, { section = undefined, punch = null } = {}) => {
+      // (punch: V only, a line's: from, to in song beats; the room counts in to `from`, the bars before playing)
+      if (side !== 'L' && side !== 'R' && side !== 'V') return { ok: false, error: 'A side is L, R or V.' };
+      return record(side, section, side === 'V' ? { punch } : {});
+    },
+    // (the headphones question is up, holding a voice take)
+    asking: () => (phones ? 'headphones' : null),
   };
 }

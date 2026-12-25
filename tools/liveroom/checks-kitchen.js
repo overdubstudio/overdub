@@ -18,6 +18,8 @@
 //      both channels move, one mic is the default; picked, a take is two takes lined up on Voice and Guitar in one step
 //      by you; Again asks Both, or just the voice?, and just the voice is a pass on Voice alone over the guitar from the
 //      take before. If Chromium's fake capture gives one channel, the page part is skipped and said (the plans in Node).
+//      A guitar-only pass on two inputs keeps the kitchen's rule (Node, core/liveroom/split-take.js): the Voice's take
+//      decides, so nothing sung is under a bar; the kitchen never asks the deck for the front room's anyChannel.
 //      One source on both channels (the same strums on 1 and 2) moves both and the option still needs a pickup
 import { parseSheet, sheetChords, pasteOps } from '../../app/src/core/liveroom/sheet-text.js';
 import { readTape, alignChords, timeWords } from '../../app/src/core/liveroom/tape.js';

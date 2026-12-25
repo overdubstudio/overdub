@@ -819,7 +819,7 @@
  },
  {
   "name": "get_recording",
-  "description": "Is the human recording? state: \"idle\", \"count\" (the count-in) or \"rec\"; the tracks the take goes onto (each with its mode: \"fold\" (drums: what most passes played), \"layer\" (passes add into one clip) or \"take\" (a new take each pass)), where it started, its loop and pass, and the notes in so far. While they record, edits to those tracks (named by track, clip, insert or a tool's default selection), to the timeline (tempo, meter, loop, sections, bars) or to any track's arm, and an undo or revert that would touch them, are refused with error \"recording\"; other tracks are fine. wait_seconds (max 120) waits for the take to end; then get_project shows it (a take's clips share a take group, the earlier passes muted) and get_capture has every pass.",
+  "description": "Is the human recording? state: \"idle\", \"count\" (the count-in) or \"rec\"; the tracks the take goes onto (each with its mode: \"fold\" (drums: what most passes played), \"layer\" (passes add into one clip) or \"take\" (a new take each pass)), where it started, its loop and pass, and the notes in so far. While they record, edits to those tracks (named by track, clip, insert or a tool's default selection), to the timeline (tempo, meter, loop, sections, bars) or to any track's arm, and an undo or revert that would touch them, are refused with error \"recording\" (and sheet.* edits during a voice take: the singer is reading); other tracks are fine. wait_seconds (max 120) waits for the take to end; then get_project shows it (a take's clips share a take group, the earlier passes muted) and get_capture has every pass.",
   "input_schema": {
    "type": "object",
    "properties": {

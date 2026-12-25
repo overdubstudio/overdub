@@ -16,7 +16,8 @@
 // Also here (seam additions): the options place (the basement's limit is 25 ms) and limit (ms, in place of the
 // place's); the result's limit, worst ({ bar, ms, dir: 'late' | 'early' }: the bar the line names), from (the first
 // bar that drifts), drifting (how many), and line: { id, vars } for lines/double.js (side.tight, side.fine, side.drift,
-// side.wander; the caller adds part).
+// side.wander; the caller adds part); bpb (beats in a bar, 4 by default: the front room's 3/4 names its bars in threes,
+// and `bars` is that many of them).
 
 import { attacksOf } from './read.js';
 
@@ -47,10 +48,11 @@ function refine(EL, ER, lk, lag0) {
   return bl;
 }
 
-export function measurePair(left, right, { sr = 48000, tempo = 120, start = 0, bars = 0, grid = 4, place = null, limit = null } = {}) {
+export function measurePair(left, right, { sr = 48000, tempo = 120, start = 0, bars = 0, grid = 4, place = null, limit = null, bpb = 4 } = {}) {
   const none = { perBar: [], median: null, drift: null, unmatched: 0, verdict: null, limit: null, worst: null, from: null, drifting: 0, line: null };
   if (!left || !right || !bars) return none;
-  const L = attacksOf(left, sr, { tempo, start, bars, grid }), R = attacksOf(right, sr, { tempo, start, bars, grid });
+  const B = Number.isFinite(bpb) && bpb > 0 ? bpb : 4, span = (bars * B) / 4;
+  const L = attacksOf(left, sr, { tempo, start, bars: span, grid }), R = attacksOf(right, sr, { tempo, start, bars: span, grid });
   if (L.length < 4 || R.length < 4) return none;
   const spb = 60 / tempo, sixteenth = (spb / 4) * 1000;
   const lim = Number.isFinite(limit) ? limit : place === 'basement' ? BASEMENT_MS : Math.min(LIMIT_MS, sixteenth / 4);
@@ -63,11 +65,11 @@ export function measurePair(left, right, { sr = 48000, tempo = 120, start = 0, b
   for (const c of cand) if (!li.has(c.i) && !rj.has(c.j)) { li.set(c.i, c); rj.add(c.j); }
   const pairs = [...li.values()].map((c) => {
     const lk = Math.round(L[c.i].s / F), lag = refine(EL, ER, lk, Math.round(c.d));
-    return { i: c.i, j: c.j, bar: Math.floor(L[c.i].t / 4 + 1e-6) + 1, ms: lag };
+    return { i: c.i, j: c.j, bar: Math.floor(L[c.i].t / B + 1e-6) + 1, ms: lag };
   });
   const perBar = [];
   for (let b = 1; b <= bars; b++) {
-    const ps = pairs.filter((x) => x.bar === b), nl = L.filter((a) => Math.floor(a.t / 4 + 1e-6) + 1 === b).length, nr = R.filter((a) => Math.floor(a.t / 4 + 1e-6) + 1 === b).length;
+    const ps = pairs.filter((x) => x.bar === b), nl = L.filter((a) => Math.floor(a.t / B + 1e-6) + 1 === b).length, nr = R.filter((a) => Math.floor(a.t / B + 1e-6) + 1 === b).length;
     const total = nl + nr, un = total ? (total - 2 * ps.length) / total : 0;
     const ms = ps.length ? median(ps.map((x) => x.ms)) : null;
     const drifts = total > 0 && ((ms != null && Math.abs(ms) > lim + 1e-9) || un > UNMATCHED + 1e-9);

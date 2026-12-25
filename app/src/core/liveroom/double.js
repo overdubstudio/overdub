@@ -6,7 +6,7 @@
 //   planDouble(p, { section })               the other side's set-up, the house's step: Guitar R made the first time
 //                                            (the left's chain with the cab one mic over, places.js rigChain 'R'),
 //                                            armed (monitoring follows the armed track, input/audioin.js), panned hard
-//                                            right, and Guitar L's pan lane as the song stands
+//                                            right (the pair's width, below), and Guitar L's pan lane as the song stands
 //   planUseAsRight(p, { section, clip })     a take of the left side used as the right (a step by you): the clip moved
 //                                            to Guitar R, another left take playing in its place when it was the one
 //                                            playing, and the pan lane with the part wide
@@ -16,7 +16,10 @@
 //                                            side plays it centred; once it has both, L hard left (R is hard right); a
 //                                            part single on purpose (room.parts oneSide) stays hard left. A step at each
 //                                            part boundary with a 20 ms ramp; gone (and L's own pan hard left) once
-//                                            every part has both sides
+//                                            every part has both sides. "Hard" is the pair's width: Guitar R's pan as
+//                                            its place set it (room.managed, plans.js planPlace), L its mirror; 1 in
+//                                            the electric places and a song without it, the front room's 0.7 (core/
+//                                            liveroom/guitar/acoustic.js ACOUSTIC_PANS: wide, not hard)
 //   panLaneOps(p, { both }) -> ops           the same, with the sections in `both` counted as having both sides
 //   sidesOf(p, section) -> { L: [clip ids], R: [clip ids], playing: { L, R } }   the takes on each side in a part
 //   roleTrack(p, role) -> the role's track (room.tracks, else by the name its place gives it) | null
@@ -59,15 +62,21 @@ export function sidesOf(p, section) {
 }
 
 /* ------------------------------------------------------------------------------------------------ the pan lane */
+// the pair's width: Guitar R's pan as its place set it (the house's managed value, never the fader you moved), 1 when
+// the song doesn't say
+function widthOf(p) {
+  const R = roleTrack(p, 'guitarR'), m = R ? roomOf(p)?.managed?.[R.id]?.pan : null;
+  return Number.isFinite(m) && Math.abs(m) > EPS ? Math.min(1, Math.abs(m)) : 1;
+}
 function panPoints(p, { both = [] } = {}) {
-  const secs = sorted(p).filter((s) => s.length > EPS), bothSet = new Set(both);
+  const secs = sorted(p).filter((s) => s.length > EPS), bothSet = new Set(both), w = widthOf(p);
   if (!secs.length) return { all: false, any: false, points: [] };
   const vals = secs.map((s) => {
     const sides = sidesOf(p, s);
     const wide = bothSet.has(s.id) || (sides.playing.R != null && sides.playing.L != null);
-    return wide || partOf(p, s)?.oneSide ? -1 : 0;
+    return wide || partOf(p, s)?.oneSide ? -w : 0;
   });
-  const all = vals.every((v) => v === -1), any = vals.some((v) => v === -1);
+  const all = vals.every((v) => v === -w), any = vals.some((v) => v === -w);
   const ramp = (PAN_RAMP * (p.tempo || 120)) / 60, points = [{ t: 0, v: vals[0] }];
   for (let i = 1; i < secs.length; i++) {
     if (vals[i] === vals[i - 1]) continue;
@@ -89,7 +98,7 @@ export function panLaneOps(p, { both = [] } = {}) {
   if (all || !any) {
     // one value everywhere: no lane, L's own pan says it
     if (lane) ops.push({ type: 'auto.clear', track: L.id, param: 'pan' });
-    const want = all ? -1 : 0;
+    const want = all ? -widthOf(p) : 0;
     if (Math.abs((L.pan || 0) - want) > EPS) ops.push({ type: 'track.set', track: L.id, patch: { pan: want } });
     return ops;
   }
@@ -130,7 +139,7 @@ export function planDouble(p, { section = null } = {}) {
   const ops = [], R = ensureRight(p, ops);
   const Rt = roleTrack(p, 'guitarR');
   if (!Rt || !Rt.arm) ops.push({ type: 'track.set', track: R.id, patch: { arm: true } });
-  if (Rt && Math.abs((Rt.pan ?? 0) - 1) > EPS) ops.push({ type: 'track.set', track: R.id, patch: { pan: 1 } });
+  if (Rt && Math.abs((Rt.pan ?? 0) - widthOf(p)) > EPS) ops.push({ type: 'track.set', track: R.id, patch: { pan: widthOf(p) } });
   if (L.arm) ops.push({ type: 'track.set', track: L.id, patch: { arm: false } });
   ops.push(...panLaneOps(p));
   return { ops, label: 'The other side’s set up', reason: `room:double:${s.id}`, made: R.made };

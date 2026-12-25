@@ -1,18 +1,24 @@
 // @ts-check
 // The drummer's grids and small plans [core; the guitar room's DRUMMER stream] (docs/research/GUITAR-ROOM.md §2.2,
 // §2.7; design/mock/guitar-room-2/ shot 03d, the drummer's book). Pure: what the riser's cards and the book draw (a
-// groove's bar as rows of sixteen steps), what a click on a step makes of a card's bar, the riser's cards as the song
+// groove's bar as rows of sixteenths), what a click on a step makes of a card's bar, the riser's cards as the song
 // holds them, the book's shelves, the tempo and a tap. beats.js holds the song's beats and their plans (its exports are
 // frozen); this file is the drummer stream's own, beside it.
 //
 //   RISER_MAX = 5                    the cards the riser holds (the song may keep up to model.js ROOM_LIMITS.pins)
-//   STEPS = 16                       a bar's steps (sixteenths in 4/4)
-//   rowsOf(groove, { bpb }) -> [{ row, label, cells: number[16] }]   a groove's first bar, a row per piece it plays,
+//   STEPS = 16                       a 4/4 bar's steps
+//   stepsOf(groove, { bpb }) -> n    a bar's steps in the groove's own meter, always sixteenths: 16 in 4/4, 12 in 3/4
+//                                    and 6/8 (sixteen across three beats would put a click off every eighth)
+//   rowsOf(groove, { bpb }) -> [{ row, label, cells: number[steps] }]   a groove's first bar, a row per piece it plays,
 //                                    cymbals at the top, the kick at the foot; a cell 0 (rest), 1 (a hit), 2 (an accent)
-//   miniOf(groove, { bpb }) -> { top, snare, kick }   three rows of 16 for a card's little picture (the top: whichever
+//   miniOf(groove, { bpb }) -> { top, snare, kick }   three rows of steps for a card's little picture (the top: whichever
 //                                    cymbal keeps time)
 //   stepped(groove, row, step, { bpb }) -> hits [{ t, row, v }]   the groove's first bar as a card keeps it (pins[].hits)
 //                                    with one step turned: a rest takes a hit, a hit an accent, an accent goes
+//   stepAt(groove, into, { bpb }) -> 0.. | null   the step of the groove's bar heard `into` beats after the drummer
+//                                    began, the song's bars bpb long: each plays the top of a bar of the groove
+//                                    (beats.js), so a 4/4 card in 3/4 lights its first twelve steps; null when nothing of the
+//                                    bar is left (a 3/4 card's in 4/4) or before the start
 //   riserOf(p) -> [{ id, groove, name, label, edited, g }]   the riser's cards (beats.js DEFAULT_PINS when the song has
 //                                    none), each with its groove (g, null when the book has no such groove)
 //   shortName(name) -> string        a card's name from a groove's ("Double-kick gallop" -> "Double-kick gallop" cut to
@@ -26,11 +32,22 @@
 //                                    played at the tempo they were played at)
 //   tapTempo(times) -> bpm | null    four taps or more (ms), steady within 8 %, to a whole BPM in TEMPO
 //   hasTakes(p) -> bool              any audio clip on the song's tracks
+//   METERS = [[4, 4], [3, 4], [6, 8]]   the meters the drummer's plate offers, in the order a press goes round them
+//   planMeter(p, meter) -> { ops, label, meter, cards, error? }   project.set { meter } (refused once the song has a
+//                                    part or a take: their bars were laid out in the meter they have; the guide follows
+//                                    the meter by itself, beats.js); meter: [n, d], 'n/d', or 'next' (the one after
+//                                    this). In the front room, with the riser one of its sets as written
+//                                    (acoustic.js ACOUSTIC_PINS_BY_METER), the same step puts the new meter's cards on
+//                                    it: a room.set { pins, beat? } after the project.set (the riser's beat on a card
+//                                    goes to the card in its place, else the guide), so one undo puts both back;
+//                                    cards: true then. A riser you changed keeps your cards
+//   meterName(meter) -> '3/4'
 
 import { library, PART_LABEL } from '../../grooves.js';
-import { beatsPerBar } from '../../music.js';
+import { beatsPerBar, validMeter } from '../../music.js';
 import { roomOf } from '../model.js';
-import { DEFAULT_PINS, grooveOfBeat } from './beats.js';
+import { DEFAULT_PINS, GUIDE_ID, grooveOfBeat } from './beats.js';
+import { ACOUSTIC_PINS_BY_METER, acousticPins } from './acoustic.js';
 
 export const RISER_MAX = 5;
 export const STEPS = 16;
@@ -45,33 +62,36 @@ const LABEL = { hat: 'Hat', open: 'Open hat', pedal: 'Pedal', ride: 'Ride', ride
 const rank = (row) => { const i = ORDER.indexOf(row); return i < 0 ? ORDER.indexOf('pedal') + 0.5 : i; };
 const cellOf = (v) => (v >= 0.95 ? 2 : 1);
 const bpbOf = (g, bpb) => bpb || beatsPerBar(g?.meter || [4, 4]);
+const sixteenths = (bpb) => Math.max(1, Math.round(bpb * 4));
+export const stepsOf = (g, { bpb = 0 } = {}) => sixteenths(bpbOf(g, bpb));
 // a hit's step in the bar, or -1 off the bar
-const stepOf = (t, bpb) => { const k = Math.round((t / bpb) * STEPS); return t < bpb - EPS && k < STEPS ? k : -1; };
+const stepOf = (t, bpb) => { const n = sixteenths(bpb), k = Math.round((t / bpb) * n); return t < bpb - EPS && k < n ? k : -1; };
 
 export function rowsOf(g, { bpb = 0 } = {}) {
-  const B = bpbOf(g, bpb), rows = new Map();
+  const B = bpbOf(g, bpb), n = sixteenths(B), rows = new Map();
   for (const x of g?.hits || []) {
     const k = stepOf(x.t, B);
     if (k < 0 || typeof x.row !== 'string') continue;
-    if (!rows.has(x.row)) rows.set(x.row, Array(STEPS).fill(0));
+    if (!rows.has(x.row)) rows.set(x.row, Array(n).fill(0));
     const r = rows.get(x.row);
     r[k] = Math.max(r[k], cellOf(x.v));
   }
   // (every bar shows a cymbal, the snare and the kick, so a step can always be added on them)
-  if (![...rows.keys()].some((r) => TOPS.includes(r))) rows.set('hat', Array(STEPS).fill(0));
-  for (const row of ['snare', 'kick']) if (!rows.has(row)) rows.set(row, Array(STEPS).fill(0));
+  if (![...rows.keys()].some((r) => TOPS.includes(r))) rows.set('hat', Array(n).fill(0));
+  for (const row of ['snare', 'kick']) if (!rows.has(row)) rows.set(row, Array(n).fill(0));
   return [...rows.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([row, cells]) => ({ row, label: LABEL[row] || row[0].toUpperCase() + row.slice(1), cells }));
 }
 
 export function miniOf(g, { bpb = 0 } = {}) {
-  const B = bpbOf(g, bpb), out = { top: Array(STEPS).fill(0), snare: Array(STEPS).fill(0), kick: Array(STEPS).fill(0) };
+  const B = bpbOf(g, bpb), n = sixteenths(B), out = { top: Array(n).fill(0), snare: Array(n).fill(0), kick: Array(n).fill(0) };
   const count = new Map();
   for (const x of g?.hits || []) if (TOPS.includes(x.row) && stepOf(x.t, B) >= 0) count.set(x.row, (count.get(x.row) || 0) + 1);
   const top = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 'hat';
   for (const x of g?.hits || []) {
     const k = stepOf(x.t, B);
     if (k < 0) continue;
-    const r = x.row === top ? 'top' : ['snare', 'rim', 'clap', 'stick'].includes(x.row) ? 'snare' : ['kick', 'kick2'].includes(x.row) ? 'kick' : null;
+    // (roll: a brush kit's swirl on the snare, the front room's cards: guides.js)
+    const r = x.row === top ? 'top' : ['snare', 'rim', 'clap', 'stick', 'roll'].includes(x.row) ? 'snare' : ['kick', 'kick2'].includes(x.row) ? 'kick' : null;
     if (r) out[r][k] = Math.max(out[r][k], cellOf(x.v));
   }
   return out;
@@ -83,10 +103,16 @@ export function stepped(g, row, step, { bpb = 0 } = {}) {
   const at = (x) => x.row === row && stepOf(x.t, B) === step;
   const here = bar.filter(at);
   let out;
-  if (!here.length) out = [...bar, { t: r4((step * B) / STEPS), row, v: 0.8 }];
+  if (!here.length) out = [...bar, { t: r4((step * B) / sixteenths(B)), row, v: 0.8 }];
   else if (here.every((x) => x.v < 0.95)) out = bar.map((x) => (at(x) ? { ...x, v: 1 } : x));
   else out = bar.filter((x) => !at(x));
   return out.sort((a, b) => a.t - b.t || a.row.localeCompare(b.row)).slice(0, 256);
+}
+
+export function stepAt(g, into, { bpb = 0 } = {}) {
+  if (!(into >= 0)) return null;
+  const B = bpbOf(g, 0), t = into % (bpb || B);
+  return t < B - EPS ? Math.floor((t / B) * sixteenths(B) + EPS) : null;
 }
 
 export const shortName = (name) => String(name || 'Beat').split(/[,:(]/)[0].trim().split(/\s+/).slice(0, 2).join(' ').slice(0, 12).trim() || 'Beat';
@@ -136,4 +162,44 @@ export function tapTempo(times) {
   const m = iv.reduce((a, b) => a + b, 0) / iv.length;
   if (!(m > 0) || iv.some((x) => Math.abs(x - m) / m > 0.08)) return null;
   return Math.max(TEMPO.lo, Math.min(TEMPO.hi, Math.round(60000 / m)));
+}
+
+export const METERS = Object.freeze([Object.freeze([4, 4]), Object.freeze([3, 4]), Object.freeze([6, 8])]);
+export const meterName = (m) => (validMeter(m) ? `${m[0]}/${m[1]}` : '4/4');
+export function planMeter(p, meter) {
+  const now = validMeter(p?.meter) ? p.meter : [4, 4];
+  const i = METERS.findIndex((m) => m[0] === now[0] && m[1] === now[1]);
+  const to = meter === 'next' ? METERS[(i + 1) % METERS.length]
+    : typeof meter === 'string' ? meter.split('/').map(Number) : meter;
+  const out = (ops, extra = {}) => ({ ops, label: ops.length ? `Meter ${meterName(to)}` : '', meter: ops.length ? [...to] : now, ...extra });
+  if (!validMeter(to)) return out([], { error: 'That isn’t a meter.' });
+  if (to[0] === now[0] && to[1] === now[1]) return out([]);
+  if (hasTakes(p)) return out([], { error: 'The meter’s set once there’s a take.' });
+  if ((p?.sections || []).length) return out([], { error: 'The meter’s set before the first part.' });
+  const ops = /** @type {any[]} */ ([{ type: 'project.set', patch: { meter: [to[0], to[1]] } }]);
+  const cards = cardsFor(p, to);
+  if (cards) ops.push({ type: 'room.set', patch: cards });
+  return out(ops, { cards: !!cards });
+}
+// The front room's cards for the new meter: { pins, beat? }, or null (another place, a riser you changed, a meter the
+// front room has no cards for, or the cards already there)
+const cardKey = (x) => JSON.stringify([x.id, x.groove, x.name ?? null, x.hits ?? null]);
+const sameCards = (a, b) => a.length === b.length && a.every((x, i) => cardKey(x) === cardKey(b[i]));
+function cardsFor(p, to) {
+  const room = roomOf(p);
+  if (room?.place !== 'acoustic') return null;
+  const next = acousticPins(to);
+  const was = Array.isArray(room.pins) ? room.pins : [];
+  const from = Object.values(ACOUSTIC_PINS_BY_METER).find((set) => sameCards(was, set)) || (was.length ? null : []);
+  if (!next || !from || sameCards(was, next)) return null;
+  const patch = { pins: next.map((x) => ({ ...x })) };
+  // (the riser's beat on one of the old cards, by its pin or its groove: the card in the same place, else the guide)
+  const beat = room.beat;
+  const i = typeof beat === 'string' ? from.findIndex((x) => beat === `pin:${x.id}` || beat === x.groove) : -1;
+  if (i >= 0) {
+    const n = next[i];
+    const b = !n ? GUIDE_ID : beat.startsWith('pin:') ? `pin:${n.id}` : n.groove;
+    if (b !== beat) patch.beat = b;
+  }
+  return patch;
 }

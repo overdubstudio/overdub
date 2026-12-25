@@ -20,6 +20,8 @@ import {
   placeKey,
 } from '../../app/src/core/liveroom/model.js';
 import { cleanProject, createProject, plainText, LIMITS, songSize, sizeError } from '../../app/src/core/project.js';
+import { COMP_MARKS } from '../../app/src/core/liveroom/model.js';
+import { createStore } from '../../app/src/core/store.js';
 
 const quiet = () => {};
 const tracks = [
@@ -30,7 +32,8 @@ const sections = [{ id: 's_verse' }, { id: 's_chorus' }];
 
 describe('the ids are forever', () => {
   test("places, rigs, finishes, feels and roles are exactly the spec's", () => {
-    assert.deepEqual(PLACE_IDS, ['metal', 'basement', 'bluesbar', 'kitchen']);
+    // (the front room, 'acoustic', added 2026-11-05: the guitar room's acoustic place; the first four are as they were)
+    assert.deepEqual(PLACE_IDS, ['metal', 'basement', 'bluesbar', 'kitchen', 'acoustic']);
     assert.deepEqual(RIG_IDS, ['modern', 'djent', 'thrash', 'hardrock', 'crunch', 'edge']);
     assert.deepEqual([...new Set(Object.values(FINISHES).flat())].sort(), [
       'bar',
@@ -392,5 +395,343 @@ describe('key order', () => {
     assert.deepEqual(Object.keys(q), ['a', 'x', 'b', 'c']);
     placeKey(q, 'y', 0, 99);
     assert.deepEqual(Object.keys(q), ['a', 'x', 'b', 'c', 'y']);
+  });
+});
+
+// The singing sheet's fields (docs/research/SINGING-SHEET.md §4.7, stream 0): a line's alternates, a part's line times
+// and comp marks. Appended to ORDER, cleaned on load, kept for an older reader.
+describe('the singing sheet: alternates, line times and comp marks', () => {
+  const song = (p) => {
+    const q = JSON.parse(JSON.stringify(p));
+    delete q.meta;
+    return JSON.stringify(q);
+  };
+  test('the keys are appended, so an older song reads as it did', () => {
+    assert.deepEqual(ORDER.line, ['id', 'text', 'by', 'alts']);
+    assert.deepEqual(ORDER.alt, ['text', 'by']);
+    assert.deepEqual(ORDER.part.slice(-3), ['beat', 'lines', 'marks']);
+    assert.deepEqual(ORDER.take, ['capo', 'bpm', 'onMaster']);
+    assert.deepEqual(COMP_MARKS, ['no', 'sharp', 'flat', 'unsure']);
+    assert.equal(ROOM_LIMITS.lineAlts, 3);
+    assert.equal(ROOM_LIMITS.lineBeats, 4096);
+  });
+  test('cleanSheet keeps three alternates, plain and signed, none twice or empty; a newer key on one is kept', () => {
+    const warns = [];
+    const sh = cleanSheet(
+      {
+        sections: [
+          {
+            id: 'ss_v',
+            name: 'Verse',
+            lines: [
+              {
+                id: 'sl_a',
+                text: 'Down by the [Em]water line',
+                by: 'you',
+                alts: [
+                  { text: 'the moths\u202e don’t mind', by: 'claude', mood: 'later' },
+                  { text: 'the moths don’t mind' },
+                  { text: '   ' },
+                  { text: 'by the [Em]river' },
+                  { text: 'by the sea' },
+                  { text: 'one too many' },
+                  'not an object',
+                ],
+              },
+              { id: 'sl_b', text: 'no alternates', alts: [] },
+            ],
+          },
+        ],
+      },
+      { warn: (w) => warns.push(w) },
+    );
+    const [a, b] = sh.sections[0].lines;
+    assert.deepEqual(a.alts, [
+      { text: 'the moths don’t mind', by: 'claude', mood: 'later' },
+      { text: 'by the [Em]river', by: 'you' },
+      { text: 'by the sea', by: 'you' },
+    ]);
+    assert.deepEqual(Object.keys(a), ['id', 'text', 'by', 'alts']);
+    assert.equal(b.alts, undefined, 'no alternates is no key');
+    assert.ok(
+      warns.some((w) => /1 alternate left out/.test(w.message)),
+      warns.map((w) => w.message),
+    );
+  });
+  test('alternates count toward the sheet’s characters', () => {
+    const p = createProject();
+    p.sheet = {
+      v: 1,
+      sections: [
+        { id: 'ss_v', name: 'V', lines: [{ id: 'sl_a', text: 'ab', by: 'you', alts: [{ text: 'cdef', by: 'you' }] }] },
+      ],
+    };
+    assert.equal(songSize(p).sheetChars, 1 + 2 + 4);
+  });
+  test('cleanRoom keeps a part’s line times (0 to 4096 beats, by line id) and comp marks (words, by line and asset)', () => {
+    const r = cleanRoom(
+      {
+        parts: {
+          s_verse: {
+            feel: 'open',
+            lines: { sl_a: 0, sl_b: 6.5, 'bad id!': 2, sl_c: -1, sl_d: 5000, sl_e: 'x', sl_f: Number.NaN },
+            marks: { sl_a: { a_t1: 'sharp', a_t2: 'later-word', a_t3: 'NOPE', a_t4: 3 }, sl_b: 'flat', sl_c: {} },
+          },
+          s_chorus: { lines: {}, marks: { sl_a: {} } },
+        },
+      },
+      { sections, warn: quiet },
+    );
+    assert.deepEqual(r.parts.s_verse, {
+      feel: 'open',
+      lines: { sl_a: 0, sl_b: 6.5 },
+      marks: { sl_a: { a_t1: 'sharp', a_t2: 'later-word' } },
+    });
+    assert.equal(r.parts.s_chorus, undefined, 'a part left with nothing goes');
+  });
+  test('a song with them goes through cleanProject unchanged', () => {
+    const store = createStore(createProject());
+    const r = store.dispatch(
+      [
+        { type: 'section.add', ref: 'c1', section: { name: 'Chorus', start: 0, length: 16 } },
+        {
+          type: 'asset.add',
+          asset: { id: 'a_v1', kind: 'audio', name: 'voice 1', sr: 48000, channels: 1, duration: 8 },
+        },
+        {
+          type: 'sheet.section.add',
+          section: { id: 'ss_c', name: 'Chorus', lines: [{ id: 'sl_1', text: 'Hold [C]on[*✓]' }] },
+        },
+        { type: 'sheet.line.alts', section: 'ss_c', line: 'sl_1', alts: [{ text: 'Hang [C]on' }] },
+        {
+          type: 'room.part.set',
+          section: '$c1',
+          patch: { sheet: 'ss_c', lines: { sl_1: 0.5 }, marks: { sl_1: { a_v1: 'unsure' } } },
+        },
+      ],
+      { by: 'you' },
+    );
+    assert.ok(r.ok, r.error);
+    const p = store.get();
+    assert.equal(JSON.stringify(cleanProject(JSON.parse(JSON.stringify(p)))), JSON.stringify(p));
+    assert.ok(song(p).includes('"alts":[{"text":"Hang [C]on","by":"you"}]'));
+  });
+  test('the two choruses keep their own line times and marks, each undone exactly', () => {
+    const store = createStore(createProject());
+    const r = store.dispatch(
+      [
+        { type: 'section.add', ref: 'c1', section: { name: 'Chorus', start: 0, length: 16 } },
+        { type: 'section.add', ref: 'c2', section: { name: 'Chorus again', start: 32, length: 16 } },
+        {
+          type: 'asset.add',
+          asset: { id: 'a_pass', kind: 'audio', name: 'all the way', sr: 48000, channels: 1, duration: 60 },
+        },
+        {
+          type: 'sheet.section.add',
+          section: {
+            id: 'ss_c',
+            name: 'Chorus',
+            lines: [
+              { id: 'sl_1', text: 'Hold [C]on' },
+              { id: 'sl_2', text: 'till the [G]morning' },
+            ],
+          },
+        },
+        { type: 'room.part.set', section: '$c1', patch: { sheet: 'ss_c' } },
+        { type: 'room.part.set', section: '$c2', patch: { sheet: 'ss_c' } },
+      ],
+      { by: 'you' },
+    );
+    assert.ok(r.ok, r.error);
+    const { c1, c2 } = r.created;
+    const before = song(store.get());
+    // one whole-song pass is one recording across both choruses: its marks are per part
+    assert.ok(
+      store.dispatch(
+        [
+          {
+            type: 'room.part.set',
+            section: c1,
+            patch: { lines: { sl_1: 0, sl_2: 8 }, marks: { sl_2: { a_pass: 'flat' } } },
+          },
+        ],
+        { by: 'overdub' },
+      ).ok,
+    );
+    const one = song(store.get());
+    assert.ok(
+      store.dispatch(
+        [
+          {
+            type: 'room.part.set',
+            section: c2,
+            patch: { lines: { sl_1: 0.5, sl_2: 7.75 }, marks: { sl_2: { a_pass: 'no' } } },
+          },
+        ],
+        { by: 'overdub' },
+      ).ok,
+    );
+    const parts = store.get().room.parts;
+    assert.deepEqual(parts[c1], { sheet: 'ss_c', lines: { sl_1: 0, sl_2: 8 }, marks: { sl_2: { a_pass: 'flat' } } });
+    assert.deepEqual(parts[c2], { sheet: 'ss_c', lines: { sl_1: 0.5, sl_2: 7.75 }, marks: { sl_2: { a_pass: 'no' } } });
+    assert.equal(store.get().sheet.sections[0].lines[0].by, 'you', 'the line times touch no line’s author');
+    // null clears one map and leaves the other
+    assert.ok(store.dispatch([{ type: 'room.part.set', section: c2, patch: { marks: null } }], { by: 'you' }).ok);
+    assert.deepEqual(store.get().room.parts[c2], { sheet: 'ss_c', lines: { sl_1: 0.5, sl_2: 7.75 } });
+    store.undo();
+    store.undo();
+    assert.equal(song(store.get()), one);
+    store.undo();
+    assert.equal(song(store.get()), before);
+  });
+  test('room.part.set refuses line times and marks that don’t fit, and says why', () => {
+    const store = createStore(createProject());
+    const r = store.dispatch(
+      [
+        { type: 'section.add', ref: 'v', section: { name: 'Verse', start: 0, length: 16 } },
+        { type: 'asset.add', asset: { id: 'a_v1', kind: 'audio', name: 'v1', sr: 48000, channels: 1, duration: 8 } },
+        { type: 'sheet.section.add', section: { id: 'ss_v', name: 'Verse', lines: [{ id: 'sl_1', text: 'one' }] } },
+      ],
+      { by: 'you' },
+    );
+    const v = r.created.v;
+    const bad = [
+      [{ lines: { sl_nope: 1 } }, /names no line of the sheet/],
+      [{ lines: { sl_1: -0.5 } }, /0 to 4096/],
+      [{ lines: { sl_1: 5000 } }, /0 to 4096/],
+      [{ lines: [1] }, /lines is an object/],
+      [{ marks: { sl_1: { a_nope: 'no' } } }, /isn't a recording the song has/],
+      [{ marks: { sl_1: { a_v1: 'great' } } }, /one of "no", "sharp", "flat", "unsure"/],
+      [{ marks: { sl_1: 'no' } }, /marks.sl_1 is/],
+    ];
+    for (const [patch, re] of bad) {
+      const x = store.dispatch([{ type: 'room.part.set', section: v, patch }], { by: 'you' });
+      assert.ok(!x.ok && re.test(x.error), `${JSON.stringify(patch)}: ${x.error}`);
+    }
+    const ok = store.dispatch([{ type: 'room.part.set', section: v, patch: { lines: { sl_1: 4096 } } }], { by: 'you' });
+    assert.ok(ok.ok, ok.error);
+  });
+});
+
+describe('sheet.line.alts: the margin’s alternates', () => {
+  const made = () => {
+    const store = createStore(createProject());
+    const r = store.dispatch(
+      [
+        {
+          type: 'sheet.section.add',
+          section: { id: 'ss_v', name: 'Verse', lines: [{ id: 'sl_1', text: 'Down by the [Em]water line' }] },
+        },
+      ],
+      { by: 'you' },
+    );
+    assert.ok(r.ok, r.error);
+    return store;
+  };
+  const line = (store) => store.get().sheet.sections[0].lines[0];
+  test('a new alternate is signed by whoever sent it; a kept one keeps its author', () => {
+    const store = made();
+    assert.ok(
+      store.dispatch(
+        [{ type: 'sheet.line.alts', section: 'ss_v', line: 'sl_1', alts: [{ text: 'the moths don’t mind' }] }],
+        { by: 'claude' },
+      ).ok,
+    );
+    assert.deepEqual(line(store).alts, [{ text: 'the moths don’t mind', by: 'claude' }]);
+    assert.ok(
+      store.dispatch(
+        [
+          {
+            type: 'sheet.line.alts',
+            section: 'Verse',
+            line: 'sl_1',
+            alts: [{ text: 'the moths don’t mind' }, { text: 'by the river' }],
+          },
+        ],
+        { by: 'you' },
+      ).ok,
+    );
+    assert.deepEqual(line(store).alts, [
+      { text: 'the moths don’t mind', by: 'claude' },
+      { text: 'by the river', by: 'you' },
+    ]);
+  });
+  test('swapping an alternate in is one step: the line’s words go to the margin with the line’s author, ⌘Z puts both back', () => {
+    const store = made();
+    assert.ok(
+      store.dispatch(
+        [{ type: 'sheet.line.alts', section: 'ss_v', line: 'sl_1', alts: [{ text: 'the moths don’t mind' }] }],
+        { by: 'claude' },
+      ).ok,
+    );
+    const before = JSON.stringify(store.get().sheet);
+    const swap = store.dispatch(
+      [
+        { type: 'sheet.line.alts', section: 'ss_v', line: 'sl_1', alts: [{ text: 'Down by the [Em]water line' }] },
+        { type: 'sheet.line.set', section: 'ss_v', line: 'sl_1', patch: { text: 'the moths don’t mind' } },
+      ],
+      { by: 'you', label: 'The other words' },
+    );
+    assert.ok(swap.ok, swap.error);
+    assert.equal(line(store).text, 'the moths don’t mind');
+    assert.equal(line(store).by, 'claude', 'the swapped-in words keep their author');
+    assert.deepEqual(line(store).alts, [{ text: 'Down by the [Em]water line', by: 'you' }]);
+    // (and back: each set of words keeps its author, Claude's back in the margin)
+    const back = store.dispatch(
+      [
+        { type: 'sheet.line.alts', section: 'ss_v', line: 'sl_1', alts: [{ text: 'the moths don’t mind' }] },
+        { type: 'sheet.line.set', section: 'ss_v', line: 'sl_1', patch: { text: 'Down by the [Em]water line' } },
+      ],
+      { by: 'you' },
+    );
+    assert.ok(back.ok, back.error);
+    assert.equal(line(store).by, 'you');
+    assert.deepEqual(line(store).alts, [{ text: 'the moths don’t mind', by: 'claude' }]);
+    store.undo();
+    // (a line typed on its own is signed by whoever typed it)
+    assert.ok(
+      store.dispatch([{ type: 'sheet.line.set', section: 'ss_v', line: 'sl_1', patch: { text: 'by the river' } }], {
+        by: 'you',
+      }).ok,
+    );
+    assert.equal(line(store).by, 'you');
+    store.undo();
+    store.undo();
+    assert.equal(JSON.stringify(store.get().sheet), before);
+    store.redo();
+    assert.equal(line(store).text, 'the moths don’t mind');
+  });
+  test('null or [] takes them out, and the line keeps its key order; a removed line comes back with them', () => {
+    const store = made();
+    assert.ok(
+      store.dispatch([{ type: 'sheet.line.alts', section: 'ss_v', line: 'sl_1', alts: [{ text: 'b' }] }], { by: 'you' })
+        .ok,
+    );
+    assert.deepEqual(Object.keys(line(store)), ['id', 'text', 'by', 'alts']);
+    const withAlt = JSON.stringify(store.get().sheet);
+    assert.ok(store.dispatch([{ type: 'sheet.line.alts', section: 'ss_v', line: 'sl_1', alts: [] }], { by: 'you' }).ok);
+    assert.equal(line(store).alts, undefined);
+    store.undo();
+    assert.ok(store.dispatch([{ type: 'sheet.line.remove', section: 'ss_v', line: 'sl_1' }], { by: 'you' }).ok);
+    store.undo();
+    assert.equal(JSON.stringify(store.get().sheet), withAlt);
+    assert.ok(store.dispatch([{ type: 'sheet.section.remove', section: 'ss_v' }], { by: 'you' }).ok);
+    store.undo();
+    assert.equal(JSON.stringify(store.get().sheet), withAlt);
+  });
+  test('it refuses four, the same one twice, an empty one, an author sent with one, and says why', () => {
+    const store = made();
+    const bad = [
+      [[{ text: 'a' }, { text: 'b' }, { text: 'c' }, { text: 'd' }], /3 alternates at most/],
+      [[{ text: 'a' }, { text: 'a' }], /twice/],
+      [[{ text: '  ' }], /empty/],
+      [[{ text: 'a', by: 'you' }], /its author is whoever sends it/],
+      [[{ text: 'x'.repeat(201) }], /200 characters at most/],
+      ['a', /the whole list/],
+    ];
+    for (const [alts, re] of bad) {
+      const x = store.dispatch([{ type: 'sheet.line.alts', section: 'ss_v', line: 'sl_1', alts }], { by: 'claude' });
+      assert.ok(!x.ok && re.test(x.error), `${JSON.stringify(alts)}: ${x.error}`);
+    }
   });
 });

@@ -196,6 +196,13 @@ test('the rule: authorship is a byline', () => {
     const r = ratio(tok[t], tok['--paper']);
     T.ok(r >= 4.5, `paper: ${t} ${tok[t]} on --paper ${tok['--paper']} is AA (${r.toFixed(2)}:1)`);
   }
+  // the highlighter on the line being sung (the front room's stand): --ink on it at least 7:1, --ink-2 (the marks on the
+  // lit line) AA; pencil, --ink-3, isn't drawn on it
+  const marker = tok['--marker'] || '#000000';
+  T.ok(
+    !!tok['--marker'] && ratio(tok['--ink'], marker) >= 7 && ratio(tok['--ink-2'], marker) >= 4.5,
+    `the marker ${tok['--marker']}: --ink on it ${ratio(tok['--ink'], marker).toFixed(1)}:1 (at least 7), --ink-2 ${ratio(tok['--ink-2'], marker).toFixed(1)}:1 (AA); --ink-3 would be ${ratio(tok['--ink-3'], marker).toFixed(1)}:1`,
+  );
   T.ok(
     ratio('#f07612', tok['--paper']) < 4.5 && ratio('#1b95dc', tok['--paper']) < 4.5,
     `the riso pair stays off paper text (warm ${ratio('#f07612', tok['--paper']).toFixed(1)}:1, cool ${ratio('#1b95dc', tok['--paper']).toFixed(1)}:1): bylines on paper use --ink-human / --ink-agent`,

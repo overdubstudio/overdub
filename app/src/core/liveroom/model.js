@@ -6,8 +6,10 @@
 //   PLACE_IDS, RIG_IDS, FINISHES (each place's), FEEL_IDS, ROLES     ids, forever. A song can name one this version
 //                                                                    doesn't know (a newer one): it is kept
 //   NAMES.place / feel / finish / rig                                what each is called in a sentence
-//   ORDER.room / part / take / managed / sheet / section / line      each object's known keys in the order the song
-//                                                                    keeps them (any others after, as they came)
+//   ORDER.room / part / take / managed / sheet / section / line / alt   each object's known keys in the order the
+//                                                                    song keeps them (any others after, as they came)
+//   COMP_MARKS                                                       the comp marks' words: 'no', 'sharp', 'flat',
+//                                                                    'unsure'
 //   ROOM_LIMITS                                                      the caps (project.js LIMITS holds them too)
 //   putKey(obj, key, value, order), placeKey(obj, key, value, at)    set a key where the song keeps it (the ops use
 //                                                                    them, so an inverse restores key order too)
@@ -23,13 +25,22 @@
 // The two fields (§9.1):
 //   room:  { v: 1, place, rig, tuning, finish, master, mic, tracks: { role: trackId }, parts: { sectionId: { feel,
 //            busy, loud, reps, oneSide, drop, sheet, learned: { from, thin }, beat } }, takes: { clipId: { capo, bpm,
-//            onMaster } }, managed: { trackId | 'master': { gain, pan, chain } }, beat, pins, stack }
+//            onMaster } }, managed: { trackId | 'master': { gain, pan, chain } }, beat, pins, stack, source, voice }
 //   The guitar room's (docs/research/GUITAR-ROOM.md §2.2, §2.9; core/liveroom/guitar/beats.js): beat, the riser's beat
 //   now (a beat name: a groove id 'style/slug', the house's 'house/guide', or 'pin:<pin id>'); pins, the riser's beat
 //   cards [{ id, groove, name?, hits? }] (at most PINS_MAX; hits: an edited bar [{ t, row, v }], at most 256); stack,
 //   the rack stack the guitars' chain was loaded from { id, name } (the song's copy may have been edited since); a
 //   part's beat, the beat it plays.
-//   sheet: { v: 1, capo, time: [n, d], notes, sections: [{ id: 'ss_…', name, lines: [{ id: 'sl_…', text, by }] }] }
+//   The front room's (core/liveroom/guitar/acoustic.js): source, how the guitar comes in, 'mic' | 'pickup' (absent:
+//   'mic'); voice, 'none' | 'with' | 'over' (absent: 'none'; 'with': a Voice track, role 'voice', on input 1, the
+//   guitars on input 2; 'over': a Voice track sung over what's recorded, the guitars' inputs untouched). Each is set
+//   only by a step by you; a value this version doesn't know is kept as it came.
+//   The singing sheet's (docs/research/SINGING-SHEET.md §4.7), on a part: lines, where each sheet line starts in that
+//   part, { [sheet line id]: beats from the part's first beat, 0 to ROOM_LIMITS.lineBeats }; marks, the comp marks,
+//   { [sheet line id]: { [asset id]: word } } (the asset is the take's recording; COMP_MARKS are the words this version
+//   writes, and any word is kept). Per part, not per sheet line: one sheet section is sung in several parts.
+//   sheet: { v: 1, capo, time: [n, d], notes, sections: [{ id: 'ss_…', name, lines: [{ id: 'sl_…', text, by, alts }]
+//   }] }   alts: a line's alternates in the margin, [{ text, by }] (at most ROOM_LIMITS.lineAlts; absent: none)
 // A false flag (oneSide, drop, onMaster) and capo 0 are kept as no key at all, the way clip.set keeps mute and capo; an
 // empty map (tracks, parts, takes, managed) is no key either.
 
@@ -37,19 +48,20 @@ import { validMeter } from '../music.js';
 
 const deep = (x) => Object.freeze(Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Object.freeze(v)])));
 
-// Places: the three electric rooms and the kitchen table.
-export const PLACE_IDS = Object.freeze(['metal', 'basement', 'bluesbar', 'kitchen']);
+// Places: the three electric rooms, the kitchen table, and the front room (the guitar room's acoustic place,
+// core/liveroom/guitar/acoustic.js).
+export const PLACE_IDS = Object.freeze(['metal', 'basement', 'bluesbar', 'kitchen', 'acoustic']);
 // The amp's settings (core/liveroom/places.js RIGS).
 export const RIG_IDS = Object.freeze(['modern', 'djent', 'thrash', 'hardrock', 'crunch', 'edge']);
 // Each place's finishes, in the order the room offers them.
-export const FINISHES = deep({ metal: ['tight', 'loud', 'room'], basement: ['raw', 'loud', 'room'], bluesbar: ['bar', 'close', 'loud'], kitchen: ['bare', 'warm', 'close'] });
+export const FINISHES = deep({ metal: ['tight', 'loud', 'room'], basement: ['raw', 'loud', 'room'], bluesbar: ['bar', 'close', 'loud'], kitchen: ['bare', 'warm', 'close'], acoustic: ['bare', 'warm', 'close'] });
 // The drummer's feels (§4.4, §5, §6): the words behind the menu's names.
 export const FEEL_IDS = Object.freeze(['chugs', 'gallop', 'threes', 'open', 'china', 'halftime', 'stops', 'toms', 'build', 'blast', 'dbeat', 'straight', 'skank', 'floortoms', 'shuffle', 'double', 'ride', 'slow', 'eighths', 'pushpull', 'boomchick', 'train']);
 // The tracks a room names by what they do (room.tracks: role -> track id).
 export const ROLES = Object.freeze(['guitarL', 'guitarR', 'guitar', 'lead', 'drums', 'bass', 'heard', 'bassYours', 'take', 'voice', 'kguitar', 'shaker', 'cajon', 'kbass', 'strings', 'chords']);
 
 export const NAMES = deep({
-  place: { metal: 'the metal club', basement: 'the basement', bluesbar: 'the blues bar', kitchen: 'the kitchen table' },
+  place: { metal: 'the metal club', basement: 'the basement', bluesbar: 'the blues bar', kitchen: 'the kitchen table', acoustic: 'the front room' },
   feel: {
     chugs: 'Your chugs', gallop: 'Gallop', threes: 'In threes', open: 'Open', china: 'On the china', halftime: 'Half time', stops: 'Stops', toms: 'Toms', build: 'Build',
     blast: 'Blast', dbeat: 'D-beat', straight: 'Straight', skank: 'Skank', floortoms: 'Floor toms', shuffle: 'Shuffle', double: 'Double', ride: 'Ride', slow: 'Slow',
@@ -60,19 +72,23 @@ export const NAMES = deep({
 });
 
 export const ORDER = deep({
-  room: ['v', 'place', 'rig', 'tuning', 'finish', 'master', 'mic', 'tracks', 'parts', 'takes', 'managed', 'beat', 'pins', 'stack'],
-  part: ['feel', 'busy', 'loud', 'reps', 'oneSide', 'drop', 'sheet', 'learned', 'beat'],
+  room: ['v', 'place', 'rig', 'tuning', 'finish', 'master', 'mic', 'tracks', 'parts', 'takes', 'managed', 'beat', 'pins', 'stack', 'source', 'voice'],
+  part: ['feel', 'busy', 'loud', 'reps', 'oneSide', 'drop', 'sheet', 'learned', 'beat', 'lines', 'marks'],
   take: ['capo', 'bpm', 'onMaster'],
   managed: ['gain', 'pan', 'chain'],
   sheet: ['v', 'capo', 'time', 'notes', 'sections'],
   section: ['id', 'name', 'lines'],
-  line: ['id', 'text', 'by'],
+  line: ['id', 'text', 'by', 'alts'],
+  alt: ['text', 'by'],
 });
+// The comp marks on a line's take (SINGING-SHEET.md §4.6: Owsinski's ✗, ♯, ♭ and ?), the words this version writes.
+export const COMP_MARKS = Object.freeze(['no', 'sharp', 'flat', 'unsure']);
 
-// sheetChars counts the sheet's words: its lines, its sections' names and its notes.
+// sheetChars counts the sheet's words: its lines (and their alternates), its sections' names and its notes.
+// lineAlts: a line's alternates; lineBeats: the latest a line can start in its part, in beats
 // pins, pinHits, pinName: the guitar room's beat cards (at most 8, each an edited bar of at most 256 hits, its name 24
 // characters)
-export const ROOM_LIMITS = Object.freeze({ sheetSections: 64, sheetLines: 400, sheetChars: 24000, lineChars: 200, notesChars: 2000, nameChars: 100, roomParts: 512, roomBytes: 65536, pins: 8, pinHits: 256, pinName: 24 });
+export const ROOM_LIMITS = Object.freeze({ sheetSections: 64, sheetLines: 400, sheetChars: 24000, lineChars: 200, notesChars: 2000, nameChars: 100, roomParts: 512, roomBytes: 65536, pins: 8, pinHits: 256, pinName: 24, lineAlts: 3, lineBeats: 4096 });
 
 /* ------------------------------------------------------------------------------------------------ text and ids */
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -136,6 +152,22 @@ function cleanPart(e) {
   for (const s of ['oneSide', 'drop']) if (e[s] === true) k[s] = true;
   if (isSheetId(e.sheet)) k.sheet = e.sheet;
   if (isBeat(e.beat)) k.beat = e.beat;
+  // (the singing sheet's: where each line starts in this part, and the comp marks on its takes)
+  if (isObj(e.lines)) {
+    const l = {};
+    for (const [id, b] of Object.entries(e.lines)) if (isSheetId(id) && fin(b) && b >= 0 && b <= ROOM_LIMITS.lineBeats) l[id] = b;
+    if (Object.keys(l).length) k.lines = l;
+  }
+  if (isObj(e.marks)) {
+    const m = {};
+    for (const [id, takes] of Object.entries(e.marks)) {
+      if (!isSheetId(id) || !isObj(takes)) continue;
+      const t = {};
+      for (const [asset, w] of Object.entries(takes)) if (isRef(asset) && isWord(w)) t[asset] = w;
+      if (Object.keys(t).length) m[id] = t;
+    }
+    if (Object.keys(m).length) k.marks = m;
+  }
   if (isObj(e.learned)) {
     const l = {};
     if (isRef(e.learned.from)) l.from = e.learned.from;
@@ -217,6 +249,8 @@ export function cleanRoom(x, { tracks = null, sections = null, warn = null } = {
   if (isBeat(x.beat)) k.beat = x.beat;
   k.pins = cleanPins(x.pins);
   k.stack = cleanStackRef(x.stack);
+  // (the front room's: a word, so a newer studio's answer is kept)
+  for (const s of ['source', 'voice']) if (isWord(x[s])) k[s] = x[s];
   const out = ordered(k, ORDER.room, x);
   // the caps: parts, then the whole room as JSON (what goes first: unknown keys and roles, then the last entries of the
   // maps, the known roles last)
@@ -261,7 +295,7 @@ export function cleanSheet(x, { warn = null } = {}) {
   const used = new Set();
   const mint = (prefix, n) => { let id = `${prefix}_${n.toString(36)}`; for (let j = 2; used.has(id); j++) id = `${prefix}_${n.toString(36)}_${j}`; used.add(id); return id; };
   const take = (v) => (isSheetId(v) && !used.has(v) ? (used.add(v), v) : null);
-  const secs = [], dropped = { sections: 0, lines: 0 };
+  const secs = [], dropped = { sections: 0, lines: 0, alts: 0 };
   let lines = 0, n = 0, full = false, stopped = false;
   const list = Array.isArray(x.sections) ? x.sections.filter(isObj) : [];
   for (const s of list) {
@@ -276,8 +310,21 @@ export function cleanSheet(x, { warn = null } = {}) {
       // (past a cap every later line goes too: the sheet stops there rather than skipping one and keeping the next)
       if (full || lines >= ROOM_LIMITS.sheetLines || chars + text.length > ROOM_LIMITS.sheetChars) { full = true; dropped.lines++; continue; }
       const by = typeof l.by === 'string' && l.by && l.by.length <= 64 ? l.by : 'you';
-      sec.lines.push(ordered({ id: take(l.id) || mint('sl', n), text, by }, ORDER.line, l));
-      lines++; n++; chars += text.length;
+      chars += text.length;
+      // its alternates: plain text, each signed (an unsigned one is 'you'), at most lineAlts, none the same as another;
+      // one past the characters is left out, and the line kept
+      const alts = [];
+      for (const a of Array.isArray(l.alts) ? l.alts.filter(isObj) : []) {
+        if (alts.length >= ROOM_LIMITS.lineAlts) { dropped.alts++; continue; }
+        const at = cut(plain(typeof a.text === 'string' ? a.text : ''), ROOM_LIMITS.lineChars);
+        if (!at.trim() || alts.some((x) => x.text === at)) continue;
+        if (chars + at.length > ROOM_LIMITS.sheetChars) { dropped.alts++; continue; }
+        const ab = typeof a.by === 'string' && a.by && a.by.length <= 64 ? a.by : 'you';
+        alts.push(ordered({ text: at, by: ab }, ORDER.alt, a));
+        chars += at.length;
+      }
+      sec.lines.push(ordered({ id: take(l.id) || mint('sl', n), text, by, ...(alts.length ? { alts } : {}) }, ORDER.line, l));
+      lines++; n++;
     }
     secs.push(ordered(sec, ORDER.section, s));
   }
@@ -285,6 +332,7 @@ export function cleanSheet(x, { warn = null } = {}) {
     const what = [dropped.sections && `${dropped.sections} section${dropped.sections === 1 ? '' : 's'}`, dropped.lines && `${dropped.lines} line${dropped.lines === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
     say(warn)({ kind: 'sheet', message: `the sheet was past its caps (${ROOM_LIMITS.sheetSections} sections, ${ROOM_LIMITS.sheetLines} lines, ${ROOM_LIMITS.sheetChars.toLocaleString('en-US')} characters): ${what} left out` });
   }
+  if (dropped.alts) say(warn)({ kind: 'sheet', message: `${dropped.alts} alternate${dropped.alts === 1 ? '' : 's'} left out (a line keeps ${ROOM_LIMITS.lineAlts}, within the sheet's ${ROOM_LIMITS.sheetChars.toLocaleString('en-US')} characters)` });
   k.sections = secs;
   return ordered(k, ORDER.sheet, x);
 }

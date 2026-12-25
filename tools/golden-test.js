@@ -155,7 +155,7 @@ const pool = renderPool(WORKERS);
 // the jobs: the scenes, then the devices (Light Table's many cases in parts)
 const inBrowser = (s) => s.browser && (FULL || PARITY.some((re) => re.test(s.name)));
 const opts = new Map(all.map((s) => [s.name, pinned.scenes[s.name] && !asked(updating, s.name) && repin === undefined ? pinned.scenes[s.name].opts : FULL && repin === undefined && !PARITY.some((re) => re.test(s.name)) && short(s) ? null : quickOpts(s)])); // (null: whole, golden.json's hash alone)
-const job = (s, whole) => pool.render({ kind: 'scene', name: s.name, opts: whole ? null : opts.get(s.name), keep: whole === !opts.get(s.name) && (inBrowser(s) || s.name === 'demo') });
+const job = (s, whole) => pool.render({ kind: 'scene', name: s.name, opts: whole ? null : opts.get(s.name), keep: (inBrowser(s) && (!FULL || whole || !opts.get(s.name))) || (s.name === 'demo' && !whole) });
 const quick = new Map();
 const whole = new Map();
 for (const s of all) if (!short(s)) quick.set(s.name, job(s, !opts.get(s.name)));

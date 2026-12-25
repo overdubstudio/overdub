@@ -1257,6 +1257,8 @@ function namedOps(ops) {
     if (!isObj(o)) return o;
     if (!o.type && typeof o.op === 'string') { const { op, ...rest } = o; o = { ...rest, type: op }; }
     if (o.type === 'track.set' && o.track === 'master' && isObj(o.patch) && Object.keys(o.patch).every((k) => k === 'gain')) o = { type: 'master.set', patch: o.patch };
+    // (clip.move takes start and toTrack; "to" is read as whichever it is, for the store would move nothing and say ok)
+    if (o.type === 'clip.move' && o.to != null && o.start == null && o.toTrack == null) { const { to, ...rest } = o; o = typeof to === 'number' ? { ...rest, start: to } : { ...rest, toTrack: to }; }
     return o;
   };
   return Array.isArray(ops) ? ops.map(one) : one(ops);
@@ -1298,6 +1300,10 @@ export function agentOps(ops, app = null) {
     if (why) return err(`op ${i + 1} (${ops[i].type}) can't be sent by an agent`, why, { index: i });
   }
   ops = stripInternal(JSON.parse(JSON.stringify(ops)));
+  for (let i = 0; i < ops.length; i++) {
+    const o = ops[i];
+    if (o.type === 'clip.move' && o.start == null && o.toTrack == null) return err(`op ${i + 1} (clip.move) says nowhere to move to`, 'clip.move { track, clip, start (song beats), toTrack? }', { index: i, nothing_changed: true });
+  }
   const lost = app && noteIds(app, ops);
   return lost || { ops };
 }
@@ -1475,9 +1481,11 @@ function applyOps(app, by, ops, label, reason) {
   if (res.txn) { res.txn.reason = reason ? String(reason).slice(0, 300) : planned || res.txn.reason; app.ui?.emit('history:annotate', { txn: res.txn }); }
   const diff = capDiff(diffProjects(before, P(app), { getDevice: app.devices.getDevice }));
   const targets = targetsOf(ops, P(app), res.created, res.txn?.inverse);
+  // (a section is a label over the bars: moved with section.set, the music stays where it was)
+  const labels = ops.some((o) => o.type === 'section.set' && o.patch?.start != null) ? { sections_note: 'section.set moved the label only; the music under it stays where it was. section.move { section, before } (before: null for the end) moves a section with everything in it' } : {};
   const lanes = [...laneNotes(app, ops), ...droppedLanes(app, before, ops), ...rangeEdges(app, before, ops)];
   const presets = pre.named.length ? presetsSet(app, pre.named, res.created) : [];
-  return { ok: true, txn: res.txn?.id, label: res.txn?.label, created: res.created, diff, ...(presets.length ? { presets } : {}), summary: opsSummary(ops, before, { getDevice: app.devices.getDevice }), targets, ...(lanes.length ? { lanes } : {}), undo: 'undo (your latest) or revert_my_changes' };
+  return { ok: true, txn: res.txn?.id, label: res.txn?.label, created: res.created, diff, ...(presets.length ? { presets } : {}), summary: opsSummary(ops, before, { getDevice: app.devices.getDevice }), targets, ...(lanes.length ? { lanes } : {}), ...labels, undo: 'undo (your latest) or revert_my_changes' };
 }
 // A static set (track.set, instrument.set, insert.set) of a param that has a lane changes only the value it holds at:
 // the lane still plays. Say so (docs/research/AUTOMATION.md 3.3).
@@ -1532,8 +1540,9 @@ function rangeEdges(app, before, ops) {
     if (o.type !== 'auto.write') continue;
     const addr = laneAddrOf(app, before, o);
     const was = addr && laneAt(before, addr), now = addr && laneAt(q, addr);
-    if (!was || !now) continue;
+    if (!now) continue;
     const spec = specFor(before, addr, app.devices?.getDevice);
+    if (!was) { const n = newLaneHolds(app, before, addr, now, spec); if (n) out.push(n); continue; }
     const pts = was.points;
     const writes = parsePointsSafe(o.points);
     const from = o.from != null ? Number(o.from) : writes.length ? writes[0] : null;
@@ -1547,6 +1556,23 @@ function rangeEdges(app, before, ops) {
     if (moved.length) out.push(`${lp.name}: the lane outside ${beatsSpan(from, to)} moved too (${moved.map((x) => `beat ${r2(x.b)}: ${r2(x.a)} → ${r2(x.z)}${lp.unit ? ' ' + lp.unit : ''}`).join(', ')}), because it runs straight to the nearest points; to keep it, write points at ${r2(from)} and ${r2(to)} holding the values there`);
   }
   return out;
+}
+// A new lane plays from the first beat to the last: before its first point it holds that point's value, and after its
+// last that one's, so a move written over one section changes the rest of the song too. Say so, with the points that
+// keep the rest as it was. -> text | null
+function newLaneHolds(app, before, addr, lane, spec) {
+  const host = addr.track === 'master' ? before.master : before.tracks.find((t) => t.id === addr.track);
+  const dev = addr.insert == null ? null : addr.insert === 'instrument' ? host?.instrument : host?.inserts?.find((x) => x.id === addr.insert);
+  const was = addr.insert == null ? host?.[addr.param] ?? 0 : dev ? dev.params?.[addr.param] ?? spec?.def : null;
+  if (typeof was !== 'number') return null;
+  const a = lane.points[0], z = lane.points[lane.points.length - 1], end = songEnd(before);
+  const off = (v) => Math.abs(v - was) > Math.max(1e-6, Math.abs(was) * 0.005);
+  const early = a.t > 1e-6 && off(a.v), late = z.t < end - 1e-6 && off(z.v);
+  if (!early && !late) return null;
+  const lp = laneParam(dev?.device || 'mixer', addr.param, app.devices?.getDevice), u = lp.unit && lp.unit !== lp.name ? ' ' + lp.unit : '';
+  const said = [early && `${beatsSpan(0, a.t)} now plays ${r2(a.v)}${u}`, late && `${beatsSpan(z.t, end)} now plays ${r2(z.v)}${u}`].filter(Boolean).join(' and ');
+  const fix = [early && `"0:${r2(was)} ${r2(a.t)}:${r2(was)}~step" before your first point`, late && `"${r2(z.t)}:${r2(was)}" after your last`].filter(Boolean).join(' and ');
+  return `${lp.name}: the new lane also holds outside its points: ${said} (it was ${r2(was)}${u}). If only that stretch was meant to change, write it again with ${fix}`;
 }
 function parsePointsSafe(v) {
   try { return (Array.isArray(v) ? v : v == null ? [] : parsePoints(v)).map((y) => Number(y && y.t)).filter(Number.isFinite).sort((a, b) => a - b); } catch { return []; }
@@ -1715,6 +1741,7 @@ async function defineDevice(app, by, device, input, signal = null) {
   const def = app.devices.getDevice(d.id);
   const out = { ok: true, id: d.id, name: d.name, version: P(app).devices[d.id]?.version, check: compactCheck(check), used_on: used, insert: res.created?.insert, diff: capDiff(diffProjects(before, P(app), { getDevice: app.devices.getDevice })), face: def ? 'its face is drawn from the params in the rack' : undefined };
   { const dropped = droppedLanes(app, before, ops); if (dropped.length) out.lanes = dropped; }
+  if (!used && !usedOn.length) out.not_in_use = d.kind === 'effect' ? `no track has it yet, so nothing sounds different: insert.add { track, insert: { device: '${d.id}' } } puts it on one` : `no track plays it yet: instrument.set { track, device: '${d.id}' } gives it to one`;
   if (prevDoc) out.replaces = { by: prevDoc.by, who: authorName(app, prevDoc.by), version: prevDoc.version || 1, used_on: usedOn, note: usedOn.length ? `every track using it now plays this version: ${usedOn.join(', ')}` : 'no track uses it yet' };
   // an effect on a track: its level there, on vs bypassed (the check's test signals are only a guide for filters and EQ)
   if (used && d.kind === 'effect' && res.created?.insert && !app.engine?.silent) {
@@ -2376,7 +2403,7 @@ async function adjustOver(app, by, input, { t, ax, axisId, dir, amount, plan, la
   // (a fade out the other way round); a move that went the other way says so. The caller says so too, and undoes or
   // retries: never report a fade that measured silent as done
   const contra = contradiction(fade, per, out.measured.axis_result, where, quiet);
-  if (contra) { out.contradiction = contra; out.hint = 'say so, then undo (one step) or try again another way; the lanes are still in the song until you do'; }
+  if (contra) { out.contradiction = contra; out.hint = `say so, then undo (one step) or try again another way; the lanes are still in the song until you do${!fade && axisId === 'brightness' ? '. To open a sound up or close it down, put a low-pass on it (core.filter: lfo 0, env 0) and auto.write its cutoff' : ''}`; }
   // a ramp or a build is a claim about the trend ("darker at the start, brighter by the end"): when the bars don't
   // rise (or fall) that way, the sentence has to change (FRESH-EYES-4 producer #2)
   const want = dir > 0 ? 'rising' : 'falling', got = per.length > 1 ? trend(per.map(mt.curve)) : '';

@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeApp } from './helpers/fake-app.js';
 import { catalogSchemas } from '../../app/src/agent/tools.js';
+import { openStudio } from '../../tools/bench/studio.js';
+import { loadTask, startSong } from '../../tools/bench/score.js';
 
 const mk = () =>
   fakeApp({
@@ -67,6 +69,70 @@ test('one note is changed or taken out by where it is', async () => {
   const no = await app.tools.run('apply_ops', { label: 'x', ops: [{ ...ops[1], ids: ['C2@9'] }] }, by);
   assert.match(no.error, /no note C2@9 in clip/);
   assert.match(no.hint, /A1@0:4/);
+});
+
+test('a clip is moved where it was said, or refused', async () => {
+  const app = mk();
+  const clip = () => app.store.get().tracks[0].clips[0];
+  const move = (extra) =>
+    app.tools.run(
+      'apply_ops',
+      { label: 'm', ops: [{ type: 'clip.move', track: 'Bass', clip: clip().id, ...extra }] },
+      by,
+    );
+  assert.ok((await move({ to: 16 })).ok);
+  assert.equal(clip().start, 16);
+  const no = await move({ when: 0 });
+  assert.match(no.error, /nowhere to move to/);
+  assert.equal(clip().start, 16);
+});
+
+test('a new lane says what it does to the rest of the song', async () => {
+  const app = mk();
+  const write = (points) =>
+    app.tools.run(
+      'apply_ops',
+      { label: 'pan', ops: [{ type: 'auto.write', track: 'Bass', param: 'pan', points }] },
+      by,
+    );
+  const r = await write('8:-0.7 16:0.7');
+  assert.match(r.lanes[0], /beats 0–8 now plays -0\.7 \(it was 0\)/);
+  const fix = r.lanes[0].match(/"(0:[^"]+)"/)[1];
+  await app.tools.run('undo', {}, by);
+  const again = await write(`${fix} 8:-0.7 16:0.7`);
+  assert.equal(again.lanes, undefined);
+});
+
+test('a moved section label says the music stayed', async () => {
+  const app = mk();
+  await app.tools.run(
+    'apply_ops',
+    { label: 's', ops: [{ type: 'section.add', section: { name: 'Verse', start: 0, length: 8 } }] },
+    by,
+  );
+  const r = await app.tools.run(
+    'apply_ops',
+    { label: 's', ops: [{ type: 'section.set', section: 'Verse', patch: { start: 8 } }] },
+    by,
+  );
+  assert.match(r.sections_note, /the label only/);
+});
+
+test('a device on no track says so', async () => {
+  const studio = await openStudio(startSong(loadTask('device-tremolo')));
+  const device = {
+    id: 'claude.half',
+    name: 'Half',
+    kind: 'effect',
+    cat: 'utility',
+    params: [],
+    kernel:
+      '({ create() { return { process(L, R, n) { for (let i = 0; i < n; i++) { L[i] *= 0.9; R[i] *= 0.9; } } }; } })',
+  };
+  const loose = await studio.run('define_device', { device });
+  assert.match(loose.not_in_use, /no track has it yet/);
+  const on = await studio.run('define_device', { device, use_on: { track: 'Bell' } });
+  assert.equal(on.not_in_use, undefined);
 });
 
 test('the master answers where a track does', async () => {

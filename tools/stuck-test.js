@@ -25,7 +25,7 @@ const TRIALS = Math.max(2, +process.env.STUCK_TRIALS || 2), SEED = +process.env.
 const real = (errors) => errors.filter((e) => !/Failed to load resource|favicon/i.test(e));
 const s = await open('/app/', { query: 'new' });
 const { page } = s;
-const ready = () => page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
+const ready = (page = s.page) => page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
 const errs = [];
 
 /* ------------------------------------------------------------------ 1. live keys, the real clock */
@@ -67,7 +67,7 @@ async function liveKeys() {
 }
 
 /* ------------------------------------------------------------------ the fast clock's helpers */
-const prep = () => page.evaluate(async () => {
+const prep = (page = s.page) => page.evaluate(async () => {
   window.__w = (ms) => new Promise((r) => setTimeout(r, ms));
   window.__db = (x) => (x > 1e-9 ? 20 * Math.log10(x) : -180);
   // the peak of every render quantum a node sends, with its audio time, until stop() ('stop-pk': tools/test-worklets.js)
@@ -112,7 +112,7 @@ async function clockIsLive() {
 }
 
 /* ------------------------------------------------------------------ 2. every instrument */
-async function everyInstrument() {
+async function everyInstrument(page) {
   const r = await page.evaluate(async ({ trials, seed }) => {
     const { store, engine, devices } = window.overdub, w = window.__w;
     const defs = devices.listDevices({ kind: 'instrument' }).filter((d) => !/^engine\./.test(d.id)), notes = [];
@@ -340,13 +340,18 @@ const only = (process.env.ONLY || '').split(',').filter(Boolean);
 const run = async (name, fn) => { if (only.length && !only.includes(name)) return; const a = performance.now(); try { await fn(); } catch (e) { t.ok(false, `${name} threw: ${e?.stack || e}`); } if (process.env.LAPS) t.note(`${name}: ${((performance.now() - a) / 1000).toFixed(1)} s`); };
 await run('keys', liveKeys);
 errs.push(...s.errors);
+// (every instrument at once is half the suite: in a browser of its own, beside the rest)
+const every = run('every', async () => {
+  const s2 = await open('/app/', { query: 'new' });
+  try { await fast(s2); await ready(s2.page); await prep(s2.page); await everyInstrument(s2.page); } finally { errs.push(...s2.errors); await s2.close(); }
+});
 await fast(s); await ready(); await prep();
 await run('clock', clockIsLive);
 await run('polite', politeStop);
 await run('end', songEnd);
 await run('asked', onlyAsked);
 await run('seven', sevenEight);
-await run('every', everyInstrument);
+await every;
 errs.push(...s.errors);
 t.ok(!real(errs).length, 'no page errors' + (real(errs).length ? ': ' + real(errs).slice(0, 3).join(' | ') : ''));
 await s.close();

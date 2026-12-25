@@ -329,7 +329,8 @@ export function mount(R) {
     if (pass.side === 'V') {
       // the voice device for the take (./voice-plans.js voiceDeviceOf), said once a visit for each device
       const v = R.voice?.away ? await R.voice.away({ still: () => P === pass }) : { ok: false, line: 'gtake.input' };
-      if (P !== pass) { if (!pass.again) goHome(); return; }
+      // (called off meanwhile: done() sent the input home. Asked again here, it would come after the next take's away)
+      if (P !== pass) return;
       if (!v.ok) { done(pass); monitorHome(); tell(v.line); return; }
       const said = `vdevice:${v.dev.id}:${v.dev.channel || 1}`;
       if (!gr.said[said]) { gr.said[said] = true; tell('gtake.vdevice', { label: v.dev.label, ch: v.dev.kind === 'interface' ? v.dev.channel || VOICE_CH : null }); }

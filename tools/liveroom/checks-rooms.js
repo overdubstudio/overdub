@@ -5,9 +5,10 @@
 //   Node: each room's pixels: brushes only, the same every time, not the club's, no red pixel
 //   LEVELS: the drums, in Node: the verse groove on Studio A reads as the room's old kit within a LU, every card within
 //     6 LU of that one (the fader is set on it; the blues bar's Ride, a ride and a cross-stick, is the quiet card);
-//     the guitars, offline in muted Chromium: each stack at its fader reads as the old Half Stack at its own on the room's reference DI, within half a LU
+//     the guitars, offline in muted Chromium: each stack at its fader reads as the old Half Stack at its own on the room's
+//     reference DI, within half a LU
 //   muted Chromium: each room from its card at the door: the guitar room, one step by you, its amp on the stage, its name
-//     on the kick, its cards; a shuffle's card drawn in twelve; the drummer jams and stops with nothing in History; the
+//     on the kick, its cards; a shuffle's card drawn in twelve; the header at 360 and 390 px; the drummer jams and stops with nothing in History; the
 //     shop's shelf and the talkback; a reload comes back to it; no page errors
 import path from 'node:path';
 import { openRoom, press } from './harness.js';
@@ -124,6 +125,22 @@ export async function run(T, ctx) {
       const want = place === 'bluesbar' ? [16, 12, 12, 12, 12] : [16, 16, 16, 16, 16];
       T.ok(at.minis.join() === want.join() && at.rows.join() === want.join(), `${place}: the cards' little bars in the steps they play (${at.minis.join(', ')}; columns ${at.rows.join(', ')})`);
       await page.screenshot({ path: path.join(ctx.out, `gr-room-${place}.png`) }).catch(() => {});
+
+      // a phone: every button in the header on screen, the way out and the shelf among them, and no sideways scroll
+      const was = page.viewportSize(), heads = [];
+      for (const [width, height] of [[360, 740], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(300);
+        heads.push(await E(() => {
+          const bs = [...document.querySelectorAll('.lr-top button')].filter((b) => b.getClientRects().length);
+          const off = bs.filter((b) => { const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.left < 0 || r.right > innerWidth + 0.5 || b.scrollWidth > b.clientWidth + 1 || !(t && b.contains(t)); });
+          return { w: innerWidth, n: bs.length, way: !!document.querySelector('.lr-top .lr-glass') && !!document.querySelector('.lr-top .lr-shelf'), off: off.map((b) => b.textContent.trim()), over: document.documentElement.scrollWidth - innerWidth };
+        }));
+        await page.screenshot({ path: path.join(ctx.out, `gr-room-${place}-${width}.png`) }).catch(() => {});
+      }
+      await page.setViewportSize(was);
+      await page.waitForTimeout(300);
+      T.ok(heads.every((x) => x.way && x.over <= 0 && !x.off.length), `${place}: the header fits a phone: ${heads.map((x) => `${x.w} px, ${x.n} buttons, ${x.off.length ? `off: ${x.off.join(', ')}` : 'all on screen'}, ${x.over} px over`).join('; ')}`);
 
       // the drummer: on and off, nothing kept
       await press(page, 'Space');

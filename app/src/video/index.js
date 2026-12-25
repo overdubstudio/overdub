@@ -19,7 +19,8 @@ import { TOOL } from './tool.js';
 export { TOOL };
 
 
-const safe = (x) => String(x || '').replace(/[^\w .-]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 60);
+// a title as a file or folder name (never one of dots alone, or hidden: ".." is a song's title and a folder's parent)
+export const safe = (x) => String(x || '').replace(/[^\w .-]+/g, '-').replace(/\s+/g, ' ').replace(/^[. ]+/, '').slice(0, 60).replace(/[. ]+$/, '');
 const extOf = (mime) => (/mp4/.test(mime || '') ? 'mp4' : 'webm');
 const r3 = (x) => Math.round(x * 1000) / 1000;
 

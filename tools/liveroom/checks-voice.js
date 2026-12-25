@@ -357,6 +357,53 @@ async function singOver(T, ctx) {
     T.ok(inFlight.label === 'MacBook Pro Microphone' && again.label === 'MacBook Pro Microphone' && st5.label === 'Scarlett Solo USB' && !st5.away,
       `Again straight after a voice take, the guitar's input still opening: the take is on ${again.label}, and after it the input is ${st5.label}`);
 
+    // Sing a line at the setup, then Esc and a voice take before its eight seconds are up (once with the mic open, once
+    // still opening): closing the setup ends the listen, so the take counts in and records on the mic
+    const cutShort = [];
+    // (the mic slow to open, so the presses land while it is)
+    await E(() => {
+      const md = navigator.mediaDevices, gum = md.getUserMedia.bind(md);
+      window.__gum = gum;
+      md.getUserMedia = async (c) => { const s = await gum(c); if (s.getAudioTracks()[0]?.label === 'MacBook Pro Microphone') await new Promise((r) => setTimeout(r, 900)); return s; };
+    });
+    for (const [wait, key] of [[true, 'Shift+KeyV'], [false, 'Shift+KeyV'], [true, 'KeyR'], [false, 'KeyR']]) {
+      await press(page, 'KeyO');
+      await waitFor(() => window.overdub.ui.state.liveRoom.gr.overlay === 'front', null, 5000);
+      await press(page, 'KeyS');
+      if (wait) await waitFor(() => window.overdub.input.audio.state.label === 'MacBook Pro Microphone', null, 8000);
+      const on = await E(() => !!document.querySelector('.gr').__gr.gr.front.sing);
+      await press(page, 'Escape');
+      const off = await E(() => !document.querySelector('.gr').__gr.gr.front.sing);
+      await press(page, key);
+      await waitFor(() => window.overdub.ui.state.liveRoom.run === 'take', null, 15000).catch(() => {});
+      await page.waitForTimeout(1200);
+      const z = await state();
+      cutShort.push({ on, off, run: z.run, label: z.label, want: key === 'KeyR' ? 'Scarlett Solo USB' : 'MacBook Pro Microphone' });
+      await press(page, 'Escape');
+      await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle', null, 10000).catch(() => {});
+      await home();
+      cutShort.at(-1).after = (await state()).label;
+    }
+    T.ok(cutShort.every((x) => x.on && x.off && x.run === 'take' && x.label === x.want && x.after === 'Scarlett Solo USB'),
+      `Sing a line, Esc, then ⇧V or R within its eight seconds: the take records on its own input (${cutShort.map((x) => `listening after Esc ${!x.off}, the run ${x.run} on ${x.label}, then ${x.after}`).join('; ')})`);
+
+    // ⇧V, Esc and ⇧V again while the mic is still opening: the second take counts in and records
+    await press(page, 'Shift+KeyV');
+    await page.waitForTimeout(250);
+    const v1 = await state();
+    await press(page, 'Escape');
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle', null, 5000).catch(() => {});
+    await press(page, 'Shift+KeyV');
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'take', null, 15000).catch(() => {});
+    await page.waitForTimeout(1200);
+    const v2 = await state();
+    await press(page, 'Escape');
+    await waitFor(() => window.overdub.ui.state.liveRoom.run === 'idle', null, 10000).catch(() => {});
+    await home();
+    const v3 = await state();
+    await E(() => { navigator.mediaDevices.getUserMedia = window.__gum; });
+    T.ok(v1.run === 'count' && v2.run === 'take' && v2.label === 'MacBook Pro Microphone' && v3.label === 'Scarlett Solo USB', `⇧V, Esc, ⇧V while the mic is still opening: the second take records (the run ${v2.run} on ${v2.label}), then the input is ${v3.label}`);
+
     // Yes, with the guitar stays refused once there's a take
     const w = await E(() => { const o = window.overdub, r = o.liveRoom.press('front:voice:with'); return { ok: !!r?.ok, error: r?.error || '', voice: o.store.get().room.voice }; });
     T.ok(!w.ok && w.voice === 'over' && /there’s a take/.test(w.error), `Yes, with the guitar is refused after a take (“${w.error}”)`);

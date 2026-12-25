@@ -19,7 +19,11 @@ export const LINES = {
   // the shelf
   'shelf.backup': { once: true, text: () => 'Kept in this browser. Back it up as one file, with your recordings?' },
   'shelf.safari': { text: () => 'Safari can clear a site’s storage after a week away.' },
-  'shelf.space': { text: ({ minutes = 0 } = {}) => `This browser has room for about ${minutes} more ${s(minutes, 'minute', 'minutes')} of takes.` },
+  'shelf.space': { text: ({ minutes = 0, films = '' } = {}) => `This browser has room for about ${minutes} more ${s(minutes, 'minute', 'minutes')} of takes.${films ? ` Your films take up ${films}: the shelf lists them.` : ''}` },
+  'shelf.films': { text: ({ n = 0, size = '0 MB' } = {}) => `${n} ${s(n, 'take', 'takes')} on film, ${size}. They stay in this browser until you delete them.` },
+  'shelf.film.ask': { text: ({ size = '0 MB' } = {}) => `Delete this film (${size})? That can’t be undone; the recording stays.` },
+  'shelf.film.gone': { text: ({ size = '0 MB' } = {}) => `The film is gone, ${size} of it. The recording stays.` },
+  'shelf.film.stuck': { text: () => 'The browser didn’t let that film go. It’s still here.' },
   'shelf.remove.ask': { text: ({ title = 'This song', mb = 0 } = {}) => (mb > 0 ? `Take ${title} off the shelf? Its ${mb} MB of takes go with it, and that can’t be undone.` : `Take ${title} off the shelf? That can’t be undone.`) },
   'shelf.done': { text: ({ title = 'The song', kept = 0 } = {}) => `${title} is off the shelf.${kept ? ` ${kept} ${s(kept, 'recording stays', 'recordings stay')}: another song here uses ${s(kept, 'it', 'them')}.` : ''}` },
   'shelf.empty': { text: () => 'Nothing on the shelf yet. A song you play in the room is kept here.' },

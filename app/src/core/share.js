@@ -4,7 +4,8 @@
 // clips and their recordings don't (they live in this browser's IndexedDB), and a link says so.
 //
 //   shareable(project)                  -> { song, dropped: { audioClips, assets, reference } }   (a copy; the song is
-//                                          untouched; the reference track never travels)
+//                                          untouched; the reference track and the marks on
+//                                          vocal takes never travel)
 //   await encodeShare(project, { from, max }) -> { ok, hash, chars, bytes, dropped } | { ok: false, error, chars, max }
 //   await decodeShare(hashOrUrl)        -> { ok, song, from, at, dropped } | { ok: false, error } (refused too: a
 //                                          song nested past MAX_DEPTH, or past the studio's limits, core/project.js)
@@ -65,6 +66,9 @@ export function shareable(project) {
   // the reference track (ui/reference.js) is never part of the song, and its audio can't travel: it stays here
   const reference = song.reference ? 1 : 0;
   delete song.reference;
+  // the singer's marks on the takes (the front room's comp: flat, sharp, no) are notes to self about recordings that
+  // stay here, so they stay too
+  for (const part of Object.values(song.room?.parts || {})) if (part && typeof part === 'object') delete part.marks;
   return { song, dropped: { audioClips, assets, reference } };
 }
 
@@ -251,7 +255,7 @@ function signGuest(song, guest) {
   }
   if (isObj(song.master)) { inserts(song.master.inserts); lanes(song.master.auto); }
   // the live room's sheet (docs/research/LIVE-ROOM-MODE.md §9.5): its words are the guest's too
-  if (isObj(song.sheet)) for (const s of list(song.sheet.sections)) list(s.lines).forEach(sign);
+  if (isObj(song.sheet)) for (const s of list(song.sheet.sections)) for (const l of list(s.lines)) { sign(l); list(l.alts).forEach(sign); }
 }
 
 // The song as the listener gets it. `own` is true only for a link this browser made (openShared checks its mark): it

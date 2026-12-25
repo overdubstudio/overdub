@@ -131,8 +131,10 @@ export function marginFor(R) {
       words.push(`${tk.n}${plays ? ' plays' : ''}${mark ? ` ${MARK_SAID[mark] || mark}` : ''}`);
       return h(`button.grm-n${plays ? '.grm-pick' : ''}${mark ? '.grm-m' : ''}`, {
         type: 'button', 'aria-label': said, title: plays ? `${said}` : `${said}. Play it on this line`,
-        dataset: { take: String(tk.n), hearing: hear && st.take === tk.asset ? '1' : '' },
-        onclick: (e) => { e.stopPropagation(); e.currentTarget.blur(); pick(part, line.id, tk.asset); },
+        // (focus: the paper puts it back on this button after a redraw. A mouse's press gives the keys back to the room;
+        // a keyboard's stays, so the next take is one Tab away)
+        dataset: { take: String(tk.n), hearing: hear && st.take === tk.asset ? '1' : '', focus: `take:${part}:${line.id}:${tk.asset}` },
+        onclick: (e) => { e.stopPropagation(); if (e.detail > 0) e.currentTarget.blur(); pick(part, line.id, tk.asset); },
       }, String(tk.n), mark ? h('sup', { 'aria-hidden': 'true' }, MARK_GLYPH[mark] || '?') : null);
     });
     const over = live && (!live.punch || (sp.from != null && sp.from < live.punch.to - 1e-6 && (sp.to ?? Infinity) > live.punch.from + 1e-6));

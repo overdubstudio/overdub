@@ -22,7 +22,7 @@ const T = { note() {} };
 function machine({ bpm, bars, hits }) {
   const sr = 22050;
   const beat = 60 / bpm;
-  const x = new Float32Array(Math.ceil((bars * 4 * beat + 1) * sr));
+  const x = new Float32Array(Math.ceil((bars * 4 * beat + 3) * sr));
   let s = 1;
   const noise = () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
@@ -55,12 +55,29 @@ test('loud offbeats do not pull a song made to a click off its beat', () => {
     'and the offbeat is among the other readings',
   );
 });
+test('a song that slows down near its end is followed there', () => {
+  const at = (b) => (b < 96 ? b : 96 + ((b - 96) * 120) / 112);
+  const hits = (bar) =>
+    [0, 1, 2, 3].flatMap((b) => {
+      const x = bar * 4 + b;
+      return [[at(x) - bar * 4, b % 2 ? 's' : 'k', 0.8]];
+    });
+  const r = analyze(machine({ bpm: 120, bars: 30, hits }));
+  const late = [...Array(15)].map((_, i) => 0.5 + at(103 + i) / 2);
+  const worst = Math.max(...late.map((t) => Math.min(...r.beats.map((b) => Math.abs(b - t)))));
+  ok(!r.steady && worst < 0.03, `the last beats are within ${Math.round(worst * 1000)} ms`);
+});
 test('a slow song whose beats fall in threes reads in 6/8, with four offered', () => {
   const beats = [0, 1, 2, 3].map((b) => (b % 2 ? [b, 's', 0.7] : [b, 'k', 0.8]));
   const eighths = Array.from({ length: 12 }, (_, i) => [i / 3, 'h', 0.3]);
   const r = analyze(machine({ bpm: 80, bars: 16, hits: () => [...beats, ...eighths] }));
   ok(r.meter?.[1] === 8 && r.bpb % 3 === 0, `the meter is ${r.meter}, ${r.bpb} song beats a bar`);
   ok(near(r.tempo, 120, 0.1), `its quarters run at ${r.tempo} BPM, so an eighth is a third of the heard beat`);
+  const other = r.readings.find((x) => x.id === 'downbeat');
+  ok(
+    !other || Math.abs(((other.firstDownbeat - r.readings[0].firstDownbeat) / 0.75) % 2) > 0.9,
+    'the other 1 is on other bar lines',
+  );
   const four = r.readings.find((x) => x.id === 'straight');
   ok(four && four.bpb === 4 && near(four.tempo, 80, 0.1), 'in four at the heard beat is the next reading');
 });

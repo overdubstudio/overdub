@@ -81,7 +81,9 @@ export function readingsOf({ times, cum, bpb, phase, alt, tg, compound = null, o
     const meter = [3 * compound, 8], slow = tg.global.bpm <= COMPOUND_BPM, six = (id, why, c) => { const m = c && mapOf(times, c, compound), e = m && inEighths(m, meter); if (e && !checkAnchors(e.anchors)) out.push({ id, why, ...e }); };
     if (slow) six('found', "The recording's own tempo", found);
     if (out.length) add('straight', 'In four, with triplets', times, found);
-    if (alt != null && out.length) six('downbeat', WHY_SHIFT(mod(alt - phase, bpb), bpb), counts(alt));
+    // (6/8 has two heard beats a bar: a 1 two beats over would be the same bar lines)
+    const other = compound === 2 ? mod(phase + 1, bpb) : alt;
+    if (other != null && out.length) six('downbeat', WHY_SHIFT(mod(other - phase, compound), compound), counts(other));
     if (out.length) return out;
     add('found', "The recording's own tempo", times, found);
     six('eighths', `In ${meter.join('/')}: every triplet on the grid`, found);

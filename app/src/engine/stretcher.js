@@ -5,7 +5,9 @@
 //
 //   const s = stretcherOf(assets)  the one for this asset store (the engine and every render share it)
 //   s.want(project)               the plans the song has now are made ahead; ones it no longer has leave the queue
-//   s.peek(clip, plan)            the AudioBuffer if it is ready, else null (synchronous: the scheduler's)
+//   s.peek(clip, plan)            { buffer, at } if it is ready (it starts `at` seconds in), else null (synchronous: the
+//                                 scheduler's). A longer copy that holds this one serves too, so a trim plays on
+//   s.ensure(clip, plan)          a clip is waiting for it: made unless it is on its way, or has failed three times
 //   s.get(clip, plan) -> Promise<AudioBuffer | null>    made now, ahead of the queue (null: no such asset)
 //   s.report = fn({ kind, asset, message })
 import { warpPlan } from '../core/music.js';
@@ -22,6 +24,8 @@ export function stretcherOf(assets) {
 /** @param {any} assets */
 function createStretcher(assets) {
   const ready = new Map();     // plan key -> AudioBuffer (oldest first)
+  const plans = new Map();     // plan key -> { asset, points } of what is ready
+  const failed = new Map();    // plan key -> how many times it failed
   const jobs = new Map();      // plan key -> { asset, plan, promise, resolve, asked }
   /** @type {Set<string>} */
   let wanted = new Set();
@@ -32,7 +36,19 @@ function createStretcher(assets) {
   function trim() {
     let n = 0;
     for (const b of ready.values()) n += sizeOf(b);
-    for (const [k, b] of ready) { if (n <= KEEP) break; if (wanted.has(k)) continue; ready.delete(k); n -= sizeOf(b); }
+    for (const [k, b] of ready) { if (n <= KEEP) break; if (wanted.has(k)) continue; ready.delete(k); plans.delete(k); n -= sizeOf(b); }
+  }
+  // where in a ready copy of the same recording this plan's sound is (the same stretch, with more round it), or null
+  function within(asset, points) {
+    for (const [k, q] of plans) {
+      const Q = q.points, end = Q.length - 1;
+      if (q.asset !== asset || points[0][1] < Q[0][1] - 1e-4 || points[points.length - 1][1] > Q[end][1] + 1e-4) continue;
+      const out = (P, s) => { let i = 1; while (i < P.length - 1 && P[i][1] < s) i++; const [t0, s0] = P[i - 1], [t1, s1] = P[i]; return t0 + ((s - s0) * (t1 - t0)) / (s1 - s0); };
+      const at = out(Q, points[0][1]) - points[0][0], lo = points[0][1], hi = points[points.length - 1][1];
+      const same = points.every((x) => Math.abs(out(Q, x[1]) - x[0] - at) < 1e-3) && Q.every((x) => x[1] <= lo || x[1] >= hi || Math.abs(x[0] - out(points, x[1]) - at) < 1e-3);
+      if (same) return { buffer: ready.get(k), at: Math.max(0, at) };
+    }
+    return null;
   }
   async function make(plan, buf) {
     const channels = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i)), sr = buf.sampleRate;
@@ -61,9 +77,9 @@ function createStretcher(assets) {
     try {
       const buf = await assets.get(job.asset);
       if (buf) b = await make(job.plan, buf);
-    } catch (e) { api.report?.({ kind: 'stretch', asset: job.asset, message: `a clip couldn't be stretched to the tempo: ${e instanceof Error ? e.message : e}` }); }
+    } catch (e) { failed.set(key, (failed.get(key) || 0) + 1); api.report?.({ kind: 'stretch', asset: job.asset, message: `a clip couldn't be stretched to the tempo: ${e instanceof Error ? e.message : e}` }); }
     jobs.delete(key);
-    if (b) { ready.set(key, b); trim(); }
+    if (b) { ready.set(key, b); plans.set(key, { asset: job.asset, points: job.plan.points }); failed.delete(key); trim(); }
     job.resolve(b);
     busy = null;
     pump();
@@ -96,7 +112,11 @@ function createStretcher(assets) {
       trim();
       pump();
     },
-    peek: (_clip, plan) => ready.get(plan.key) || null,
+    peek(clip, plan) {
+      const b = ready.get(plan.key);
+      return b ? { buffer: b, at: 0 } : within(clip.asset, plan.points);
+    },
+    ensure(clip, plan) { if (!ready.has(plan.key) && !jobs.has(plan.key) && (failed.get(plan.key) || 0) < 3) { add(clip, plan, true); pump(); } },
     get(clip, plan) {
       const b = ready.get(plan.key);
       if (b) return Promise.resolve(b);

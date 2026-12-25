@@ -233,7 +233,7 @@ recording was played at, bar by bar, dotted where there was no beat to hear. Poi
 grid isn't quite right:
 
 - **A bar line beside its hit**: zoom in and drag its mark onto the hit. Only the bars either side change; the readout
-  says how many ms you moved it.
+  says how many ms you moved it. Its menu also moves it 10 ms at a time.
 - **The 1 in the wrong place**: right-click the strip (hold, on a touch screen) where the 1 is, then **The 1 is here**.
 - **It's a waltz**: set **Meter** in the transport, or in the strip's menu. The recording's first downbeat stays the 1,
   and the sections go to the new bar lines. A song has one meter: a single odd bar in the middle can't be marked yet.

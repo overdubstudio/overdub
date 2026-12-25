@@ -8,9 +8,9 @@
 //   hover: that bar's tempo             drag a mark sideways: drop it on the hit it belongs to, and the bar line goes
 //     there (only the bars either side change tempo; the ms are said as you drag)
 //   right-click (touch: hold), or Tempo in the corner (the bar at the playhead): The 1 is here, the meter, a mark here
-//     or none, the flip's other readings, One tempo again
+//     (10 ms earlier or later without a pointer) or none, the flip's other readings, One tempo again
 import { beatsPerBar, hasTempoMap, mapSec, mapStats, mapTempo, posLabel } from '../core/music.js';
-import { planRegrid, planNudge, planMark, planUnmark, planOneTempo } from '../core/regrid.js';
+import { beatAt, planRegrid, planNudge, planMark, planUnmark, planOneTempo } from '../core/regrid.js';
 import { palette, menu } from './arrange-kit.js';
 
 export const TEMPO_H = 34;
@@ -101,15 +101,24 @@ export function createTempoLane(app, { ppb, scrollX, redraw }) {
     d.at = d.beat + (x - d.x0) / ppb();
   }
 
+  function nudgeBy(beat, ms) {
+    const a = marks().find((x) => Math.abs(x.beat - beat) < 1e-4);
+    if (a) run(app, () => planNudge(P(), beat, a.sec + ms / 1000), `nudge ${where(beat).toLowerCase()}`);
+  }
+
   function openMenu(at, beat) {
     const p = P(), A = marks(), bpb = beatsPerBar(p.meter), // (on the offbeat too when it is wide enough to point at)
-      b = Math.max(0, ppb() >= 32 ? Math.round(beat * 2) / 2 : Math.round(beat)), mark = A.find((a, i) => i && Math.abs(a.beat - b) < 1e-4);
+      b = beatAt(beat, bpb, ppb() >= 32 ? 0.5 : 1), mark = A.find((a, i) => i && Math.abs(a.beat - b) < 1e-4);
     const flip = app.flip?.last?.(), again = flip?.result?.readings?.length > 1 && flip.clips.some((c) => c.clip === p.tempoMap.clip);
     const onOne = Math.abs(b / bpb - Math.round(b / bpb)) < 1e-6;
     menu(at, [
       { head: `${where(b)} · ${one(mapTempo(A, b))} BPM` },
       { label: 'The 1 is here', disabled: onOne, sub: onOne ? 'it is already' : 'the bar lines move', run: () => run(app, () => planRegrid(P(), { one: b }), `the 1 at ${where(b).toLowerCase()}`) },
       { label: `Meter: ${p.meter.join('/')}…`, sub: '3/4, 6/8 and the rest', run: () => menu(at, [{ head: 'Time signature' }, ...METERS.map((m) => ({ label: m.join('/'), sub: m.join() === p.meter.join() ? '●' : '', run: () => setMeter(app, m) }))]) },
+      ...(mark ? [
+        { label: 'This mark 10 ms earlier', run: () => nudgeBy(mark.beat, -10) },
+        { label: 'This mark 10 ms later', run: () => nudgeBy(mark.beat, 10) },
+      ] : []),
       ...(b > 0 ? [mark
         ? { label: 'Take this mark out', disabled: A.length < 3, sub: 'the grid runs straight here', run: () => run(app, () => planUnmark(P(), b), 'a tempo mark out') }
         : { label: 'Put a mark here', sub: 'then drag it onto the hit', run: () => run(app, () => planMark(P(), b), 'a tempo mark') }] : []),

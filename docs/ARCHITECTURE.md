@@ -281,7 +281,8 @@ spans (past the first downbeat, more than a bar with no anchor: where the analys
 meter?, one? })` sets the meter or says which beat is a 1: everything moves together by less than a bar, by the ops
 `time.insert` / `time.remove` would use at 0, until that beat (left out: the recording's first downbeat) is on a bar
 line; the map gets anchors on the new bar lines, on the line it already ran; sections and the loop go to whole bars.
-`planNudge(p, beat, sec)` puts one anchor on its hit, held between its neighbours at 20..400 BPM; `planMark` and
+`planNudge(p, beat, sec)` puts one anchor on its hit, held between its neighbours at 20..400 BPM, and puts every
+unwarped audio clip (and `clipStart`) back at the second it was at, as `planUnmark` does; `planMark` and
 `planUnmark` add and drop one; `planOneTempo` clears the map and keeps every recording's length in seconds. None moves
 a recording against the notes. A song has one meter: a single odd bar has no place to be written yet. In the studio
 they are the **tempo lane** (`ui/tempolane.js`): the ruler's last strip, there only while a map is (`.ar-mapped`), with
@@ -1031,7 +1032,9 @@ readingOps(p, result, reading, { clips }) → ops       // the grid alone: picki
   (8 s windows every 1 s, 50–220 BPM, a log-Gaussian prior at 120) whose period is a Viterbi path over the windows;
   Ellis's dynamic-programming beats held to that period; each beat moved onto its attack; a median and a two-bar line
   through the intervals. A record made to a click is one straight line instead (`steadyBeats`, `steady` in the result):
-  taken when one period and phase score at least 0.7 of the free path, so loud offbeats can't pull the beat over. Where the tempogram's salience is low or the beats have nothing under them the time is
+  taken when one period and phase score at least 0.7 of the free path, so loud offbeats can't pull
+  the beat over, and not when the line stops meeting attacks near the end or for 28 beats (a song that changes speed).
+  Where the tempogram's salience is low or the beats have nothing under them the time is
   **free**: no beats, no anchors, the grid straight between its neighbours.
 - **Downbeats and the map** (`downbeats.js`, `map.js`): the kick, the snare, the whole mix's accent and the harmony's
   change at each beat, scored by the tap door's weights (`input/rounds.js` `accentScore`), a Viterbi over the bar

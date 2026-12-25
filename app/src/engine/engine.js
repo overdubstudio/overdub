@@ -914,13 +914,13 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     e.warp = plan ? plan.key : '';
     const s = strips.get(a.track);
     if (!s) return e;
-    const buf = plan ? stretcher.peek(a.clip, plan) : assets.peek(a.clip.asset);
+    const got = plan ? stretcher.peek(a.clip, plan) : null, buf = plan ? got?.buffer : assets.peek(a.clip.asset);
     if (!buf) {
       waitingAudio.push({ a, t0, t1, intoSec, gen: T.gen, entry: e });
       assets.get(a.clip.asset).then((b) => { if (!b) report({ kind: 'asset', track: a.track, asset: a.clip.asset, message: `audio asset "${a.clip.asset}" is missing` }); });
       return e;
     }
-    const h = playBuffer(ctx, buf, s.head, { t0, offset: (plan ? 0 : +a.clip.offset || 0) + intoSec, t1, gainDb: +a.clip.gain || 0 });
+    const h = playBuffer(ctx, buf, s.head, { t0, offset: (plan ? got.at : +a.clip.offset || 0) + intoSec, t1, gainDb: +a.clip.gain || 0 });
     if (h) { sources.add(h); h.src.addEventListener('ended', () => sources.delete(h)); }
     e.h = h;
     return e;
@@ -934,7 +934,9 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
       const w = waitingAudio[i];
       if (w.gen !== T.gen || now >= w.t1 || !T.playing) { waitingAudio.splice(i, 1); continue; }
       const plan = warpPlan(P(), w.a.clip);
-      if (!(plan ? stretcher.peek(w.a.clip, plan) : assets.peek(w.a.clip.asset))) continue;
+      // (its recording may have come after the stretch was first asked for, or the stretch failed: asked again)
+      if (plan && !stretcher.peek(w.a.clip, plan)) { if (assets.peek(w.a.clip.asset)) stretcher.ensure(w.a.clip, plan); continue; }
+      if (!plan && !assets.peek(w.a.clip.asset)) continue;
       waitingAudio.splice(i, 1);
       const t0 = Math.max(w.t0, now + 0.01);
       if (w.entry.dropped) continue;

@@ -5,9 +5,18 @@ import { test } from 'node:test';
 import { createStore } from '../../app/src/core/store.js';
 import { createProject, cleanProject } from '../../app/src/core/project.js';
 import { beatToSec, beatsPerBar, warpPlan, warpBpm } from '../../app/src/core/music.js';
-import { planRegrid, planNudge, planMark, planUnmark, planOneTempo, firstOne } from '../../app/src/core/regrid.js';
+import {
+  beatAt,
+  planRegrid,
+  planNudge,
+  planMark,
+  planUnmark,
+  planOneTempo,
+  firstOne,
+} from '../../app/src/core/regrid.js';
 import { readLoop, planFollow, tempoInName } from '../../app/src/core/loops.js';
 import { stretch } from '../../app/src/audio/stretch.js';
+import { stretcherOf } from '../../app/src/engine/stretcher.js';
 import { T } from './_t.js';
 
 const ok = T.ok;
@@ -107,6 +116,81 @@ test('the meter and the 1 go right after an import, and nothing moves against th
     !s.get().tempoMap && near((c.length * 60) / s.get().tempo, plays, 0.01),
     'one tempo again: the recording plays the same seconds',
   );
+});
+
+test('a recording stays where it was in time, cut or whole, whatever its marks do', () => {
+  const s = waltz();
+  ops(s, { type: 'clip.split', track: 't_rec', clip: 'c_rec', at: 20 });
+  const pieces = (p) => p.tracks.find((t) => t.id === 't_rec').clips;
+  // where each piece's own first sample sounds, and where it ends, in song seconds
+  const spans = (p) => pieces(p).map((c) => [beatToSec(p, c.start), beatToSec(p, c.start + c.length)]);
+  const was = spans(s.get());
+  const stays = (what) => {
+    const now = spans(s.get());
+    ok(
+      now.every((x, i) => x.every((v, j) => near(v, was[i][j], 1e-4))),
+      `${what}: ${JSON.stringify(now)}`,
+    );
+  };
+  const A = s.get().tempoMap.anchors;
+  ops(s, planNudge(s.get(), 4, A[1].sec + 0.04).ops);
+  stays('the first mark moved');
+  ok(near(beatToSec(s.get(), 4), A[1].sec + 0.04), 'and the bar line is on the hit');
+  s.undo();
+  ops(s, planNudge(s.get(), 20, A[5].sec + 0.04).ops);
+  stays('the mark at the cut moved');
+  s.undo();
+  ops(s, planUnmark(s.get(), 20).ops);
+  stays('the mark at the cut out');
+  s.undo();
+  ops(s, planOneTempo(s.get()).ops);
+  const [a, b] = pieces(s.get());
+  ok(near(a.start + a.length, b.start, 1e-4), 'one tempo again: the second piece starts where the first ends');
+});
+
+test('every bar line of 7/8 can be pointed at', () => {
+  ok(
+    [3.4, 7.1, 10.6].every((x, i) => beatAt(x, 3.5) === (i + 1) * 3.5) && beatAt(4.6, 3.5) === 4.5,
+    'the bar lines at 3.5, 7 and 10.5, and the beats counted from them',
+  );
+  ok(beatAt(5.4, 4) === 5 && beatAt(7.6, 4) === 8 && beatAt(5.4, 4, 0.5) === 5.5, 'whole beats in 4/4 as before');
+});
+
+test('a stretch is asked for again when its recording comes late, and a trimmed clip plays the copy there is', async () => {
+  const had = globalThis.AudioBuffer;
+  globalThis.AudioBuffer = /** @type {any} */ (
+    class {
+      constructor(o) {
+        Object.assign(this, o);
+        this.ch = Array.from({ length: o.numberOfChannels }, () => new Float32Array(o.length));
+      }
+      copyToChannel(x, i) {
+        this.ch[i].set(x);
+      }
+      getChannelData(i) {
+        return this.ch[i];
+      }
+    }
+  );
+  try {
+    let buf = null;
+    const st = stretcherOf({ get: async () => buf });
+    const p = createProject({ title: 'x' });
+    const clip = { id: 'c', kind: 'audio', asset: 'a', start: 0, length: 4, offset: 0, warp: { bpm: 100 } };
+    const plan = warpPlan(p, clip);
+    ok((await st.get(clip, plan)) === null && !st.peek(clip, plan), 'no recording yet');
+    buf = new AudioBuffer({ length: 8000 * 3, numberOfChannels: 1, sampleRate: 8000 });
+    st.ensure(clip, plan);
+    await st.get(clip, plan);
+    ok(st.peek(clip, plan)?.at === 0, 'asked again, it is there');
+    const cut = { ...clip, start: 1, length: 2, offset: 0.6 };
+    const got = st.peek(cut, warpPlan(p, cut));
+    ok(got && near(got.at, 0.5, 1e-3), `a trimmed clip starts ${got?.at} s into the copy there is`);
+    const other = { ...cut, warp: { bpm: 90 } };
+    ok(!st.peek(other, warpPlan(p, other)), 'another speed does not');
+  } finally {
+    globalThis.AudioBuffer = had;
+  }
 });
 
 test('a loop follows the song: read, placed in whole bars, split on its own beats', () => {

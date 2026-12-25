@@ -10,17 +10,21 @@
 //     the grid itself doesn't change; the sections and the loop go to the new bar lines.
 //     shift: how far everything moved, in beats; beat: where `one` is now
 //   planNudge(p, beat, sec) -> { ops, summary, ms }    the anchor at `beat` to song second `sec` (held between its
-//     neighbours at 20 to 400 BPM): only the bars either side of it change tempo, the rest stay on their hits
+//     neighbours at 20 to 400 BPM): only the bars either side of it change tempo, the rest stay on their hits, and
+//     every recording stays where it was in time
 //   planMark(p, beat) -> { ops, summary }     an anchor there, on the line the grid runs (something to nudge)
 //   planUnmark(p, beat) -> { ops, summary }   the anchor there taken out: the grid runs straight between its neighbours
 //   planOneTempo(p, tempo?) -> { ops, summary }   the map cleared: one tempo again (the nominal), every recording
 //     playing the same seconds as before
+//   beatAt(beat, bpb, step?) -> the beat a pointer at `beat` means: the bar's own beats (every `step`) or the next bar
+//     line, whichever is nearest (in 7/8 a bar is three and a half beats)
 //   firstOne(p) -> the song beat of the recording's first downbeat, or null without a map
-import { beatsPerBar, beatToSec, hasTempoMap, mapInsert, mapRemove, mapSec, mapTempo, posLabel, validMeter, warpBpm, MAP_ANCHORS } from './music.js';
+import { beatsPerBar, beatToSec, hasTempoMap, mapBeat, mapInsert, mapRemove, mapSec, mapTempo, posLabel, validMeter, warpBpm, MAP_ANCHORS } from './music.js';
 import { planTimeInsert, planTimeRemove } from './arrangement.js';
 import { lanesOf } from './automation.js';
 
 const EPS = 1e-6;
+const r6 = (x) => Math.round(x * 1e6) / 1e6;
 const r4 = (x) => Math.round(x * 1e4) / 1e4;
 const mod = (a, b) => ((a % b) + b) % b;
 const one1 = (x) => (Math.round(x * 10) / 10).toFixed(1);
@@ -28,11 +32,31 @@ const whereOf = (p, beat, meter = p.meter) => { const [bar, b] = posLabel(beat +
 const mapOf = (p) => { if (!hasTempoMap(p)) throw new Error('this song has one tempo: there is no tempo map to change'); return p.tempoMap; };
 const anchorAt = (A, beat) => A.findIndex((a) => Math.abs(a.beat - beat) < 1e-4);
 
+export function beatAt(beat, bpb, step = 1) {
+  const bar = Math.floor(Math.max(0, beat) / bpb + EPS) * bpb, into = Math.max(0, beat - bar), near = Math.round(into / step) * step;
+  return near >= bpb || bpb - into < Math.abs(near - into) ? bar + bpb : bar + near;
+}
+
 export function firstOne(p) {
   if (!hasTempoMap(p)) return null;
   const m = p.tempoMap, from = Number.isFinite(m.clipStart) ? m.clipStart : EPS;
   const a = m.anchors.find((x) => x.beat > EPS && x.beat >= from - EPS) || m.anchors[1];
   return a.beat;
+}
+
+// The marks changed, and every recording (each piece of one, each stem, each take) still at the seconds it was: a clip
+// starts on a beat, so where the grid moved under one it is put back. (A warped clip belongs to the grid, as notes do.)
+function remap(p, anchors) {
+  const m = p.tempoMap, put = (b) => r6(mapBeat(anchors, mapSec(m.anchors, b)));
+  /** @type {any[]} */
+  const ops = [{ type: 'tempo.map', map: { ...m, anchors, ...(Number.isFinite(m.clipStart) ? { clipStart: put(m.clipStart) } : {}) } }];
+  for (const t of p.tracks) for (const c of t.clips) {
+    if (c.kind !== 'audio' || warpBpm(c)) continue;
+    const start = put(c.start), length = Math.max(0.25, r6(put(c.start + c.length) - start));
+    if (Math.abs(start - c.start) < 2e-6 && Math.abs(length - c.length) < 2e-6) continue;
+    ops.push({ type: 'clip.set', track: t.id, clip: c.id, patch: { start, length, ...(c.tail ? { tail: r6((c.tail * length) / c.length) } : {}) } });
+  }
+  return ops;
 }
 
 // nothing plays, and nothing is written, before beat `b` (so those beats can go)
@@ -98,7 +122,7 @@ export function planNudge(p, beat, sec) {
   const to = Math.round(Math.min(hi, Math.max(lo, sec)) * 1e6) / 1e6, ms = Math.round((to - b.sec) * 1000);
   if (!(lo <= hi) || !ms) return { ops: [], ms: 0, summary: 'The bar line stays where it is.' };
   const anchors = A.map((x, j) => (j === i ? { beat: x.beat, sec: to } : { ...x }));
-  return { ops: [{ type: 'tempo.map', map: { ...m, anchors } }], ms, summary: `${whereOf(p, beat).replace(/^b/, 'B')} starts ${Math.abs(ms)} ms ${ms > 0 ? 'later' : 'earlier'} in the recording.` };
+  return { ops: remap(p, anchors), ms, summary: `${whereOf(p, beat).replace(/^b/, 'B')} starts ${Math.abs(ms)} ms ${ms > 0 ? 'later' : 'earlier'} in the recording.` };
 }
 
 export function planMark(p, beat) {
@@ -114,17 +138,23 @@ export function planUnmark(p, beat) {
   const m = mapOf(p), A = m.anchors, i = anchorAt(A, beat);
   if (i < 1) throw new Error(`no mark at ${whereOf(p, beat)}`);
   if (A.length < 3) throw new Error('a tempo map needs this mark: it has no other');
-  return { ops: [{ type: 'tempo.map', map: { ...m, anchors: A.filter((_, j) => j !== i).map((a) => ({ ...a })) } }], summary: `The grid runs straight through ${whereOf(p, beat)}.` };
+  return { ops: remap(p, A.filter((_, j) => j !== i).map((a) => ({ ...a }))), summary: `The grid runs straight through ${whereOf(p, beat)}.` };
 }
 
 export function planOneTempo(p, tempo = p.tempo) {
   const m = mapOf(p);
   /** @type {any[]} */
   const ops = [{ type: 'tempo.map', map: null, tempo }];
-  for (const t of p.tracks) for (const c of t.clips) {
-    if (c.kind !== 'audio' || warpBpm(c)) continue;
-    const length = Math.max(0.25, r4(((beatToSec(p, c.start + c.length) - beatToSec(p, c.start)) * tempo) / 60));
-    if (Math.abs(length - c.length) > EPS) ops.push({ type: 'clip.set', track: t.id, clip: c.id, patch: { length, ...(c.tail ? { tail: r4((c.tail * length) / c.length) } : {}) } });
+  for (const t of p.tracks) {
+    // (the pieces of a cut recording follow one another as they did: each starts where the one before it now ends)
+    const laid = [];
+    for (const c of t.clips.filter((x) => x.kind === 'audio' && !warpBpm(x)).sort((a, b) => a.start - b.start)) {
+      const secs = beatToSec(p, c.start + c.length) - beatToSec(p, c.start), length = Math.max(0.25, r6((secs * tempo) / 60)), from = +c.offset || 0;
+      const before = laid.find((x) => x.asset === c.asset && Math.abs(x.end - c.start) < 1e-3 && Math.abs(x.into - from) < 0.005);
+      const start = before ? before.to : c.start;
+      laid.push({ asset: c.asset, end: c.start + c.length, into: from + secs, to: r6(start + length) });
+      if (Math.abs(length - c.length) > EPS || Math.abs(start - c.start) > EPS) ops.push({ type: 'clip.set', track: t.id, clip: c.id, patch: { start, length, ...(c.tail ? { tail: r6((c.tail * length) / c.length) } : {}) } });
+    }
   }
   const A = m.anchors, away = A.length > 2 && A.some((_, i) => i && Math.abs(mapTempo(A, A[i - 1].beat) - tempo) > 0.5);
   return { ops, summary: `One tempo again, ${one1(tempo)} BPM.${away ? ' The recording drifts, so its bars won’t stay on the lines.' : ''}` };

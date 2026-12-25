@@ -501,10 +501,11 @@ on any character; 0 (KIT) is each character's own, as before.</li>
 articulations, velocity that changes the sound, strokes that never repeat, and a mic mix you balance.
 Its design note is <code>docs/research/STUDIO-A.md</code>.</li>
 <li><strong>Virtuosity Kit</strong> (<code>core.drumkit</code>): a real jazz-club kit, recorded through a pair of overheads and played from
-samples (below: <a href="#virtuosity-kit-coredrumkit-a-sampled-kit">Virtuosity Kit</a>). One of the studio's fourteen sampled
+samples (below: <a href="#virtuosity-kit-coredrumkit-a-sampled-kit">Virtuosity Kit</a>). One of the studio's fifteen sampled
 instruments; the others are Parlour Upright (<code>core.upright</code>, a real upright piano), Full Stick (<code>core.grand</code>, a real
 concert grand), Rosin (<code>core.ensemble</code>, a real string section), Damper Bar (<code>core.vibes</code>, a real vibraphone),
 Roundwound (<code>core.ebass</code>, a real five-string bass), Hollow Body (<code>core.eguitar</code>, a real hollow-body electric guitar),
+Flat Top (<code>core.acoustic</code>, a real steel-string acoustic guitar),
 Bell Up (<code>core.barisax</code>, a real baritone sax), Endpin (<code>core.cello</code>, a real solo cello), Head Joint (<code>core.flute</code>, a
 real flute) and Spit Valve (<code>core.trumpet</code>, a real trumpet) (<a href="#melodic-kits-a-sampled-instrument-across-the-keyboard">Melodic
 kits</a>), Rusty Brushes, Hand Crate and Rusty Sticks (<code>core.metalkit</code>, a
@@ -913,6 +914,7 @@ kit parses exactly as before, under the same format string:</p>
 <tr><td>Damper Bar (<code>core.vibes</code>)</td><td>VCSL Vibraphone: 11 bars, soft and hard mallets, 4 layers</td><td><code>tools/kits/vcsl-vibes.js</code></td></tr>
 <tr><td>Roundwound (<code>core.ebass</code>)</td><td>Karoryfer Black And Blue Basses, dark black: 14 zones, 4 layers, 2 round robins, mono</td><td><code>tools/kits/karoryfer-bass.js</code></td></tr>
 <tr><td>Hollow Body (<code>core.eguitar</code>)</td><td>Karoryfer Black And Green Guitars, green: 16 zones, 3 layers, 2 round robins, mono</td><td><code>tools/kits/karoryfer-guitar.js</code></td></tr>
+<tr><td>Flat Top (<code>core.acoustic</code>)</td><td>Meta Steel Guitar: 23 notes, 3 layers, a key alternating between its two nearest, mono</td><td><code>tools/kits/meta-steel.js</code></td></tr>
 <tr><td>Bell Up (<code>core.barisax</code>)</td><td>Karoryfer Bear Sax: 11 zones, 2 layers, looped on Karoryfer's own loops, mono</td><td><code>tools/kits/karoryfer-barisax.js</code></td></tr>
 <tr><td>Endpin (<code>core.cello</code>)</td><td>Karoryfer x bigcat cello: 16 zones, 2 layers, looped on Karoryfer's own loops, mono</td><td><code>tools/kits/karoryfer-cello.js</code></td></tr>
 <tr><td>Head Joint (<code>core.flute</code>)</td><td>VSCO 2 CE: the flute's sustains with vibrato, 10 zones, 1 layer, looped</td><td><code>tools/kits/vsco-flute.js</code></td></tr>
@@ -929,6 +931,8 @@ of its key, for the kernel's <code>'aligned'</code> crossfade.</li>
 <li><strong><code>loop</code></strong>: a sustain loop for each note, found by searching for the loop whose two ends match best, with the
 crossfade baked into the samples (check 14 of the QA rubric reads it).</li>
 <li><strong><code>channels: 1</code></strong> stores the mid of a stereo source.</li>
+<li><strong><code>zip</code></strong>: a release zip (<code>url</code>, <code>sha256</code>, <code>size</code>) whose members <code>files</code> are, for a source that keeps its full-quality
+files out of its repository. Only those members are downloaded.</li>
 </ul>
 <p>Every build runs the QA rubric (<code>tools/kits/qa.js</code>) and writes <code>tools/.out/library/&lt;name&gt;/qa.json</code>; a check that fails
 ships only with a written waiver in the recipe.</p>

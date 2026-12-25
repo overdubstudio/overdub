@@ -36,6 +36,8 @@ import { VIBES_HASH } from '../app/src/devices/builtin/vibes.js';
 import { RECIPE as VIBES_RECIPE } from './kits/vcsl-vibes.js';
 import { EBASS_HASH } from '../app/src/devices/builtin/ebass.js';
 import { RECIPE as EBASS_RECIPE } from './kits/karoryfer-bass.js';
+import { RECIPE as ACOUSTIC_RECIPE } from './kits/meta-steel.js';
+import { ACOUSTIC_HASH } from '../app/src/devices/builtin/acoustic.js';
 import { EGUITAR_HASH } from '../app/src/devices/builtin/eguitar.js';
 import { RECIPE as EGUITAR_RECIPE } from './kits/karoryfer-guitar.js';
 import { BARISAX_HASH } from '../app/src/devices/builtin/barisax.js';
@@ -227,6 +229,7 @@ const MORE = [
   { id: 'core.vibes', hash: VIBES_HASH, recipe: VIBES_RECIPE, only: 'vibraphone', mb: 8, keys: [53, 89], layers: [[0, 31], [32, 63], [64, 95], [96, 127]], preset: 'Soft mallets' },
   { id: 'core.ebass', hash: EBASS_HASH, recipe: EBASS_RECIPE, only: 'dark black', mb: 8, keys: [23, 64], layers: [[0, 31], [32, 63], [64, 95], [96, 127]], preset: 'Thumb' },
   { id: 'core.eguitar', hash: EGUITAR_HASH, recipe: EGUITAR_RECIPE, only: 'green', mb: 8, keys: [40, 86], layers: [[0, 42], [43, 84], [85, 127]], preset: 'Jazz neck' },
+  { id: 'core.acoustic', hash: ACOUSTIC_HASH, recipe: ACOUSTIC_RECIPE, only: 'meta steel', mb: 8, keys: [40, 86], layers: [[0, 48], [49, 96], [97, 127]], preset: 'Let ring', picks: [40, 84] },
   { id: 'core.barisax', hash: BARISAX_HASH, recipe: BARISAX_RECIPE, only: 'bear sax', mb: 8, keys: [37, 68], layers: [[0, 63], [64, 127]], preset: 'Subtone' },
   // (the cello's bow settles in its first second: its velocity is read after that, as Rosin's is)
   { id: 'core.cello', hash: CELLO_HASH, recipe: CELLO_RECIPE, only: 'cello', mb: 8, keys: [36, 84], layers: [[0, 80], [81, 127]], preset: 'Sul tasto', velWin: [1.5, 2] },
@@ -257,6 +260,12 @@ for (const x of fetched.filter((y) => y.id === PART)) {
   const gaps = [];
   for (let k = x.keys[0]; k <= x.keys[1]; k++) for (const [lo, hi] of x.layers) { const n = new Set(att.filter((sm) => k >= sm.lo && k <= sm.hi && sm.vlo === lo && sm.vhi === hi).map((sm) => sm.rr | 0)).size, m = att.filter((sm) => k >= sm.lo && k <= sm.hi && sm.vlo === lo && sm.vhi === hi).length; if (!n || n !== m) gaps.push(`${k}@${lo}:${m}`); }
   t.ok(!gaps.length, `${d.name}: every key ${x.keys[0]}..${x.keys[1]} has one zone in each of its ${x.layers.length} layers${gaps.length ? ' (not: ' + gaps.slice(0, 8).join(', ') + ')' : ''}`);
+  // a kit whose notes have one take each: every key in `picks` still has two samples a layer to alternate between
+  if (x.picks) {
+    const single = [];
+    for (let k = x.picks[0]; k <= x.picks[1]; k++) for (const [lo] of x.layers) if (new Set(att.filter((sm) => k >= sm.lo && k <= sm.hi && sm.vlo === lo).map((sm) => sm.rr | 0)).size < 2) single.push(`${k}@${lo}`);
+    t.ok(!single.length, `${d.name}: every key ${x.picks[0]}..${x.picks[1]} alternates between two picks in each layer${single.length ? ' (not: ' + single.slice(0, 8).join(', ') + ')' : ''}`);
+  }
   let flat = 0, dc = -200;
   for (const sm of kit.samples) for (const c of sm.ch) { let s0 = 0, run = 0; for (let i = 0; i < c.length; i++) { s0 += c[i]; if (Math.abs(c[i]) >= 32400 && i && c[i] === c[i - 1]) { if (++run === 2) flat++; } else run = 0; } dc = Math.max(dc, db(Math.abs(s0 / c.length) / 32768)); }
   t.ok(flat === 0 && dc <= -60, `${d.name}: no flat tops, DC ${dc.toFixed(1)} dBFS at worst`);
@@ -285,17 +294,24 @@ for (const x of fetched.filter((y) => y.id === PART)) {
   let worst = 0, wk = x.keys[0];
   const monos = new Map(), unread = [];
   for (let k = x.keys[0]; k <= x.keys[1]; k++) {
-    const sm = att.find((q) => k >= q.lo && k <= q.hi && vTop >= q.vlo && vTop <= q.vhi && !(q.rr | 0)), ratio = Math.pow(2, (k - sm.key + (sm.tune || 0) / 100) / 12);
-    if (!monos.has(sm)) monos.set(sm, mono(sm.ch[0], sm.ch[1] || sm.ch[0]));
-    const src = monos.get(sm), r = dplay([on(k, vTop / 127)], { secs: 0.8, params: { release: 6 } }), y = mono(r.channels[0], r.channels[1]);
-    const a0 = 0.15, len = Math.min(0.25, (sm.frames - sm.start) / kit.sr / ratio - a0 - 0.02), fs0 = 440 * Math.pow(2, (sm.key - 69) / 12);
-    const sa = sm.start + Math.round(a0 * ratio * kit.sr), sl = Math.round(len * ratio * kit.sr);
-    let n = 1, best = null;
-    for (let h = 1; h <= 4; h++) { if (h * fs0 * Math.max(1, ratio) > 9000) break; const q = pitchAt(src, kit.sr, sa, sl, h * fs0); if (!best || q.amp > best.amp) { best = q; n = h; } }
-    const got = pitchAt(y, SR, Math.round(a0 * SR), Math.round(len * SR), n * fs0 * ratio);
-    // (a sample whose strongest partial sits 100 cents or more from its note can't be read this way: counted, skipped)
-    if (best.edge || got.edge) { unread.push(k); continue; }
-    const dd = Math.abs(got.cents - best.cents);
+    // (a kit whose round robins are neighbours' picks, Flat Top, plays any of several zones here: the one it played is the
+    // closest; every other kit's share one zone, and its first is read)
+    const zones = att.filter((q) => k >= q.lo && k <= q.hi && vTop >= q.vlo && vTop <= q.vhi).sort((p, q) => (p.rr | 0) - (q.rr | 0)).filter((q, i, l) => l.findIndex((z) => z.key === q.key) === i);
+    const r = dplay([on(k, vTop / 127)], { secs: 0.8, params: { release: 6 } }), y = mono(r.channels[0], r.channels[1]);
+    let dd = null;
+    for (const sm of zones) {
+      const ratio = Math.pow(2, (k - sm.key + (sm.tune || 0) / 100) / 12);
+      if (!monos.has(sm)) monos.set(sm, mono(sm.ch[0], sm.ch[1] || sm.ch[0]));
+      const src = monos.get(sm);
+      const a0 = 0.15, len = Math.min(0.25, (sm.frames - sm.start) / kit.sr / ratio - a0 - 0.02), fs0 = 440 * Math.pow(2, (sm.key - 69) / 12);
+      const sa = sm.start + Math.round(a0 * ratio * kit.sr), sl = Math.round(len * ratio * kit.sr);
+      let n = 1, best = null;
+      for (let h = 1; h <= 4; h++) { if (h * fs0 * Math.max(1, ratio) > 9000) break; const q = pitchAt(src, kit.sr, sa, sl, h * fs0); if (!best || q.amp > best.amp) { best = q; n = h; } }
+      const got = pitchAt(y, SR, Math.round(a0 * SR), Math.round(len * SR), n * fs0 * ratio);
+      // (a sample whose strongest partial sits 100 cents or more from its note can't be read this way: counted, skipped)
+      if (!best.edge && !got.edge) dd = Math.min(dd ?? Infinity, Math.abs(got.cents - best.cents));
+    }
+    if (dd == null) { unread.push(k); continue; }
     if (dd > worst) { worst = dd; wk = k; }
   }
   t.ok(worst < 1 && unread.length <= 4, `${d.name}: every key ${x.keys[0]}..${x.keys[1]} plays its zone's sample moved by the right ratio, tune included (the worst, key ${wk}, ${worst.toFixed(2)} cents off${unread.length ? '; unreadable: ' + unread.join(', ') : ''})`);

@@ -15,6 +15,25 @@ export const RECIPE = {
   changes: "a selection of the strokes; each stroke mixed to three stereo stems, scaled, its tail cut with a fade, 24-bit to 16-bit",
   kind: 'drums',
   sr: 44100,
+  // the kit a phone plays (tools/kits/light.js): how many strokes of each, and the longest each microphone rings, seconds
+  light: {
+    keep: { kick: 8, snare: 13, snare2: 5, stick: 3, tom1: 4, tom2: 4, tom3: 4, tom4: 4, hat: 7, tight: 4, half: 4, open: 3, pedal: 3, ride: 5, bell: 3, crash1: 3, crash2: 3, china: 2, splash: 2 },
+    tail: {
+      '*': { close: 0.9, over: 0.8, room: 0.7 },
+      kick: { close: 0.6, over: 0.35, room: 0.7 },
+      snare: { close: 0.6, over: 0.7, room: 0.9 },
+      hat: { close: 0.4, over: 0.4, room: 0.3 },
+      tight: { close: 0.3, over: 0.3, room: 0.25 },
+      half: { close: 1.1, over: 1.1, room: 0.6 },
+      open: { close: 1.5, over: 1.7, room: 0.7 },
+      ride: { close: 1.4, over: 1.6, room: 0.6 },
+      bell: { close: 1.4, over: 1.6, room: 0.6 },
+      crash1: { over: 2.4, room: 1.2 },
+      crash2: { over: 2.4, room: 1.2 },
+      china: { over: 1.8, room: 1 },
+      splash: { over: 1.2, room: 0.8 },
+    },
+  },
   pieces: [
     {
       "id": "kick", "exp": 1.0, "ref": "TopOne", "stems": {"close": {"ch": [[["TopOne", -1]], [["Bottom", -1]]], "max": 0.8, "fadeMs": 280}, "over": {"ch": [[["OH", 1, 0]], [["OH", 1, 1]]], "max": 0.35, "fadeMs": 140}, "room": {"ch": [[["FarRooms", 1.0, 0], ["CloseRoom", 0.333]], [["FarRooms", 1.0, 1], ["CloseRoom", 0.333]]], "max": 1.1, "fadeMs": 440}},

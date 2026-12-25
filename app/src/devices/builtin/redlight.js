@@ -10,6 +10,8 @@ import { mixParams, MIX_EQ, MIX_PRESETS } from './mixkit-params.js';
 // The kit this device plays: the SHA-256 of app/kits/<hex>.odk, built by tools/fetch-kits.js. A different kit is a new
 // hash (and a new golden scene); songs carry only this.
 export const REDLIGHT_HASH = 'sha256-bb22cacc368b4d743e0485b5f897dfdd45bc7179f5dad21f2b069ed952d7b3e0';
+// The one a phone plays: fewer strokes and shorter tails (tools/kits/light.js, kernel/light.js)
+export const REDLIGHT_LIGHT_HASH = 'sha256-04b5b72ea0fb905757332e7cc8c811745909196761bbe65823d4d133a91c7507';
 
 // The note map: [MIDI note, piece, name], General MIDI's, with Studio A's half-open hats
 export const NOTE_MAP = [
@@ -49,6 +51,7 @@ export default defineDevice({
   heavy: true, // 48 to 49 MB: a list never fetches it for being looked at (ui/kitload.js)
   notes: Object.fromEntries([...NOTE_MAP.map(([n, , name]) => [n, name]), ['other', 'Not in this kit']]),
   data: { kit: REDLIGHT_HASH },
+  light: { kit: REDLIGHT_LIGHT_HASH },
   params: mixParams({ kick: 'the microphone behind the kick', beater: 'the microphone in front of the kick', room: 'the pair further back in the room, arriving about 8 ms later' }),
   presets: MIX_PRESETS,
   look: { color: '#6b2a1e', ink: '#f4e6cf', shape: 'wide', finish: 'wood', knob: 'cream', label: 'plate', led: '#ff3b30' },

@@ -3,11 +3,15 @@
 //      that parses back with a recording embedded; the provenance_report tool answers.
 //   2. A song with held devices (a link's, not allowed here): the mix, the stems and the provenance report run none of
 //      their code and say what they left out; so do the tool and the attribution log.
+//   3. The drum kits' credit.  4. A phone plays the light kits (kernel/light.js), and what it renders says so.
 // The report's numbers, the DAWproject zip and its XML are test/unit/provenance.test.js (no browser needed).
 //   node tools/provenance-test.js      (screenshots: tools/.out/provenance-*.png)
 import fs from 'node:fs';
 import path from 'node:path';
 import { open, tally, OUTDIR } from './pw.js';
+import { createProject } from '../app/src/core/project.js';
+import { encodeShare } from '../app/src/core/share.js';
+import RED_LIGHT, { REDLIGHT_LIGHT_HASH } from '../app/src/devices/builtin/redlight.js';
 import { demoProject } from '../app/src/core/demo.js';
 import { unzip, parseXml, kids, kid, all } from '../test/unit/_xml.js';
 
@@ -230,6 +234,35 @@ const T = tally('provenance');
     T.ok(said.log?.join() === LINE, 'the attribution log carries it');
   } catch (e) {
     T.ok(false, 'credit checks threw: ' + (e && e.stack || e));
+  } finally {
+    await close();
+  }
+}
+
+/* ================================================================== 4. a phone, and a song from a computer */
+// A shared song with Red Light opened on a phone fetches the light kit and never the full one, and a Send says so.
+{
+  const { browser, base, close } = await open('/app/', { query: 'new' });
+  try {
+    const full = RED_LIGHT.data.kit.slice(7), light = REDLIGHT_LIGHT_HASH.slice(7);
+    const song = { ...createProject(), title: 'From a computer', tracks: [{ id: 't1', name: 'Drums', kind: 'instrument', instrument: { device: 'core.redlight', params: {} }, inserts: [], clips: [{ id: 'c1', kind: 'notes', start: 0, length: 4, notes: [0, 1, 2, 3].map((t) => ({ id: 'n' + t, p: t % 2 ? 38 : 36, t, d: 0.2, v: 0.8 })) }] }] };
+    const link = await encodeShare(song, { from: { name: 'Ada' } });
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await phone.newPage(), asked = [];
+    page.on('request', (r) => { const m = /kits\/([0-9a-f]{64})/.exec(r.url()); if (m) asked.push(m[1]); });
+    await page.goto(`${base}/app/${link.hash}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.overdub?.exporter && window.overdub.store.get().tracks.some((t) => t.instrument?.device === 'core.redlight'), null, { timeout: 30000 });
+    const got = await page.evaluate(async () => {
+      const app = window.overdub, def = app.devices.getDevice('core.redlight');
+      const r = await app.exporter.releaseRender({ bits: 16 });
+      return { light: def.light === true, owed: r.owed, error: r.error, lufs: r.lufs, song: JSON.stringify(app.store.get()) };
+    });
+    T.ok(got.light && asked.includes(light) && !asked.includes(full), `a phone opening a shared song with Red Light fetches the light kit only (${asked.length} requests)`);
+    T.ok(!got.error && got.lufs > -40 && /lighter version of Red Light/.test(got.owed) && /on a computer/.test(got.owed), `what it renders plays, and says so ("${String(got.owed).trim().slice(0, 130)}")`);
+    T.ok(!got.song.includes(light), 'the song still names only the device');
+    await phone.close();
+  } catch (e) {
+    T.ok(false, 'phone checks threw: ' + (e && e.stack || e));
   } finally {
     await close();
   }

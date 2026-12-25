@@ -737,6 +737,8 @@ edge on 59. Any other note plays nothing.</p>
 <tbody>
 <tr><td>Main Room</td><td>217</td><td>36 and 16</td><td>26</td><td>49.3 MB</td><td>142 MB</td></tr>
 <tr><td>Red Light</td><td>213</td><td>40</td><td>22</td><td>48.1 MB</td><td>124 MB</td></tr>
+<tr><td>Main Room, light</td><td>84</td><td>13 and 5</td><td>8</td><td>13.9 MB</td><td>34 MB</td></tr>
+<tr><td>Red Light, light</td><td>81</td><td>14</td><td>8</td><td>13.1 MB</td><td>30 MB</td></tr>
 </tbody></table></div></li>
 <li><p><strong>Strokes.</strong> A velocity asks for a level; the strokes recorded nearest that velocity can answer, never either of the
 piece's last two, and one is drawn from the seed and brought to the level, with 0.3 dB and 3 cents of its own.
@@ -757,8 +759,13 @@ is the finished mix, 0 the bare microphones at the same balance. CRUSH is the ro
 the close microphones let go of a drum.</p></li>
 <li><p><strong>Levels.</strong> The drum phrase measures -17.5 LUFS on Main Room and -16.9 on Red Light, under -1 dBTP. The limiter's
 1.5 ms look-ahead is declared as latency.</p></li>
+<li><p><strong>On a phone.</strong> The light kits, cut from the full ones (<code>tools/kits/light.js</code>): fewer strokes a drum, shorter tails, every
+microphone. A device names both, <code>data</code> and <code>light</code>, and <code>kernel/light.js</code> says which this browser plays; the song
+only names the device, so one made on a phone has the full kit on a computer. On two grooves each measures within
+0.3 LU and 0.2 dB of crest of the full kit. An export or a Send from a phone says it used the light one.
+<code>?kits=full</code> and <code>?kits=light</code> in the address choose for a session.</p></li>
 <li><p><strong>Memory.</strong> Unpacked, a kit is moved between the page and the audio thread, never copied: the live studio holds one, and
-each export borrows one and gives it back (<code>kernel/data.js</code>, any file over 64 MB). <code>heavy: true</code> on the device keeps the
+each export borrows one and gives it back (<code>kernel/data.js</code>, any file over 64 MB, 16 on a phone). <code>heavy: true</code> on the device keeps the
 sound lists from fetching it before someone picks it.</p></li>
 <li><p><strong>Presets.</strong> Record (the defaults), Tight, Big room, Dead and dry, Natural, Overheads, Smashed, Bare microphones.</p></li>
 </ul>

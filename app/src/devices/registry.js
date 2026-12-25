@@ -36,6 +36,7 @@
 // Ids are forever: songs name them. Built-ins are namespaced ('core.poly', 'pedal.clamwah', 'amp.punk'); project
 // devices (written in a session, stored in project.devices) are '<author>.<slug>' ('claude.tidal-verb').
 
+import { LIGHT } from '../kernel/light.js';
 import { normData } from '../kernel/odk.js';
 
 const DEFS = new Map();
@@ -174,6 +175,9 @@ export function defineDevice(def, { replace = false } = {}) {
   // kernel data (docs/DEVICES.md "Kernel data"): only { name: 'sha256-<hex>' } survives; a song carries the hash, never the file
   const data = normData(def.data);
   if (data) norm.data = data; else delete norm.data;
+  // a phone plays the light files a device of ours names (kernel/light.js); its hash above stays the full kit's
+  const light = builtin && data ? normData(def.light) : null;
+  if (light && LIGHT) { norm.data = light; norm.light = true; } else delete norm.light;
   for (const k of ['nod', 'credit', 'kindLabel', 'claimedBy', 'via']) if (k in norm) { if (text(norm[k], '')) norm[k] = text(norm[k], ''); else delete norm[k]; }
   if (prev && prev.source !== 'project' && norm.source === 'project' && !SHADOWED.has(id)) SHADOWED.set(id, prev);
   if (!prev) LIST.push(norm); else LIST[LIST.indexOf(prev)] = norm;

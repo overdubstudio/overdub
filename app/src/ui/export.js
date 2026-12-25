@@ -613,7 +613,12 @@ export default function (app) {
   // What the song's recorded sounds ask it to print (a device's `credit`), said when there is a file to put it on
   function toCredit() {
     const c = soundCredits(store.get(), (id) => app.devices?.getDevice(id));
-    return c.length ? ` When you release it, credit: ${c.join('; ')}.` : '';
+    return lightKits() + (c.length ? ` When you release it, credit: ${c.join('; ')}.` : '');
+  }
+  // on a phone the big drum kits play their light version (kernel/light.js), and so does what is rendered here
+  function lightKits() {
+    const names = [...new Set(store.get().tracks.filter((t) => t.clips.length).map((t) => app.devices?.getDevice(t.instrument?.device)).filter((d) => d?.light).map((d) => d.name))];
+    return names.length ? ` This phone played the lighter version of ${names.join(' and ')}. For the full kit${names.length > 1 ? 's' : ''}, open the song on a computer and send it from there.` : '';
   }
   async function exportMix() {
     if (busy) return ui.toast('Already exporting…');

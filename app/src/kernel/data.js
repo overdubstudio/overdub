@@ -23,9 +23,11 @@
 // tried. Asking twice shares the one download.
 import { dataFile } from './odk.js';
 import { isPacked, unpackOdk } from './odkz.js';
+import { LIGHT } from './light.js';
 
 const DB = 'overdub-kits', STORE = 'kits', VERSION = 1;
-const BIG = 64e6, HOLD = 15000;
+// (a phone keeps no second copy of a light kit either: they are 30 to 34 MB)
+const BIG = LIGHT ? 16e6 : 64e6, HOLD = 15000;
 const timers = new Map();   // hash -> the timer that forgets a big file
 const mem = new Map();       // hash -> Uint8Array
 const pending = new Map();   // hash -> Promise<Uint8Array | null>
@@ -78,6 +80,12 @@ function tx(d, mode, fn) {
   });
 }
 
+// Let go of a buffer's memory now instead of at the next collection, which a tab with little script garbage puts off for
+// minutes: a big kit left 270 MB behind it (the pieces it arrived in, and its packed copy). Only for bytes nothing else
+// holds. (An engine without transfer() collects them in its own time.)
+/** @param {Uint8Array} b */
+function drop(b) { try { /** @type {any} */ (b.buffer).transfer(0); } catch { /* the collector's */ } }
+
 async function sha256(bytes) {
   const s = globalThis.crypto && globalThis.crypto.subtle;
   if (!s) return null;
@@ -93,7 +101,9 @@ async function sha256(bytes) {
 async function odkOf(hash, box, what) {
   let odk = /** @type {Uint8Array} */ (box.pop());
   if (isPacked(odk)) {
-    try { odk = unpackOdk(odk); } catch (e) { console.warn(`overdub: ${what} for ${hash.slice(0, 19)}... can't be unpacked (${e.message}); not used`); return null; }
+    const packed = odk;
+    try { odk = unpackOdk(packed); } catch (e) { console.warn(`overdub: ${what} for ${hash.slice(0, 19)}... can't be unpacked (${e.message}); not used`); return null; }
+    drop(packed);
   }
   if ((await sha256(odk)) !== hash) { console.warn(`overdub: ${what} is not the file its name says (its SHA-256 isn't ${hash.slice(0, 19)}...); not used`); return null; }
   return odk;
@@ -136,9 +146,11 @@ async function fetchBytes(url, hash) {
     for (;;) {
       const { done, value } = await rd.read();
       if (done) break;
-      if (whole && got + value.length <= whole.length) whole.set(value, got);
+      const n = value.length;
+      let copied = false;
+      if (whole && got + n <= whole.length) { whole.set(value, got); copied = true; }
       else { if (whole) { parts = [whole.subarray(0, got)]; whole = null; } parts.push(value); }
-      got += value.length;
+      got += n;
       if (total === undefined) {
         if (head.length < 1 << 16) { const m = new Uint8Array(head.length + value.length); m.set(head); m.set(value, head.length); head = m; }
         total = expectedLength(head, r);
@@ -148,8 +160,10 @@ async function fetchBytes(url, hash) {
           let o = 0;
           for (const p of parts) { whole.set(p, o); o += p.length; }
           parts = [];
+          copied = true;
         }
       }
+      if (copied) drop(value);
       const now = Date.now();
       prog.set(hash, { got, total: total || null });
       if (now - last > 120) { last = now; tell({ hash, state: 'loading', got, total: total || null }); }

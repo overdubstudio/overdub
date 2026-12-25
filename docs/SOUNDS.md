@@ -64,6 +64,7 @@ owes, in the message when the mix is exported, in the provenance report and in t
 | Author | Wilkinson Audio, 2016. Brought to SFZ by kinwie. |
 | Modifications | A subset of the strokes. Each stroke mixed to three stereo stems (its own microphones, the overheads, the room), cut from one moment, scaled to -1 dBFS on the loudest, each tail cut after the last 20 ms at or above -72 dBFS (or at the time the recipe gives) with a fade; 24-bit to 16-bit by rounding. Kept at 44.1 kHz. |
 | Kit | `sha256-57bd9a1a44a9f5ff6d22437e23c5fa0cd6b5a899d779e4c651827ead4444898c` |
+| Light kit (phones) | `sha256-0dc1fd15e6aff09ad5ad496513268d6624c820aabac24c7e6cd8e99788e2e16a`, cut from the kit above by `tools/kits/light.js` |
 | Verified | 2026-12-25 |
 
 ## DRSKit: Red Light (`core.redlight`)
@@ -77,6 +78,7 @@ owes, in the message when the mix is exported, in the provenance report and in t
 | Author | The DrumGizmo team (Lars Muldjord, Bent Bisballe Nyeng), on a kit made and lent by Jes Eiler of DRSDrums. Brought to SFZ by kinwie. |
 | Modifications | A subset of the strokes. Each stroke mixed to three stereo stems (its own microphones, the overheads, the room), cut from one moment, scaled to -1 dBFS on the loudest, each tail cut after the last 20 ms at or above -72 dBFS (or at the time the recipe gives) with a fade; 24-bit to 16-bit by rounding. Kept at 44.1 kHz. |
 | Kit | `sha256-bb22cacc368b4d743e0485b5f897dfdd45bc7179f5dad21f2b069ed952d7b3e0` |
+| Light kit (phones) | `sha256-04b5b72ea0fb905757332e7cc8c811745909196761bbe65823d4d133a91c7507`, cut from the kit above by `tools/kits/light.js` |
 | Verified | 2026-12-25 |
 
 ## VCSL hand and aux percussion: Hand Crate (`core.handkit`)

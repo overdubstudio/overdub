@@ -10,6 +10,8 @@ import { mixParams, MIX_EQ, MIX_PRESETS } from './mixkit-params.js';
 // The kit this device plays: the SHA-256 of app/kits/<hex>.odk, built by tools/fetch-kits.js. A different kit is a new
 // hash (and a new golden scene); songs carry only this.
 export const MAINROOM_HASH = 'sha256-57bd9a1a44a9f5ff6d22437e23c5fa0cd6b5a899d779e4c651827ead4444898c';
+// The one a phone plays: fewer strokes and shorter tails (tools/kits/light.js, kernel/light.js)
+export const MAINROOM_LIGHT_HASH = 'sha256-0dc1fd15e6aff09ad5ad496513268d6624c820aabac24c7e6cd8e99788e2e16a';
 
 // The note map: [MIDI note, piece, name], General MIDI's, with Studio A's half-open hats
 export const NOTE_MAP = [
@@ -52,6 +54,7 @@ export default defineDevice({
   heavy: true, // 48 to 49 MB: a list never fetches it for being looked at (ui/kitload.js)
   notes: Object.fromEntries([...NOTE_MAP.map(([n, , name]) => [n, name]), ['other', 'Not in this kit']]),
   data: { kit: MAINROOM_HASH },
+  light: { kit: MAINROOM_LIGHT_HASH },
   params: mixParams({ kick: 'the microphone in the kick', beater: 'the kick\'s second microphone', room: 'the live room: a far pair and a closer microphone, arriving about 8 ms later' }),
   presets: MIX_PRESETS,
   look: { color: '#1d2b33', ink: '#e9e2d0', shape: 'wide', finish: 'hammertone', knob: 'cream', label: 'plate', led: '#ff5a3c' },

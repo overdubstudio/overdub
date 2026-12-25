@@ -165,6 +165,9 @@ function rangeOf(app, input = {}, fallback = 'selection') {
   return { from: 0, to: Math.min(songEnd(p), 8 * bpb) };
 }
 function err(error, hint, extra) { return { error, ...(hint ? { hint } : {}), ...(extra || {}) }; }
+// An op in a tool's schema: its fields are the brief's (OPS_BRIEF), its name goes under "type" (with that left out of
+// the schema, most agents' first call named it "op" and came back refused: OverdubBench).
+const opItem = (description) => ({ type: 'object', properties: { type: { type: 'string', ...(description ? { description } : {}) } }, required: ['type'] });
 function parseMaybeJSON(v) { if (typeof v === 'string') { try { return JSON.parse(v); } catch { return v; } } return v; }
 
 // Short labels for activity chips: "✎ 16 notes on Bass", "🎚 measured −11.2 LUFS".
@@ -306,8 +309,8 @@ detail "summary" (default) lists clips with note counts and ranges; "full" inclu
 Ids: tracks t_…, clips c_…, inserts fx_…, sections s_…. All times are in beats.`,
     input_schema: { type: 'object', properties: { detail: { type: 'string', enum: ['summary', 'full'] }, track: { type: 'string', description: 'only this track (id or name)' } }, additionalProperties: false },
     run(input, { app }) {
-      const t = input.track ? findTrack(app, input.track) : null;
-      if (input.track && !t) return err(`no track "${input.track}"`, `tracks: ${trackList(app)}`);
+      const t = input.track ? findTrack(app, input.track) : null;   // (the master is in every reading of the song: asked for alone, it's the summary)
+      if (input.track && !t && input.track !== 'master') return err(`no track "${input.track}"`, `tracks: ${trackList(app)}`);
       const text = songText(app, { detail: input.detail === 'full' ? 'full' : 'summary', track: t?.id || null });
       const pre = presetsInUse(app, t?.id || null);
       const held = heldNow(app);
@@ -364,7 +367,7 @@ ${OPS_BRIEF}`,
     input_schema: {
       type: 'object',
       properties: {
-        ops: { type: 'array', items: { type: 'object' }, description: 'ops, applied in order' },
+        ops: { type: 'array', items: opItem('its name, e.g. track.set'), description: 'ops, applied in order' },
         label: { type: 'string', description: 'short History label, e.g. "octave pops on the offbeats"' },
         reason: { type: 'string', description: 'why, in one sentence a musician understands' },
       },
@@ -377,7 +380,7 @@ ${OPS_BRIEF}`,
     name: 'list_devices',
     annotations: { title: 'List devices', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     description: `Instruments and effects you can put on tracks: built-ins (core.*), the Guitar Studio (pedal.*, amp.*), and devices written in this project. Filter by kind ("instrument" | "effect"), cat (synth keys drums bass pluck sampler dynamics eq filter pitch drive fuzz amp mod time ambient glitch utility) or a free-text query; a cat nothing is filed under finds the devices that mention the word.
-With detail "params" (the default while the list stays short; one device always has them) each param is listed as: key min..max unit (log) def=… role — what it does. Param values in ops are in these units and inside these ranges. Presets (named sounds) are listed by name: preset: "<name>" in instrument.set, track.add's instrument, insert.add or insert.set sets one. tag ("bass-music", "growl", "sub"...) lists only the devices with presets tagged so, and those presets.`,
+With detail "params" (the default while the list stays short; one device always has them) each param is listed as: key min..max unit (log) def=… role — what it does. Param values in ops are in these units and inside these ranges. Presets (named sounds) are listed by name. tag ("bass-music", "growl", "sub"...) lists only the devices with presets tagged so, and those presets.`,
     input_schema: { type: 'object', properties: { kind: { type: 'string', enum: ['instrument', 'effect'] }, cat: { type: 'string' }, query: { type: 'string' }, tag: { type: 'string', description: 'a preset tag: bass-music, dubstep, riddim, dnb, melodic, sub, growl, reese, wobble, stab, lead, chords, fx, drums, bus, master, pump' }, detail: { type: 'string', enum: ['brief', 'params'] } }, additionalProperties: false },
     run(input, { app }) {
       const shown = (o) => app.devices.listDevices(o);
@@ -401,6 +404,15 @@ With detail "params" (the default while the list stays short; one device always 
       // a long list costs the agent's context more than it helps: the categories with counts, then narrow
       if (list.length > 40 && !input.query && (!input.cat || note)) {
         return { count: list.length, ...(note ? { note } : {}), categories: categories(), project_devices: list.filter((d) => d.source === 'project').map((d) => `${d.id} "${d.name}"`).join(', ') || undefined, ...heldOut, hint: 'call again with cat (e.g. "eq", "ambient") or a query (e.g. "fuzz", "plate") to see the devices and their params' };
+      }
+      // several words no one device has together ("width mono"): the devices with the most of them
+      const words = [...new Set(String(input.query || '').toLowerCase().split(/[^a-z0-9.]+/).filter((w) => w.length > 2))];
+      if (!list.length && words.length > 1 && !note) {
+        const hits = new Map();
+        for (const w of words) for (const d of shown({ kind: input.kind, cat: input.cat, q: w, tag: input.tag })) hits.set(d, (hits.get(d) || 0) + 1);
+        const most = Math.max(0, ...hits.values());
+        list = [...hits].filter(([, n]) => n === most).map(([d]) => d).slice(0, 12);
+        if (list.length) note = `no device has "${String(input.query).slice(0, 60)}" as it stands; these have ${most === 1 ? 'one of its words' : `${most} of its words`}`;
       }
       const head = (d) => `${d.id} "${d.name}" (${d.kind}, ${d.cat}${d.source === 'project' ? ', this project' : ''}) — ${d.blurb || ''}`;
       const tagged = (d) => (input.tag ? (d.presets || []).filter((x) => x.tags && x.tags.includes(input.tag)) : d.presets || []);
@@ -536,7 +548,8 @@ It keeps a baseline per scope: measure BEFORE a change and again AFTER, and you 
 bypass: [insert ids] and mute: [tracks] apply to this render only (a scratch copy: no History entries), e.g. your effect on vs bypassed in two calls.
 per_track: true measures balance in one call (is the hook buried?): each track on its own and the rest of the mix without it, with its level against the mix and the rest, and its main band against the rest of the mix in that band. The summed mix's loudness and tone can stay put while one track moves 2 LU, so use this for balance.
 series: "bars" adds per-bar numbers over the range (lufsShortMax, rms, centroid for each bar), so a fade or a sweep can be checked as numbers ("bars 1–4: −41, −29, −22, −17 LUFS short-term, rising").
-targets: "bass-music", "metal" or "acoustic" checks the render against the genre's measured targets, the misses first (bass music, window "drop": short-term loudness, crest, a mono low end, the bands; "song": loudness, true peak; the others: the whole song).`,
+targets: "bass-music", "metal" or "acoustic" checks the render against the genre's measured targets, the misses first (bass music, window "drop": short-term loudness, crest, a mono low end, the bands; "song": loudness, true peak; the others: the whole song).
+lowSideDb: side vs mid under 120 Hz, dB (-30 or less: mono).`,
     input_schema: { type: 'object', properties: { ...RANGE_PROPS, series: { type: 'string', enum: ['bars'], description: 'bars: per-bar loudness and brightness over the range (to check a fade or a sweep)' }, tracks: { type: 'array', items: { type: 'string' }, description: 'track ids or names (default: the mix)' }, spectrogram: { type: 'boolean' }, compare_to: { type: 'string', description: '"previous" (default) | "none" | a save_as name' }, save_as: { type: 'string' }, bypass: { type: 'array', items: { type: 'string' }, description: 'insert ids to bypass in this render only' }, mute: { type: 'array', items: { type: 'string' }, description: 'tracks to mute in this render only' }, per_track: { type: 'boolean', description: 'balance: every audible track (or the tracks given) against the rest of the mix' }, targets: { type: 'string', enum: ['bass-music', 'metal', 'acoustic'], description: 'a genre: check against its targets' }, window: { type: 'string', enum: ['drop', 'song'], description: 'with targets: a drop\'s numbers (default) or the whole song\'s' } }, additionalProperties: false },
     run(input, { app, signal }) { return renderAndMeasure(app, input, signal); },
   },
@@ -548,7 +561,7 @@ axis: brightness, warmth, air, mud, boom, body, harshness, honk, grit, punch, sq
 over (bars, beats or a section) writes it as lanes over that range only, in a shape (build: a riser from well under where it plays now; fade_in / fade_out: the fader from or to −60 dB; a fade out that ends mid-song comes back to its level), with per-bar numbers. The result lists replaced: the human's points the lanes took out (say so in the reply), and trend_mismatch when the per-bar numbers don't rise (or fall) the way a ramp or build was meant to: say it barely changed and offer to start lower, never call it a build. When the per-bar numbers contradict the move (a fade in that ends silent or no louder), the result has contradiction: say so plainly and undo or retry; never report it as done. "Fade the pad in over bars 1–4" = { axis: "level", target: { track: "Pad" }, over: { bars: [1, 4] }, shape: "fade_in" }.
 A param that already has a lane (not held): without over, adjust moves the whole lane by the planned amount (its shape kept) instead of the knob's own value, and says so.
 Words people disagree on (warm/cold, fat, tight): the first time, adjust doesn't guess. It shows the human two audible readings as A/B cards ("Darker top" vs "Fuller low-mid"), waits for the pick, applies it and remembers it as their meaning; it returns { asked: true, picked, learned } or { status: "pending", id } (poll get_variation_result). After that it uses their meaning without asking and returns personal: 'using your "warm": darker top' — tell them so.`,
-    input_schema: { type: 'object', properties: { axis: { type: 'string' }, direction: { type: 'string', enum: ['more', 'less'], description: 'default more' }, amount: { type: 'string', enum: ['a_touch', 'a_bit', 'a_lot'], description: 'default a_bit' }, target: { type: 'object', properties: { track: { type: 'string' }, insert: { type: 'string' }, clip: { type: 'string' } }, description: 'default: the selected track' }, ...RANGE_PROPS, over: { type: 'object', properties: RANGE_BARE, description: 'automation over this range only (bars, from/to beats or a section)' }, shape: { type: 'string', enum: ['hold', 'ramp', 'ramp_up', 'ramp_down', 'build', 'swell', 'dip', 'fade_in', 'fade_out'], description: 'with over. hold (default): in, held, out at the end. ramp: to the new value across the range, then stays (ramp_up / ramp_down say which way without direction). swell: out and back, peaking mid-range (dip: downwards)' }, drop: { type: 'number', description: 'build: the start under where it plays now, a share of the knob\'s travel (0.1-0.8, default 0.4)' }, reason: { type: 'string' }, reading: { type: 'string', description: 'a reading to use once without asking, only when the human just told you which they mean. warm: darker_top | fuller_lowmid; fat: fuller_low | wider_layered; tight: on_the_grid | shorter_tails' }, wait_seconds: { type: 'number', description: 'how long to wait for the human to pick a reading (default 90)' } }, required: ['axis'], additionalProperties: false },
+    input_schema: { type: 'object', properties: { axis: { type: 'string' }, direction: { type: 'string', enum: ['more', 'less'], description: 'default more' }, amount: { type: 'string', enum: ['a_touch', 'a_bit', 'a_lot'], description: 'default a_bit' }, target: { type: 'object', properties: { track: { type: 'string' }, insert: { type: 'string' }, clip: { type: 'string' } }, description: 'default: the selected track; track "master": the mix' }, ...RANGE_PROPS, over: { type: 'object', properties: RANGE_BARE, description: 'automation over this range only (bars, from/to beats or a section)' }, shape: { type: 'string', enum: ['hold', 'ramp', 'ramp_up', 'ramp_down', 'build', 'swell', 'dip', 'fade_in', 'fade_out'], description: 'with over. hold (default): in, held, out at the end. ramp: to the new value across the range, then stays (ramp_up / ramp_down say which way without direction). swell: out and back, peaking mid-range (dip: downwards)' }, drop: { type: 'number', description: 'build: the start under where it plays now, a share of the knob\'s travel (0.1-0.8, default 0.4)' }, reason: { type: 'string' }, reading: { type: 'string', description: 'a reading to use once without asking, only when the human just told you which they mean. warm: darker_top | fuller_lowmid; fat: fuller_low | wider_layered; tight: on_the_grid | shorter_tails' }, wait_seconds: { type: 'number', description: 'how long to wait for the human to pick a reading (default 90)' } }, required: ['axis'], additionalProperties: false },
     run(input, ctx) { return adjust(ctx.app, ctx.by, input, ctx); },
   },
   {
@@ -611,7 +624,7 @@ measure: true renders each take before showing it (a scratch copy over the targe
       properties: {
         title: { type: 'string', description: 'what this is about, e.g. "Bass › Walk, bars 1–4"' },
         reason: { type: 'string' },
-        variations: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'object', properties: { label: { type: 'string' }, ops: { type: 'array', items: { type: 'object' } }, why: { type: 'string' } }, required: ['label', 'ops'] } },
+        variations: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'object', properties: { label: { type: 'string' }, ops: { type: 'array', items: opItem() }, why: { type: 'string' } }, required: ['label', 'ops'] } },
         target: TARGET_SCHEMA,
         wait_seconds: { type: 'number' },
         measure: { type: 'boolean', description: 'render and measure each take against the original before showing them' },
@@ -846,7 +859,7 @@ function recordingBlock(app, name, input, by) {
   const timeOp = (o) => o && (TIME_OPS.has(o.type) || (o.type === 'project.set' && o.patch && ['tempo', 'meter', 'loop'].some((k) => k in o.patch)));
   // arming (or disarming) any track moves where the rest of the take goes (the recorder prefers an armed track)
   const armOp = (o) => o && ((o.type === 'track.set' && o.patch && typeof o.patch === 'object' && 'arm' in o.patch) || (o.type === 'track.add' && o.track && typeof o.track === 'object' && o.track.arm));
-  const opsOf = (v) => { const x = parseMaybeJSON(v); return Array.isArray(x) ? x : x && typeof x === 'object' && x.type ? [x] : []; };
+  const opsOf = (v) => { const x = namedOps(parseMaybeJSON(v)); return Array.isArray(x) ? x : x && typeof x === 'object' && x.type ? [x] : []; };
   const judge = (ops) => (ops.some(timeOp) ? 'the timeline' : ops.some(armOp) ? 'arming' : ops.some((o) => names(o)) ? 'track' : null);
   const sel = app.ui?.state?.selection || {};
   const selOn = () => ids.has(sel.track) || clipOn(sel.clip);
@@ -1237,7 +1250,19 @@ function stripInternal(x) {
   for (const [k, v] of Object.entries(x)) if (k !== 'by' && k[0] !== '_') o[k] = stripInternal(v);
   return o;
 }
+// An op as its caller meant it, before anything judges it (recordingBlock reads ops through here too): its name under
+// "op" is its "type", and the master's fader set as a track's is master.set.
+function namedOps(ops) {
+  const one = (o) => {
+    if (!isObj(o)) return o;
+    if (!o.type && typeof o.op === 'string') { const { op, ...rest } = o; o = { ...rest, type: op }; }
+    if (o.type === 'track.set' && o.track === 'master' && isObj(o.patch) && Object.keys(o.patch).every((k) => k === 'gain')) o = { type: 'master.set', patch: o.patch };
+    return o;
+  };
+  return Array.isArray(ops) ? ops.map(one) : one(ops);
+}
 export function agentOps(ops) {
+  ops = namedOps(ops);
   if (!Array.isArray(ops)) {
     if (ops && typeof ops === 'object' && ops.type) ops = [ops];
     else return err('ops must be a list of op objects', 'e.g. [{ "type": "track.set", "track": "Bass", "patch": { "gain": -3 } }]');
@@ -1712,7 +1737,7 @@ function trackIds(app, list) {
   return { ids };
 }
 function compact(m) {
-  return { lufs: m.lufs, truePeak: m.truePeak, peak: m.peak, crest: m.crest, lra: m.lra, bands: m.bands, bandsAbs: m.bandsAbs || undefined, centroid: Math.round(m.centroid || 0), correlation: m.correlation, onsetsPerSec: m.onsetsPerSec, silencePct: m.silencePct, clipped: m.clipped, key: m.key ? `${m.key.root} ${m.key.scale} (${m.key.confidence})` : null };
+  return { lufs: m.lufs, truePeak: m.truePeak, peak: m.peak, crest: m.crest, lra: m.lra, bands: m.bands, bandsAbs: m.bandsAbs || undefined, centroid: Math.round(m.centroid || 0), correlation: m.correlation, lowSideDb: m.correlation < 0.999 ? m.lowSideDb : undefined, onsetsPerSec: m.onsetsPerSec, silencePct: m.silencePct, clipped: m.clipped, key: m.key ? `${m.key.root} ${m.key.scale} (${m.key.confidence})` : null };
 }
 function deltas(a, b) {
   const d = { lufs: r2(b.lufs - a.lufs), truePeak: r2(b.truePeak - a.truePeak), crest: r2(b.crest - a.crest), width: r2((b.correlation ?? 1) - (a.correlation ?? 1)), onsetsPerSec: r2(b.onsetsPerSec - a.onsetsPerSec) };
@@ -1816,13 +1841,14 @@ async function renderAndMeasure(app, input, signal) {
   if (input.save_as) s.named.set(input.save_as, { m, at: Date.now(), scope });
   if (input.series === 'bars') out.series = barSeries(app, M, buf, rg);
   // a genre's targets (audio/targets.js): each row in words, the misses first
-  if (input.targets) {
-    const TG = await import('../audio/targets.js');
+  const TG = input.targets ? await import('../audio/targets.js') : null, genre = asList(input.targets)[0];
+  if (TG && !Object.hasOwn(TG.TARGETS, genre)) out.targets = `no targets for "${String(genre).slice(0, 40)}" (there are: ${TG.GENRES.join(', ')}); the rest is measured`;
+  else if (TG) {
     // (a genre with no drop numbers, acoustic, is measured on the whole song)
-    const win = input.window === 'song' || (!input.window && !Object.keys(TG.TARGETS[input.targets]?.drop || {}).length) ? 'song' : 'drop';
-    const rows = TG.checkTargets(m, input.targets, { window: win });
+    const win = input.window === 'song' || (!input.window && !Object.keys(TG.TARGETS[genre].drop || {}).length) ? 'song' : 'drop';
+    const rows = TG.checkTargets(m, genre, { window: win });
     const miss = rows.filter((r) => !r.ok);
-    out.targets = { genre: input.targets, window: win, met: rows.length - miss.length, of: rows.length, rows: rows.map(TG.targetWords) };
+    out.targets = { genre, window: win, met: rows.length - miss.length, of: rows.length, rows: rows.map(TG.targetWords) };
     out.low_end = { lowSideDb: m.lowSideDb, lowCorrelation: m.lowCorrelation, lufsShortMax: m.lufsShortMax };
     out.targets_hint = miss.length ? 'say what you will change first, then the numbers on one line; the provisional rows (crest, PLR, bands) are house starting points, not law' : 'every target met';
   }
@@ -1939,6 +1965,8 @@ function devicesOn(app, t) {
   for (const fx of t.inserts || []) { if (!fx.on) continue; const def = app.devices.getDevice(fx.device); if (def) out.push({ where: fx.id, def, values: pv(def, fx.params) }); }
   return out;
 }
+// A fader's op: a track's, or the master's
+const faderOp = (trackId, gain) => (trackId === 'master' ? { type: 'master.set', patch: { gain } } : { type: 'track.set', track: trackId, patch: { gain } });
 function movesToOps(trackId, moves) {
   const inst = {}, byInsert = new Map();
   for (const m of moves) {
@@ -1961,9 +1989,8 @@ function planAxis(app, t, axisId, dir, amount, only = null) {
     // (the fader's range, -96..24 dB, as every move adjust works out stays inside its knob's: it stops at the end and
     // says so, rather than ask for a value the op refuses)
     const g0 = t ? t.gain : p.master.gain, g1 = Math.max(FADER.min, Math.min(FADER.max, Math.round((g0 + dir * amount * 3) * 10) / 10));
-    if (!t) return { error: err('use apply_ops on the master gain', 'adjust "level" works on tracks') };
-    if (g1 === g0) return { error: err(`${t.name}'s fader is already at the ${dir > 0 ? 'top' : 'bottom'} of its range (${g0} dB)`, dir > 0 ? 'nothing changed; bring the other tracks down instead (adjust "level" less on them)' : 'nothing changed; mute the track (track.set mute) to take it out') };
-    ops = [{ type: 'track.set', track: t.id, patch: { gain: g1 } }];
+    if (g1 === g0) return { error: err(`${t ? t.name : 'Master'}'s fader is already at the ${dir > 0 ? 'top' : 'bottom'} of its range (${g0} dB)`, dir > 0 ? 'nothing changed; bring the other tracks down instead (adjust "level" less on them)' : 'nothing changed; mute the track (track.set mute) to take it out') };
+    ops = [faderOp(t ? t.id : 'master', g1)];
     moves = [{ where: 'track', device: 'mixer', key: 'gain', label: 'GAIN', unit: 'dB', from: g0, to: g1 }];
   } else {
     const devs = (t ? devicesOn(app, t) : p.master.inserts.filter((x) => x.on).map((fx) => { const def = app.devices.getDevice(fx.device); return def && { where: fx.id, def, values: app.devices.paramValues ? app.devices.paramValues(def, fx.params) : { ...fx.params } }; }).filter(Boolean))
@@ -2069,7 +2096,7 @@ function opsForMoves(app, trackId, moves) {
     shifted.push(`${laneLine(op, p, { getDevice: app.devices.getDevice }).replace(/^wrote /, '')} (the whole lane moved ${d > 0 ? 'up' : 'down'} ${Math.round(Math.abs(d) * 100)}% of the control's travel, its shape kept; the knob's own value is unchanged)`);
   }
   const ops = [];
-  for (const m of statics.filter((x) => x.where === 'track')) ops.push({ type: 'track.set', track: trackId, patch: { gain: m.to } });
+  for (const m of statics.filter((x) => x.where === 'track')) ops.push(faderOp(trackId, m.to));
   ops.push(...movesToOps(trackId, statics.filter((x) => x.where !== 'track')), ...lanes);
   return { ops, shifted };
 }
@@ -2081,13 +2108,14 @@ function opsForMoves(app, trackId, moves) {
 function overOps(app, t, plan, rg, shape, fade = null, opts = {}) {
   const p = P(app), trackId = t ? t.id : 'master';
   if (fade) {
+    const fader = t ? t.gain : p.master.gain;
     const addr = { track: trackId, param: 'gain' }, lane = laneAt(p, addr), live = lane && !lane.off ? lane : null;
     // the level a fade rises to (or falls from): where the lane plays at that end of the range, or, when the lane is
     // silent there (a -96 dB point someone drew, a fade already down), the fader's own value; a fader that is down too
     // gives unity. Always an explicit point, so a fade never ramps into silence
     const audible = (v) => Number.isFinite(v) && v > FADE_FLOOR + 1;
-    const at = (x) => { const v = live ? valueAt(live, x, null) : t.gain; return audible(v) ? v : audible(t.gain) ? t.gain : 0; };
-    const was = (x) => (live ? valueAt(live, x, null) : t.gain);
+    const at = (x) => { const v = live ? valueAt(live, x, null) : fader; return audible(v) ? v : audible(fader) ? fader : 0; };
+    const was = (x) => (live ? valueAt(live, x, null) : fader);
     // the points already at either end of the range (the person's, usually) are kept where they can be: a fade out
     // starts from them, a fade in rises to them, and the jump back after a fade out is them (FRESH-EYES-4 producer #1)
     const keepAt = (x) => (live ? live.points.filter((q) => Math.abs(q.t - x) < 1e-9).map((q) => ({ t: q.t, v: q.v, ...(q.c != null ? { c: q.c } : {}) })) : []);
@@ -2095,7 +2123,7 @@ function overOps(app, t, plan, rg, shape, fade = null, opts = {}) {
     // only over that range: a lane holds its first point's value before it and its last after it, so a fade in over
     // bars 9–12 would silence bars 1–8, and a fade out over bars 1–4 every bar after 4. Where the track plays (or its
     // lane goes on, or the song does) outside the range, the lane jumps there to what played before the fade
-    const clips = (t && t.clips) || [];
+    const clips = t ? t.clips || [] : p.tracks.flatMap((x) => x.clips || []);
     const beyond = (x) => x < songEnd(p) - 1e-9 || clips.some((c) => !c.mute && c.start + c.length > x + 1e-9) || !!live?.points?.some((q) => q.t > x + 1e-9);
     const before = (x) => clips.some((c) => !c.mute && c.start < x - 1e-9) || !!live?.points?.some((q) => q.t < x - 1e-9);
     const head = keepAt(rg.from), tail = keepAt(rg.to), points = [];
@@ -2111,7 +2139,7 @@ function overOps(app, t, plan, rg, shape, fade = null, opts = {}) {
       if (beyond(rg.to)) {
         if (tail.length && audible(tail[tail.length - 1].v)) points.push(...tail);
         else if (audible(was(rg.to))) points.push({ t: rg.to, v: tidyV(null, was(rg.to)) });
-        else if (audible(t.gain)) points.push({ t: rg.to, v: tidyV(null, t.gain) });
+        else if (audible(fader)) points.push({ t: rg.to, v: tidyV(null, fader) });
       }
     }
     return [{ type: 'auto.write', ...addr, points, from: rg.from, to: rg.to }];
@@ -2159,7 +2187,7 @@ function overOps(app, t, plan, rg, shape, fade = null, opts = {}) {
   }
   const ops = [];
   if (addOp) ops.push({ ...addOp, ref: 'adj', insert: { ...addOp.insert, params: newParams } });
-  for (const m of statics.filter((x) => x.where === 'track')) ops.push({ type: 'track.set', track: trackId, patch: { gain: m.to } });
+  for (const m of statics.filter((x) => x.where === 'track')) ops.push(faderOp(trackId, m.to));
   ops.push(...movesToOps(trackId, statics.filter((x) => x.where !== 'track')), ...lanes);
   return ops;
 }
@@ -2201,7 +2229,6 @@ function pointsReplaced(app, ops, by) {
 async function adjustOver(app, by, input, { t, ax, axisId, dir, amount, plan, label, yours, scopeName, over: rg }) {
   const fade = input.shape === 'fade_in' ? 'in' : input.shape === 'fade_out' ? 'out' : null;
   const shape = fade ? 'ramp' : SHAPE_OF[input.shape || 'hold'] || 'hold';
-  if (fade && !t) return err('fades work on a track\'s fader', 'give target: { track }');
   const bpb = bpbOf(app), where = barsLabel(app, rg.from, rg.to);
   const lbl = `${fade ? `fade ${fade}` : label.replace(/ · .*$/, '')}, ${where}${t ? ' · ' + t.name : ' · master'}`;
   let moves = plan.moves;

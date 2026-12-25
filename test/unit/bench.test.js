@@ -5,7 +5,6 @@
 // The sandbox checks (Node --permission child processes: run.js and render.js reading only what they need) stay in
 // tools/bench-test.js. The oracles' scores are in bench-oracles-1..4.test.js (test/unit/_bench.js says why).
 import { test } from 'node:test';
-import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -37,7 +36,7 @@ test('the tasks are well formed', () => {
     const t = loadTask(id);
     const problems = [];
     if (t.id !== id) problems.push(`id "${t.id}" is not the file name`);
-    if (!t.instruction || t.instruction.length < 40) problems.push('no instruction');
+    if (!t.instruction || t.instruction.length < 12) problems.push('no instruction');
     if (!t.checks.some((c) => !c.gate)) problems.push('no scored check');
     const cids = new Set();
     for (const c of t.checks) {

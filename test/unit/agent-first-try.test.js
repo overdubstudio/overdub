@@ -1,0 +1,95 @@
+// What an agent sends first, taken as it was meant. Each of these came back refused in OverdubBench runs (docs/BENCH.md,
+// "Running Claude") and cost the agent another go: an op named under "op", the master's fader set as a track's, a fade
+// on the whole mix, the master read by name, a device looked for with several words, targets given as a list.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fakeApp } from './helpers/fake-app.js';
+import { catalogSchemas } from '../../app/src/agent/tools.js';
+
+const mk = () =>
+  fakeApp({
+    setup: [
+      { type: 'track.add', ref: 'b', track: { name: 'Bass', instrument: { device: 'core.bass' } } },
+      {
+        type: 'clip.add',
+        track: '$b',
+        ref: 'c',
+        clip: { start: 0, length: 16, notes: 'A1@0:4 F1@4:4 C2@8:4 G1@12:4' },
+      },
+    ],
+  });
+const by = { by: 'claude' };
+
+test('the tools say an op is named under "type"', async () => {
+  const all = await catalogSchemas();
+  const item = all.find((t) => t.name === 'apply_ops').input_schema.properties.ops.items;
+  assert.deepEqual(item.required, ['type']);
+  const take = all.find((t) => t.name === 'propose_variations').input_schema.properties.variations.items;
+  assert.deepEqual(take.properties.ops.items.required, ['type']);
+});
+
+test('an op named under "op" is applied; one with no name is still refused', async () => {
+  const app = mk();
+  const r = await app.tools.run(
+    'apply_ops',
+    { label: 'down', ops: [{ op: 'track.set', track: 'Bass', patch: { gain: -3 } }] },
+    by,
+  );
+  assert.ok(r.ok, r.error);
+  assert.equal(app.store.get().tracks[0].gain, -3);
+  const no = await app.tools.run('apply_ops', { label: 'x', ops: [{ track: 'Bass', patch: { gain: -9 } }] }, by);
+  assert.match(no.error, /has no "type"/);
+  // the ops an agent may not send are refused by either name
+  const kept = await app.tools.run('apply_ops', { label: 'x', ops: [{ op: 'device.define', device: {} }] }, by);
+  assert.match(kept.error, /can't be sent by an agent/);
+});
+
+test('while a take records, an op named under "op" is held back as any other', async () => {
+  const app = mk();
+  app.input = { recorder: { state: 'recording', tracks: [app.store.get().tracks[0].id] } };
+  for (const key of ['type', 'op']) {
+    const r = await app.tools.run('apply_ops', { label: 'x', ops: [{ [key]: 'time.insert', at: 0, length: 4 }] }, by);
+    assert.equal(r.error, 'recording', `named under "${key}"`);
+  }
+});
+
+test('the master answers where a track does', async () => {
+  const app = mk();
+  const set = await app.tools.run(
+    'apply_ops',
+    { label: 'm', ops: [{ type: 'track.set', track: 'master', patch: { gain: -2 } }] },
+    by,
+  );
+  assert.ok(set.ok, set.error);
+  assert.equal(app.store.get().master.gain, -2);
+  assert.match((await app.tools.run('get_project', { track: 'master' }, by)).song, /master/);
+  assert.match((await app.tools.run('get_project', { track: 'Nobody' }, by)).error, /no track "Nobody"/);
+  const less = await app.tools.run('adjust', { axis: 'level', direction: 'less', target: { track: 'master' } }, by);
+  assert.ok(less.ok, less.error);
+  assert.ok(app.store.get().master.gain < -2);
+});
+
+test('a fade on the master fades the song, and one undo takes it out', async () => {
+  const app = mk();
+  const r = await app.tools.run(
+    'adjust',
+    { axis: 'level', target: { track: 'master' }, over: { bars: [3, 4] }, shape: 'fade_out' },
+    by,
+  );
+  assert.ok(r.ok, r.error);
+  const lane = app.store.get().master.auto?.[0] ?? Object.values(app.store.get().master.auto || {})[0];
+  assert.ok(lane, 'the master has a lane');
+  assert.deepEqual([lane.points[0].t, lane.points[0].v, lane.points.at(-1).t, lane.points.at(-1).v], [8, 0, 16, -60]);
+  await app.tools.run('undo', {}, by);
+  assert.equal(Object.keys(app.store.get().master.auto || {}).length, 0);
+});
+
+test('several words find the devices that have the most of them', async () => {
+  const app = mk();
+  app.devices = await import('../../app/src/devices/registry.js');
+  await import('../../app/src/devices/builtin/index.js');
+  const r = await app.tools.run('list_devices', { kind: 'effect', query: 'width mono' }, by);
+  assert.match(r.devices, /core\.width/);
+  assert.match(r.note, /as it stands/);
+  assert.equal((await app.tools.run('list_devices', { query: 'zzz qqq' }, by)).count, 0);
+});

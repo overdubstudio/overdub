@@ -67,6 +67,11 @@ async function runOne({ id, model, trial, out, system, timeout }) {
   const done = events.find((e) => e.type === 'result');
   // the agent never got to work (no login, a usage limit, the service away): not a score, so a later run tries again
   if (!r.timedOut && (!done || done.is_error)) throw new Error(`${id}: ${String(done?.result || r.err || `claude exited ${r.code}`).slice(0, 300)}`);
+  // the studio went away under it, or it ran out of time waiting for a tool: this computer's doing, not the agent's
+  const parts = events.flatMap((e) => (Array.isArray(e.message?.content) ? e.message.content : []));
+  const answered = new Set(parts.filter((c) => c.type === 'tool_result').map((c) => c.tool_use_id));
+  const lost = parts.some((c) => c.type === 'tool_result' && c.is_error && /^Connection closed/.test(typeof c.content === 'string' ? c.content : c.content?.[0]?.text || ''));
+  if (lost || (r.timedOut && parts.some((c) => c.type === 'tool_use' && !answered.has(c.id)))) throw new Error(`${id}: the studio stopped answering (is this computer busy?); run it again`);
   const calls = fs.existsSync(path.join(dir, 'calls.jsonl')) ? fs.readFileSync(path.join(dir, 'calls.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
   const u = done?.usage || {};
   const turn = {

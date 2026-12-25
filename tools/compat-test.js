@@ -48,7 +48,6 @@ const flush = (h) => { for (const [k, ...a] of h) tallied[k](...a); };
 const ALL = ['chromium', 'webkit', 'firefox', 'webkit-phone'];
 const want = (process.argv.slice(2).length ? process.argv.slice(2) : (process.env.BROWSERS || ALL.join(',')).split(',')).map((s) => s.trim()).filter(Boolean);
 const HEADED = !!process.env.HEADED;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ignorable = (e) => /Failed to load resource|favicon|net::ERR|fonts\.g|NS_BINDING_ABORTED|the server responded with a status of 404/.test(e);
 
 // ------------------------------------------------------------------------------------------------ the browsers
@@ -300,9 +299,9 @@ async function studio(b, base, tag) {
     for (const id of ids) { o.ui.show(id); await frame(); await frame(); const r = document.querySelector(`[data-panel="${id}"]`)?.getBoundingClientRect(); if (!r || r.width < 100 || r.height < 60) bad.push(`${id} is ${r ? `${Math.round(r.width)}x${Math.round(r.height)}` : 'missing'}`); }
     if (document.documentElement.scrollWidth > innerWidth) bad.push('the page scrolls sideways');
     o.ui.show('arranger'); o.ui.show('sketch'); document.querySelector('.sk-mode[data-mode="play"]').click(); await frame(); await frame();
-    return { n: ids.length, bad, midi: !!navigator.requestMIDIAccess, says: /computer keys|musical typing/i.test(document.querySelector('[data-panel="sketch"]').innerText) };
+    return { n: ids.length, bad, midi: !!navigator.requestMIDIAccess, says: document.querySelector('.sk-midinote')?.innerText || '' };
   });
-  T.ok(panes.n >= 10 && !panes.bad.length && (panes.midi || panes.says), `${tag}: all ${panes.n} panes open; Web MIDI is ${panes.midi ? 'there' : `absent, and Sketch ${panes.says ? 'offers the computer keys' : 'says nothing'}`}${list(panes.bad)}`);
+  T.ok(panes.n >= 10 && !panes.bad.length && (panes.midi || /MIDI keyboard/.test(panes.says)), `${tag}: all ${panes.n} panes open; Web MIDI is ${panes.midi ? 'there' : `absent, and Sketch ${panes.says ? `says so ("${panes.says}")` : 'says nothing'}`}${list(panes.bad)}`);
 
   // a share link: packed by this browser's own deflate, read by Node's
   const packed = await E(async () => { const S = await import('/app/src/core/share.js'), p = window.overdub.store.get(); return { hash: (await S.encodeShare(p, { from: { name: 'Sam' } })).hash, notes: p.tracks.flatMap((t) => t.clips.flatMap((c) => c.notes || [])).length }; });

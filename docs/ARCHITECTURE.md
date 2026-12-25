@@ -885,7 +885,7 @@ Timing rules (`engine/engine.js` header; checked in `tools/engine-test.js`):
   still over -50 dBFS fades out over 1 s (a gain only live strips have, `Strip.calmDown`) and is renewed like the
   killswitch renews it, then comes back up; the master too when it has inserts and nothing live goes through it. A
   strip that took a live note or an audition since the stop, or hears its input (listened for through the fade), is
-  left alone, and so is the strip live input monitors through (`engine.monitored`), sounding or not; play during the fade brings it straight back. `tools/stopping-test.js` holds every demo song to -60 dBFS
+  left alone, and so is the strip live input monitors through (`engine.monitored`), sounding or not; play during the fade brings it straight back. `tools/stuck-test.js` holds every demo song to -60 dBFS
   3.5 s after Stop.
 - **Held keys.** The keys the musician holds (`liveNoteOn`) are theirs. The song's end, an agent's
   `stop({ live: false })`, a seek or a play from elsewhere let the transport's notes go (one by one on an instrument

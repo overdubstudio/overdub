@@ -819,7 +819,7 @@ strip out and back in (8 ms each way), except a chain swapped for one that share
 whole stack for another's): the new path is wired beside the old one behind its own tail gain and the two crossfade
 linearly over 30 ms, so a swap while you play has no gap. A device whose build fails live (it throws, or isn't ready
 in <code>BUILD.ready</code>, 8 s) plays its stand-in and is built again <code>BUILD.retry</code> (10 s) later, up to <code>BUILD.tries</code> (3) more
-times; offline a stand-in stays what it is (<code>tools/liveroom/checks-rig.js</code> checks the retry). Notes are read by a lookahead scheduler (<code>engine/schedule.js</code>; 25 ms tick,
+times; offline a stand-in stays what it is (<code>tools/liveroom/checks-stage.js</code> checks the retry). Notes are read by a lookahead scheduler (<code>engine/schedule.js</code>; 25 ms tick,
 120 ms ahead) each tick, so editing notes never rebuilds anything. <code>render</code> builds the same graph in an
 OfflineAudioContext with the same functions, so what an agent measures is what the human hears.</p>
 <p><strong>Keys</strong> (sidechains; <code>strip.js keyPlan</code>, <code>tools/sidechain-test.js</code>). An insert may carry <code>key: { track }</code>

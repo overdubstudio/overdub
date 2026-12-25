@@ -1,7 +1,7 @@
 // Run every check in tools/ (each *-test.js prints ok/FAIL lines and exits 1 on failure) and summarise.
 //   node tools/run-all.js            all of them, three at a time
 //   node tools/run-all.js core mix   only those whose name contains one of the words
-//   node tools/run-all.js round-test.js   a whole file name picks that file alone (not arrange-around-test.js)
+//   node tools/run-all.js mix-test.js   a whole file name picks that file alone
 //   node tools/run-all.js --changed [BASE]   only the suites a change can affect, since the merge base with BASE
 //                                           (default origin/main), the working tree included: tools/changed.js says
 //                                           which and why; a change to the studio or the harness still runs them all

@@ -713,11 +713,12 @@ too ([SOUNDS.md](SOUNDS.md)). One kernel plays both (`app/src/devices/builtin/mi
   the close microphones let go of a drum.
 - **Levels.** The drum phrase measures -17.5 LUFS on Main Room and -16.9 on Red Light, under -1 dBTP. The limiter's
   1.5 ms look-ahead is declared as latency.
-- **On a phone.** The light kits, cut from the full ones (`tools/kits/light.js`): fewer strokes a drum, shorter tails, every
+- **On a phone or a tablet.** The light kits, cut from the full ones (`tools/kits/light.js`): fewer strokes a drum, shorter tails, every
   microphone. A device names both, `data` and `light`, and `kernel/light.js` says which this browser plays; the song
   only names the device, so one made on a phone has the full kit on a computer. On two grooves each measures within
-  0.3 LU and 0.2 dB of crest of the full kit. An export or a Send from a phone says it used the light one.
-  `?kits=full` and `?kits=light` in the address choose for a session.
+  0.3 LU and 0.2 dB of crest of the full kit. An export or a Send says when it used the light one. **Use
+  the full version**, in the rack's About this device, swaps a kit until the page is closed (`playFull` in
+  `devices/registry.js`); a tablet that says it has more than 4 GB of memory has the full one from the start.
 - **Memory.** Unpacked, a kit is moved between the page and the audio thread, never copied: the live studio holds one, and
   each export borrows one and gives it back (`kernel/data.js`, any file over 64 MB, 16 on a phone). `heavy: true` on the device keeps the
   sound lists from fetching it before someone picks it.

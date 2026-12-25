@@ -697,6 +697,8 @@ too ([SOUNDS.md](SOUNDS.md)). One kernel plays both (`app/src/devices/builtin/mi
   |---|---|---|---|---|---|
   | Main Room | 217 | 36 and 16 | 26 | 49.3 MB | 142 MB |
   | Red Light | 213 | 40 | 22 | 48.1 MB | 124 MB |
+  | Main Room, light | 84 | 13 and 5 | 8 | 13.9 MB | 34 MB |
+  | Red Light, light | 81 | 14 | 8 | 13.1 MB | 30 MB |
 
 - **Strokes.** A velocity asks for a level; the strokes recorded nearest that velocity can answer, never either of the
   piece's last two, and one is drawn from the seed and brought to the level, with 0.3 dB and 3 cents of its own.
@@ -711,8 +713,13 @@ too ([SOUNDS.md](SOUNDS.md)). One kernel plays both (`app/src/devices/builtin/mi
   the close microphones let go of a drum.
 - **Levels.** The drum phrase measures -17.5 LUFS on Main Room and -16.9 on Red Light, under -1 dBTP. The limiter's
   1.5 ms look-ahead is declared as latency.
+- **On a phone.** The light kits, cut from the full ones (`tools/kits/light.js`): fewer strokes a drum, shorter tails, every
+  microphone. A device names both, `data` and `light`, and `kernel/light.js` says which this browser plays; the song
+  only names the device, so one made on a phone has the full kit on a computer. On two grooves each measures within
+  0.3 LU and 0.2 dB of crest of the full kit. An export or a Send from a phone says it used the light one.
+  `?kits=full` and `?kits=light` in the address choose for a session.
 - **Memory.** Unpacked, a kit is moved between the page and the audio thread, never copied: the live studio holds one, and
-  each export borrows one and gives it back (`kernel/data.js`, any file over 64 MB). `heavy: true` on the device keeps the
+  each export borrows one and gives it back (`kernel/data.js`, any file over 64 MB, 16 on a phone). `heavy: true` on the device keeps the
   sound lists from fetching it before someone picks it.
 - **Presets.** Record (the defaults), Tight, Big room, Dead and dry, Natural, Overheads, Smashed, Bare microphones.
 

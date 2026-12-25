@@ -486,7 +486,8 @@ yours to pick by ear:
   of microphones, up to forty different strokes a drum, and already mixed. Main Room is a big studio kit; Red Light is
   woodier and more open. Every microphone has a fader (**KICK**, **SNARE**, **OVERHEADS**, **ROOM** and more).
   **FINISH** is how much of the mix is on: all the way down is the bare microphones, for mixing yourself. Start from
-  **Record**, **Tight** or **Big room**. Each is a 48 or 49 MB download, once. Their recordings are Creative Commons BY, so a song
+  **Record**, **Tight** or **Big room**. Each is a 48 or 49 MB download, once; a phone
+  gets a lighter version of about 14 MB, and the same song has the full kit when you open it on a computer. Their recordings are Creative Commons BY, so a song
   you release with one has to credit its makers: docs/SOUNDS.md has the line.
 - **A synth to dig into.** Light Table is a wavetable synth. Each of its two oscillators sweeps through a table of
   waves (vowels, bells, organ drawbars, eight-bit pulses and more) as you turn its **POS** knob. Twelve more tables

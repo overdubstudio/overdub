@@ -67,11 +67,12 @@ export function mountFilm(R) {
   draw();
 
   async function toggle() {
-    const on = !cam.state.on;
+    const on = !cam.state.on, filming = !on && !!cam.state.recording, counting = R.L?.run === 'count';
     const s = await cam.setOn(on);
     if (on && s.open) { cams = await cam.devices(); line = ''; }
     draw();
     if (s.error) R.say(s.error);
+    else if (filming) R.say(counting ? 'Camera off. This take isn’t filmed.' : 'Camera off. The film of this take stops here; the take goes on.');
     return s.error ? { ok: false, error: s.error } : { ok: true, on: !!s.on };
   }
 

@@ -348,4 +348,38 @@ describe('credits and forks', () => {
     assert.equal(f.meta.authors.claude.kind, 'agent');
     assert.deepEqual(f.tracks, p.tracks);
   });
+  test('the singing sheet: a line’s alternates are the guest’s too, and the marks on vocal takes stay home', () => {
+    const p = song();
+    p.sheet = {
+      v: 1,
+      sections: [
+        {
+          id: 'ss_v',
+          name: 'Verse',
+          lines: [
+            {
+              id: 'sl_1',
+              text: 'A paper moon',
+              by: 'you',
+              alts: [
+                { text: 'a cardboard moon', by: 'you' },
+                { text: 'a borrowed moon', by: 'claude' },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    p.room = { v: 1, place: 'acoustic', parts: { s_v: { sheet: 'ss_v', marks: { sl_1: { a_vox001: 'flat' } } } } };
+    const { song: out } = shareable(p);
+    assert.deepEqual(out.room.parts.s_v, { sheet: 'ss_v' });
+    assert.ok(p.room.parts.s_v.marks, 'the song itself keeps its marks');
+    const c = listenCopy({ song: out, from: { name: 'Sam', mark: 'abc123' } }, { taken: nobody });
+    const line = c.song.sheet.sections[0].lines[0];
+    assert.equal(line.by, c.guest);
+    assert.deepEqual(
+      line.alts.map((a) => a.by),
+      [c.guest, 'claude'],
+    );
+  });
 });

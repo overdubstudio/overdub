@@ -19,6 +19,15 @@ export const CSS = `
 .lr-where { color: var(--text-3); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .lr-gap { flex: 1; }
 .lr-top .btn { min-height: 36px; }
+/* (a narrow window: the way out and the Shelf stay on the first line, a screen's own keys wrap onto the next) */
+@media (max-width: 900px) {
+  .lr-top { flex-wrap: wrap; gap: 0 12px; }
+  .lr-top .btn { min-height: 44px; }
+  .lr-where { flex: 0 1 auto; max-width: 40vw; }
+  .lr-top .lr-tools { order: 1; flex: 1 0 100%; flex-wrap: wrap; gap: 0 14px; }
+  .lr-top .lr-tools button { min-height: 40px; }
+}
+@media (max-width: 480px) { .lr-top .lr-where { display: none; } }
 .lr-body { flex: none; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 8px; min-height: 0; }
 .lr-screen { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; min-width: 0; }
 .lr-h { margin: 0; font-size: clamp(28px, 4.2vw, 46px); text-align: center; }

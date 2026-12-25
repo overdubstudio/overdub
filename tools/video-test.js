@@ -132,6 +132,32 @@ try {
       `export_video writes mix.wav (${Math.round(mix / 1024)} KB), ${films.length} films and cut.json (${sheet?.shots?.length} shots, sync ${sheet ? Object.values(sheet.films).map((f) => f.sync).join(', ') : '-'})${res.error ? ': ' + res.error : ''}`);
   } finally { child.kill(); }
 
+  // the camera turned off while a take is filmed (a slip on V, or meant): it lets go at once, and the film up to there
+  // is kept under the take; turned off in the count, before the recording's first sample, there's nothing to keep
+  const cut = await page.evaluate(async () => {
+    const { store, input } = window.overdub, cam = input.camera;
+    const w = (ms) => new Promise((res) => setTimeout(res, ms));
+    const go = async (before, after) => {
+      const had = new Set((await cam.footage.list()).map((f) => f.id));
+      await cam.setOn(true);
+      window.overdub.engine.seek?.(0);
+      input.recorder.record({ countIn: 1 });
+      await w(before);
+      const filming = cam.state.recording;
+      await cam.setOn(false);
+      const off = { open: cam.state.open, recording: cam.state.recording };
+      await w(after);
+      const res = await input.recorder.stop();
+      await w(2500);
+      const f = (await cam.footage.list()).find((x) => !had.has(x.id)) || null;
+      return { filming: !!filming, off, take: res?.take, clip: !!store.get().tracks.some((t) => t.clips.some((c) => c.asset && f?.assets.includes(c.asset))), film: f && { id: f.id, bytes: f.bytes, seconds: f.seconds, at: f.at, sync: f.sync } };
+    };
+    return { mid: await go(4300, 2500), count: await go(900, 3500) };
+  });
+  T.ok(cut.mid.filming && !cut.mid.off.open && !cut.mid.off.recording && cut.mid.film?.id === cut.mid.take && cut.mid.clip && cut.mid.film.bytes > 10000 && cut.mid.film.seconds > 2.5 && cut.mid.film.seconds < 5.5,
+    `the camera off mid-take keeps the film up to there (${cut.mid.film ? `${cut.mid.film.seconds} s, sync ${cut.mid.film.sync}, at ${cut.mid.film.at}` : 'no film'}), the camera let go at once`);
+  T.ok(cut.count.filming && !cut.count.off.open && !cut.count.film, `the camera off in the count keeps no film (${cut.count.film ? `${cut.count.film.seconds} s, at ${cut.count.film.at}` : 'none'})`);
+
   const errs = errors.filter((e) => !/Failed to load resource/.test(e));
   T.ok(!errs.length, `no page errors (${errs.length})${errs.length ? ' ' + errs.slice(0, 3).join(' | ') : ''}`);
 } finally { await close(); }

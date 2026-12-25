@@ -199,7 +199,8 @@ Decided and built:
 - **The agent on a song from a link: deletions, rewrites and new devices as cards to Keep** (AJ's call 1 after it).
   While the person listens to a song from someone else's link (`app.share.listening`, until Make it yours), a change
   by any caller but the person (the in-app agent, the demo agent, MCP, the relay) that deletes (a track, a clip,
-  notes, a section, bars, an insert, automation), rewrites what's there (notes, a lane's points, an instrument) or
+  notes, a section, bars, an insert, automation, words on the singing sheet), rewrites what's there (notes, a lane's
+  points, an instrument, a sheet's words) or
   brings a new device isn't applied: the store's guard holds it (`agent/keep.js`), and the whole call, adds and all,
   goes to the person as one card with **Keep** and **Keep as it was**. The agent gets `offered: true` and an id, never
   a claim that it changed something. Keep lands the change signed by the agent; a new device's code isn't checked,

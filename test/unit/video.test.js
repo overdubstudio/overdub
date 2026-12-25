@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { align, envelope } from '../../app/src/video/align.js';
 import { cutOf } from '../../app/src/video/cut.js';
+import { safe } from '../../app/src/video/index.js';
+import { videoDir } from '../../server/mcp.js';
 import { rng } from '../../app/src/core/transforms.js';
 
 const SR = 48000;
@@ -312,4 +314,14 @@ test('cutOf: a sliver at a join keeps the shot before it (never a flash under ha
   const short = { ...SUNG, a_v1: { id: 'v_1', at: 0, seconds: 4.1 } };
   const no = cutOf(sungOver(voice), (a) => short[a] || null);
   assert.ok(no.segments.some((s) => s.shots.includes('c_2a')));
+});
+
+test('a song called ".." exports into Overdub videos, not over it', () => {
+  for (const t of ['..', '.', '...', ' .. ', '../..', '']) {
+    assert.doesNotMatch(safe(t), /^\.|\//, t);
+    assert.match(videoDir('', safe(t), '/home/me'), /^\/home\/me\/Downloads\/Overdub videos\/[^/]+$/, t);
+    assert.match(videoDir('', t, '/home/me'), /^\/home\/me\/Downloads\/Overdub videos\/[^/.][^/]*$/, t);
+  }
+  assert.equal(safe('Mt. Sorrow vol. 2'), 'Mt. Sorrow vol. 2');
+  assert.equal(videoDir('', 'Paper Moon', '/home/me'), '/home/me/Downloads/Overdub videos/Paper Moon');
 });

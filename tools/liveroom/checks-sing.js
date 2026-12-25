@@ -292,6 +292,20 @@ export async function run(T, ctx) {
     });
     await page.screenshot({ path: path.join(OUTDIR, 'singing-sheet-room-phone.png') });
     await shot('phone');
+    // (every button in the room's header can be reached by touch, the way out and the shelf among them)
+    const heads = [];
+    for (const [width, height] of [[360, 740], [390, 844], [768, 1024], [1024, 768]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(250);
+      heads.push(await E(() => {
+        const bs = [...document.querySelectorAll('.lr-top button')].filter((b) => b.getClientRects().length);
+        const off = bs.filter((b) => { const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.left < 0 || r.right > innerWidth + 0.5 || !(t && b.contains(t)); });
+        return { w: innerWidth, n: bs.length, way: bs.some((b) => b.matches('.lr-glass')) && bs.some((b) => b.matches('.lr-shelf')), off: off.map((b) => b.textContent.trim()), h: Math.round(document.querySelector('.lr-top').getBoundingClientRect().height) };
+      }));
+    }
+    T.ok(heads.every((x) => x.way && !x.off.length), `the header's buttons are all on screen, Control room and Shelf too: ${heads.map((x) => `${x.w} px wide, ${x.n} buttons${x.off.length ? `, off: ${x.off.join(', ')}` : ''}, ${x.h} px tall`).join('; ')}`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(250);
     // (the stand on the phone: over the stage, the whole width, nothing sideways)
     const pstand = await E(async () => {
       const R = document.querySelector('.gr').__gr, o = window.overdub, rv = window.__singRv;
@@ -493,6 +507,17 @@ async function comp(T, ctx) {
     const m1 = await readMargin(set.sheet);
     T.ok(tap.steps === 1 && tap.by === 'you' && tap.label === 'Chorus, line 2: take 1' && /^Chorus, line 2: take 1\./.test(tap.said) && m1.rows[1].nums === '1* 2 3' && m1.foot === 'Plays 3, 1, 3, 3.' && tap.back,
       `a tap on line 2's take 1 circles it: one step by you ("${tap.label}"), said ("${tap.said}"), the foot "${m1.foot}"; ⌘Z puts the song back exactly (${tap.back})`);
+    // the same by the keyboard: the button keeps the focus through the paper's redraw, and through ⌘Z's
+    const keyed = await E((sid) => { const b = document.querySelectorAll(`.gr-side .pp-sec[data-section="${sid}"] .grm`)[1].querySelector('.grm-n[data-take="2"]'); b.focus(); return document.activeElement === b; }, set.sheet);
+    const at = () => E(() => { const a = document.activeElement, g = a?.closest?.('.grm'); return g ? `${[...g.closest('.pp-sec').querySelectorAll('.grm')].indexOf(g) + 1}:${a.dataset.take}` : a?.tagName || ''; });
+    await press(page, 'Enter');
+    await page.waitForTimeout(200);
+    const kFocus = await at(), kPlays = (await readMargin(set.sheet)).rows[1].nums;
+    await E(() => window.overdub.store.undo());
+    await page.waitForTimeout(200);
+    const kUndo = await at(), kBack = (await readMargin(set.sheet)).rows[1].nums;
+    await E(() => document.activeElement?.blur?.());
+    T.ok(keyed && kFocus === '2:2' && kPlays === '1 2* 3' && kUndo === '2:2' && kBack === '1* 2 3', `Enter on line 2's take 2 circles it and the focus stays on that button (line:take ${kFocus}; ${kPlays}), and after an undo (${kUndo}; ${kBack})`);
     // Hear it line by line: the paper's tool
     const hear0 = await E(async () => {
       const st = window.overdub.store, R = document.querySelector('.gr').__gr;
@@ -582,6 +607,42 @@ async function comp(T, ctx) {
       return { plays: lineTakes(st.get(), part).spans.map((x) => x.plays).join(','), clips: st.get().tracks.find((t) => t.id === st.get().room.tracks.voice).clips.length, was: JSON.parse(window.__compWas).find((t) => t.id === st.get().room.tracks.voice).clips.length };
     }, set);
     T.ok(undone.plays === '3,2,3,2' && undone.clips === undone.was, `⌘Z while a preview plays takes back the last pick and nothing else (plays ${undone.plays}; ${undone.clips} clips on Voice, ${undone.was} before)`);
+    // someone else's change to the Voice while a line plays (an agent's): the preview's out before it, so the change is
+    // the one it makes with nothing playing, it undoes, and the line stops
+    const agent = await E(async ({ part }) => {
+      const st = window.overdub.store, c = document.querySelector('.gr').__gr.parts.comp, ls = st.get().sheet.sections[1].lines.map((l) => l.id);
+      const canon = (x) => JSON.stringify(x, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((q) => [q, v[q]])) : v));
+      const song = () => canon({ ...st.get(), meta: null }), was = song(), track = st.get().room.tracks.voice;
+      const ops = () => st.get().tracks.find((t) => t.id === track).clips.map((x) => ({ type: 'clip.set', track, clip: x.id, patch: { gain: -4, mute: !x.mute } }));
+      const change = ops();
+      st.dispatch(change, { by: 'claude' });
+      const want = song();
+      st.undo();
+      c.open({ part, line: ls[1] });
+      const held = song() !== was;
+      const r = st.dispatch(change, { by: 'claude' }), got = song(), still = c.state().playing;
+      const u = st.undo(), back = song() === was;
+      c.close();
+      return { held, ok: r.ok, error: r.error || '', same: got === want, still, undo: u.ok, back, end: song() === was };
+    }, set);
+    T.ok(agent.held && agent.ok && agent.same && !agent.still && agent.undo && agent.back && agent.end, `an agent's change to the Voice while a line plays lands whole (${agent.same}${agent.error}), stops the line, and undoes exactly (${agent.back})`);
+    // the take being heard goes (undone, or deleted): the listen-back goes to one that's there
+    const lost = await E(async ({ part, assets }) => {
+      const st = window.overdub.store, c = document.querySelector('.gr').__gr.parts.comp, ls = st.get().sheet.sections[1].lines.map((l) => l.id), track = st.get().room.tracks.voice;
+      const gone = st.get().tracks.find((t) => t.id === track).clips.filter((x) => x.asset === assets[2]).map((x) => ({ type: 'clip.remove', track, clip: x.id }));
+      c.open({ part, line: ls[1] });
+      while (c.state().take !== assets[2]) { const t = c.state().take; c.press('comp:next'); if (c.state().take === t) break; }
+      const on = c.state().take;
+      const r = st.dispatch(gone, { by: 'you' });
+      await new Promise((ok) => setTimeout(ok, 200));
+      const z = c.state(), shown = document.querySelector('.gr-sheet[data-sheet="comp"] .grc-t[aria-current="true"]')?.textContent || '';
+      const enter = c.press('comp:mark:no');
+      if (enter.ok) st.undo();
+      c.close();
+      st.undo();
+      return { on: assets.indexOf(on) + 1, ok: r.ok, now: assets.indexOf(z.take) + 1, open: z.open, playing: z.playing, shown, enter: enter.ok };
+    }, set);
+    T.ok(lost.on === 3 && lost.ok && lost.open && lost.now > 0 && lost.now < 3 && !lost.playing && lost.enter, `the take being heard deleted: the sheet goes from take ${lost.on} to one that's there (${lost.shown}), and its keys work on it (${lost.enter})`);
     // the line punch: R in the listen-back sings line 3 again
     await E(({ part }) => { const R = document.querySelector('.gr').__gr, ls = window.overdub.store.get().sheet.sections[1].lines.map((l) => l.id); R.parts.comp.open({ part, line: ls[2] }); }, set);
     await page.waitForTimeout(200);

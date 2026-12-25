@@ -324,6 +324,13 @@ export function createPaper({ app, store, say = () => {}, look = 'print', margin
     const p = store.get(), sh = sheetOf(p);
     printed = sig(p);
     if (pasting) return;
+    // (a redraw replaces what has the focus: a take's button in the margin gets it back, by its data-focus)
+    const held = el.contains(document.activeElement) ? /** @type {any} */ (document.activeElement).dataset?.focus : null;
+    if (held) queueMicrotask(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const b = [...el.querySelectorAll('[data-focus]')].find((x) => /** @type {any} */ (x).dataset.focus === held);
+      /** @type {any} */ (b)?.focus({ preventScroll: true });
+    });
     el.replaceChildren();
     // the header: the title, the slates (capo, the key it sounds in, the meter, the time once there's a take)
     const title = h('h2.pp-title', { contentEditable: 'true', spellcheck: 'false', 'aria-label': 'Title' }, p.title && p.title !== 'Untitled' ? p.title : 'Untitled');

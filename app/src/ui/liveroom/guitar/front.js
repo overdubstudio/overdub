@@ -229,7 +229,15 @@ export function mountFront(R) {
     chip.setAttribute('aria-expanded', 'false');
     return true;
   }
-  const offOverlay = R.on('overlay', (d) => { if (d.was === 'front' && d.id !== 'front') { sheet.replaceChildren(); sheetKey = ''; chip.setAttribute('aria-expanded', 'false'); } });
+  // (however the sheet goes, Sing a line ends with it and the guitar's input comes back: left listening, it held the
+  // mic for its eight seconds, and let it go under a voice take counted in meanwhile)
+  const offOverlay = R.on('overlay', (d) => {
+    if (d.was !== 'front' || d.id === 'front') return;
+    if (R.gr.front.sing) { R.gr.front.sing = null; R.voice?.home?.(); }
+    sheet.replaceChildren();
+    sheetKey = '';
+    chip.setAttribute('aria-expanded', 'false');
+  });
 
   /* ------------------------------------------------------------------------------------------- the answers */
   function choose(kind, value) {
@@ -283,7 +291,8 @@ export function mountFront(R) {
     const S = (R.gr.front.sing = { at: performance.now(), from: null, frames: [], ch: 1, open: false });
     paint();
     const v = R.voice?.away ? await R.voice.away({ still: () => R.gr.front.sing === S }) : { ok: false };
-    if (R.gr.front.sing !== S) { R.voice?.home?.(); return { ok: false }; }
+    // (ended meanwhile: whatever ended it sent the input home, and a voice take may have the mic by now)
+    if (R.gr.front.sing !== S) return { ok: false };
     if (!v.ok) { R.gr.front.sing = null; R.voice?.home?.(); R.say(W.singNoMic); paint(); return fail(W.singNoMic); }
     S.ch = v.dev.kind === 'interface' ? v.dev.channel || 1 : 1;
     S.open = true;

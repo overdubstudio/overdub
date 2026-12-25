@@ -263,7 +263,7 @@ function mountGrooves(el, app) {
     const bpb = beatsPerBar(p.meter), tempo = p.tempo, seed = G.seedFrom('hear', g.id);
     const verse = G.groovesFor(g.style, 'verse')[0];
     const notes = [];
-    const add = (gr, at, len, k, offset = 0) => { for (const n of G.realize(gr, { tempo, seed: seed + k, length: len, offset, articulations })) notes.push({ ...n, t: Math.round((n.t + at) * 10000) / 10000 }); };
+    const add = (gr, at, len, k, offset = 0) => { for (const n of G.realize(gr, { tempo, seed: seed + k, length: len, offset, articulations, rules: 'drummer' })) notes.push({ ...n, t: Math.round((n.t + at) * 10000) / 10000 }); };
     let len;
     if (g.part === 'fill') {
       // a bar and a half of the verse, the fill into the next downbeat, and the crash on it
@@ -302,7 +302,7 @@ function mountGrooves(el, app) {
     // the loop, when it's on and the passage starts in it: the groove fills the loop and goes round until stopped
     const lp = p.loop;
     const inLoop = lp?.on && start >= lp.start - 1e-6 && start < lp.end - 1e-6 && G.MAIN_PARTS.includes(g.part);
-    if (inLoop) { len = Math.min(16 * bpb, lp.end - start); notes = G.realize(g, { tempo: p.tempo, seed: G.seedFrom('hear', g.id), length: len, articulations }); }
+    if (inLoop) { len = Math.min(16 * bpb, lp.end - start); notes = G.realize(g, { tempo: p.tempo, seed: G.seedFrom('hear', g.id), length: len, articulations, rules: 'drummer' }); }
     const inserts = t && playable(t.instrument.device) ? (t.inserts || []).filter((fx) => fx.on && playable(fx.device)).map((fx) => ({ device: fx.device, params: { ...fx.params }, on: true })) : [];
     const ops = [{ type: 'track.add', ref: 'hear', track: { name: `Hearing ${g.name}`.slice(0, 100), kind: 'instrument', color: t?.color || 'var(--c-1)', instrument, inserts, gain: t ? t.gain : 0, pan: t ? t.pan : 0, solo: !!alone, clips: [{ kind: 'notes', start, length: len, name: `${g.styleName}, ${g.name}`, notes }] } }];
     const muted = [], soloed = [];

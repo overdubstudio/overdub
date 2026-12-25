@@ -7,7 +7,8 @@
 //   getStyle(idOrWord) / getGroove(idOrWord, { style })                          (or null)
 //   findGrooves({ style, part, feel, tempo, query, limit })                      -> [groove]
 //   realize(groove, { tempo, seed, human, length, offset, rules })              -> notes [{ p, t, d, v }] (beats)
-//                                              (rules: 'band', the live room's velocity house rules: bandRules)
+//                                              (rules: 'band', the live room's velocity house rules: bandRules;
+//                                              'drummer', what a new part is played with: vary and hands)
 //   gridText(groove) / describe(groove) / lengthLabel(groove)                    the written rows; a one-line summary
 //   tempoFromTaps(seconds[]) -> { bpm, beats, phase }                            the tempo a tapped rhythm was played at
 //   matchTaps(taps, { limit, parts, styles })  -> { bpm, taps, results: [{ groove, score, matched, of, shift, bpm }] }
@@ -419,7 +420,7 @@ export function realize(groove, { tempo = 120, seed = 1, human = 1, length = nul
   const sw = swing ? swingAt(g, tempo) : null;
   const perMs = tempo / 60000;   // beats per millisecond at this tempo
   const hum = g.human, amt = clamp(Number(human) || 0, 0, 3);
-  const evs = [];
+  let evs = [];
   for (let k = Math.floor((offset + EPS) / L); k * L < offset + total - EPS; k++) {
     for (const h of g.hits) {
       const tg = k * L + h.t - offset;
@@ -427,10 +428,13 @@ export function realize(groove, { tempo = 120, seed = 1, human = 1, length = nul
       evs.push({ h, tg, loopT: k * L + h.t });
     }
   }
+  const drummer = rules === 'drummer' && amt > 0 ? { R: rng(`${g.id}:${seed}:drummer`), amt: clamp((hum.vel - 0.03) / 0.05, 0, 1) * Math.min(1, amt) } : null;
+  if (drummer) evs = vary(g, evs, total, offset, drummer);
   evs.sort((a, b) => a.tg - b.tg || a.h.p - b.h.p);
+  const hand = drummer ? hands(g, evs, total, drummer) : null;
   let drift = 0, vdrift = 0, step = Math.round((evs[0]?.tg || 0) * 4);
   const out = [];
-  for (const { h, tg, loopT } of evs) {
+  for (const [i, { h, tg, loopT }] of evs.entries()) {
     const s16 = Math.round(tg * 4);
     while (step < s16) { drift = PHI * drift + INNOV * gauss(R); vdrift = PHI_V * vdrift + INNOV_V * gauss(R); step++; }
     let t = swung(loopT, h.div, sw) - loopT + tg;
@@ -439,6 +443,7 @@ export function realize(groove, { tempo = 120, seed = 1, human = 1, length = nul
     t += amt * hum.ms * (0.7 * drift + 0.55 * white) * perMs;
     let v = h.v * accentOf(g, h);
     v *= 1 + amt * hum.vel * (vw + 0.5 * vdrift);
+    if (hand) v = hand[i] * (v > 0.94 ? 0.94 + (v - 0.94) * 0.4 : v);   // (a full hit leaves room above it, so two in a row differ)
     const d = h.d, p = articulations && Object.hasOwn(g.art || {}, h.row) ? g.art[h.row] : h.p;
     const flam = h.mark === 'f' || h.mark === 'F';
     if (flam && articulations && (h.p === 38 || h.p === 40)) { out.push({ p: FLAM, t, d, v }); continue; }
@@ -450,6 +455,105 @@ export function realize(groove, { tempo = 120, seed = 1, human = 1, length = nul
   return out.map((n) => { const t = r4(clamp(n.t, 0, end)); return { p: n.p, t, d: down(Math.max(1 / 64, Math.min(n.d, total - t))), v: r4(clamp(n.v, 0.05, 1)) }; })
     .filter((n) => n.t < total - EPS)
     .sort((a, b) => a.t - b.t || a.p - b.p);
+}
+
+// What a drummer does that a written loop doesn't (rules: 'drummer', what every new part from the library is played
+// with). Measured on 378 beats and 589 fills by ten drummers (the Groove MIDI Dataset, Google Magenta, CC BY 4.0): a
+// hat's strokes at one place in the bar spread by 26% where a realized groove's spread by 8%, a groove's kick and snare
+// are seldom the same two bars running where a loop's always are, and neighbouring strokes in a fill differ by 23%
+// where ours differed by 7%. So: phrases of four bars, the first as written, small changes in the second and third and
+// one or two in the fourth, all from the groove's own words; and two hands. How much follows the style's humanising: a
+// drum machine's styles keep nearly to the loop. Its own random stream, so a realize without it is the same as ever.
+const GHOSTLY = new Set(['funk', 'neosoul', 'gospel', 'motown', 'boombap', 'lofi', 'afrobeat', 'shuffle', 'indie', 'rock']);
+const near = (a, b) => Math.abs(a - b) < 1e-3;
+function vary(g, evs, total, offset, { R, amt }) {
+  if (!MAIN_PARTS.includes(g.part) || amt <= 0) return evs;
+  const bpb = beatsPerBar(g.meter || [4, 4]);
+  // the finest straight grid it is written on, so nothing lands between the words it uses
+  const fine = g.hits.some((h) => near(h.div, 4) && !near(h.t * 2, Math.round(h.t * 2))) ? 0.25 : 0.5;
+  const triplet = g.hits.some((h) => near(h.div, 3));
+  const has = (fam) => evs.some((e) => familyOf(e.h.p) === fam);
+  const kicks = has('kick') && g.hits.filter((h) => familyOf(h.p) === 'kick').length / g.length <= 1.5;
+  // its usual kick (a feathered one picks up as softly), and whether it is on every beat (then none is left out)
+  const src = g.hits.filter((h) => familyOf(h.p) === 'kick').sort((a, b) => a.v - b.v)[0], four = [0, 1, 2, 3].every((t) => g.hits.some((h) => familyOf(h.p) === 'kick' && near(h.t, t)));
+  const backbeat = g.hits.find((h) => (h.p === 38 || h.p === 40) && h.v >= MARKS.x - EPS);
+  const ghosts = !triplet && fine === 0.25 && !!backbeat && GHOSTLY.has(g.style);
+  const closed = g.hits.some((h) => h.p === 42), opens = g.hits.some((h) => h.p === 46);
+  const at = (t, test) => evs.findIndex((e) => near(e.tg, t) && test(e.h));
+  const put = (t, p, row, v, d = 0.25) => evs.push({ h: { p, row, t: t + offset, d, v, mark: v <= MARKS.o ? 'g' : 'x', div: Math.round(1 / fine), added: true }, tg: t, loopT: t + offset });
+  const isKick = (h) => familyOf(h.p) === 'kick', isSnare = (h) => familyOf(h.p) === 'snare', isHat = (h) => familyOf(h.p) === 'hat';
+  const moves = {
+    // a kick picking up into a kick or a downbeat that is already there
+    kick: (b) => {
+      const spots = [];
+      for (let t = b + fine; t < Math.min(b + bpb, total) - EPS; t += fine) {
+        if (at(t, isKick) >= 0 || at(t, isSnare) >= 0) continue;
+        const next = near((t + fine) % bpb, 0) || at(t + fine, isKick) >= 0, crowded = at(t - fine, isKick) >= 0 && at(t + fine, isKick) >= 0;
+        if (next && !crowded) spots.push(t);
+      }
+      if (!kicks || triplet || !spots.length) return false;
+      put(spots[Math.floor(R() * spots.length)], src.p, src.row, src.v * (0.68 + 0.14 * R()));
+      return true;
+    },
+    // a kick left out: never the one, never the only one
+    rest: (b) => {
+      const ks = evs.map((e, i) => [e, i]).filter(([e]) => isKick(e.h) && e.tg > b + EPS && e.tg < b + bpb - EPS && !near(e.tg, b + bpb / 2));
+      if (!kicks || four || ks.length < 2) return false;
+      evs.splice(ks[Math.floor(R() * ks.length)][1], 1);
+      return true;
+    },
+    // ghosts beside the backbeat
+    ghost: (b) => {
+      if (!ghosts) return false;
+      const spots = [1.75, 2.25, 3.75, 0.75].map((x) => b + x).filter((t) => t < total - EPS && at(t, isSnare) < 0 && at(t, isKick) < 0);
+      if (!spots.length) return false;
+      put(spots[Math.floor(R() * spots.length)], backbeat.p, backbeat.row, 0.24 + 0.08 * R());
+      return true;
+    },
+    // the hats opened on the last offbeat (the next stroke closes them)
+    open: (b) => {
+      const i = at(b + bpb - 0.5, (h) => h.p === 42);
+      if (!closed || opens || triplet || i < 0 || b + bpb > total + EPS) return false;
+      const e = evs[i];
+      evs[i] = { ...e, h: { ...e.h, p: 46, row: 'open', v: 0.7, d: 0.5 } };
+      for (let k = evs.length - 1; k >= 0; k--) if (k !== i && isHat(evs[k].h) && evs[k].tg > e.tg + EPS && evs[k].tg < e.tg + 0.5 - EPS) evs.splice(k, 1);
+      return true;
+    },
+  };
+  const first = Math.floor(offset / bpb + EPS), start = first * bpb - offset;
+  for (let bar = 0, b = start; b < total - EPS; bar++, b += bpb) {
+    if (b < -EPS || b + bpb > total + 0.5 * bpb) continue;
+    const place = bar % 4, odds = place === 0 ? [] : place === 3 ? [0.95, 0.45] : place === 1 ? [0.5] : [0.4];
+    let used = '';
+    for (const p of odds) {
+      if (R() >= p * amt) continue;
+      const list = (place === 3 ? ['kick', 'open', 'ghost', 'ghost'] : ['kick', 'ghost', 'ghost', 'rest']).filter((m) => m !== used);
+      for (let tries = 0; tries < 4; tries++) { const m = list[Math.floor(R() * list.length)]; if (moves[m](b)) { used = m; break; } }
+    }
+  }
+  return evs;
+}
+// How hard each hit lands beside the written one: the time-keeping hand's strokes vary most, a run on the snare and
+// toms goes hand to hand (the second a little lighter) and a fill grows toward its end.
+function hands(g, evs, total, { R, amt }) {
+  const fill = g.part === 'fill', out = new Array(evs.length);
+  let runT = -9, left = false;
+  for (let i = 0; i < evs.length; i++) {
+    const { h, tg } = evs[i], fam = familyOf(h.p), z = gauss(R);
+    let k = 1;
+    if (KEEPERS.has(h.p)) k = 1 + 0.15 * z;
+    else if (fam === 'snare' || fam === 'tom') {
+      if (tg - runT > EPS) { left = tg - runT < 0.34 ? !left : false; runT = tg; }
+      const accent = h.mark === 'X' || h.mark === 'F';
+      k = accent && !fill ? 1 + 0.035 * z : 1 + (fill ? 0.09 : 0.06) * z;
+      if (left && !accent) k *= fill ? 0.76 : 0.88;
+      else if (left) k *= 0.92;
+      if (fill) k *= 0.88 + 0.2 * (total > 0 ? tg / total : 1);
+    } else if (fam === 'kick') k = 1 + 0.05 * z;
+    k = clamp(k, 0.55, 1.35);
+    out[i] = 1 + (k - 1) * amt;
+  }
+  return out;
 }
 
 // The live room's house rules (rules: 'band', docs/research/LIVE-ROOM-MODE.md §4.1), over the notes a groove realized:
@@ -729,7 +833,7 @@ function meterError(p) {
 // first drum track again.
 export const isNewTrack = (track) => typeof track === 'string' && track.trim().toLowerCase() === 'new';
 const NEW_HINT = 'give track "new" for a new Drums track';
-export function planPut(p, { groove, track = null, bar = 1, bars = null, seed = null, studioA = false, device = null, human = 1, planDrop = null, isDrum = null, under = 'cut' } = {}) {
+export function planPut(p, { groove, track = null, bar = 1, bars = null, seed = null, studioA = false, device = null, human = 1, planDrop = null, isDrum = null, under = 'cut', rules = 'drummer' } = {}) {
   const g = getGroove(groove);
   if (!g) return { error: `no groove "${groove}"`, hint: 'find_grooves lists them; ids look like "rock/straight-eighths"' };
   const me = meterError(p);
@@ -758,7 +862,7 @@ export function planPut(p, { groove, track = null, bar = 1, bars = null, seed = 
   const kit = t ? null : kitFor(g.style, { studioA, device });
   // Studio A plays the groove's articulations; any other kit, General MIDI
   const onStudioA = t ? t.instrument?.device === STUDIO_A : kit.device === STUDIO_A;
-  const notes = realize(g, { tempo: p.tempo, seed: s, human, length, articulations: onStudioA });
+  const notes = realize(g, { tempo: p.tempo, seed: s, human, length, articulations: onStudioA, rules });
   const name = grooveTitle(g);
   const ops = [];
   let cut = '';
@@ -859,7 +963,7 @@ export function songLoops(p) {
 // its end); by default there's none when the loop goes round the drums' end (songLoops), so it doesn't play on every
 // pass, else there is. crashes: false leaves out the crash on each section's downbeat (the grooves keep their own
 // cymbals). -> { ops, plan, summary, label, style, trackName, kit } | { error, hint }
-export function planDrumTrack(p, { style = null, seed = 1, studioA = false, device = null, parts = null, human = 1, isDrum = null, ending = null, crashes = true } = {}) {
+export function planDrumTrack(p, { style = null, seed = 1, studioA = false, device = null, parts = null, human = 1, isDrum = null, ending = null, crashes = true, rules = 'drummer' } = {}) {
   const me = meterError(p);
   if (me) return me;
   const bpb = beatsPerBar(p.meter);
@@ -937,7 +1041,7 @@ export function planDrumTrack(p, { style = null, seed = 1, studioA = false, devi
     const s = x.section, notes = [];
     x.segments.forEach((seg, k) => {
       const len = seg.to - seg.from;
-      const part = realize(seg.groove, { tempo: p.tempo, seed: seedFrom(seed, S.id, i, k), human, length: len, offset: seg.offset || 0, articulations });
+      const part = realize(seg.groove, { tempo: p.tempo, seed: seedFrom(seed, S.id, i, k), human, length: len, offset: seg.offset || 0, articulations, rules });
       for (const n of part) notes.push({ ...n, t: r4(n.t + seg.from) });
     });
     if (x.crash) {

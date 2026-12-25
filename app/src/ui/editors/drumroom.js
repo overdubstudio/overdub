@@ -219,7 +219,7 @@ export function mount(el, ctx) {
   const panels = {};
   const metaEls = {};
   const knob = (key, label, aria, size = 48) => {
-    const c = ctx.control(key, key === 'hat_model' || key === 'snare_model' ? { kind: 'select', label } : { size, label });   // a switch: a select keeps the row one line
+    const c = ctx.control(key, ['hat_model', 'snare_model', 'kick_model'].includes(key) ? { kind: 'select', label } : { size, label });   // a switch: a select keeps the row one line
     const d = c?.querySelector('[role=slider]');
     if (d && aria) d.setAttribute('aria-label', aria);
     return c;
@@ -245,6 +245,7 @@ export function mount(el, ctx) {
     const keys = [[`${piece}_tune`, 'TUNE', `${nm} tune`], [`${piece}_decay`, 'DECAY', `${nm} decay`], [`${piece}_level`, 'LEVEL', `${nm} level`]];
     if (piece === 'snare') keys.push(['snare_wires', 'WIRES', 'Snare wires'], ['snare_model', 'MODEL', 'Snare model']);
     if (piece === 'hat') keys.push(['hat_model', 'MODEL', 'Hi-hat model']);
+    if (piece === 'kick') keys.push(['kick_model', 'MODEL', 'Kick model']);
     panel(piece, nm, keys, notesOf(piece).map((p) => [p, piece]));
   }
   panel('perc', 'Percussion', [['perc_level', 'LEVEL', 'Percussion level: tambourine, cowbell, shaker and claps']], PERC.flatMap((piece) => notesOf(piece).map((p) => [p, piece])));

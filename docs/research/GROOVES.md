@@ -213,6 +213,22 @@ train beat and gospel chops. Songo was offered as the alternative to samba; samb
    Normal deviates come from four uniforms (Irwin–Hall), so there is no `Math.log` or `Math.cos` whose last bit
    differs between V8 builds. The same groove, seed and tempo give the same notes everywhere. Measured over 16 bars
    of rock sixteenths, the drift's lag-1 correlation is above 0.3 and its spread a few ms.
+5. **A drummer, not a loop** (`rules: 'drummer'`, what every part put in a song is played with). Measured on the
+   Groove MIDI Dataset [3], 378 beats of eight bars or more and 589 fills in 4/4, against the library's own (medians):
+
+   | | real drummers | the loop | the drummer |
+   |---|---|---|---|
+   | hat strokes at one place in the bar, velocity spread | 26% | 8% | 14% |
+   | bars whose kick and snare aren't a repeat | 86% | 0% | 23% |
+   | backbeats at full velocity | 45% | 53% | 20% |
+   | neighbouring strokes in a fill, velocity difference | 23% | 7% | 19% |
+   | a fill's second half over its first | 1.16 | 1.06 | 1.16 |
+
+   So a phrase is four bars: the first as written, small changes in the second and third (a kick picking up, a ghost,
+   a kick left out) and one or two in the fourth (or the hats opened on its last offbeat), from the marks the groove
+   already uses. The hats vary, runs go hand to hand, fills grow. It stays well short of the real figure on purpose:
+   the dataset's players were improvising, and a song's part has to hold still. The machine styles (house,
+   dubstep, extreme and modern metal) keep nearest to the loop. The timing is left as it was, for the reasons above.
 
 The test holds the numbers to it:
 

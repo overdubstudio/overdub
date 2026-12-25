@@ -40,7 +40,7 @@
 // device's code arrives held (devices/trust.js): each person decides what runs on their computer.
 //
 // Your own: which tracks you've armed and what they listen to, the reference track, what you're auditioning
-// (store.preview). Recordings don't cross yet: the clip does, and is silent where its audio isn't.
+// (store.preview). The samples behind a recording's clip follow on their own (core/live-audio.js).
 
 import { cleanProject, cleanName, newId } from './project.js';
 import { OP_TYPES } from './ops.js';
@@ -456,6 +456,8 @@ export function createLive({ store, host, me, peer, pk = null, fromHost = () => 
       if (moved && Date.now() - moved > MOVE_MS) { moved = 0; for (const [p, x] of peers) if (!x.here) gone(p); }
       if (peers.size && !out.length && summed !== seq) { summed = seq; post({ t: 'sum', ep, seq, sum: songSum(store.live.settled(), me) }); }
     },
+    // the host's peer
+    get hostPeer() { return hostPeer; },
     // host: still on their way to the new room after someone was taken out
     awaited: (p) => !!peers.get(p) && !peers.get(p).here,
     flush, gone, expel, stop,

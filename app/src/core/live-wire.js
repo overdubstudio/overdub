@@ -12,7 +12,8 @@
 //   await identity(saved) -> { key, peer, jwk, seal(room key, room, msg) }     this browser's (jwk: to save and pass back)
 //   hostedBy(secret, peer), markOf(peer): is that the host the link names; six characters that go with its key
 //   await openWire({ base, secret, me, onMessage, onOpen, onDown, onGone, onRefused, beat }) -> wire
-//     wire.send(msg)    in order, one at a time, kept until it gets there or the stream drops
+//     wire.send(msg, done)   in order, one at a time, kept until it gets there or the stream drops (done: either way); a
+//                       recording's parts (t: 'part') have a line of their own, so an edit never waits behind one
 //     wire.close(ms)    once what's waiting has gone, or after ms
 //     beat()            called about eight times a second while the wire is up and not busy: the session's flush
 
@@ -119,33 +120,36 @@ export async function boxFor(pub, msg) {
 export async function openWire({ base, secret, me, onMessage, onOpen, onDown, onGone, onRefused, beat }) {
   const room = await roomFor(secret), key = await keyFor(secret);
   const own = url64(crypto.getRandomValues(new Uint8Array(16)));   // (so nobody else opens a stream in this studio's place)
-  const at = (what, to = null) => `${base}/live/${room}/${what}?peer=${me.peer}&own=${own}${to ? `&to=${to}` : ''}`;
+  const at = (what, { to = null, t = '' } = {}) => `${base}/live/${room}/${what}?peer=${me.peer}&own=${own}${to ? `&to=${to}` : ''}${t === 'part' ? '&part=1' : ''}`;
   const heard = new Map();   // peer -> the newest c from it: the relay keeps each studio's order, so an older one is a repeat
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  let up = false, closed = false, sending = false, backoff = 500, stream = /** @type {EventSource | null} */ (null);
-  let queue = [];
+  let up = false, closed = false, backoff = 500, stream = /** @type {EventSource | null} */ (null);
+  const lane = () => ({ queue: /** @type {any[]} */ ([]), sending: false });
+  const edits = lane(), parts = lane();
 
-  async function pump() {
-    if (sending) return;
-    sending = true;
-    while (queue.length && up) {
-      const mine = queue, msg = mine[0];
+  async function pump(l) {
+    if (l.sending) return;
+    l.sending = true;
+    while (l.queue.length && up) {
+      const mine = l.queue, { msg, done } = mine[0], gone = () => { if (mine === l.queue) mine.shift(); done(); };
       let ok = false, wait = 0;
       try {
         const body = await me.seal(key, room, msg);
-        if (body.length > MAX_SEALED) { onRefused(413); mine.shift(); continue; }
-        const r = await fetch(at('send', msg.to), { method: 'POST', headers: { 'content-type': 'text/plain' }, body });
+        if (body.length > MAX_SEALED) { onRefused(413); gone(); continue; }
+        const r = await fetch(at('send', msg), { method: 'POST', headers: { 'content-type': 'text/plain' }, body });
         ok = r.ok;
         if (r.status === 413) { onRefused(413); ok = true; }
         if (r.status === 429) wait = Math.min(30, Number(r.headers.get('retry-after')) || 2) * 1000;
       } catch { /* the network: again, until the stream says it's down too */ }
-      if (ok) mine.shift(); else await sleep(wait || 700);
+      if (ok) gone(); else await sleep(wait || 700);
     }
-    sending = false;
+    l.sending = false;
   }
   function down() {
     if (!up) return;
-    up = false; queue = [];   // (the session says again what the others missed: live.connected)
+    up = false;
+    // (the session says again what the others missed: live.connected)
+    for (const l of [edits, parts]) { const q = l.queue; l.queue = []; for (const x of q) x.done(); }
     onDown();
   }
   // (an EventSource, not a fetch read as it comes: WebKit holds the last piece of one back until more arrives, which left
@@ -160,15 +164,16 @@ export async function openWire({ base, secret, me, onMessage, onOpen, onDown, on
     es.onmessage = ({ data }) => {
       last = Date.now();
       const ev = JSON.parse(data);
-      if (ev.ready) { opened = up = true; backoff = 500; onOpen(); pump(); }
+      if (ev.ready) { opened = up = true; backoff = 500; onOpen(); pump(edits); pump(parts); }
       else if (typeof ev.gone === 'string') turn = turn.then(() => { if (!closed) onGone(ev.gone); });
       else if (typeof ev.m === 'string') {
         // (one that won't open isn't from anyone with the link)
         turn = turn.then(() => unseal(key, room, ev.m)).catch(() => null).then((m) => {
           if (!m || closed || m.peer === me.peer) return;
-          if (m.c <= (heard.get(m.peer) || 0)) return;
-          heard.set(m.peer, m.c);
-          { try { onMessage(m); } catch (e) { console.error('overdub live', e); } }
+          const line = `${m.peer}${m.t === 'part' ? ' parts' : ''}`;   // (the two lines overtake each other)
+          if (m.c <= (heard.get(line) || 0)) return;
+          heard.set(line, m.c);
+          try { onMessage(m); } catch (e) { console.error('overdub live', e); }
         });
       }
     };
@@ -189,13 +194,13 @@ export async function openWire({ base, secret, me, onMessage, onOpen, onDown, on
     }
   }
   listen();
-  const beats = setInterval(() => { if (up && !sending) beat(); }, BEAT_MS);
+  const beats = setInterval(() => { if (up && !edits.sending) beat(); }, BEAT_MS);
   return {
     get up() { return up; },
-    send(msg) { if (up) { queue.push(msg); pump(); } },
+    send(msg, done = () => {}) { if (!up) { done(); return; } const l = msg.t === 'part' ? parts : edits; l.queue.push({ msg, done }); pump(l); },
     async close(ms = 5000) {
       clearInterval(beats);
-      for (const till = Date.now() + ms; Date.now() < till && up && (queue.length || sending);) await sleep(50);
+      for (const till = Date.now() + ms; Date.now() < till && up && (edits.queue.length || edits.sending);) await sleep(50);
       closed = true;
       stream?.close();
     },

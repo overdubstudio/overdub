@@ -279,8 +279,9 @@ first-boot script doesn't replace the instance (<code>ignore_changes</code>); <c
 does, then <code>deploy.sh</code>.</li>
 <li><strong>Live sessions</strong> (<code>server/live.js</code>): the same process passes sealed messages between studios playing one song
 (<code>/live/&lt;room&gt;/events</code> and <code>/send</code>; ARCHITECTURE.md, &quot;Playing together live&quot;). It holds nothing: at most 200 rooms of 8,
-24 of them opened from one address, 1 MB a message, 6 MB a minute out of a room, and 28 GB a day out of all of them. That daily cap bounds the cost: a month
-at it is about 0.96 TB, and CloudFront's first 1 TB a month out is free (the site shares it). The studio needs this deployed before <strong>Play together live</strong> works on
+24 of them opened from one address, 1 MB a message, 24 MB a minute out of a room, and 28 GB a day out of all of them (recordings stop at three quarters of
+that, so edits still pass). That daily cap bounds the cost: a month at it is about 0.96 TB, and CloudFront's first
+1 TB a month out is free (the site shares it). A four-minute mono take is about 15 MB to each person. The studio needs this deployed before <strong>Play together live</strong> works on
 the live site.</li>
 <li><strong><code>deploy.sh</code></strong>: checks <code>server/relay-catalog.json</code> is current, builds a release (<code>relay.js</code>, <code>live.js</code> and that catalog),
 ships it inside an SSM <code>RunShellScript</code> command (tar, gzip and base64, about 54 KB, so no bucket and no SSH), and

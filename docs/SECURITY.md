@@ -69,6 +69,9 @@ runs; and text in a song written to steer an agent.
   signed as the person who sent them, an agent, or someone who really played that part here, and never a device under an id the studio ships. A device in one
   is held until this person plays it. While anyone else is in the song, what an agent on either side would delete,
   rewrite or define waits for its person's **Keep**, since a guest can write text an agent reads.
+- **A live session's recordings** (`core/live-audio.js`) are samples, never a file to decode: at most 1 GB a session, only
+  for clips in the song that have no audio here, so nothing arriving replaces a recording you have. Yours go out only if
+  you put them in this song; someone naming one from another song gets nothing, also after a reload.
 - **Asked first.** A song's device runs only once this browser trusts its code (`devices/trust.js`; ARCHITECTURE.md,
   "Who runs a song's code"). Trust is by SHA-256 of the kernel's source, kept in `overdub:trusted-kernels`. The studio's
   own kernels, the shipped demo songs' devices, what the person's own agents define here and device files the person

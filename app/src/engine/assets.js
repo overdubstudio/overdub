@@ -9,6 +9,8 @@
 //   await assets.put(id, audioBuffer | { sr, channels: [Float32Array, ...] })  -> { id, sr, channels, duration, length }
 //   await assets.get(id)       -> AudioBuffer (or null if there is no such asset)
 //   assets.peek(id)            -> the AudioBuffer if it is already loaded, else null (synchronous; the scheduler uses it)
+//   assets.put(id, data, { session: true })   in memory only (a live session's, until the song is kept: ui/live.js);
+//   await assets.keep() stores those, assets.forget() lets them go
 //   await assets.has(id) / assets.remove(id) / assets.list() -> [{ id, sr, channels, duration }]
 //
 // AudioBuffers are not tied to a context (a source on a 48 kHz context plays a 44.1 kHz buffer, resampled), so one
@@ -64,24 +66,36 @@ function toRecord(id, data) {
 export function createAssets() {
   const mem = new Map();      // id -> AudioBuffer (decoded, ready)
   const loading = new Map();  // id -> Promise<AudioBuffer|null>
+  const passing = new Set();  // ids in memory only, for a live session
   let dbp = null;
   const db = () => (dbp || (dbp = openDB()));
 
   const info = (id, b) => ({ id, sr: b.sampleRate, channels: b.numberOfChannels, duration: b.duration, length: b.length });
 
+  async function store(rec) {
+    const d = await db();
+    if (d) { try { await tx(d, 'readwrite', (s) => s.put(rec)); } catch (e) { console.warn('overdub assets: could not store', rec.id, e && e.message); } }
+  }
+
   const api = {
     get persistent() { return dbp ? dbp.then((d) => !!d) : Promise.resolve(false); },
 
-    async put(id, data) {
+    async put(id, data, { session = false } = {}) {
       if (!id || typeof id !== 'string') throw new Error('assets.put: id must be a string');
       const rec = toRecord(id, data);
       const buf = toBuffer(rec);
       mem.set(id, buf);
       loading.delete(id);
-      const d = await db();
-      if (d) { try { await tx(d, 'readwrite', (s) => s.put(rec)); } catch (e) { console.warn('overdub assets: could not store', id, e && e.message); } }
+      if (session) passing.add(id);
+      else { passing.delete(id); await store(rec); }
       return info(id, buf);
     },
+    async keep() {
+      const ids = [...passing];
+      passing.clear();
+      for (const id of ids) if (mem.has(id)) await store(toRecord(id, mem.get(id)));
+    },
+    forget() { for (const id of passing) { mem.delete(id); loading.delete(id); } passing.clear(); },
 
     peek(id) { return mem.get(id) || null; },
 
@@ -107,7 +121,7 @@ export function createAssets() {
     async has(id) { return !!(await api.get(id)); },
 
     async remove(id) {
-      mem.delete(id); loading.delete(id);
+      mem.delete(id); loading.delete(id); passing.delete(id);
       const d = await db();
       if (d) { try { await tx(d, 'readwrite', (s) => s.delete(id)); } catch { /* gone */ } }
     },

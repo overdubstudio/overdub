@@ -3350,6 +3350,7 @@ function mountArranger(el, app) {
     syncBar();
   });
   const offPres = ui.on('presence', () => { dirty = true; presenceSig = ''; });
+  const offCame = ui.on('live:recording', ({ id }) => { waves.delete(id); dirty = true; });   // (its samples are in now)
   const offResize = ui.on('resize', () => { dirty = true; rulerDirty = true; layDirty = true; });
   const offSnap = ui.on('snap', () => syncBar());
   const offTr = engine.on?.('transport', () => { rulerDirty = true; }) || (() => {});
@@ -3703,7 +3704,7 @@ function mountArranger(el, app) {
     update: onChange,
     frame,
     refresh() { dirty = true; rulerDirty = true; headSig = ''; buildHeads(); },
-    unmount() { offSel(); offPres(); offResize(); offSnap(); offTr(); offWs(); offSounds(); offDrag(); offDevs(); offs.forEach((f) => f()); document.fonts?.removeEventListener?.('loadingdone', refont); },
+    unmount() { offSel(); offPres(); offCame(); offResize(); offSnap(); offTr(); offWs(); offSounds(); offDrag(); offDevs(); offs.forEach((f) => f()); document.fonts?.removeEventListener?.('loadingdone', refont); },
   };
 }
 

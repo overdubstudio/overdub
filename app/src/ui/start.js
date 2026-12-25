@@ -746,14 +746,13 @@ export default function (app) {
       onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); tap(id, e.timeStamp || performance.now()); } } },
     h('span.st-pad-l', r.short || r.label), h('kbd', r.hint));
   }));
-  // Drawing replaces the control that has focus (Hum becomes Done), and focus would fall to the page: it goes to the same
-  // choice when one was being made, or the step's first control.
+  // Drawing replaces the control that has focus (Hum becomes Done), and focus would fall to the page: it goes to the
+  // step's first control, where the step's own keys (← and → for Speed) still work.
   function draw() {
-    const on = document.activeElement, had = !!body?.contains(on), group = on?.closest?.('[role="radiogroup"]')?.getAttribute('aria-label');
+    const had = !!body?.contains(document.activeElement);
     drawStep();
     if (!had || stage?.contains(document.activeElement)) return;
-    const to = (group && body.querySelector(`[role="radiogroup"][aria-label="${group}"] [aria-checked="true"]`)) || stage?.querySelector('.st-first');
-    try { to?.focus({ preventScroll: true }); } catch { /* ok */ }
+    try { stage?.querySelector('.st-first')?.focus({ preventScroll: true }); } catch { /* ok */ }
   }
   function drawStep() {
     if (!body) return;

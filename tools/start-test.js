@@ -778,9 +778,10 @@ async function playRock(page, { bpm = 96, rounds = 3, jitter = 0.03, drift = 0.0
     await rest(page, heard, 1200 + 12000);
     await press('.st-done');
     await holds(page, () => window.overdub.start.step === 'in' && window.overdub.store.get().tracks.map((tr) => tr.name).join() === 'Drums,Melody' && !!document.querySelector('.st-next'));
-    const b = await E(page, () => { const o = window.overdub, p = o.store.get(); return { step: o.start.step, tempo: p.tempo, tracks: p.tracks.map((tr) => tr.name), hist: o.store.history.map((x) => `${x.label} (${x.by})`), next: document.querySelector('.st-next')?.textContent, sub: document.querySelector('.st-sub')?.textContent }; });
+    const b = await E(page, () => { const o = window.overdub, p = o.store.get(); return { step: o.start.step, tempo: p.tempo, tracks: p.tracks.map((tr) => tr.name), hist: o.store.history.map((x) => `${x.label} (${x.by})`), next: document.querySelector('.st-next')?.textContent, sub: document.querySelector('.st-sub')?.textContent, end: Math.max(...p.tracks[1].clips.map((c) => c.start + c.length)), loop: p.loop.end }; });
     const toTune = presses;
     t.ok(toTune === 5 && b.step === 'in' && b.tracks.join() === 'Drums,Melody' && b.tempo === tempo0 && b.hist.length === 2 && / \(you\)$/.test(b.hist[1]), `a hummed tune over it on its own track by press ${toTune} (Hum over it, Hum, Done): ${b.tracks.join(', ')}, ${b.tempo} BPM as before; History: ${b.hist.join(' / ')}`);
+    t.ok(b.end === b.loop, `the tune's clip runs to the loop's end, so a band around it leaves no bar out (${b.end} of ${b.loop} beats)`);
     t.ok(b.next === 'Build a band around it' && /over Drums\./.test(b.sub || ''), `the stage's next part is "${b.next}"; "${b.sub}"`);
     // Build a band around it: the strip, its rows open and the first style heard; Keep the band
     await press('.st-next');

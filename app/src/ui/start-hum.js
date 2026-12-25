@@ -379,9 +379,14 @@ export function humStage(app, ctx) {
       return { ...n, raw: m ? r4(m.raw) : n.t };
     });
     const ops = [];
+    // Done part of the way round leaves a clip that stops there: it runs to the loop's end, so a band built around it (and
+    // Make it longer) covers every bar of the round.
+    const lp = song.loop, toEnd = (c) => (lp?.on && c.start < lp.end ? Math.max(c.length, lp.end - c.start) : c.length);
+    const length = toEnd(kept);
+    for (const c of folder ? folder.clips : [kept]) if (toEnd(c) > c.length) ops.push({ type: 'clip.set', track: tr.id, clip: c.id, patch: { length: toEnd(c) } });
     if (folder) for (const c of folder.clips) if (!!c.mute !== (c.id !== kept.id)) ops.push({ type: 'clip.set', track: tr.id, clip: c.id, patch: { mute: c.id !== kept.id } });
     if (!chosen && key && !keysTake) ops.push({ type: 'project.set', patch: { key: { root: key.root, scale: key.scale } } });
-    const inTune = tuned(atLevel(notes, 'tight', { length: kept.length }), key, !keysTake);
+    const inTune = tuned(atLevel(notes, 'tight', { length }), key, !keysTake);
     if (inTune.some((n, i) => n.p !== kept.notes[i]?.p)) ops.push({ type: 'notes.replace', track: tr.id, clip: kept.id, notes: inTune.map(({ p, t, d, v }) => ({ p, t, d, v })) });
     let txn = res.txn || S.under?.txn || null;
     const bpm = S.over ? store.get().tempo : S.speed;
@@ -389,7 +394,6 @@ export function humStage(app, ctx) {
       const d = store.dispatch(ops, { by: 'you', label: S.over ? `your ${keysTake ? 'part' : 'tune'} over ${S.over.name}` : `a beat and your tune over it, 4 bars at ${S.speed} BPM`, join: txn });
       if (d.ok && d.txn) txn = d.txn.id;
     }
-    const length = kept.length;
     const under = S.under?.track ? store.track(S.under.track) : null;
     const take = { kind: 'hum', keys: keysTake, free: false, bpm, fit: { fit: 1 }, key, length, rounds, kept: keep.n + 1, over: under?.name || 'Drums', notes,
       readings: [{ bpm, shift: 0, notes, length, why: 'first', fit: 1 }] };

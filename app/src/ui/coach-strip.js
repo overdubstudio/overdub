@@ -209,7 +209,7 @@ export default function (app) {
     if (!r || r.error) { R.line = `That style didn’t fit: ${r?.error || 'no band'}.`; paint(); return null; }
     R.pv = r.preview;
     // (on a row, the row is read; from the buttons, nothing says which style this is)
-    if (!document.activeElement?.closest?.('.cs-style')) ui.announce?.(`Hearing ${STYLES[STYLE_IDS[i]].label}: ${STYLES[STYLE_IDS[i]].blurb}. The arrow keys hear the others.`);
+    if (!document.activeElement?.closest?.('.cs-style')) ui.announce?.(`Hearing ${STYLES[STYLE_IDS[i]].label}: ${STYLES[STYLE_IDS[i]].blurb}. ${PHONE.matches ? 'Tap another to hear it.' : 'The arrow keys hear the others.'}`);
     try { if (!app.engine.playing) app.engine.play(store.get().loop?.on ? store.get().loop.start : 0); } catch { /* silent engine */ }
     return STYLE_IDS[i];
   }
@@ -230,6 +230,8 @@ export default function (app) {
     if (!R.done.includes('band')) R.done.push('band');
     R.rows = false; R.sel = -1; R.line = null;
     R.step = 'end';
+    // (on a phone the bottom sheet left one lane of the finished song in view: it tucks away, its tabs stay)
+    if (PHONE.matches && ui.isOpen?.('bottom')) ui.setOpen?.('bottom', false, { save: false });
     sync(); paint();
     return r;
   }

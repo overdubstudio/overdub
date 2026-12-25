@@ -231,7 +231,7 @@ async function boot() {
         if (!devices.heldDevices().some((d) => d.hash === h) && !trust.forNow(h)) trust.allow(h);
       }
     }
-    if (e.kind === 'load' || e.reverted || e.ops.some((o) => o.type?.startsWith('device.'))) syncProjectDevices(store);
+    if (e.kind === 'load' || e.again || e.reverted || e.ops.some((o) => o.type?.startsWith('device.'))) syncProjectDevices(store);
   });
   // another tab let a device play (or this one's storage was cleared): read the set again
   window.addEventListener('storage', (e) => { if (e.key === TRUST_KEY || e.key == null) { trust.reload(); syncProjectDevices(store); } });

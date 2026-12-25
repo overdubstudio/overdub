@@ -285,7 +285,7 @@ export default function (app) {
   // whom Play them asks you to trust: whoever sent the link; for a file, whoever gave it to you; for a song kept here,
   // its one writer when the song names one
   function trustWords(from, signs, one) {
-    const sender = share.incoming?.guest;
+    const sender = share.incoming?.live ? null : share.incoming?.guest;   // (in a live session anyone may have written it)
     if (from === 'link' && isGuestId(sender)) return [byline(sender, { app })];
     if (from === 'file') return ['whoever gave you the file'];
     const keys = new Set(signs.map((s) => (s ? s.key : '')));

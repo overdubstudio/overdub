@@ -426,7 +426,7 @@ export default async function (app) {
         update(evt) {
           if (mine && !S().trying()) mine = null;
           if (evt.kind === 'preview') { renderTarget(); return; }
-          if (evt.kind === 'load' || evt.ops.some((o) => o.type?.startsWith('device.') || o.type === 'track.add' || o.type === 'track.remove' || o.type === 'track.set' || o.type === 'instrument.set')) { if (evt.ops.some((o) => o.type?.startsWith('device.')) || evt.kind === 'load') render(); else renderTarget(); }
+          if (evt.kind === 'load' || evt.again || evt.ops.some((o) => o.type?.startsWith('device.') || o.type === 'track.add' || o.type === 'track.remove' || o.type === 'track.set' || o.type === 'instrument.set')) { if (evt.ops.some((o) => o.type?.startsWith('device.')) || evt.kind === 'load') render(); else renderTarget(); }
         },
         refresh() { if (dirty) render(); },
         unmount() { offDev?.(); offSel(); offShut(); offShow(); offTrial(); offKeyEsc(); if (mine && S().trying()) S().back({ why: 'closed' }); mine = null; view = null; },

@@ -386,7 +386,7 @@ function mountPanel(el, app) {
         h('div.ag-take-btns',
           h('button.btn.ag-keep', { type: 'button', disabled: busy, onclick: () => { app.tools.answer(req.id, take.index); } }, busy ? 'Checking it…' : 'Keep'),
           h('button.btn.ag-keep.ag-keep-orig', { type: 'button', disabled: busy, onclick: () => { app.tools.answer(req.id, orig.index); } }, 'Keep as it was')),
-        h('p.ag-asks-fine', code ? 'It’s new code: it runs on this computer once you keep it, after the device check.' : req.keep.fine || (app.share?.listening ? 'The song came from a link, so this waits for you.' : 'It was asked while the song came from a link. The song is yours now, and this still waits for you.'))));
+        h('p.ag-asks-fine', code ? 'It’s new code: it runs on this computer once you keep it, after the device check.' : req.keep.fine || (app.share?.listening ? 'The song came from a link, so this waits for you.' : app.live?.shared ? 'Someone’s in the song with you, so this waits for you.' : 'It was asked while the song came from a link. The song is yours now, and this still waits for you.'))));
   }
   // what a take changes, in mono; when the roll already shows its notes, only what the roll can't (a knob, a device).
   // A card's diff is in words (agent/diff.js: a param by its label and unit, a device by its name), since the person

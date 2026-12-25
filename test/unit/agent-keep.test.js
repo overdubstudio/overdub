@@ -373,6 +373,17 @@ test('3e. a song from a link: what an agent takes away waits for Keep', async ()
       "node: the store holds an agent's deletion while listening; only a kept change (the person's Keep) passes",
     );
   }
+  // the same while someone else is in the person's own song live: a guest's words can reach the agent
+  {
+    const app = await link({ share: false });
+    app.live = { shared: true };
+    const ops = [{ type: 'track.remove', track: 'Bass' }];
+    const r = await app.tools.run('apply_ops', { label: 'clear the bass', ops }, { by: 'claude' });
+    t.ok(
+      r.offered && tr(app, 'Bass') && /^Someone else is playing in this song live/.test(r.note),
+      `node: in a live session the host's agent offers a deletion too ("${r.note}")`,
+    );
+  }
   // 8. after Make it yours (or on a song that never came from a link) a deletion applies as it always did; a card for a
   // song that closed goes, nothing changed
   {

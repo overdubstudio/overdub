@@ -6,6 +6,7 @@
 //
 // app.live = {
 //   state: 'off' | 'invited' | 'joining' | 'on' | 'away'   away: this studio, or the host's, has dropped out for now
+//   shared: someone else is, or has been, in it (an agent's deletions wait for Keep then: agent/keep.js)
 //   on, host, people, link, invited, session                 session: core/live.js's, while there is one
 //   start({ name }) -> { ok, link }      host the song on screen        join({ name })     into the link's session
 //   stop()                               end it (host) or leave it (a guest goes back to their own song)
@@ -173,13 +174,17 @@ export default function (app) {
   function heard(type, d) {
     if (type === 'song') {
       if (d.first) { S.song = d.id; share.enterLive({ id: d.id, host: d.host?.id || null }); }
-      else ui.select({ track: null, clip: null, notes: [], insert: null, range: null });
+      else {
+        if (!store.track(ui.state.selection.track)) ui.select({ track: null, clip: null, notes: [], insert: null, range: null });
+        share.askAgain();
+      }
       set('on');
     } else if (type === 'people') {
       const now = d.filter((p) => p.id !== S.live.me.id), was = S.were || [];
       for (const p of now) if (!was.some((x) => x.id === p.id) && (S.host || S.were)) ui.toast([byline(p.id, { app, name: p.name }), ' is in the song with you.'], { kind: 'ok' });
       for (const p of was) if (!now.some((x) => x.id === p.id)) ui.toast([byline(p.id, { app, name: p.name }), ' left. Their parts stay.'], {});
       S.were = now;
+      if (now.length) S.shared = true;
       paint();
     } else if (type === 'edit') {
       last = d;
@@ -301,7 +306,7 @@ export default function (app) {
   }
 
   app.live = {
-    get state() { return state; }, get on() { return !!S; }, get host() { return !!S?.host; }, get people() { return S?.live.people || []; },
+    get state() { return state; }, get on() { return !!S; }, get host() { return !!S?.host; }, get shared() { return !!S?.shared; }, get people() { return S?.live.people || []; },
     get link() { return S ? linkOf(S.secret) : null; }, get invited() { return state === 'invited' || state === 'joining'; }, get session() { return S?.live || null; },
     start, join, stop, remove, keep, sheet, row,
     saved() { if (S?.host) { S.taken = S.live.taken; note(S); } },

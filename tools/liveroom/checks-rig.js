@@ -303,7 +303,8 @@ export async function run(T, ctx) {
       const frozen = c.currentTime;
       Object.defineProperty(c, 'currentTime', { configurable: true, get: () => frozen });
       const fresh = await until(() => o.engine.ctx && o.engine.ctx !== c && o.input.audio.ctx === o.engine.ctx, 12000);
-      const back = await until(() => { path.check(); return path.status().state === 'ok'; }, 9000);
+      // (the path's own first look is 300 ms after an open: asked sooner, the chain's end hasn't had the guitar yet)
+      const at = Date.now(), back = await until(() => { const st = path.status(); return st.at > at && st.state === 'ok'; }, 9000);
       o.ui.toast = toast;
       return { fresh, back, said, now: path.status().state };
     });

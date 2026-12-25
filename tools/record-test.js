@@ -741,13 +741,28 @@ await close();
       const app = window.overdub, wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const r = app.store.dispatch({ type: 'track.add', ref: 'd', track: { name: 'Drums', kind: 'instrument', instrument: { device: 'core.drums' } } }, { by: 'you' });
       const cold = !app.engine.ctx;
+      // (and a key held until it's heard, let go and pressed again at once: the first press's late off isn't the second's)
+      const p = app.store.dispatch({ type: 'track.add', ref: 'p', track: { name: 'Keys', kind: 'instrument', instrument: { device: 'core.poly' } } }, { by: 'you' }).created.p;
+      app.engine.liveNoteOn(p, 60, 0.9);
+      const again = (async () => {
+        const level = () => app.engine.meters?.tracks?.[p]?.peak ?? -120;
+        for (const t0 = performance.now(); performance.now() - t0 < 3000 && level() < -40;) await wait(10);
+        app.engine.liveNoteOff(p, 60);
+        await wait(20);
+        app.engine.liveNoteOn(p, 60, 0.9);
+        await wait(1500);
+        const held = level();
+        app.engine.liveNoteOff(p, 60);
+        return held;
+      })();
       app.engine.liveNoteOn(r.created.d, 36, 0.9);
       await wait(60);
       app.engine.liveNoteOff(r.created.d, 36);
       let peak = -120;
       for (const t0 = performance.now(); performance.now() - t0 < 1500;) { await wait(20); peak = Math.max(peak, app.engine.meters.tracks[r.created.d]?.peak ?? -120); }
-      return { cold, peak };
+      return { cold, peak, again: await again };
     });
+    t.ok(first.again > -40, `a key pressed again as its late first note ends keeps sounding while it's held (${first.again.toFixed(1)} dB)`);
     t.ok(first.cold && first.peak > -40, `the first tap, before the audio has started, is heard (${first.peak.toFixed(1)} dB)`);
 
     const placed = await s5.page.evaluate(async () => {

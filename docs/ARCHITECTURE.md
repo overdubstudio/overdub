@@ -1852,7 +1852,9 @@ shared classes built on them (`.btn`, `.tog`, `.ledger`, `.sheet-head`, `.by`, โ
   trip, moved by what the browser says the output's latency has changed by since (`measured.out`). An instrument
   monitored through the studio is placed as its player heard it instead: they already play early by the round trip to
   line their sound up with the band, so only the monitored chain's own latency is allowed for (`lateOf`,
-  `audio.late()`; the recorder, the rolling tape and the tab's judge). A take keeps the numbers it started with. A strum along is judged by `judgeTaps(hits)` (one wild strum left
+  `audio.late()`; the recorder, the rolling tape and the tab's judge). A guitar on a mic of its own (the front
+  room's, `inTheAir`) is heard in the air, so it keeps the round trip. A take keeps the numbers it started with, and the
+  tape how each stretch was heard. A strum along is judged by `judgeTaps(hits)` (one wild strum left
   out; grade good, fair, poor or none; a confidence 0 to 1), and the confidence is kept beside the round trip
   (`measured.confidence`, `localStorage overdub:latency`, per deviceId).
 - **Getting started's gauges** (the guitar room, `docs/research/GUITAR-ROOM.md` ยง2.1): three instruments any screen

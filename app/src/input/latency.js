@@ -102,6 +102,13 @@ export function lateOf({ roundTrip = 0, monitored = false, chain = 0 } = {}) {
 export const LATE_OUT = 0.08;
 export const lateOutputLine = (/** @type {number} */ s) => `Your output adds about ${Math.round(s * 100) * 10} ms: wireless headphones, most likely. Takes still land where you heard the beat, but you’ll hear yourself late. Wired headphones fix it.`;
 
+// A track recorded off a mic on the instrument (the front room's guitar, unless room.source says it's plugged in): its
+// player hears it in the air, monitored or not
+export function inTheAir(/** @type {any} */ p, /** @type {string} */ track) {
+  const r = p?.room;
+  return !!r && r.place === 'acoustic' && r.source !== 'pickup' && Object.values(r.tracks || {}).includes(track);
+}
+
 // The strum along's clicks: the first WARM are practice, the next COUNT are measured
 export const WARM = 5, COUNT = 8;
 

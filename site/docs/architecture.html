@@ -62,7 +62,7 @@
   </aside>
   <main id="doc" class="doc">
     <h1 id="top" class="doc-title"><a class="h-link" href="#top">Overdub architecture (v0.1 contracts)</a></h1>
-    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 167 min to read</p>
+    <p class="doc-meta">From <code>docs/ARCHITECTURE.md</code> (<a href="/docs/ARCHITECTURE.md">the Markdown</a>), about 168 min to read</p>
     <article class="prose">
 <p>Overdub is a web DAW where a musician and their agents play over each other. This document is the contract every
 module is built against. If code and this document disagree, fix one of them in the same change.</p>
@@ -1731,7 +1731,9 @@ loopback, once per input device, with monitoring held off; hums, beatbox and tak
 trip, moved by what the browser says the output's latency has changed by since (<code>measured.out</code>). An instrument
 monitored through the studio is placed as its player heard it instead: they already play early by the round trip to
 line their sound up with the band, so only the monitored chain's own latency is allowed for (<code>lateOf</code>,
-<code>audio.late()</code>; the recorder, the rolling tape and the tab's judge). A take keeps the numbers it started with. A strum along is judged by <code>judgeTaps(hits)</code> (one wild strum left
+<code>audio.late()</code>; the recorder, the rolling tape and the tab's judge). A guitar on a mic of its own (the front
+room's, <code>inTheAir</code>) is heard in the air, so it keeps the round trip. A take keeps the numbers it started with, and the
+tape how each stretch was heard. A strum along is judged by <code>judgeTaps(hits)</code> (one wild strum left
 out; grade good, fair, poor or none; a confidence 0 to 1), and the confidence is kept beside the round trip
 (<code>measured.confidence</code>, <code>localStorage overdub:latency</code>, per deviceId).</p></li>
 <li><p><strong>Getting started's gauges</strong> (the guitar room, <code>docs/research/GUITAR-ROOM.md</code> §2.1): three instruments any screen

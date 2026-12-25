@@ -2,12 +2,20 @@
 // measured round trip on another output (createLatency get), and when a clock counts as stopped (engine/watch.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lateOf, createLatency } from '../../app/src/input/latency.js';
-import { clockWatch, watchLine } from '../../app/src/engine/watch.js';
+import { inTheAir, lateOf, createLatency } from '../../app/src/input/latency.js';
+import { clockWatch, createAudioWatch, watchLine } from '../../app/src/engine/watch.js';
 
 test('lateOf: the round trip in the room, only the chain through the studio', () => {
   assert.equal(lateOf({ roundTrip: 0.03 }), 0.03);
   assert.equal(lateOf({ roundTrip: 0.03, monitored: true, chain: 0.004 }), -0.004);
+});
+
+test('inTheAir: the front room’s guitar on a mic, not plugged in, and only its own tracks', () => {
+  const room = (/** @type {any} */ x) => ({ room: { place: 'acoustic', tracks: { guitarL: 'g' }, ...x } });
+  assert.equal(inTheAir(room({}), 'g'), true);
+  assert.equal(inTheAir(room({ source: 'pickup' }), 'g'), false);
+  assert.equal(inTheAir(room({}), 'other'), false);
+  assert.equal(inTheAir({}, 'g'), false);
 });
 
 test('a round trip measured on one output follows the output', () => {
@@ -40,4 +48,39 @@ test('the clock watch: stopped after 1.5 s still, never over a gap or a slow clo
     watchLine({ hung: true, held: ['Tar Pit'], waits: true }),
     /^Tar Pit stopped .* kept off\. Click or press a key/,
   );
+});
+
+test('the audio stopped is said again when it stops again, and once each time', async () => {
+  const G = /** @type {any} */ (globalThis);
+  const was = { window: G.window, AudioContext: G.AudioContext, now: performance.now };
+  let now = 0;
+  performance.now = () => now;
+  G.window = { addEventListener() {}, removeEventListener() {} };
+  G.AudioContext = function () {
+    throw new Error('no output');
+  };
+  const said = [];
+  const ctx = { state: 'running', currentTime: 0 };
+  const engine = { ctx, restart: async () => {} };
+  const watch = createAudioWatch({ engine, ui: { toast: (/** @type {string} */ x) => said.push(x) } });
+  const run = async (/** @type {number} */ s, /** @type {boolean} */ moving) => {
+    for (let i = 0; i < s * 2; i++) {
+      now += 500;
+      if (moving) ctx.currentTime += 0.5;
+      await watch.check();
+    }
+  };
+  try {
+    await run(2, true);
+    await run(20, false);
+    assert.equal(said.length, 1);
+    await run(5, true);
+    await run(20, false);
+    assert.equal(said.length, 2);
+  } finally {
+    watch.stop();
+    performance.now = was.now;
+    G.window = was.window;
+    G.AudioContext = was.AudioContext;
+  }
 });

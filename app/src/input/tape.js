@@ -68,13 +68,28 @@ export function createTape(app, input) {
   let gid = 0, seq = 0, ticks = 0;
 
   function pieceCap(s) { return Math.round(s * 12) + 256; }
-  // seconds from a frame to the band's scheduled time it was played to: how late it came in (the round trip, or as heard
-  // through the studio: audio.late) and the engine's delay compensation
-  function lat() {
-    let L = 0;
-    try { L = +(input.audio?.late ? input.audio.late() : input.audio?.latency?.get?.()) || 0; } catch { L = 0; }
-    try { L += +engine?.latency?.total || 0; } catch { /* no engine */ }
-    return L;
+  // How the input was heard as it rolled, a piece each time that changed: { t, ear (seconds: audio.late's, while it was
+  // heard through the studio; null: the round trip, read when asked, so a calibration since then counts), pdc (the
+  // engine's delay compensation) }. What's on tape is placed as it was played, not as the input is heard now
+  let heard = [];
+  function hear(t) {
+    let ear = null, pdc = 0;
+    try { ear = input.audio?.byEar?.() ? +input.audio.late() || 0 : null; } catch { ear = null; }
+    try { pdc = +engine?.latency?.total || 0; } catch { /* no engine */ }
+    const l = heard[heard.length - 1];
+    if (l && (l.ear == null) === (ear == null) && Math.abs((l.ear || 0) - (ear || 0)) < 1e-6 && Math.abs(l.pdc - pdc) < 1e-6) return;
+    heard.push({ t, ear, pdc });
+    while (heard.length > 1 && heard[1].t < state.from / sr) heard.shift();
+  }
+  // seconds from what was on the input at t (the audio clock's) to the band's scheduled time it was played to
+  function lat(t) {
+    let k = heard.length - 1;
+    while (k > 0 && heard[k].t > t) k--;
+    const h = heard[k];
+    if (!h) return 0;
+    let L = h.ear;
+    if (L == null) { try { L = +input.audio?.latency?.get?.() || 0; } catch { L = 0; } }
+    return L + h.pdc;
   }
   const spanFrom = () => (head < 0 ? 0 : Math.max(start, head - N));
 
@@ -108,7 +123,7 @@ export function createTape(app, input) {
     for (const [, w] of gets) w(null);
     gets.clear();
     node = null; nodeCtx = null; head = -1; start = -1; pkEnd = -1; pk = new Float32Array(0); NB = 0;
-    grid.clear();
+    grid.clear(); heard = [];
     Object.assign(state, { open: false, from: 0, head: 0, held: 0, bytes: 0 });
   }
   function onMsg(e) {
@@ -123,7 +138,7 @@ export function createTape(app, input) {
       head = m.head; start = m.start;
       state.head = head; state.from = spanFrom(); state.held = (head - state.from) / sr;
       mark();
-      if (++ticks % 64 === 0) grid.prune(state.from / sr - lat() - 2);
+      if (++ticks % 64 === 0) grid.prune(state.from / sr - lat(state.from / sr) - 2);
     } else if (m.t === 'got') {
       const w = gets.get(m.id);
       if (w) { gets.delete(m.id); w(m); }
@@ -134,6 +149,7 @@ export function createTape(app, input) {
     const c = nodeCtx;
     if (!c) return;
     const t = c.currentTime;
+    hear(t);
     const k = engine && engine.ctx === c && engine.playing ? engine.clock : null;
     if (!k) { grid.mark({ t, on: false }); return; }
     try {
@@ -185,16 +201,23 @@ export function createTape(app, input) {
     for (let i = 0; i < n; i++) y[i] = level(from + i * w, from + (i + 1) * w);
     return y;
   }
-  const beatAt = (f) => (sr ? grid.at(f / sr - lat()) : null);
+  const beatAt = (f) => (sr ? grid.at(f / sr - lat(f / sr)) : null);
   function frameAt(s, near = head) {
     if (!sr) return null;
-    const L = lat(), t = grid.timeOf(s, near / sr - L);
+    const L = lat(near / sr), t = grid.timeOf(s, near / sr - L);
     return t == null ? null : Math.round((t + L) * sr);
   }
   function lines(from, to, every = 0) {
     if (!sr) return [];
-    const L = lat();
-    return grid.lines(from / sr - L, to / sr - L, every).map((x) => ({ f: Math.round((x.t + L) * sr), s: x.s, bar: x.bar, beat: x.beat, gen: x.gen }));
+    const a = from / sr, b = to / sr, out = [];
+    // (a piece at a time, each as it was heard)
+    for (let k = 0; k < heard.length; k++) {
+      const lo = k ? Math.max(a, heard[k].t) : a, hi = k + 1 < heard.length ? Math.min(b, heard[k + 1].t) : b;
+      if (!(hi > lo)) continue;
+      const L = lat(lo);
+      for (const x of grid.lines(lo - L, hi - L, every)) out.push({ f: Math.round((x.t + L) * sr), s: x.s, bar: x.bar, beat: x.beat, gen: x.gen });
+    }
+    return out;
   }
 
   /* ---- that was the one */

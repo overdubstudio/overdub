@@ -297,6 +297,8 @@ export function createLivePath(app, audio) {
   function measure() {
     const st = audio.state, c = audio.ctx || engine.ctx;
     const own = !!audio.ctx && !!engine.ctx && audio.ctx !== engine.ctx;
+    // (the engine started again, and the input is still to open on its new context: input/audioin.js does that)
+    if (st.open && own && !audio.alone) return null;
     const base = { open: !!st.open, ctx: c ? c.state : 'suspended', stalled: clock.stalled && clock.c === c, engine: !!engine.ctx && !own && typeof engine.inputNode === 'function', monitoring: !!st.monitoring, monitorOff: st.monitorOff || '', holds: st.monitorHolds || [] };
     if (!base.open || base.ctx !== 'running' || base.stalled || !base.engine || !base.monitoring || base.holds.length) return { snap: { ...base, track: null }, extra: null };
     const t = audio.monitorTrack ? audio.monitorTrack() : null;

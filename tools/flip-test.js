@@ -1,335 +1,187 @@
-// Flip a song (spec 0014 sections D-F, R8, R24-R28, R33), in the studio: the door's fourth row, the file picker with
-// one file or the stems, the one undo step, the split on a fake runner (jobs/fake.js: nothing is ever downloaded), the
-// progress line, the analysis landing by the house, the readings step, the arranger and the tempo readout on the map,
-// a whole-bar drag carrying the map, and Export release. The songs are our own signal, made here by tools/fake-song.js
-// and written under tools/.out/flip/ (never committed). Chromium is quiet (tools/pw.js QUIET); screenshots land in
-// tools/.out/.
-//
+// Flip a song (spec 0014 sections D-F, R8, R24-R28, R33), in one studio, a song after another: stems brought as files
+// (the runner off); one file split on a fake runner (jobs/fake.js: nothing is ever downloaded), with the progress line,
+// the map landing by the house, a whole-bar drag carrying it, the readings step and Export release; and the split
+// asked first where there's no WebGPU, cancelled and skipped. What the words, the import's ops and the analysis say is
+// test/unit/flip.test.js and analyze-flip.test.js. The songs are our own signal, made by tools/fake-song.js under
+// tools/.out/flip/ (never committed).
 //   node tools/flip-test.js
-import { open, tally, OUTDIR } from './pw.js';
-import { fakeSong, writeWav } from './fake-wav.js';
-import path from 'node:path';
 import fs from 'node:fs';
+import path from 'node:path';
+import { tally, OUTDIR } from './pw.js';
+import { fakeSong, writeWav } from './fake-wav.js';
+import { oneStudio, frames, pageErrors } from './one-studio.js';
 
-const t = tally('flip');
+const T = tally('flip');
 const DIR = path.join(OUTDIR, 'flip');
-const E = (page, f, a) => page.evaluate(f, a);
-const real = (errs) => errs.filter((e) => !/status of 404 .*kits|Failed to load resource: the server responded with a status of 404/.test(e));
-const FORM = [['Intro', 2], ['Verse', 4], ['Chorus', 4], ['Verse', 4], ['Chorus', 4], ['Outro', 2]];
-
-// the song: a band at 96 drifting a little, its four stems, and the mix that is their sum
-const song = fakeSong({ seed: 4, bpm: 96, drift: 'live', sr: 44100, form: FORM });
-const FILES = { mix: 'Night Bus.wav', vocals: 'Night Bus (vocals).wav', drums: 'Night Bus (drums).wav', bass: 'Night Bus (bass).wav', other: 'Night Bus (other).wav' };
+// a band at 96 drifting a little, its four stems, and the mix that is their sum
+const song = fakeSong({ seed: 4, bpm: 96, drift: 'live', sr: 44100, form: [['Intro', 2], ['Verse', 4], ['Chorus', 4], ['Verse', 4], ['Chorus', 4], ['Outro', 2]] });
+const STEMS = ['vocals', 'drums', 'bass', 'other'];
+const FILES = { mix: 'Night Bus.wav', ...Object.fromEntries(STEMS.map((k) => [k, `Night Bus (${k}).wav`])) };
 fs.mkdirSync(DIR, { recursive: true });
-writeWav(path.join(DIR, FILES.mix), song.mix, song.sr);
-for (const k of ['vocals', 'drums', 'bass', 'other']) writeWav(path.join(DIR, FILES[k]), song.stems[k], song.sr);
-const file = (k) => path.join(DIR, FILES[k]);
+for (const [k, f] of Object.entries(FILES)) writeWav(path.join(DIR, f), k === 'mix' ? song.mix : song.stems[k], song.sr);
+const near = (a, b, tol = 1e-6) => Math.abs(a - b) < tol;
 
-const ON = 'new';
-async function blank(opts = {}) {
-  const o = await open('/app/', { query: ON, ...opts });
-  await o.page.route('**/__flip/*', (route) => {
-    const name = decodeURIComponent(route.request().url().split('/__flip/')[1]);
-    route.fulfill({ status: 200, contentType: 'audio/wav', body: fs.readFileSync(path.join(DIR, name)) });
-  });
-  await o.page.waitForSelector('html[data-ready="1"]', { timeout: 45000 });
-  await o.page.waitForTimeout(400);
-  return o;
-}
-// the fake runner, taught this song: the mix as the page decodes it, and its stems
-async function fakeJobs(page, timings = { device: 'gpu', msPerSegment: 700 }, stepMs = 500) {
-  return E(page, async ([files, timings, stepMs]) => {
-    const app = window.overdub;
-    // (the studio decodes at its audio context's rate: start it first, so the fake hears the input the flip will send)
-    try { await app.engine.start(); } catch { /* a silent engine decodes at 48 kHz either way */ }
-    const { createJobs } = await import('/app/src/jobs/index.js');
-    const { createFakeRunner } = await import('/app/src/jobs/fake.js');
-    const dec = async (n) => app.importers.decodeAudio(await (await fetch('/__flip/' + encodeURIComponent(n))).arrayBuffer());
-    const ch = (b) => Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i));
-    const mix = await dec(files.mix);
-    const stems = {};
-    for (const k of ['vocals', 'drums', 'bass', 'other']) stems[k] = ch(await dec(files[k]));
-    const runner = createFakeRunner({ known: [{ input: { sr: mix.sampleRate, channels: ch(mix) }, stems }], steps: 5, stepMs, timings });
-    window.__fake = runner;
-    app.flip.useJobs(createJobs({ runners: { stems: runner }, cache: null }));
-    return true;
-  }, [FILES, timings, stepMs]);
-}
-async function pickFiles(t, page, paths) {
-  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('.st-way-b[data-way="Flip a song"]')]);
-  t.ok(fc.isMultiple(), 'the picker takes one file or several');
-  await fc.setFiles(paths);
-}
-const state = (page) => E(page, () => {
-  const app = window.overdub, p = app.store.get();
-  return {
-    title: p.title, tempo: p.tempo, key: p.key, map: p.tempoMap || null, sections: p.sections.map((s) => ({ name: s.name, start: s.start, length: s.length, key: s.key || null })),
-    hist: app.store.history.map((x) => ({ label: x.label, by: x.by })),
-    tracks: p.tracks.map((tr) => ({ id: tr.id, name: tr.name, kind: tr.kind, mute: !!tr.mute, by: tr.by, clips: tr.clips.map((c) => ({ id: c.id, start: c.start, length: c.length, offset: c.offset, asset: c.asset, by: c.by, notes: c.notes ? c.notes.length : 0 })) })),
-    assets: Object.keys(p.assets || {}).length,
-  };
-});
-const idle = (page) => E(page, () => window.overdub.flip.idle());
-// the readings step opens by itself when the analysis is unsure: close it (Back: nothing was picked, nothing changes)
-async function settle(page) {
-  await page.waitForFunction(() => window.overdub.store.history.length >= 1 && window.overdub.flip.last(), null, { timeout: 15000 });
-  await idle(page);
-  await page.waitForTimeout(150);
-  const open = await E(page, () => window.overdub.start.step);
-  if (open === 'choose') { await page.keyboard.press('Escape'); await page.waitForTimeout(100); }
-  return open === 'choose';
-}
-
-/* ================================================================ one file, the split on the graphics card */
-async function oneFile(t) {
-  const o = await blank();
-  const { page } = o;
-  try {
-    const ways = await E(page, () => [...document.querySelectorAll('.st-door .st-way-b')].map((b) => b.textContent.trim()));
-    t.ok(ways.join() === 'Tap a beat,Hum a tune,Play the keys,Flip a song', `the door has four rows, Flip a song last (${ways.join(' · ')})`);
-    await page.screenshot({ path: path.join(OUTDIR, 'flip-door.png') });
-    await fakeJobs(page);
-    await pickFiles(t, page, [file('mix')]);
-    await page.waitForFunction(() => window.overdub.store.history.length >= 1, null, { timeout: 15000 });
-    const s0 = await state(page);
-    t.ok(s0.hist[0]?.label === 'Flip: Night Bus' && s0.hist[0]?.by === 'you' && s0.title === 'Night Bus', `the import is one step, "${s0.hist[0]?.label}", by ${s0.hist[0]?.by}; the song is "${s0.title}"`);
-    t.ok(s0.tracks.length === 1 && s0.tracks[0].name === 'Original' && !s0.tracks[0].mute && s0.tracks[0].clips[0].offset === 0, 'the original on a track named Original, playing until the stems arrive, offset 0');
-    // the progress line: the split's percent and its estimate, at the foot of the arranger; nothing modal
-    await page.waitForFunction(() => /^Splitting… [1-9]\d*%/.test(document.querySelector('.ar-job:not([hidden]) .ar-job-t')?.textContent || ''), null, { timeout: 15000 });
-    const mid = await E(page, () => {
-      const app = window.overdub, ln = document.querySelector('.ar-job');
-      app.engine.play(0);
-      const playing = app.engine.playing || app.engine.starting;
-      const r = app.store.dispatch({ type: 'section.add', section: { name: 'Mine', start: 0, length: 4 } }, { by: 'you', label: 'a section while it splits' });
-      app.store.undo();
-      app.engine.stop();
-      return { text: ln.querySelector('.ar-job-t').textContent, acts: [...ln.querySelectorAll('button')].map((b) => b.textContent), stage: !!document.querySelector('.st-stage'), playing, edit: r.ok, fill: ln.querySelector('.ar-job-fill').style.width };
-    });
-    t.ok(/About \d+ s on this computer's graphics card\./.test(mid.text) && mid.acts.join() === 'Cancel' && mid.fill !== '0', `one progress line: "${mid.text}" (${mid.acts.join()}, the hairline at ${mid.fill})`);
-    t.ok(!mid.stage && mid.playing && mid.edit, 'nothing blocks: no stage over the song, it plays, and an edit goes in while it splits');
-    await page.screenshot({ path: path.join(OUTDIR, 'flip-splitting.png') });
-    const unsure = await settle(page);
-    const s1 = await state(page);
-    const labels = s1.hist.map((x) => `${x.label} (${x.by})`);
-    t.ok(labels.join(' | ') === 'Flip: Night Bus (you) | Stems from Night Bus (overdub) | Grid, key and sections from Night Bus (overdub)', `three steps: ${labels.join(' | ')}`);
-    const names = s1.tracks.map((x) => `${x.name}${x.mute ? ' (muted)' : ''}`);
-    t.ok(names.join() === 'Original (muted),Vocals,Drums (muted),Bass (muted),Other (muted),Chords (muted)', `the vocal plays; the rest on hand, muted: ${names.join(', ')}`);
-    const audio = s1.tracks.filter((x) => x.kind === 'audio').map((x) => x.clips[0]);
-    const orig = s1.tracks.find((x) => x.name === 'Original').clips[0];
-    t.ok(s1.map && s1.map.clip === orig.id && s1.map.anchors.length > 10 && audio.every((c) => Math.abs(c.start - s1.map.clipStart) < 1e-9 && c.offset === 0), `the grid follows the Original (${s1.map?.anchors.length} anchors), every clip at beat ${s1.map?.clipStart?.toFixed(3)}, offset 0`);
-    t.ok(Math.abs(s1.tempo - 96) < 2 && s1.key && s1.sections.length >= 4, `nominal ${s1.tempo} BPM (the band plays 96), key ${s1.key?.root} ${s1.key?.scale}, ${s1.sections.length} sections: ${s1.sections.map((x) => x.name + (x.key ? ` (${x.key})` : '')).join(', ')}`);
-    t.ok(s1.assets === 5 && s1.tracks.filter((x) => x.kind === 'audio').every((x) => x.by === (x.name === 'Original' ? 'you' : 'overdub')), 'the stems are assets in the song, signed by the house; the original by you');
-    const calls = await E(page, () => window.__fake.calls);
-    t.ok(calls === 1, `the runner ran once (${calls})`);
-    const ui1 = await E(page, () => ({ lab: document.querySelector('.tp-tempo .tp-lab')?.textContent, num: document.querySelector('.tp-tempo-num')?.textContent, line: !document.querySelector('.ar-job')?.hidden, toast: [...document.querySelectorAll('.ew-toast')].map((x) => x.textContent).find((x) => /^Flip: Night Bus is in/.test(x)) || '' }));
-    t.ok(ui1.lab === 'Tempo, follows Original' && /^\d+\.\d$/.test(ui1.num || ''), `the tempo readout: "${ui1.lab}" over ${ui1.num}`);
-    t.ok(/^Flip: Night Bus is in\. Grid follows the recording, \d+\.\d BPM(, drifting [\d.]+–[\d.]+)?\. Key [A-G][#b]? (major|minor)\. \d+ sections\./.test(ui1.toast) && !ui1.line, `the toast says what landed: "${ui1.toast.replace(/Other readings$/, '')}"; the line is gone`);
-    t.note(`the analysis was ${unsure ? 'unsure: the readings step opened by itself' : 'sure: no readings step'}`);
-    // a tempo is refused on the map, said where the tempo is
-    const refused = await E(page, () => { document.querySelector('.tp-tempo').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); return { tempo: window.overdub.store.get().tempo, toast: [...document.querySelectorAll('.ew-toast')].map((x) => x.textContent).join(' | ') }; });
-    t.ok(refused.tempo === s1.tempo && /The grid follows Original\. Clear the map to set a tempo\./.test(refused.toast), 'the readout won\'t take a tempo on a map, and says why');
-    // get_project's line
-    const gp = await E(page, () => window.overdub.summarize({ detail: 'summary' }).split('\n').slice(0, 3).join('\n'));
-    t.ok(/Grid follows Original: \d+(\.\d+)? BPM nominal/.test(gp) && /; key [A-G]/.test(gp), `get_project: "${gp.split('\n')[1]?.slice(0, 110)}…"`);
-    await E(page, () => window.overdub.arranger.fitSong?.());
-    await page.waitForTimeout(250);
-    await page.screenshot({ path: path.join(OUTDIR, 'flip-landed.png') });
-
-    // a whole-bar drag of the Original carries the grid with it (one undo step); half a bar leaves it, and get_project
-    // says how far off the recording sits
-    const drag = async (beats) => {
-      const at = await E(page, ([id, track, b]) => { const a = window.overdub.arranger, c = window.overdub.store.findClip(id).clip; return { x0: a.xOf(c.start + 1), x1: a.xOf(c.start + 1 + b), y: a.yOf(track) }; }, [orig.id, s1.tracks[0].id, beats]);
-      await page.mouse.move(at.x0, at.y + 6); await page.mouse.down();
-      for (let k = 1; k <= 8; k++) await page.mouse.move(at.x0 + ((at.x1 - at.x0) * k) / 8, at.y + 6);
-      await page.mouse.up();
-      await page.waitForTimeout(150);
+const S = await oneStudio();
+try {
+  const { page, errors } = await S.fresh('new');
+  page.setDefaultTimeout(20000);
+  const E = (f, a) => page.evaluate(f, a);
+  const until = (f, a) => page.waitForFunction(f, a, { timeout: 30000 });
+  await page.route('**/__flip/*', (r) => r.fulfill({ contentType: 'audio/wav', body: fs.readFileSync(path.join(DIR, decodeURIComponent(r.request().url().split('/__flip/')[1]))) }));
+  await E(() => {
+    const o = window.overdub;
+    window.toasts$ = () => [...document.querySelectorAll('.ew-toast')].map((x) => x.textContent).join(' | ');
+    window.job$ = () => { const l = document.querySelector('.ar-job'); return l && !l.hidden ? { text: l.querySelector('.ar-job-t').textContent, acts: [...l.querySelectorAll('button')].map((b) => b.textContent).join() } : null; };
+    window.state$ = () => {
+      const p = o.store.get(), clips = p.tracks.filter((t) => t.kind === 'audio').map((t) => t.clips[0]);
+      return { title: p.title, tempo: p.tempo, key: p.key, map: p.tempoMap || null, sections: p.sections.length, hist: o.store.history.map((x) => `${x.label} (${x.by})`), tracks: p.tracks.map((t) => t.name + (t.mute ? ' muted' : '')).join(), clips, assets: Object.keys(p.assets || {}).length,
+        signed: p.tracks.filter((t) => t.kind === 'audio').map((t) => t.by).join(), grid: o.summarize({ detail: 'summary' }).split('\n')[1], step: o.start.step, click: o.engine.metronome };
     };
-    await E(page, () => { window.overdub.ui.state.snap = 4; });
-    const h0 = s1.hist.length;
-    await drag(4);
-    const s2 = await state(page);
-    const o2 = s2.tracks.find((x) => x.name === 'Original').clips[0];
-    const shifted = s2.map && s2.map.anchors.length >= s1.map.anchors.length && Math.abs(s2.map.clipStart - (s1.map.clipStart + 4)) < 1e-6 && Math.abs(o2.start - (orig.start + 4)) < 1e-6;
-    const line2 = await E(page, () => window.overdub.summarize({ detail: 'summary' }).split('\n')[1]);
-    t.ok(shifted && s2.hist.length === h0 + 1 && !/off its grid/.test(line2), `a bar's drag moves the Original and its grid in one step (clipStart ${s1.map.clipStart?.toFixed(3)} → ${s2.map?.clipStart?.toFixed(3)}, "${s2.hist[s2.hist.length - 1]?.label}")`);
-    await E(page, () => window.overdub.store.undo());
-    await E(page, () => { window.overdub.ui.state.snap = 1; });
-    await drag(2);
-    const s3 = await state(page);
-    const line3 = await E(page, () => window.overdub.summarize({ detail: 'summary' }).split('\n')[1]);
-    t.ok(JSON.stringify(s3.map.anchors) === JSON.stringify(s1.map.anchors) && /Original is off its grid by \d+ ms/.test(line3), `half a bar leaves the grid where it was, and get_project says so ("${(line3.match(/Original is off its grid by \d+ ms/) || [''])[0]}")`);
-    await E(page, () => window.overdub.store.undo());
+  });
+  const state = async () => { await frames(page); return E(() => window.state$()); };
+  const pick = async (...keys) => {
+    const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('.st-way-b[data-way="Flip a song"]')]);
+    await fc.setFiles(keys.map((k) => path.join(DIR, FILES[k])));
+  };
+  // the analysis has landed; the readings step it opens when it's unsure is closed (Back: nothing changes)
+  const settle = async () => {
+    await until(() => window.overdub.store.history.length >= 1 && window.overdub.flip.last());
+    await E(() => window.overdub.flip.idle());
+    await frames(page);
+    if ((await state()).step === 'choose') await page.keyboard.press('Escape');
+    return state();
+  };
+  // the fake runner, taught this song as the page decodes it
+  const fakeJobs = (timings, stepMs) => E(async ([files, stemNames, timings, stepMs]) => {
+    const app = window.overdub;
+    await app.engine.start().catch(() => {});   // (the studio decodes at its audio context's rate)
+    const { createJobs } = await import('/app/src/jobs/index.js'), { createFakeRunner } = await import('/app/src/jobs/fake.js');
+    if (!window.known$) {
+      const dec = async (n) => { const b = await app.importers.decodeAudio(await (await fetch('/__flip/' + encodeURIComponent(n))).arrayBuffer()); return { sr: b.sampleRate, channels: Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i)) }; };
+      window.known$ = { input: await dec(files.mix), stems: {} };
+      for (const k of stemNames) window.known$.stems[k] = (await dec(files[k])).channels;
+    }
+    window.fake$ = createFakeRunner({ known: [window.known$], steps: 5, stepMs, timings });
+    app.flip.useJobs(createJobs({ runners: { stems: window.fake$ }, cache: null }));
+  }, [FILES, STEMS, timings, stepMs]);
+  const blank = () => E(async () => { await window.overdub.exporter.newSong(); document.querySelectorAll('.ew-toast').forEach((x) => x.remove()); });
 
-    // the readings (R27): the found grid, double, half, the other downbeat; each plays with the click; Back puts the
-    // found one back; Use this one keeps the pick, one step by you
-    const before = await state(page);
-    const click0 = await E(page, () => window.overdub.engine.metronome);
-    await E(page, () => window.overdub.flip.readings());
-    await page.waitForTimeout(200);
-    const rd = await E(page, () => ({ step: window.overdub.start.step, title: document.querySelector('.st-stage .st-title')?.textContent, run: document.querySelector('.st-stage .st-run')?.textContent, rows: [...document.querySelectorAll('.st-stage .st-reading')].map((x) => x.textContent), click: window.overdub.engine.metronome, playing: window.overdub.engine.playing || window.overdub.engine.starting, n: window.overdub.flip.last().result.readings.length }));
-    t.ok(rd.step === 'choose' && rd.run === 'Flip a song' && rd.title === 'Which one nods along with the vocal?' && rd.rows.length === rd.n && rd.n >= 3 && /twice as fast/.test(rd.rows.join()) && /half as fast/.test(rd.rows.join()), `the readings step: "${rd.title}" (${rd.rows.map((x) => x.replace(/hearing$/, '')).join(' / ')})`);
-    t.ok(rd.click && rd.playing, 'it plays the recording with the click on');
-    await page.screenshot({ path: path.join(OUTDIR, 'flip-readings.png') });
-    await page.keyboard.press('ArrowDown');
-    await page.waitForTimeout(100);
-    await page.keyboard.press('ArrowDown');
-    await page.waitForTimeout(100);
-    const picked = await state(page);
-    t.ok(picked.hist.length === before.hist.length + 1 && picked.hist[picked.hist.length - 1].by === 'you' && JSON.stringify(picked.map.anchors) !== JSON.stringify(before.map.anchors), `two picks are one step by you ("${picked.hist[picked.hist.length - 1].label}", ${picked.tempo} BPM)`);
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(150);
-    const back = await state(page);
-    const click1 = await E(page, () => window.overdub.engine.metronome);
-    t.ok(back.hist.length === before.hist.length && JSON.stringify(back.map) === JSON.stringify(before.map) && click1 === click0, 'Back (Esc) puts the found grid back, takes the step out and the click as it was');
-    await E(page, () => window.overdub.flip.readings());
-    await page.waitForTimeout(150);
-    await page.keyboard.press('ArrowDown');
-    await page.waitForTimeout(100);
-    const dbl = await E(page, () => window.overdub.flip.last().result.readings[1]);
-    await page.click('.st-stage .st-use');
-    await page.waitForTimeout(150);
-    const used = await state(page);
-    const lenOk = used.tracks.filter((x) => x.kind === 'audio').every((x) => x.clips[0].length > 0 && Math.abs(x.clips[0].start - dbl.start) < 1e-9);
-    t.ok(used.hist.length === before.hist.length + 1 && Math.abs(used.tempo - dbl.tempo) < 0.01 && used.map.anchors.length === dbl.anchors.length && lenOk && !(await E(page, () => window.overdub.start.step)), `Use this one keeps it: ${used.tempo} BPM (${dbl.id}), the clips placed on it, the stage closed`);
-    await E(page, () => { window.overdub.engine.stop(); window.overdub.store.undo(); });
+  /* -------- the stems brought as files, no runner on this site */
+  const ways = await E(() => [...document.querySelectorAll('.st-door .st-way-b')].map((b) => b.textContent.trim()).join());
+  await pick('drums', 'vocals', 'mix', 'other', 'bass');
+  await until(() => window.overdub.store.history.length >= 1);
+  const own0 = await state();
+  const own = await settle();
+  T.ok(ways === 'Tap a beat,Hum a tune,Play the keys,Flip a song' && own0.hist.join() === 'Flip: Night Bus (you)' && own.tracks.startsWith('Original muted,Vocals,Drums muted,Bass muted,Other muted') && own.hist.join() === 'Flip: Night Bus (you),Grid, key and sections from Night Bus (overdub)' && own.clips.length === 5 && own.clips.every((c) => near(c.start, own.map?.clipStart, 1e-9)),
+    `the door's fourth way takes the song and its stems, in any order: one step, the vocal playing, no split, and the grid under all five clips (${own.hist.join(' | ')})`);
+  const off = await E(async () => (await (await import('/app/src/jobs/index.js')).pageJobs()).runner('stems').available);
+  T.ok(off === false, 'with no stems entry in the site config the runner is off');
 
-    // Export release (R33): from the first sound to the tail, muted tracks out, measured in the toast
-    const rel = await E(page, async () => {
-      const app = window.overdub, p = app.store.get();
-      const { releaseTrim } = await import('/app/src/ui/export.js');
-      const { lufs } = await import('/app/src/audio/measure.js');
-      const wav = await app.exporter.exportRelease();
-      const r = app.exporter.lastRelease();
-      const vox = p.tracks.find((x) => x.name === 'Vocals').id;
-      const only = releaseTrim(await app.engine.render({ sr: 48000, tail: 6, tracks: [vox] }));
-      const all = await app.engine.render({ sr: 48000, tail: 6 });
-      return { bytes: wav ? wav.length : 0, r, voxLufs: lufs(only), toast: [...document.querySelectorAll('.ew-toast')].map((x) => x.textContent).find((x) => /^Release:/.test(x)) || '', allSec: all.length / 48000 };
-    });
-    t.ok(rel.bytes > 44 && /^Release: \d+:\d\d, −?\d+\.\d LUFS, peak −?\d+\.\d dBTP\. Night Bus \(release\)\.wav, 24-bit, 48 kHz\./.test(rel.toast), `the toast: "${rel.toast}"`);
-    t.ok(Math.abs(rel.r.lufs - rel.voxLufs) < 0.1 && rel.r.seconds < rel.allSec, `muted tracks are left out: the release reads ${rel.r.lufs.toFixed(2)} LUFS, the vocal alone ${rel.voxLufs.toFixed(2)}; ${rel.r.seconds.toFixed(1)} s from the first sound (the render is ${rel.allSec.toFixed(1)} s)`);
-    await page.screenshot({ path: path.join(OUTDIR, 'flip-release.png') });
-    t.ok(!real(o.errors).length, `no page errors${real(o.errors).length ? ': ' + real(o.errors).slice(0, 2).join(' | ') : ''}`);
-  } catch (e) { t.ok(false, 'one file threw: ' + (e.stack || e)); }
-  finally { await o.close(); }
+  /* -------- one file, split on the fake graphics card: nothing waits for it */
+  await blank();
+  await fakeJobs({ device: 'gpu', msPerSegment: 700 }, 200);
+  await pick('mix');
+  await until(() => window.overdub.store.history.length >= 1);
+  const s0 = await state();
+  await until(() => /^Splitting… [1-9]\d*%/.test(window.job$()?.text || ''));
+  const mid = await E(() => {
+    const o = window.overdub, job = window.job$();
+    o.engine.play(0);
+    const plays = !!(o.engine.playing || o.engine.starting), edit = o.store.dispatch({ type: 'section.add', section: { name: 'Mine', start: 0, length: 4 } }, { by: 'you' }).ok;
+    o.store.undo();
+    o.engine.stop();
+    return { ...job, free: plays && edit && !document.querySelector('.st-stage') };
+  });
+  T.ok(s0.hist.join() === 'Flip: Night Bus (you)' && s0.title === 'Night Bus' && s0.tracks === 'Original' && s0.clips[0].offset === 0 && /About \d+ s on this computer's graphics card\./.test(mid.text) && mid.acts === 'Cancel' && mid.free, `one file is one step by you, playing as Original; while it splits a line says how long, and the song plays and takes edits ("${mid.text}")`);
+  const s1 = await settle();
+  T.ok(s1.hist.join(' | ') === 'Flip: Night Bus (you) | Stems from Night Bus (overdub) | Grid, key and sections from Night Bus (overdub)' && s1.tracks === 'Original muted,Vocals,Drums muted,Bass muted,Other muted,Chords muted' && s1.assets === 5 && s1.signed === 'you,overdub,overdub,overdub,overdub' && await E(() => window.fake$.calls) === 1,
+    `the stems and the grid land as two steps by the house, the vocal playing, the rest on hand (${s1.tracks})`);
+  const orig = s1.clips[0];
+  T.ok(s1.map?.clip === orig.id && s1.map.anchors.length > 10 && s1.clips.every((c) => near(c.start, s1.map.clipStart, 1e-9) && c.offset === 0) && Math.abs(s1.tempo - 96) < 2 && s1.key && s1.sections >= 4 && /Grid follows Original: \d+(\.\d+)? BPM nominal.*; key [A-G]/.test(s1.grid), `the grid follows the recording, and get_project says so ("${s1.grid.slice(0, 90)}…", ${s1.sections} sections)`);
+  const readout = await E(() => {
+    const lab = document.querySelector('.tp-tempo .tp-lab')?.textContent, said = window.toasts$(), before = window.overdub.store.get().tempo;
+    document.querySelector('.tp-tempo').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    return { lab, line: window.job$(), landed: /Flip: Night Bus is in\. Grid follows the recording/.test(said), kept: window.overdub.store.get().tempo === before, why: /The grid follows Original\. Clear the map to set a tempo\./.test(window.toasts$()) };
+  });
+  T.ok(readout.lab === 'Tempo, follows Original' && !readout.line && readout.landed && readout.kept && readout.why, `a toast says it landed; the tempo readout follows the recording and won't take a tempo, and says why (${JSON.stringify(readout)})`);
+
+  /* -------- a whole bar's drag carries the grid; half a bar leaves it, and get_project says how far off */
+  const drag = async (beats) => {
+    await E((b) => { window.overdub.ui.state.snap = b; }, beats === 4 ? 4 : 1);
+    const at = await E(([id, b]) => { const a = window.overdub.arranger, f = window.overdub.store.findClip(id); return { x0: a.xOf(f.clip.start + 1), x1: a.xOf(f.clip.start + 1 + b), y: a.yOf(f.track.id) + 6 }; }, [orig.id, beats]);
+    await page.mouse.move(at.x0, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x1, at.y, { steps: 8 });
+    await page.mouse.up();
+    const s = await state();
+    await E(() => window.overdub.store.undo());
+    return s;
+  };
+  await E(() => window.overdub.arranger.fitSong());
+  const bar = await drag(4), half = await drag(2);
+  T.ok(bar.hist.length === s1.hist.length + 1 && near(bar.map.clipStart, s1.map.clipStart + 4) && near(bar.clips[0].start, orig.start + 4) && !/off its grid/.test(bar.grid) && JSON.stringify(half.map.anchors) === JSON.stringify(s1.map.anchors) && /Original is off its grid by \d+ ms/.test(half.grid),
+    `a bar's drag moves the recording and its grid in one step; half a bar leaves the grid, and get_project says so ("${half.grid.match(/Original is off its grid by \d+ ms/)?.[0]}")`);
+
+  /* -------- the readings (R27): each plays with the click; Back undoes the pick, Use this one keeps it */
+  const before = await state();
+  await E(() => window.overdub.flip.readings());
+  await until(() => document.activeElement?.matches('.st-reading.sel'));
+  await until(() => window.overdub.engine.playing || window.overdub.engine.starting);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await frames(page);
+  const rd = await E(() => { const u = document.querySelector('.st-use').getBoundingClientRect(); return { rows: [...document.querySelectorAll('.st-stage .st-reading')].map((x) => x.textContent), click: window.overdub.engine.metronome, fits: document.documentElement.scrollWidth <= 390 && u.bottom <= innerHeight && u.height >= 44 }; });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  const picked = await state();
+  await page.keyboard.press('Escape');
+  const back = await state();
+  T.ok(rd.rows.length >= 3 && /twice as fast/.test(rd.rows.join()) && /half as fast/.test(rd.rows.join()) && rd.click && rd.fits && picked.hist.length === before.hist.length + 1 && /\(you\)$/.test(picked.hist.at(-1)) && JSON.stringify(picked.map) !== JSON.stringify(before.map) && JSON.stringify(back.map) === JSON.stringify(before.map) && back.hist.length === before.hist.length && back.click === before.click,
+    `the readings (found, double, half…) play with the click on and fit a phone; two picks are one step by you, and Back takes it out (${rd.rows.length} rows, ${picked.hist.at(-1)})`);
+  await E(() => window.overdub.flip.readings());
+  await until(() => document.activeElement?.matches('.st-reading.sel'));
+  await page.keyboard.press('ArrowDown');
+  await page.click('.st-stage .st-use');
+  const used = await state(), want = await E(() => { const r = window.overdub.flip.last().result.readings[1]; return { tempo: r.tempo, start: r.start, n: r.anchors.length }; });
+  await E(() => { window.overdub.engine.stop(); window.overdub.store.undo(); });
+  T.ok(used.hist.length === before.hist.length + 1 && near(used.tempo, want.tempo, 0.01) && used.map.anchors.length === want.n && used.clips.every((c) => c.length > 0 && near(c.start, want.start, 1e-9)) && !used.step, `Use this one keeps the second reading, every clip on it, and the stage closes (${used.tempo} BPM)`);
+
+  /* -------- Export release (R33) */
+  const rel = await E(async () => {
+    const o = window.overdub, { releaseTrim } = await import('/app/src/ui/export.js'), { lufs } = await import('/app/src/audio/measure.js');
+    const wav = await o.exporter.exportRelease(), r = o.exporter.lastRelease();
+    const only = await o.engine.render({ sr: 48000, tail: 6, tracks: [o.store.get().tracks.find((x) => x.name === 'Vocals').id] });
+    document.querySelector('.sm-btn').click();
+    const menu = !!document.querySelector('.sm-release');
+    document.querySelector('.sm-btn').click();
+    return { bytes: wav?.length || 0, lufs: r.lufs, vocal: lufs(releaseTrim(only)), trimmed: r.seconds < only.length / 48000, menu, said: window.toasts$() };
+  });
+  T.ok(rel.bytes > 44 && rel.trimmed && rel.menu && near(rel.lufs, rel.vocal, 0.1) && /Release: \d+:\d\d, −?\d+\.\d LUFS, peak −?\d+\.\d dBTP\. Night Bus \(release\)\.wav, 24-bit, 48 kHz\./.test(rel.said), `Export release leaves muted tracks out, trims, and says what it measured (${rel.lufs.toFixed(2)} LUFS, the vocal alone ${rel.vocal.toFixed(2)})`);
+
+  /* -------- no WebGPU: the wait is asked about; Cancel, and Skip */
+  await blank();
+  await fakeJobs({ device: 'cpu', msPerSegment: null }, 800);
+  const asked = async () => { await pick('mix'); await until(() => document.querySelectorAll('.ar-job:not([hidden]) button').length === 2); return E(() => window.job$()); };
+  const ask = await asked();
+  await page.click('.ar-job .ar-job-go');
+  await until(() => /^Splitting…/.test(window.job$()?.text || ''));
+  await page.click('.ar-job button');
+  await until(() => !window.job$());
+  await E(() => window.overdub.flip.idle());
+  const stopped = await state();
+  T.ok(/^Split it into stems\? Roughly \d+ (s|min) on this computer's processor\. No WebGPU here/.test(ask.text) && ask.acts === 'Split on the processor,Skip the split' && stopped.hist.length === 1 && !stopped.map && stopped.tracks === 'Original' && /Stopped the split\. What landed stays/.test(await E(() => window.toasts$())), `with no WebGPU it says the wait and asks; Cancel keeps the import and lands nothing else ("${ask.text.slice(0, 60)}…")`);
+  await E(() => window.overdub.store.undo());
+  await page.waitForSelector('.st-way-b[data-way="Flip a song"]');
+  await asked();
+  await page.click('.ar-job button:not(.ar-job-go)');
+  await until(() => window.overdub.store.history.length === 2);
+  const skipped = await settle();
+  T.ok(skipped.hist.join(' | ') === 'Flip: Night Bus (you) | Grid, key and sections from Night Bus (overdub)' && skipped.tracks.split(',').includes('Original') && skipped.map, `Skip the split reads the grid from the recording, which keeps playing (${skipped.tracks})`);
+  const errs = pageErrors(errors);
+  T.ok(!errs.length, `no page errors ${errs.slice(0, 2).join(' | ')}`);
+} catch (e) {
+  T.ok(false, 'threw: ' + (e && e.stack || e));
+} finally {
+  await S.close();
 }
-
-/* ================================================================ the stems brought as files, the runner off */
-async function ownStems(t) {
-  const o = await blank();
-  const { page } = o;
-  try {
-    await pickFiles(t, page, [file('drums'), file('vocals'), file('mix'), file('other'), file('bass')]);
-    await page.waitForFunction(() => window.overdub.store.history.length >= 1, null, { timeout: 15000 });
-    const s0 = await state(page);
-    t.ok(s0.hist.length === 1 && s0.hist[0].label === 'Flip: Night Bus' && s0.tracks.map((x) => `${x.name}${x.mute ? '-' : '+'}`).join() === 'Original-,Vocals+,Drums-,Bass-,Other-', `five files, one step: ${s0.tracks.map((x) => `${x.name}${x.mute ? ' (muted)' : ''}`).join(', ')}`);
-    await settle(page);
-    const s1 = await state(page);
-    t.ok(s1.hist.map((x) => x.label).join(' | ') === 'Flip: Night Bus | Grid, key and sections from Night Bus' && s1.map && s1.tracks.filter((x) => x.kind === 'audio').every((x) => Math.abs(x.clips[0].start - s1.map.clipStart) < 1e-9), `no split (the stems came as files); the grid lands on all five clips (${s1.hist.length} steps)`);
-    const off = await E(page, async () => { const { pageJobs } = await import('/app/src/jobs/index.js'); const j = await pageJobs(); return j.runner('stems').available; });
-    t.ok(off === false, 'with no stems entry in the site config the runner is off');
-    t.ok(!real(o.errors).length, `no page errors${real(o.errors).length ? ': ' + real(o.errors).slice(0, 2).join(' | ') : ''}`);
-  } catch (e) { t.ok(false, 'stems threw: ' + (e.stack || e)); }
-  finally { await o.close(); }
-}
-
-/* ================================================================ no WebGPU: the processor's wait is asked; Cancel */
-async function noWebGpu(t) {
-  const o = await blank();
-  const { page } = o;
-  try {
-    await fakeJobs(page, { device: 'cpu', msPerSegment: null }, 800);
-    await pickFiles(t, page, [file('mix')]);
-    await page.waitForFunction(() => document.querySelectorAll('.ar-job:not([hidden]) button').length === 2, null, { timeout: 15000 });
-    const ask = await E(page, () => ({ text: document.querySelector('.ar-job-t').textContent, acts: [...document.querySelectorAll('.ar-job button')].map((b) => b.textContent) }));
-    t.ok(/^Split it into stems\? Roughly \d+ (s|min) on this computer's processor\. No WebGPU here, so the processor does the work\./.test(ask.text) && ask.acts.join() === 'Split on the processor,Skip the split', `it says the wait and asks: "${ask.text}" (${ask.acts.join(' / ')})`);
-    await page.screenshot({ path: path.join(OUTDIR, 'flip-ask.png') });
-    await page.click('.ar-job button.ar-job-go');
-    await page.waitForFunction(() => /^Splitting…/.test(document.querySelector('.ar-job-t')?.textContent || ''), null, { timeout: 10000 });
-    await page.click('.ar-job button');
-    await page.waitForTimeout(300);
-    await idle(page);
-    const s = await state(page);
-    const toast = await E(page, () => [...document.querySelectorAll('.ew-toast')].map((x) => x.textContent).join(' | '));
-    t.ok(s.hist.length === 1 && !s.map && s.tracks.length === 1 && /Stopped the split\. What landed stays/.test(toast) && (await E(page, () => document.querySelector('.ar-job').hidden)), `Cancel stops the split: the import stays, nothing else lands (${s.hist.length} step)`);
-    // a second flip of the same song, skipping the split: the grid is read from the mix
-    await E(page, () => window.overdub.store.undo());
-    await page.waitForTimeout(200);
-    await pickFiles(t, page, [file('mix')]);
-    await page.waitForFunction(() => document.querySelectorAll('.ar-job:not([hidden]) button').length === 2, null, { timeout: 15000 });
-    await page.click('.ar-job button:not(.ar-job-go)');
-    await settle(page);
-    const s2 = await state(page);
-    t.ok(s2.hist.map((x) => x.label).join(' | ') === 'Flip: Night Bus | Grid, key and sections from Night Bus' && s2.tracks.find((x) => x.name === 'Original') && !s2.tracks.find((x) => x.name === 'Original').mute, 'Skip the split: the grid is read from the recording, which keeps playing');
-    t.ok(!real(o.errors).length, `no page errors${real(o.errors).length ? ': ' + real(o.errors).slice(0, 2).join(' | ') : ''}`);
-  } catch (e) { t.ok(false, 'no WebGPU threw: ' + (e.stack || e)); }
-  finally { await o.close(); }
-}
-
-/* ================================================================ a phone */
-async function phone(t) {
-  const o = await blank({ width: 390, height: 844 });
-  const { page } = o;
-  try {
-    const w0 = await E(page, () => document.documentElement.scrollWidth);
-    await pickFiles(t, page, [file('mix'), file('vocals')]);
-    await settle(page);
-    await page.waitForTimeout(200);
-    const s = await state(page);
-    const w1 = await E(page, () => document.documentElement.scrollWidth);
-    await page.screenshot({ path: path.join(OUTDIR, 'flip-phone.png') });
-    t.ok(w0 <= 390 && w1 <= 390 && s.map && s.tracks.length >= 2, `390 px: the door and the flipped song scroll no sideways (${w0}, ${w1}; ${s.hist.map((x) => x.label).join(' | ')})`);
-    await E(page, () => window.overdub.flip.readings());
-    await page.waitForTimeout(200);
-    const rd = await E(page, () => ({ sw: document.documentElement.scrollWidth, use: document.querySelector('.st-use')?.getBoundingClientRect(), vh: innerHeight }));
-    await page.screenshot({ path: path.join(OUTDIR, 'flip-phone-readings.png') });
-    t.ok(rd.sw <= 390 && rd.use && rd.use.bottom <= rd.vh && rd.use.height >= 44, `the readings fit the phone, Use this one ${Math.round(rd.use?.height || 0)} px tall inside the screen`);
-    await page.keyboard.press('Escape');
-    t.ok(!real(o.errors).length, `phone: no page errors${real(o.errors).length ? ': ' + real(o.errors).slice(0, 2).join(' | ') : ''}`);
-  } catch (e) { t.ok(false, 'phone threw: ' + (e.stack || e)); }
-  finally { await o.close(); }
-}
-
-/* ================================================================ in every studio (no switch: merged means shipped) */
-// A blank song's door has Flip a song beside the other three ways, Song ▸ Export has Release, and Find has the guide's
-// Flip a song heading.
-async function everyStudio(t) {
-  const o = await blank();
-  const { page } = o;
-  try {
-    const d = await E(page, async () => {
-      const ways = [...document.querySelectorAll('.st-door .st-way-b')].map((b) => b.textContent.trim());
-      document.querySelector('.sm-btn').click();
-      await new Promise((r) => setTimeout(r, 150));
-      const release = !!document.querySelector('.sm-release');
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      window.overdub.find.open({ query: 'flip' });
-      await new Promise((r) => setTimeout(r, 800));
-      const helps = window.overdub.find.search('flip a song').filter((x) => x.kind === 'help').map((x) => x.title);
-      window.overdub.find.close();
-      return { ways, release, helps };
-    });
-    t.ok(d.ways.join() === 'Tap a beat,Hum a tune,Play the keys,Flip a song', `the door has four ways (${d.ways.join(' · ')})`);
-    t.ok(d.release, 'the Song menu has Export ▸ Release');
-    t.ok(d.helps.includes('Flip a song'), `Find has the guide's Flip a song (${d.helps.join(', ') || 'none'})`);
-    t.ok(!real(o.errors).length, `no page errors${real(o.errors).length ? ': ' + real(o.errors).slice(0, 2).join(' | ') : ''}`);
-  } catch (e) { t.ok(false, 'in every studio threw: ' + (e.stack || e)); }
-  finally { await o.close(); }
-}
-
-// The five blocks each open a studio of their own on its own server and browser, and share nothing but the song's
-// files: they run in three lanes side by side (the longest two alone), and their lines print in the old order.
-const BLOCKS = [['one file, split on the fake runner', oneFile], ['bring your own stems (no runner on this site)', ownStems], ['no WebGPU: asked first; Cancel stops it', noWebGpu], ['a phone (390 × 844)', phone], ['in every studio', everyStudio]];
-const LANES = [[0], [2], [1, 3, 4]];
-const kept = [];
-await Promise.all(LANES.map(async (lane) => {
-  for (const i of lane) {
-    const lines = [];
-    await BLOCKS[i][1]({ ok: (c, m) => (lines.push([!!c, m]), !!c), note: (m) => lines.push([null, m]) });
-    kept[i] = lines;
-  }
-}));
-BLOCKS.forEach(([title], i) => {
-  console.log('\n' + title);
-  for (const [c, m] of kept[i]) if (c === null) t.note(m); else t.ok(c, m);
-});
-t.done();
+T.done();

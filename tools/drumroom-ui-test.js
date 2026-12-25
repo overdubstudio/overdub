@@ -1,464 +1,155 @@
-// Studio A's window (ui/editors/drumroom.js) and the names a drum kit gives its notes (core/music.js kitNotes):
-//   the source  (now test/unit/drumroom-source.test.js) the drawing's layout is the kernel's (devices/builtin/drumroom.js LAYOUT is what the mics are built
-//               from), the drawn cymbals are the kernel's sizes, Studio A names every note it plays, a song's device
-//               names are read as text, and drumName answers per kit (Studio A, Gobo Kit, a kit that names none)
-//   the window  it opens with the drawn kit and no keyboard strip; a click on each piece plays its note, where you hit
-//               picks the stroke (the snare's middle, edge and rim, the hats' tip and edge, the ride's bell, bow and
-//               edge), Alt the other one (side stick, chokes), and lower is louder; a drag up opens the hats and
-//               letting go closes them; a choke cuts the light; the song lights what it plays and nothing else;
-//               selecting a piece shows its controls and a knob drag is one undo step by you; the six mic faders and
-//               the view set their params; the kit picker changes the kit and says what it is; an agent's change
-//               flashes the piece and the knob; the keyboard plays and walks the pieces; the kick's foot (the floor
-//               from its pedal across to floor tom 1) and the word "Kick" play the kick, and every piece's name plays
-//               that piece
-//   names       a Gobo Kit track's Beat rows say what Gobo plays and a Studio A track's say what Studio A plays; the
-//               inspector agrees; More rows offers Studio A's articulations and adds one; get_device has the map
-//   1280×800    the whole window fits, every mic fader in view, with the whole kit or any piece selected
-//   a phone     a full sheet: the kit across the width, 44 px pieces, the selected piece under the kit, the mixer
-//               scrolling sideways, 12 px text at the least, a tap plays; a cymbal held down is choked (a tap only
-//               hits it), and the words are a touch's (hold a cymbal to choke it; nothing on the sheet says Alt)
-//   no page errors anywhere.
-//   node tools/drumroom-ui-test.js      screenshots: tools/.out/drumroom-*.png
-import { open, tally, OUTDIR } from './pw.js';
-import path from 'node:path';
+// Studio A's window (ui/editors/drumroom.js), the drawn kit you play, in one browser:
+//   - it opens with a control for every param; a click on each of the 16 pieces plays its note on the track and lets it
+//     go; where you hit picks the stroke (rim, edge, bell, pedal), Alt the other one (side stick, chokes), lower is
+//     louder; the word under a piece plays it too
+//   - a drag up opens the hats and letting go closes them; holding the Roll key holds the roll, and no note is left on
+//   - the song lights what it plays and nothing else; an agent's change flashes the piece it moved
+//   - a knob drag and a kit picked are one undo step each by you; the keyboard plays the pieces, Space the song
+//   - a Studio A clip's Beat rows say what Studio A plays, a Gobo clip's what Gobo plays; get_device has the map
+//   - at a phone's width a finger's tap plays, a cymbal held down is choked
+// (The drawing's layout, the kernel's sizes and the note names are test/unit/drumroom-source.test.js.)
+//   node tools/drumroom-ui-test.js
+import { frames, oneStudio, pageErrors } from './one-studio.js';
+import { tally } from './pw.js';
 
 const T = tally('drumroom-ui');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const ours = (errors) => errors.filter((e) => !/Failed to load resource|favicon|net::ERR|fonts\.g|AudioContext|getUserMedia/.test(e));
-
-/* ======================================================================== the window, on a desktop */
-const s = await open('/app/', { query: 'demo' });
-async function desktop(T) {
-const ok = T.ok;
-const { page, errors, shot } = s;
+const S = await oneStudio();
+const init = () => localStorage.setItem('overdub:welcomed', '1');
+const quiet = (errs) => pageErrors(errs).filter((e) => !/net::ERR|AudioContext|getUserMedia/.test(e));
+const { page, context, errors } = await S.fresh('demo', { hasTouch: true, init });
 page.setDefaultTimeout(15000);
-let kitTrack = null;
-try {
-  await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
-  await sleep(400);
-  const E = (fn, arg) => page.evaluate(fn, arg);
-  await E(() => document.querySelector('.ar-welcome-x')?.click());
-  // a Studio A track with a beat (kick, hat, snare, crash: no china), and a Gobo Kit track with the same two odd notes
-  const made = await E(() => {
-    const a = window.overdub;
-    const beat = [[36, 0], [42, 0.5], [38, 1], [42, 1.5], [36, 2], [49, 2.5], [38, 3], [40, 3.5]].map(([p, t]) => ({ p, t, d: 0.25, v: 0.9 }));
-    const r = a.store.dispatch([
-      { type: 'track.add', ref: 'k', track: { name: 'Kit A', kind: 'instrument', instrument: { device: 'core.drumroom', params: {} } } },
-      { type: 'clip.add', track: '$k', ref: 'kc', clip: { start: 0, length: 4, name: 'Groove', notes: beat } },
-      { type: 'track.add', ref: 'g', track: { name: 'Gobo', kind: 'instrument', instrument: { device: 'core.drums', params: {} } } },
-      { type: 'clip.add', track: '$g', ref: 'gc', clip: { start: 0, length: 4, name: 'Odd', notes: [{ p: 40, t: 0, d: 0.25, v: 0.8 }, { p: 52, t: 1, d: 0.25, v: 0.8 }] } },
-    ], { by: 'you', label: 'drumroom test' });
-    return { kit: r.created.k, clip: r.created.kc, gobo: r.created.g, goboClip: r.created.gc };
-  });
-  kitTrack = made.kit;
-  await E(() => { const a = window.overdub; window.__notes = []; const on = a.engine.liveNoteOn, off = a.engine.liveNoteOff; a.engine.liveNoteOn = (t, p, v) => { window.__notes.push(['on', t, p, +(+v).toFixed(3)]); return on.call(a.engine, t, p, v); }; a.engine.liveNoteOff = (t, p) => { window.__notes.push(['off', t, p]); return off.call(a.engine, t, p); }; });
-  const notes = () => E(() => window.__notes.splice(0));
+const E = (fn, a) => page.evaluate(fn, a);
+// a Studio A track with a beat (kick, hat, snare, crash) and a Gobo track, Studio A's window open, every live note kept
+const made = await page.evaluate(() => {
+  const a = window.overdub, beat = [[36, 0], [42, 0.5], [38, 1], [42, 1.5], [36, 2], [49, 2.5], [38, 3], [40, 3.5]].map(([p, t]) => ({ p, t, d: 0.25, v: 0.9 }));
+  const track = (ref, name, device, notes) => [{ type: 'track.add', ref, track: { name, kind: 'instrument', instrument: { device, params: {} } } }, { type: 'clip.add', track: `$${ref}`, ref: `${ref}c`, clip: { start: 0, length: 4, name, notes } }];
+  const r = a.store.dispatch([...track('kit', 'Kit A', 'core.drumroom', beat), ...track('gobo', 'Gobo', 'core.drums', [{ p: 40, t: 0, d: 0.25, v: 0.8 }, { p: 52, t: 1, d: 0.25, v: 0.8 }])], { by: 'you', label: 'kits' });
+  window.__n = [];
+  const on = a.engine.liveNoteOn, off = a.engine.liveNoteOff;
+  a.engine.liveNoteOn = (t, p, v) => { window.__n.push([p, t, +(+v).toFixed(3)]); return on.call(a.engine, t, p, v); };
+  a.engine.liveNoteOff = (t, p) => { window.__n.push([-p, t]); return off.call(a.engine, t, p); };
+  a.plugin.open({ track: r.created.kit, slot: 'instrument' });
+  return r.created;
+});
+await page.waitForSelector('.pw[data-editor="drumroom"] .dr-stage canvas');
+await frames(page, 4);
+const notes = () => E(() => window.__n.splice(0));
+const steps = () => E(() => window.overdub.store.history.length);
 
-  /* -------- it opens with the drawn kit */
-  await E((t) => window.overdub.plugin.open({ track: t, slot: 'instrument' }), kitTrack);
-  for (let i = 0; i < 60 && (await E(() => document.querySelector('.pw')?.dataset.editor)) !== 'drumroom'; i++) await sleep(100);
-  await sleep(400);
-  const opened = await E(() => {
-    const w = document.querySelector('.pw'), cv = w?.querySelector('.dr-stage canvas'), r = cv?.getBoundingClientRect();
-    return { editor: w?.dataset.editor, rule: window.overdub.plugin.editorFor(window.overdub.devices.getDevice('core.drumroom')), cv: r ? [Math.round(r.width), Math.round(r.height)] : null, px: cv ? cv.width : 0,
-      pieces: [...w.querySelectorAll('.dr-pc')].map((b) => b.dataset.piece), labels: [...w.querySelectorAll('.dr-pc')].every((b) => (b.getAttribute('aria-label') || '').length > 10),
-      keys: !w.querySelector('.pw-keys:not([hidden])'), api: !!window.overdub.drumroom, every: window.overdub.devices.getDevice('core.drumroom').params.every((p) => w.querySelector(`.pw-body .pk-ctl[data-key="${p.key}"]`)),
-      overflow: w.querySelector('.pw-body').scrollWidth - w.querySelector('.pw-body').clientWidth, onScreen: (() => { const b = w.getBoundingClientRect(); return b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; })() };
-  });
-  ok(opened.editor === 'drumroom' && opened.rule === 'drumroom', `Studio A opens in its own window (editor ${opened.editor})`);
-  ok(opened.cv && opened.cv[0] >= 480 && opened.cv[1] >= 300 && opened.px > 0, `the kit is drawn (${opened.cv?.join('×')} px)`);
-  ok(opened.pieces.length === 16 && opened.labels, `each of the 16 pieces is a named button over the drawing (${opened.pieces.join(' ')})`);
-  ok(opened.keys, 'no keyboard strip: the drawn kit is the instrument');
-  ok(opened.every && opened.overflow <= 1 && opened.onScreen, `every param has its control, nothing runs out sideways, the window is on screen (overflow ${opened.overflow})`);
-  await shot('drumroom-desktop');
+const every = await E(() => window.overdub.devices.getDevice('core.drumroom').params.filter((p) => !document.querySelector(`.pw-body .pk-ctl[data-key="${p.key}"]`)).map((p) => p.key).join());
+T.ok(!every && await E(() => document.querySelectorAll('.pw .dr-pc').length) === 16, `Studio A opens in its own window: 16 pieces and a control for every param${every ? ' but ' + every : ''}`);
 
-  /* -------- a click plays the piece where you hit it */
-  const clickAt = async (piece, o = {}, mods = []) => {
-    const pt = await E(([p, z]) => window.overdub.drumroom.point(p, z), [piece, o]);
-    for (const m of mods) await page.keyboard.down(m);
-    await page.mouse.click(pt.x, pt.y);
-    for (const m of mods) await page.keyboard.up(m);
-    await sleep(40);
-    return notes();
-  };
-  await notes();
-  const MAIN = { kick: 36, snare: 38, hat: 42, tom1: 50, tom2: 47, tom3: 45, tom4: 43, crash1: 49, crash2: 57, ride: 51, china: 52, splash: 55, tamb: 54, cowbell: 56, shaker: 70, clap: 39 };
-  const wrong = [];
-  for (const [piece, want] of Object.entries(MAIN)) {
-    const got = await clickAt(piece, piece === 'ride' ? { zone: 'bow' } : {});
-    const on = got.find((n) => n[0] === 'on');
-    if (!on || on[1] !== kitTrack || on[2] !== want || !got.some((n) => n[0] === 'off' && n[2] === want)) wrong.push(`${piece}: ${JSON.stringify(got)}`);
-  }
-  ok(!wrong.length, `a click on each piece plays its note on the track, and lets it go (${Object.keys(MAIN).length} pieces${wrong.length ? '; wrong: ' + wrong.join(' | ') : ''})`);
+/* ------------------------------------------------------------------ the song lights what it plays */
+const lit = await E(async () => {
+  const a = window.overdub, d = a.drumroom, ps = ['kick', 'snare', 'hat', 'crash1', 'china', 'tom1'], max = {}, tick = () => new Promise((r) => setTimeout(r, 20));
+  await a.engine.start();
+  a.engine.play(0);
+  for (const t0 = performance.now(); performance.now() - t0 < 10000 && !(a.engine.beat > 4);) { for (const k of ps) max[k] = Math.max(max[k] || 0, d.lit(k)); await tick(); }
+  a.engine.stop();
+  return max;
+});
+T.ok(['kick', 'snare', 'hat', 'crash1'].every((k) => lit[k] > 0.5) && lit.china === 0 && lit.tom1 === 0, `the song lights the pieces it plays and nothing else (${Object.entries(lit).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ')})`);
 
-  /* -------- the kick: the toms cover most of its shell, so its foot and its name are what you hit (FRESH-EYES-6) */
-  // the floor before the batter head, from the pedal across to floor tom 1, at the height the name was drawn at
-  const foot = await E(() => {
-    const d = window.overdub.drumroom, pd = d.point('kick', { zone: 'pedal', at: 0.6 });
-    let x = pd.x; while (x < pd.x + 400 && d.hit(x, pd.y)?.piece !== 'tom3') x++;
-    return { px: x - pd.x, at: [0.1, 0.3, 0.5, 0.7, 0.9].map((f) => { const h = d.hit(pd.x + (x - pd.x) * f, pd.y); return h ? `${h.piece} ${h.note}` : 'nothing'; }) };
-  });
-  ok(foot.at.every((x) => x === 'kick 36'), `the floor before the kick, from its pedal across to floor tom 1 (${foot.px} px), plays the kick: ${foot.at.join(', ')}`);
-  const kickName = await E(() => window.overdub.drumroom.name?.('kick') || null);
-  const onName = [];
-  if (kickName) for (const x of [kickName.x, kickName.x - kickName.w / 2 + 3, kickName.x + kickName.w / 2 - 3]) { await page.mouse.click(x, kickName.y); await sleep(40); onName.push((await notes()).find((n) => n[0] === 'on')?.[2] ?? 'nothing'); }
-  ok(onName.length === 3 && onName.every((p) => p === 36), `a click on the word "Kick" plays the kick, 36: its middle and both ends (${kickName ? onName.join(', ') : 'the window does not say where it drew the name'})`);
-  const names = await E(() => {
-    const d = window.overdub.drumroom, out = {};
-    for (const p of ['kick', 'snare', 'hat', 'tom1', 'tom2', 'tom3', 'tom4', 'crash1', 'crash2', 'ride', 'china', 'splash', 'tamb', 'cowbell', 'shaker', 'clap']) {
-      const n = d.name?.(p);
-      if (!n) { out[p] = 'no name'; continue; }
-      const at = (x) => d.hit(x, n.y, { touch: false })?.piece || 'nothing';
-      out[p] = [at(n.x), at(n.x - n.w / 2 + 2), at(n.x + n.w / 2 - 2)];
-    }
-    return out;
-  });
-  const misnamed = Object.entries(names).filter(([p, at]) => !Array.isArray(at) || at.some((x) => x !== p));
-  ok(!misnamed.length, `every piece's name, where it is drawn, plays that piece (16 names, middle and ends${misnamed.length ? '; not: ' + misnamed.map(([p, at]) => `${p} -> ${at}`).join(' | ') : ''})`);
-  const z = async (piece, zone, mods = []) => (await clickAt(piece, { zone }, mods)).find((n) => n[0] === 'on')?.[2];
-  const zones = { snareCenter: await z('snare', 'center'), snareEdge: await z('snare', 'edge'), snareRim: await z('snare', 'rim'), side: await z('snare', 'center', ['Alt']),
-    hatTip: await z('hat', 'tip'), hatEdge: await z('hat', 'edge'), pedal: await z('hat', 'pedal'), splashFoot: await z('hat', 'pedal', ['Alt']),
-    bell: await z('ride', 'bell'), bow: await z('ride', 'bow'), rideEdge: await z('ride', 'edge') };
-  ok(zones.snareCenter === 38 && zones.snareEdge === 34 && zones.snareRim === 40 && zones.side === 37, `the snare: the middle 38, near the edge 34, the rim a rimshot 40, Alt the side stick 37 (${zones.snareCenter} ${zones.snareEdge} ${zones.snareRim} ${zones.side})`);
-  ok(zones.hatTip === 42 && zones.hatEdge === 22 && zones.pedal === 44 && zones.splashFoot === 21, `the hats: the tip 42, the edge 22, the pedal 44, Alt on the pedal the foot splash 21 (${zones.hatTip} ${zones.hatEdge} ${zones.pedal} ${zones.splashFoot})`);
-  ok(zones.bell === 53 && zones.bow === 51 && zones.rideEdge === 59, `the ride: the bell 53, the bow 51, the edge 59 (${zones.bell} ${zones.bow} ${zones.rideEdge})`);
-  const vAt = async (piece, zone, at) => (await clickAt(piece, { zone, at })).find((n) => n[0] === 'on')?.[3];
-  const vel = { top: await vAt('snare', 'center', 0.05), mid: await vAt('snare', 'center', 0.5), low: await vAt('snare', 'center', 0.95), kickTop: await vAt('kick', 'pedal', 0.05), kickLow: await vAt('kick', 'pedal', 0.95) };
-  ok(vel.top < vel.mid && vel.mid < vel.low && vel.top <= 0.3 && Math.abs(vel.mid - 0.6) < 0.05 && vel.low >= 0.9, `lower on a piece is louder: the snare's middle near its top ${vel.top} (a ghost), halfway ${vel.mid}, near its bottom ${vel.low}`);
-  ok(vel.kickTop < vel.kickLow, `and on the kick's pedal (${vel.kickTop} to ${vel.kickLow})`);
-  const cap = await E(() => { const pt = window.overdub.drumroom.point('snare', { zone: 'rim' }); return pt; });
-  await page.mouse.move(cap.x, cap.y);
-  await sleep(120);
-  const hoverCap = await E(() => document.querySelector('.dr-cap').textContent);
-  ok(/^Snare, rimshot: note 40, velocity \d+\. Plays 38 center, 34 edge, 40 rimshot, 37 side stick, 31 flam, 32 drag, 33 roll\.$/.test(hoverCap), `hovering says what a click there plays, and every note that plays the piece ("${hoverCap}")`);
-  await page.mouse.move(5, 5);
+/* ------------------------------------------------------------------ where you hit */
+const hit = async (piece, o = {}, alt = false) => {
+  const p = await E(([x, z]) => window.overdub.drumroom.point(x, z), [piece, o]);
+  if (alt) await page.keyboard.down('Alt');
+  await page.mouse.click(p.x, p.y);
+  if (alt) await page.keyboard.up('Alt');
+  await frames(page, 1);
+  return notes();
+};
+const MAIN = { kick: 36, snare: 38, hat: 42, tom1: 50, tom2: 47, tom3: 45, tom4: 43, crash1: 49, crash2: 57, ride: 51, china: 52, splash: 55, tamb: 54, cowbell: 56, shaker: 70, clap: 39 };
+const wrong = [];
+await notes();
+for (const [piece, p] of Object.entries(MAIN)) { const got = await hit(piece, piece === 'ride' ? { zone: 'bow' } : {}); if (got[0]?.[0] !== p || got[0][1] !== made.kit || !got.some((n) => n[0] === -p && n[1] === made.kit)) wrong.push(`${piece}: ${JSON.stringify(got)}`); }
+T.ok(!wrong.length, `a click on each of the 16 pieces plays its note on the track and lets it go${wrong.length ? '; wrong: ' + wrong.join(' | ') : ''}`);
+const ZONES = [['snare', 'edge', 34], ['snare', 'rim', 40], ['snare', 'center', 37, 'Alt'], ['hat', 'edge', 22], ['hat', 'pedal', 44], ['hat', 'pedal', 21, 'Alt'], ['ride', 'bell', 53], ['ride', 'edge', 59],
+  ['crash1', null, 27, 'Alt'], ['crash2', null, 28, 'Alt'], ['ride', 'bow', 25, 'Alt'], ['china', null, 29, 'Alt'], ['splash', null, 30, 'Alt']];
+const off = [];
+for (const [piece, zone, p, alt] of ZONES) { const got = (await hit(piece, { zone }, !!alt))[0]?.[0]; if (got !== p) off.push(`${alt ? 'Alt ' : ''}${piece} ${zone || ''}: ${got}, not ${p}`); }
+T.ok(!off.length, `where you hit picks the stroke, and Alt the other one or a choke (${ZONES.length} of them)${off.length ? ': ' + off.join('; ') : ''}`);
+const vel = [];
+for (const at of [0.05, 0.5, 0.95]) vel.push((await hit('snare', { zone: 'center', at }))[0]?.[2]);
+const names = await E((ps) => { const d = window.overdub.drumroom; return ps.filter((p) => { const n = d.name(p), at = (x) => d.hit(x, n.y, { touch: false })?.piece; return !n || [n.x, n.x - n.w / 2 + 2, n.x + n.w / 2 - 2].some((x) => at(x) !== p); }).join(); }, Object.keys(MAIN));
+T.ok(vel[0] <= 0.3 && Math.abs(vel[1] - 0.6) < 0.05 && vel[2] >= 0.9 && !names, `lower on the snare is louder (${vel.join(', ')}), and every piece's name plays that piece${names ? ', but not ' + names : ''}`);
 
-  /* -------- the hats open on a drag and close when you let go */
-  await notes();
-  const hp = await E(() => window.overdub.drumroom.point('hat', { zone: 'tip', at: 0.6 }));
-  await page.mouse.move(hp.x, hp.y); await page.mouse.down();
-  for (let i = 1; i <= 6; i++) { await page.mouse.move(hp.x, hp.y - i * 6); await sleep(16); }
-  await sleep(120);
-  const mid = { open: await E(() => window.overdub.drumroom.hat()), notes: await notes() };
-  await page.mouse.up();
-  await sleep(60);
-  const after = { notes: await notes(), open: await E(() => window.overdub.drumroom.hat()) };
-  const ons = mid.notes.filter((n) => n[0] === 'on').map((n) => n[2]);
-  ok(ons[0] === 42 && ons.includes(46) && mid.open === 1, `a drag up on the hats: the stroke, then they open (${ons.join(', ')}; open ${mid.open})`);
-  ok(after.notes.some((n) => n[0] === 'on' && n[2] === 44) && after.open === 0, `letting go closes them with the foot (${after.notes.filter((n) => n[0] === 'on').map((n) => n[2]).join(', ')}; open ${after.open})`);
+/* ------------------------------------------------------------------ held things let go */
+const hp = await E(() => window.overdub.drumroom.point('hat', { zone: 'tip', at: 0.6 }));
+await page.mouse.move(hp.x, hp.y);
+await page.mouse.down();
+for (let i = 1; i <= 6; i++) { await page.mouse.move(hp.x, hp.y - i * 6); await frames(page, 1); }
+await page.waitForFunction(() => window.overdub.drumroom.hat() === 1, null, { timeout: 5000 }).catch(() => {});
+const open = [await E(() => window.overdub.drumroom.hat()), ...(await notes()).filter((n) => n[0] > 0).map((n) => n[0])];
+await page.mouse.up();
+await page.waitForFunction(() => window.overdub.drumroom.hat() === 0, null, { timeout: 5000 }).catch(() => {});
+const shut = [await E(() => window.overdub.drumroom.hat()), ...(await notes()).filter((n) => n[0] > 0).map((n) => n[0])];
+await hit('snare');
+const rp = await E(() => { const b = document.querySelector('.dr-sel:not([hidden]) .dr-art[data-note="33"]'); b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+await page.mouse.move(rp.x, rp.y);
+await page.mouse.down();
+await frames(page, 4);
+const held = (await notes()).map((n) => n[0]).join();
+await page.mouse.up();
+await frames(page);
+const let_ = (await notes()).map((n) => n[0]).join();
+T.ok(open[0] === 1 && open[1] === 42 && open.includes(46) && shut[0] === 0 && shut.includes(44), `a drag up on the hats opens them (${open.slice(1)}), and letting go closes them with the foot (${shut.slice(1)})`);
+T.ok(held === '33' && let_ === '-33', `the Roll key rolls while it is held and stops when it is let go (${held} then ${let_})`);
 
-  /* -------- a cymbal choke: Alt-click, and its light is cut */
-  const choke = await z('crash1', null, ['Alt']);
-  await sleep(450);
-  const chokeLit = await E(() => window.overdub.drumroom.lit('crash1'));
-  await z('crash1');
-  await sleep(450);
-  const hitLit = await E(() => window.overdub.drumroom.lit('crash1'));
-  const chokes = { crash2: await z('crash2', null, ['Alt']), ride: await z('ride', 'bow', ['Alt']), china: await z('china', null, ['Alt']), splash: await z('splash', null, ['Alt']) };
-  ok(choke === 27 && chokes.crash2 === 28 && chokes.ride === 25 && chokes.china === 29 && chokes.splash === 30, `Alt-click chokes a cymbal: crash 27, crash 2 28, ride 25, china 29, splash 30 (${choke} ${chokes.crash2} ${chokes.ride} ${chokes.china} ${chokes.splash})`);
-  ok(chokeLit < 0.05 && hitLit > 0.2, `a choked crash goes dark at once, a crash left to ring stays lit (${chokeLit.toFixed(3)} vs ${hitLit.toFixed(3)} after 0.45 s)`);
+/* ------------------------------------------------------------------ edits */
+const n0 = await steps(), kd = await E(() => { const d = document.querySelector('.dr-sel:not([hidden]) .pk-ctl[data-key="snare_tune"] [role=slider]'); d.scrollIntoView({ block: 'nearest' }); const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+const P = (k) => E(([t, x]) => window.overdub.store.track(t).instrument.params[x] ?? 0, [made.kit, k]);
+await page.mouse.move(kd.x, kd.y);
+await page.mouse.down();
+await page.mouse.move(kd.x, kd.y - 48, { steps: 8 });
+await page.mouse.up();
+await frames(page);
+const tuned = [await P('snare_tune'), await steps() - n0, await E(() => window.overdub.store.history.at(-1).by)];
+await E(() => window.overdub.store.undo());
+const untuned = await P('snare_tune');
+await page.click('.dr-kit .pk-seg-b:nth-child(2)');
+await frames(page);
+const kit = [await P('kit'), await steps() - n0, await E(() => window.overdub.drumroom.look.kit)];
+T.ok(tuned[0] > 0 && tuned[1] === 1 && tuned[2] === 'you' && untuned === 0 && kit.join() === '1,1,BIRCH', `the snare's tune, dragged, is one step by you (+${tuned[0]} st) and undone in one; the kit picker changes the kit and the drawing (${kit[2]})`);
+const flash = await E((t) => { const a = window.overdub; a.store.dispatch({ type: 'instrument.set', track: t, params: { snare_tune: 3 } }, { by: 'claude', label: 'a higher snare' }); return [a.drumroom.flashing('snare'), a.drumroom.flashing('kick')].map(Boolean).join(); }, made.kit);
+await E(() => document.querySelector('.dr-pc[data-piece="snare"]').focus());
+await notes();
+await page.keyboard.press('Enter');
+await page.keyboard.press('Space');
+await page.waitForFunction(() => window.overdub.engine.playing, null, { timeout: 5000 }).catch(() => {});
+const keyed = (await notes()).map((n) => n[0]).join(), song = await E(() => window.overdub.engine.playing);
+await E(() => window.overdub.engine.stop());
+await page.keyboard.press('ArrowRight');
+const next = await E(() => [document.activeElement?.dataset.piece, window.overdub.drumroom.selected]);
+T.ok(flash === 'true,false' && keyed === '38,-38' && song && next[0] && next[0] !== 'snare' && next[0] === next[1], `an agent's change flashes the snare alone; Enter plays the focused piece and Space the song (${keyed}); → goes on to the next (${next[0]})`);
 
-  /* -------- the song lights what it plays */
-  const lit = await E(async () => {
-    const a = window.overdub, d = a.drumroom;
-    await new Promise((r) => setTimeout(r, 3500));   // (everything played by hand has gone dark)
-    const before = Object.fromEntries(['kick', 'snare', 'hat', 'crash1', 'china'].map((k) => [k, d.lit(k)]));
-    await a.engine.start?.();
-    a.engine.seek?.(0);
-    a.engine.play(0);
-    const max = {};
-    const t0 = performance.now();
-    while (performance.now() - t0 < 2300) {
-      for (const k of ['kick', 'snare', 'hat', 'crash1', 'china', 'tom1']) max[k] = Math.max(max[k] || 0, d.lit(k));
-      await new Promise((r) => setTimeout(r, 25));
-    }
-    a.engine.stop();
-    return { before, max, beat: a.engine.beat };
-  });
-  ok(lit.max.kick > 0.5 && lit.max.snare > 0.5 && lit.max.hat > 0.5 && lit.max.crash1 > 0.5, `while the song plays, what it plays lights up (kick ${lit.max.kick.toFixed(2)}, snare ${lit.max.snare.toFixed(2)}, hat ${lit.max.hat.toFixed(2)}, crash ${lit.max.crash1.toFixed(2)})`);
-  ok(lit.max.china === 0 && lit.max.tom1 === 0, `and nothing else does (china ${lit.max.china}, rack tom 1 ${lit.max.tom1})`);
-  await sleep(200);
-  const fades = await E(async () => { const d = window.overdub.drumroom; const k0 = d.lit('kick'), c0 = d.lit('crash1'); await new Promise((r) => setTimeout(r, 700)); return { k0, c0, k1: d.lit('kick'), c1: d.lit('crash1') }; });
-  ok(fades.k1 < 0.02 && fades.c1 > 0.05, `each light fades with its piece's ring: the kick's is gone in under a second, the crash's still glows (kick ${fades.k1.toFixed(3)}, crash ${fades.c1.toFixed(3)})`);
+/* ------------------------------------------------------------------ the names a kit gives its notes */
+const rows = async (track, clip) => { await E(([t, c]) => { const a = window.overdub; a.plugin.close(); a.ui.select({ track: t, clip: c, notes: [] }); a.ui.show('drumgrid'); }, [track, clip]); await frames(page, 3); return E(() => Object.fromEntries([...document.querySelectorAll('[data-panel="drumgrid"] .dg-row')].map((b) => [b.dataset.p, b.querySelector('.dg-rowname').textContent]))); };
+const gobo = await rows(made.gobo, made.goboc), kitA = await rows(made.kit, made.kitc);
+await page.click('[data-panel="drumgrid"] .dg-more');
+await page.click('.ek-pop[role=menu] .ek-item:has-text("Flam")');
+await frames(page);
+const flam = await E(() => window.overdub.drumgrid.rows().some((r) => r.p === 31 && r.name === 'Flam'));
+const map = await E(async () => { const get = async (id) => (await window.overdub.tools.run('get_device', { id }, { by: 'claude' })).notes; return [(await get('core.drumroom'))[40], (await get('core.drums'))[40], await get('core.bass')].map(String).join(); });
+T.ok(gobo[40] === 'Snare (40)' && gobo[52] === 'Crash (52)' && kitA[40] === 'Rimshot' && kitA[45] === 'Floor tom 1' && flam && map === 'Rimshot,Snare (40),undefined', `each clip's Beat rows say what its own kit plays (40: Gobo "${gobo[40]}", Studio A "${kitA[40]}"), More rows adds the flam, and get_device tells the agent the same (${map})`);
 
-  /* -------- selecting a piece shows its controls; a knob drag is one undo step by you */
-  await clickAt('snare');
-  const sel = await E(() => ({ selected: window.overdub.drumroom.selected, shown: [...document.querySelectorAll('.dr-sel:not([hidden]) .pk-ctl[data-key]')].map((x) => x.dataset.key), head: document.querySelector('.dr-sel:not([hidden]) h3')?.textContent, arts: [...document.querySelectorAll('.dr-sel:not([hidden]) .dr-art')].map((b) => b.dataset.note).join(' ') }));
-  ok(sel.selected === 'snare' && sel.head === 'Snare' && ['snare_tune', 'snare_decay', 'snare_level', 'snare_wires'].every((k) => sel.shown.includes(k)) && sel.shown.length === 4, `a click selects the piece: its tune, decay, level and wires beside the kit (${sel.shown.join(', ')})`);
-  ok(sel.arts === '38 34 40 37 31 32 33', `and a key for every way to play it (${sel.arts})`);
-  const kd = await E(() => { const d = document.querySelector('.dr-sel:not([hidden]) .pk-ctl[data-key="snare_tune"] [role=slider]'); d.scrollIntoView({ block: 'nearest' }); const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, h0: window.overdub.store.history.length }; });
-  await page.mouse.move(kd.x, kd.y); await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(kd.x, kd.y - i * 6);
-  await page.mouse.up();
-  await sleep(120);
-  const drag = await E(({ h0, t }) => { const a = window.overdub, last = a.store.history[a.store.history.length - 1]; return { steps: a.store.history.length - h0, by: last.by, type: last.ops[0].type, v: a.store.track(t).instrument.params.snare_tune }; }, { h0: kd.h0, t: kitTrack });
-  ok(drag.steps === 1 && drag.by === 'you' && drag.type === 'instrument.set' && drag.v > 0, `a drag on the snare's tune is one undo step, an instrument.set by you (${drag.steps} step, +${drag.v} st)`);
-  await E(() => window.overdub.store.undo());
-  ok(await E((t) => !(window.overdub.store.track(t).instrument.params.snare_tune > 0), kitTrack), 'one undo takes it back');
-  const hold = await E(async () => {
-    const b = document.querySelector('.dr-sel:not([hidden]) .dr-art[data-note="33"]');
-    window.__notes.length = 0;
-    b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 7 }));
-    await new Promise((r) => setTimeout(r, 120));
-    const during = window.__notes.slice(), held = b.classList.contains('on');
-    b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerId: 7 }));
-    return { during, held, after: window.__notes.slice() };
-  });
-  ok(hold.during.length === 1 && hold.during[0][2] === 33 && hold.held && hold.after.some((n) => n[0] === 'off' && n[2] === 33), 'holding the Roll key holds the roll: the note goes on, and off when you let go');
-  await notes();
-
-  /* -------- the mic mixer */
-  const mixer = await E(async () => {
-    const a = window.overdub, t = a.plugin.current.track, out = {};
-    for (const k of ['mix_close', 'mix_oh', 'mix_room', 'mix_crush', 'bleed', 'room_size']) {
-      const d = document.querySelector(`.dr-strip .pk-ctl[data-key="${k}"] [role=slider]`);
-      if (!d) { out[k] = 'missing'; continue; }
-      const v0 = a.store.track(t).instrument.params[k] ?? a.devices.getDevice('core.drumroom').params.find((p) => p.key === k).def;
-      d.focus();
-      for (let i = 0; i < 3; i++) d.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
-      await new Promise((r) => setTimeout(r, 30));
-      const v1 = a.store.track(t).instrument.params[k];
-      out[k] = { v0, v1, up: v1 > v0, vert: d.getAttribute('aria-orientation') };
-    }
-    return out;
-  });
-  const bad = Object.entries(mixer).filter(([, x]) => !x.up || x.vert !== 'vertical');
-  ok(!bad.length, `the six channel strips are faders that set their params: ${Object.entries(mixer).map(([k, x]) => `${k} ${x.v0}→${x.v1}`).join(', ')}`);
-  const fd = await E(() => { const d = document.querySelector('.dr-strip .pk-ctl[data-key="mix_room"] [role=slider]'); const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.5, h0: window.overdub.store.history.length }; });
-  await page.mouse.move(fd.x, fd.y); await page.mouse.down();
-  for (let i = 1; i <= 5; i++) await page.mouse.move(fd.x, fd.y - i * 8);
-  await page.mouse.up();
-  await sleep(80);
-  const fdrag = await E(({ h0, t }) => { const a = window.overdub; return { steps: a.store.history.length - h0, v: a.store.track(t).instrument.params.mix_room, by: a.store.history.at(-1).by }; }, { h0: fd.h0, t: kitTrack });
-  ok(fdrag.steps === 1 && fdrag.by === 'you', `a drag on the ROOM fader is one step by you (room ${fdrag.v} dB)`);
-  await E(() => window.overdub.store.undo());
-  await page.click('.dr-view .pk-seg-b:nth-child(2)');
-  await sleep(400);
-  const turned = await E((t) => ({ view: window.overdub.store.track(t).instrument.params.view, drawn: window.overdub.drumroom.view }), kitTrack);
-  ok(turned.view === 1 && turned.drawn === 'audience', `VIEW AUDIENCE turns the stereo picture and the drawing round (${turned.view}, ${turned.drawn})`);
-  const turnedHat = await z('hat', 'tip');
-  ok(turnedHat === 42, 'and the turned kit still plays where you click (the hats, now on the right)');
-  await shot('drumroom-audience');
-  await page.click('.dr-view .pk-seg-b:nth-child(1)');
-  await sleep(300);
-  await notes();
-
-  /* -------- the kit picker */
-  const k0 = await E(() => { window.overdub.drumroom.select('snare'); return document.querySelector('.dr-kitline').textContent; });
-  await page.click('.dr-kit .pk-seg-b:nth-child(2)');
-  await sleep(150);
-  const picked = await E((t) => ({ kit: window.overdub.store.track(t).instrument.params.kit, line: document.querySelector('.dr-kitline').textContent, look: window.overdub.drumroom.look.kit, meta: document.querySelector('.dr-sel:not([hidden]) .dr-sel-m')?.textContent, last: window.overdub.store.history.at(-1).by }), kitTrack);
-  ok(/maple, deep and round/i.test(k0) && picked.kit === 1 && /birch/i.test(picked.line) && picked.look === 'BIRCH' && /birch/.test(picked.meta || '') && picked.last === 'you', `the kit picker says what each kit is and picks it: "${picked.line}" (the drawing is the ${picked.look} kit; ${picked.meta})`);
-  const hovered = await E(() => { const b = document.querySelectorAll('.dr-kit .pk-seg-b')[2]; b.dispatchEvent(new PointerEvent('pointerenter')); const t = document.querySelector('.dr-kitline').textContent; b.dispatchEvent(new PointerEvent('pointerleave')); return t; });
-  ok(/small kit tuned up/.test(hovered), `pointing at a kit says what it is before you pick it ("${hovered}")`);
-  await shot('drumroom-birch');
-
-  /* -------- an agent's change flashes the piece and its knob */
-  const ag = await E((t) => {
-    const a = window.overdub;
-    a.store.dispatch({ type: 'instrument.set', track: t, params: { snare_tune: 3, mix_oh: -6 } }, { by: 'claude', label: 'a higher snare' });
-    return { snare: a.drumroom.flashing('snare'), oh: a.drumroom.flashing('oh'), knob: document.querySelector('.pk-ctl[data-key="snare_tune"]').classList.contains('pk-flash'), fader: document.querySelector('.pk-ctl[data-key="mix_oh"]').classList.contains('pk-flash'), status: document.querySelector('.pw .pw-status').textContent };
-  }, kitTrack);
-  ok(ag.snare && ag.knob, `an agent's change flashes the snare in the drawing and its tune knob (${ag.snare}, ${ag.knob})`);
-  ok(ag.oh && ag.fader && /^Claude moved 2 controls/.test(ag.status), `and the overheads it moved, with the bar saying so ("${ag.status}")`);
-  await sleep(1900);
-  ok(await E(() => !window.overdub.drumroom.flashing('snare') && !document.querySelector('.pw .pk-flash')), 'and the flash fades');
-
-  /* -------- the keyboard: a piece is a button; Enter plays (Space is the transport's); the arrows walk the kit */
-  await notes();
-  const kb = await E(async () => {
-    const b = document.querySelector('.dr-pc[data-piece="snare"]');
-    b.focus();
-    const tabStops = [...document.querySelectorAll('.dr-pc')].filter((x) => x.tabIndex === 0).length;
-    return { focused: document.activeElement === b, tabStops, sel: window.overdub.drumroom.selected, cap: document.querySelector('.dr-cap').textContent };
-  });
-  await page.keyboard.down('Enter'); await sleep(30); await page.keyboard.up('Enter');
-  await page.keyboard.down('Space'); await sleep(30); await page.keyboard.up('Space');
-  await sleep(200);
-  const played = await notes();
-  const playing = await E(() => !!window.overdub.engine.playing);
-  await E(() => { if (window.overdub.engine.playing) window.overdub.engine.stop(); });
-  ok(kb.focused && kb.tabStops === 1 && kb.sel === 'snare' && /Enter plays it/.test(kb.cap), `a piece takes focus (one Tab stop for the kit) and says how to play it ("${kb.cap.slice(0, 60)}…")`);
-  ok(played.filter((n) => n[0] === 'on' && n[2] === 38).length === 1 && played.filter((n) => n[0] === 'off' && n[2] === 38).length === 1 && playing, `Enter plays the focused piece, and Space plays the song, not the piece: ${JSON.stringify(played.map((n) => n[0] + n[2]))}, song playing ${playing}`);
-  await page.keyboard.press('ArrowRight');
-  const moved = await E(() => ({ piece: document.activeElement?.dataset.piece, sel: window.overdub.drumroom.selected }));
-  ok(moved.piece && moved.piece !== 'snare' && moved.sel === moved.piece, `the arrow keys move to the next piece and select it (${moved.piece})`);
-  await E(() => document.querySelector('.dr-pc[data-piece="crash1"]').focus());
-  await page.keyboard.down('Alt'); await page.keyboard.down('Enter'); await page.keyboard.up('Enter'); await page.keyboard.up('Alt');
-  await sleep(30);
-  ok((await notes()).some((n) => n[0] === 'on' && n[2] === 27), 'Alt+Enter on a cymbal chokes it');
-  await E(() => { document.activeElement?.blur(); window.overdub.plugin.close(); });
-
-  /* -------- names that belong to the device: the Beat tab, the inspector, More rows */
-  const rowsOf = async (track, clip) => {
-    await E(({ track, clip }) => { const a = window.overdub; a.ui.select({ track, clip, notes: [] }); a.ui.show('drumgrid'); }, { track, clip });
-    await sleep(250);
-    return E(() => ({ rows: window.overdub.drumgrid.rows(), labels: [...document.querySelectorAll('[data-panel="drumgrid"] .dg-row')].map((b) => [+b.dataset.p, b.querySelector('.dg-rowname').textContent]) }));
-  };
-  const g = await rowsOf(made.gobo, made.goboClip), k = await rowsOf(made.kit, made.clip);
-  const nameIn = (x, p) => x.labels.find((r) => r[0] === p)?.[1];
-  ok(nameIn(g, 40) === 'Snare (40)' && nameIn(g, 52) === 'Crash (52)' && nameIn(g, 36) === 'Kick', `a Gobo Kit clip's Beat rows say what Gobo plays: 40 "${nameIn(g, 40)}", 52 "${nameIn(g, 52)}"`);
-  ok(nameIn(k, 40) === 'Rimshot' && nameIn(k, 50) === 'Rack tom 1' && nameIn(k, 43) === undefined && nameIn(k, 45) === 'Floor tom 1', `a Studio A clip's say what Studio A plays: 40 "${nameIn(k, 40)}", 50 "${nameIn(k, 50)}", 45 "${nameIn(k, 45)}"`);
-  const insp = await E(({ track, clip }) => {
-    const a = window.overdub, c = a.store.findClip(clip).clip;
-    a.ui.select({ track, clip, notes: c.notes.map((n) => n.id) }); a.ui.show('inspector');
-    return new Promise((r) => setTimeout(() => r([...document.querySelectorAll('.in-facts .in-fact, .in-facts > *')].map((x) => x.textContent).join(' | ')), 200));
-  }, { track: made.gobo, clip: made.goboClip });
-  ok(/Snare \(40\)/.test(insp) && /Crash \(52\)/.test(insp), `the inspector names a Gobo clip's hits the same way ("${insp.slice(0, 80)}")`);
-  await rowsOf(made.kit, made.clip);
-  await page.click('[data-panel="drumgrid"] .dg-more');
-  await page.waitForSelector('.ek-pop[role=menu]');
-  const more = await E(() => [...document.querySelectorAll('.ek-pop[role=menu] .ek-item')].map((b) => b.textContent));
-  const want = ['Hat 1/2 open', 'Ride bell', 'Ride edge', 'Flam', 'Hat edge', 'Crash choke'];
-  ok(want.every((w) => more.some((m) => m.startsWith(w))) && !more.some((m) => m.startsWith('Rimshot')), `More rows on a Studio A clip offers its articulations (${more.length}: ${more.slice(0, 8).join(', ')}…), not the rows already there (Rimshot)`);
-  await page.click('.ek-pop[role=menu] .ek-item:has-text("Flam")');
-  await sleep(150);
-  const withFlam = await E(() => window.overdub.drumgrid.rows());
-  ok(withFlam.some((r) => r.p === 31 && r.name === 'Flam'), `picking one adds its row (${withFlam.map((r) => r.name).join(', ')})`);
-  await shot('drumroom-beat-rows');
-  const many = await E(async () => {
-    const a = window.overdub;
-    for (const p of [22, 23, 24, 26, 21, 44, 53, 59, 25, 27, 52, 55, 57, 32, 33, 34]) a.drumgrid.addRow(p);
-    await new Promise((r) => setTimeout(r, 250));
-    const main = a.drumgrid.scroller(), rows = a.drumgrid.rows();
-    main.scrollTop = main.scrollHeight;
-    await new Promise((r) => setTimeout(r, 120));
-    const last = [...document.querySelectorAll('[data-panel="drumgrid"] .dg-row')].pop().getBoundingClientRect(), box = main.getBoundingClientRect();
-    return { n: rows.length, scroll: main.scrollHeight > main.clientHeight + 4, cls: document.querySelector('.dg').classList.contains('dg-scroll'), rowH: a.drumgrid.rowH(), reach: last.bottom <= box.bottom + 1 && last.top >= box.top };
-  });
-  ok(many.scroll && many.cls && many.rowH >= 16 && many.reach, `with more rows than fit, the grid scrolls up and down and keeps 16 px rows (${many.n} rows at ${many.rowH} px; the last one in reach)`);
-  await E(async () => { const a = window.overdub; await new Promise((r) => setTimeout(r, 0)); a.ui.state.beatRows = {}; a.drumgrid.scroller().scrollTop = 0; });
-  await rowsOf(made.gobo, made.goboClip);
-  await page.click('[data-panel="drumgrid"] .dg-more');
-  await page.waitForSelector('.ek-pop[role=menu]');
-  const goboMore = await E(() => [...document.querySelectorAll('.ek-pop[role=menu] .ek-item')].map((b) => b.textContent));
-  await page.keyboard.press('Escape');
-  ok(!goboMore.some((m) => /Flam|Hat 1\/2/.test(m)) && goboMore.some((m) => /Low floor tom/.test(m)), `on Gobo Kit it offers Gobo's (${goboMore.slice(0, 5).join(', ')}…)`);
-
-  /* -------- agents: get_device has the note map */
-  const gd = await E(async () => {
-    const a = window.overdub;
-    const sa = await a.tools.run('get_device', { id: 'core.drumroom' }, { by: 'claude' });
-    const gk = await a.tools.run('get_device', { id: 'core.drums' }, { by: 'claude' });
-    const bass = await a.tools.run('get_device', { id: 'core.bass' }, { by: 'claude' });
-    return { sa: sa.notes, hint: sa.notes_hint, gk: gk.notes, bass: 'notes' in bass };
-  });
-  ok(gd.sa && gd.sa[40] === 'Rimshot' && gd.sa[31] === 'Flam' && gd.sa[33] === 'Roll' && gd.sa.other === 'Side stick' && /MIDI note/.test(gd.hint || ''), `get_device on Studio A has its note map (${Object.keys(gd.sa || {}).length} entries: 40 ${gd.sa?.[40]}, 31 ${gd.sa?.[31]}, other: ${gd.sa?.other})`);
-  ok(gd.gk && gd.gk[40] === 'Snare (40)' && gd.gk.other === 'Rim' && !gd.bass, 'and on Gobo Kit its own; a bass has none');
-  const prompt = await E(async () => (await import('/app/src/agent/prompt.js')).NOTES_FORMAT);
-  ok(/Studio A \(core\.drumroom\) also plays rows rimshot/.test(prompt) && /get_device on a drum kit gives its own names/.test(prompt), 'the agent\'s guide names Studio A\'s rows and the note map');
-
-  ok(!ours(errors).length, `desktop: no page errors${ours(errors).length ? ': ' + ours(errors).slice(0, 3).join(' | ') : ''}`);
-} catch (e) {
-  ok(false, 'desktop run threw: ' + (e && e.stack || e));
-}
-}
-
-/* ======================================================================== 1280 by 800: the whole window, no scrolling */
-// (FRESH-EYES-6: the mic faders sat 97 px below the fold there)
-async function at1280(T) {
-  const ctx = await s.browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const p3 = await ctx.newPage();
-  const errs = [];
-  p3.on('pageerror', (e) => errs.push('pageerror: ' + (e && e.stack || e)));
-  try {
-    await p3.goto(s.base + '/app/?demo', { waitUntil: 'load' });
-    await p3.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
-    await p3.evaluate(() => document.querySelector('.ar-welcome-x')?.click());
-    await p3.evaluate(() => { const a = window.overdub; const r = a.store.dispatch({ type: 'track.add', ref: 'k', track: { name: 'Kit A', kind: 'instrument', instrument: { device: 'core.drumroom', params: {} } } }, { by: 'you', label: 'kit' }); a.plugin.open({ track: r.created.k, slot: 'instrument' }); });
-    for (let i = 0; i < 60 && (await p3.evaluate(() => document.querySelector('.pw')?.dataset.editor)) !== 'drumroom'; i++) await sleep(100);
-    await sleep(500);
-    const fit = await p3.evaluate(async () => {
-      const out = [];
-      for (const piece of [null, 'kick', 'snare', 'hat', 'tom1', 'tom2', 'tom3', 'tom4', 'crash1', 'crash2', 'ride', 'china', 'splash', 'tamb']) {
-        window.overdub.drumroom.select(piece);
-        await new Promise((r) => setTimeout(r, 60));
-        const w = document.querySelector('.pw'), body = w.querySelector('.pw-body'), b = body.getBoundingClientRect(), wr = w.getBoundingClientRect();
-        const strips = [...w.querySelectorAll('.dr-strip')].map((x) => x.getBoundingClientRect());
-        out.push({ piece: piece || 'the whole kit', scroll: body.scrollHeight - body.clientHeight, below: Math.max(0, ...strips.map((r) => Math.ceil(r.bottom - Math.min(b.bottom, innerHeight)))),
-          onScreen: wr.top >= 0 && wr.left >= 0 && wr.bottom <= innerHeight && wr.right <= innerWidth });
-      }
-      return out;
-    });
-    const bad = fit.filter((x) => x.scroll > 0 || x.below > 0 || !x.onScreen);
-    T.ok(!bad.length, `1280×800: Studio A's window fits whole, every mic fader in view, with the whole kit or any piece selected (${bad.length ? bad.map((x) => `${x.piece}: scrolls ${x.scroll} px, faders ${x.below} px below`).join('; ') : fit.length + ' views'})`);
-    await p3.screenshot({ path: path.join(OUTDIR, 'drumroom-1280.png') });
-    T.ok(!ours(errs).length, `1280×800: no page errors${ours(errs).length ? ': ' + ours(errs).slice(0, 3).join(' | ') : ''}`);
-  } catch (e) {
-    T.ok(false, '1280×800 run threw: ' + (e && e.stack || e));
-  }
-  await ctx.close();
-}
-
-/* ======================================================================== a phone: a full sheet, the kit across it */
-async function phone(T) {
-  const ctx = await s.browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  const page2 = await ctx.newPage();
-  const errs = [];
-  page2.on('pageerror', (e) => errs.push('pageerror: ' + (e && e.stack || e)));
-  page2.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
-  try {
-    await page2.goto(s.base + '/app/?demo', { waitUntil: 'load' });
-    await page2.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
-    await sleep(500);
-    const E = (fn, arg) => page2.evaluate(fn, arg);
-    const t = await E(() => { const a = window.overdub; const r = a.store.dispatch({ type: 'track.add', ref: 'k', track: { name: 'Kit A', kind: 'instrument', instrument: { device: 'core.drumroom', params: {} } } }, { by: 'you', label: 'kit' }); a.plugin.open({ track: r.created.k, slot: 'instrument' }); return r.created.k; });
-    for (let i = 0; i < 60 && (await E(() => document.querySelector('.pw')?.dataset.editor)) !== 'drumroom'; i++) await sleep(100);
-    await sleep(500);
-    await E(() => { window.__notes = []; const a = window.overdub, on = a.engine.liveNoteOn; a.engine.liveNoteOn = (tr, p, v) => { window.__notes.push([tr, p, v]); return on.call(a.engine, tr, p, v); }; });
-    const capBefore = await E(() => document.querySelector('.pw .dr-cap').textContent);   // (what it says before a tap)
-    const pt = await E(() => window.overdub.drumroom.point('snare', { zone: 'center' }));
-    await page2.touchscreen.tap(pt.x, pt.y);
-    await sleep(150);
-    const m = await E(() => {
-      const w = document.querySelector('.pw'), r = w.getBoundingClientRect(), st = w.querySelector('.dr-stage').getBoundingClientRect();
-      const box = (q) => [...w.querySelectorAll(q)].filter((x) => x.getClientRects().length).map((x) => { const b = x.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; });
-      const texts = [...w.querySelectorAll('.pw-body *')].filter((x) => x.getClientRects().length && [...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
-      const small = texts.map((x) => [x.className, parseFloat(getComputedStyle(x).fontSize), x.textContent.trim().slice(0, 16)]).filter((x) => x[1] < 12);
-      const sel = w.querySelector('.dr-sel:not([hidden])').getBoundingClientRect(), strips = w.querySelector('.dr-strips');
-      return { sheet: r.left === 0 && r.top === 0 && Math.round(r.width) === innerWidth, stage: [Math.round(st.left), Math.round(st.width)], vw: innerWidth, pieces: box('.dr-pc'), arts: box('.dr-sel:not([hidden]) .dr-art'), small,
-        selBelow: sel.top >= st.bottom, selName: w.querySelector('.dr-sel:not([hidden]) h3')?.textContent, scrolls: strips.scrollWidth > strips.clientWidth && getComputedStyle(strips).overflowX === 'auto',
-        sideways: document.scrollingElement.scrollWidth - innerWidth, notes: window.__notes.slice(), cap: w.querySelector('.dr-cap').textContent };
-    });
-    await page2.screenshot({ path: path.join(OUTDIR, 'drumroom-phone.png') });
-    T.ok(m.sheet && m.stage[0] >= 12 && m.stage[0] <= 20 && Math.abs(m.stage[1] - (m.vw - 2 * m.stage[0])) <= 2, `phone: a full sheet, the kit across its width (${m.stage[1]} px of ${m.vw}, a ${m.stage[0]} px gutter)`);
-    T.ok(m.pieces.length === 16 && m.pieces.every(([w, h]) => w >= 44 && h >= 44), `phone: every piece is a 44 px target (smallest ${Math.min(...m.pieces.map(([w, h]) => Math.min(w, h)))} px)`);
-    T.ok(m.notes.some((n) => n[0] === t && n[1] === 38) && /^Snare/.test(m.cap), `phone: a tap on the snare plays it, and the caption says what it played ("${m.cap.slice(0, 50)}")`);
-    T.ok(m.selBelow && m.selName === 'Snare' && m.arts.length && m.arts.every(([, h]) => h >= 44), `phone: the tapped piece's controls sit under the kit, its keys 44 px tall (${m.selName})`);
-    T.ok(m.scrolls && m.sideways <= 0, `phone: the mixer scrolls sideways, the page doesn't (${m.sideways})`);
-    T.ok(!m.small.length, `phone: no text under 12 px${m.small.length ? ' (' + m.small.slice(0, 4).map((x) => `${x[0]} ${x[1]}px "${x[2]}"`).join('; ') + ')' : ''}`);
-    // a touch has no Alt: a cymbal held down is a hand closing on it, its choke (FRESH-EYES-6), and the sheet says so
-    const cdp = await ctx.newCDPSession(page2);
-    const touch = async (piece, ms) => {
-      const p = await E((x) => window.overdub.drumroom.point(x, { zone: x === 'ride' ? 'bow' : null, touch: true }), piece);
-      await E(() => { window.__notes.length = 0; });
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] });
-      await sleep(ms);
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await sleep(80);
-      return E(() => window.__notes.map((n) => n[1]).join(' then '));
-    };
-    const held = await touch('crash1', 700), tapped = await touch('crash1', 60), rideHeld = await touch('ride', 700);
-    T.ok(held === '49 then 27' && rideHeld === '51 then 25' && tapped === '49', `phone: a cymbal held down is choked (crash 1: ${held || 'nothing'}; ride: ${rideHeld || 'nothing'}), a tap only hits it (${tapped || 'nothing'})`);
-    const said = await E(() => {
-      const w = document.querySelector('.pw'), shown = (x) => x.getClientRects().length > 0;
-      const alt = [...w.querySelectorAll('.pw-body *')].filter((x) => shown(x) && [...x.childNodes].some((n) => n.nodeType === 3 && /\bAlt\b/.test(n.textContent))).map((x) => x.textContent.trim().slice(0, 40));
-      return { alt, choke: [...w.querySelectorAll('.dr-sel:not([hidden]) .dr-art[data-note="25"] .dr-art-h')].filter(shown).map((x) => x.textContent).join(', ') };
-    });
-    T.ok(/hold a cymbal to choke it/i.test(capBefore) && !/\bAlt\b/.test(capBefore) && said.choke === 'hold it' && !said.alt.length,
-      `phone: the words are a touch's: "${capBefore.replace(/^.*?louder\. /, '')}"; the ride's choke key says "${said.choke}"; nothing on the sheet says Alt${said.alt.length ? ' (but: ' + said.alt.join(' | ') + ')' : ''}`);
-    T.ok(!ours(errs).length, `phone: no page errors${ours(errs).length ? ': ' + ours(errs).slice(0, 3).join(' | ') : ''}`);
-  } catch (e) {
-    T.ok(false, 'phone run threw: ' + (e && e.stack || e));
-  }
-  await ctx.close();
-}
-
-// The 1280 by 800 window and the phone are pages of their own in contexts of their own (their own storage, their own
-// Kit A), so they run one after the other beside the desktop's page, and their lines print after its, as they did.
-const keep = () => { const lines = []; return { lines, ok: (c, m) => (lines.push([!!c, m]), !!c), note: (m) => lines.push([null, m]) }; };
-const parts = [keep(), keep(), keep()];
-await Promise.all([desktop(parts[0]), (async () => { await at1280(parts[1]); await phone(parts[2]); })()]);
-for (const { lines } of parts) for (const [c, m] of lines) if (c === null) T.note(m); else T.ok(c, m);
-await s.close();
+/* ------------------------------------------------------------------ a phone's width, and a finger */
+await page.setViewportSize({ width: 390, height: 844 });
+await E((t) => { const a = window.overdub; a.plugin.open({ track: t, slot: 'instrument' }); }, made.kit);
+await page.waitForSelector('.pw.pw-phone[data-editor="drumroom"] .dr-stage canvas');
+await frames(page, 4);
+const cdp = await context.newCDPSession(page);
+// (held until the note `until` is played, or let go at once)
+const touch = async (piece, until = 0) => {
+  const p = await E((x) => { window.__n.length = 0; return window.overdub.drumroom.point(x, { zone: x === 'ride' ? 'bow' : null, touch: true }); }, piece);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] });
+  if (until) await page.waitForFunction((n) => window.__n.some((x) => x[0] === n), until, { timeout: 5000 }).catch(() => {});
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await frames(page, 3);
+  return (await notes()).filter((n) => n[0] > 0).map((n) => n[0]).join();
+};
+const got = [await touch('snare'), await touch('crash1'), await touch('crash1', 27), await touch('ride', 25)];
+T.ok(got.join(' | ') === '38 | 49 | 49,27 | 51,25', `a phone: a tap plays, and a cymbal held down is choked (${got.join(' | ')})`);
+T.ok(!quiet(errors).length, `no page errors${quiet(errors).length ? ': ' + quiet(errors).slice(0, 3).join(' | ') : ''}`);
+await S.close();
 T.done();

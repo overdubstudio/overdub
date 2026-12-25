@@ -1538,7 +1538,8 @@ function planSummary(before, op, by) {
 
 /* ------------------------------------------------------------------------------------------------ devices */
 const SYNTAX = (src) => { try { new Function('"use strict"; return (' + src + '\n);'); return null; } catch (e) { return e.message; } }; // parse only, never run here
-async function loadCheck() { try { return (await import('../kernel/check.js')).checkDevice || null; } catch { return null; } }
+// (app.checkDevice: the check where there is no page to render on, engine/node/check.js's)
+async function loadCheck(app) { if (app?.checkDevice) return app.checkDevice; try { return (await import('../kernel/check.js')).checkDevice || null; } catch { return null; } }
 function slug(s) { return String(s || 'agent').toLowerCase().replace(/^mcp:/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'agent'; }
 
 async function defineDevice(app, by, device, input, signal = null) {
@@ -1609,7 +1610,7 @@ async function defineDevice(app, by, device, input, signal = null) {
   const heldWait = !offer && heldCodeFirst(app, by);
   const wait = offer || heldWait;
   let check = null;
-  const checkDevice = wait ? null : await loadCheck();
+  const checkDevice = wait ? null : await loadCheck(app);
   if (wait) { /* checked on Keep */ } else if (checkDevice) {
     // Stop ends the check (the AbortError goes on to runTool), and a kernel that never returns runs it out of time
     try { check = await checkDevice({ ...d }, { signal }); } catch (e) { if (e && e.name === 'AbortError') throw e; check = { ok: false, errors: [String(e && e.message || e)] }; }
@@ -1736,7 +1737,8 @@ async function renderRange(app, from, to, ids, signal, project = null) {
   let buf;
   if (project) {
     // a scratch copy of the song (inserts bypassed, tracks muted), through the same graph: the song itself is untouched
-    const { renderProject } = await import('../engine/render.js');
+    // (app.engine.renderProject: an engine that brings its own renderer, as the one in Node does)
+    const renderProject = app.engine.renderProject || (await import('../engine/render.js')).renderProject;
     buf = await renderProject(project, { from, to, tracks: ids, tail: 1, assets: app.engine.assets });
   } else buf = await app.engine.render({ from, to, tracks: ids, tail: 1 });
   if (signal?.aborted) throw Object.assign(new Error('stopped'), { name: 'AbortError' });
@@ -2629,7 +2631,7 @@ async function keepCode(app, req, card, idx) {
   app.ui?.emit('agent:request', { id: req.id, req });
   let why = null, check = null;
   try {
-    const checkDevice = await loadCheck();
+    const checkDevice = await loadCheck(app);
     for (const d of checkDevice ? req.keep.code : []) {
       const c = await checkDevice({ ...d });
       if (c && c.timedOut === 'busy') { why = `it couldn't be checked: ${c.errors?.[0] || 'the audio thread is busy'}`; break; }

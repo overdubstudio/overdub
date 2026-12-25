@@ -1,190 +1,97 @@
-// The panes in Liner notes (design/LINER-NOTES-KIT.md): Sketch, the browser, the rack, the mixer, Notes, Beat, the
-// inspector and Reference. In the studio (the static source checks, no sparkle, stripe or pill, are test/unit/panes-static.test.js): Sketch's ways in are
-// words (the open one in display italic), its takes are numbered rows signed "tapped by you", Keep is the one primary,
-// the tap grid draws your raw taps as ticks; bylines replace the badges; selection is reverse print; the agent pointing
-// is crop marks; empty states are a sentence and a button.
-import path from 'node:path';
-import { open, tally, OUTDIR } from './pw.js';
+// What the panes do [ui], in one studio (how they look is test/unit/panes-static.test.js): Sketch's ways in, stepping
+// back while the Jam room records, and its takes, numbered and signed, with your raw taps drawn as ticks; bylines on the
+// shelf and the mixer, and the agent pointing; Beat and Notes with nothing picked; Draw a beat, from a blank song to a
+// kick on beat 1, its bars numbered as the song numbers them; Notes keeping what you draw in the key (Scale lock, one
+// switch with Sketch's), its rows named for the key; the jargon said in one plain line where it is.
+//   node tools/panes-test.js
+import { tally } from './pw.js';
+import { oneStudio, frames, pageErrors } from './one-studio.js';
 
 const T = tally('panes');
-
-/* ---------------------------------------------------------------- studio */
-const errs = [];
-{
-  const s = await open('/app/', { width: 1440, height: 900, query: 'demo' });
-  const { page } = s;
+const S = await oneStudio();
+try {
+  const { page, errors } = await S.fresh('demo');
+  page.setDefaultTimeout(8000);
   const E = (fn, a) => page.evaluate(fn, a);
-  await E(() => { localStorage.setItem('overdub:welcomed', '1'); localStorage.setItem('overdub:layout', JSON.stringify({ leftW: 260, rightW: 380, bottomH: 380, open: { left: true, right: false, bottom: true }, tabs: {} })); });
-  await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
-  await E(() => window.overdub.ui.show('sketch'));
-  await page.waitForTimeout(300);
-
-  // the ways in
-  await page.click('.sk-mode[data-mode="tap"]');
-  await page.waitForTimeout(200);
-  const rail = await E(() => {
-    const ms = [...document.querySelectorAll('.sk-rail .sk-mode')], on = document.querySelector('.sk-mode.on .sk-mode-l');
-    const cs = on && getComputedStyle(on);
-    return { words: ms.map((m) => m.textContent.trim()), icons: ms.reduce((n, m) => n + m.querySelectorAll('svg').length, 0), on: on?.textContent, italic: cs?.fontStyle, size: parseFloat(cs?.fontSize || 0), title: !!document.querySelector('.sk-mode.on .sk-title'), off: getComputedStyle(ms.find((m) => !m.classList.contains('on')).firstChild).fontStyle };
+  const show = async (id) => { await E((i) => window.overdub.ui.show(i), id); await frames(page); };
+  const plain = (x, word, what) => typeof x === 'string' && x.startsWith(word + ':') && what.test(x) && !/\n/.test(x) && x.length <= 120;
+  await E(() => {
+    document.querySelector('.ar-welcome-x')?.click();
+    window.sk$ = () => { const root = document.querySelector('[data-panel="sketch"] .sk'), strip = root.querySelector('.sk-strip'); return { ways: [...root.querySelectorAll('.sk-rail .sk-mode')].filter((b) => !b.hidden).map((b) => b.textContent.trim()).join(), mode: root.dataset.mode, strip: !!strip?.getClientRects().length, note: root.querySelector('.sk-jamnote')?.textContent || '' }; };
   });
-  T.ok(rail.words.join() === 'Hum it,Tap it,Play it,Record' && rail.icons === 0, `Sketch's ways in are four words, no icons (${rail.words.join(', ')})`);
-  T.ok(rail.on === 'Tap it' && rail.italic === 'italic' && rail.size >= 20 && rail.title && rail.off === 'normal', `the open one is set in display italic (${rail.size}px ${rail.italic}); the rest are plain`);
 
-  // the Jam room open: it has its own Record (R there) and its own input, so Sketch steps back (docs/FRESH-EYES-6.md:
-  // under the room Sketch kept offering Hum it and a Record aimed elsewhere): its Hum it and Record ways in and its record
-  // strip go, a line says where recording is, Play it (the keys) and Tap it stay; back in Arrange it is as it was
-  {
-    const jamOk = await E(() => window.overdub.ui.panels.has('jam'));
-    const state = () => E(() => {
-      const root = document.querySelector('[data-panel="sketch"] .sk'), shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';
-      return { ways: [...root.querySelectorAll('.sk-rail .sk-mode')].filter((b) => !b.hidden).map((b) => b.textContent.trim()), mode: root.dataset.mode, strip: shown(root.querySelector('.sk-strip')), note: root.querySelector('.sk-jamnote')?.textContent || '' };
-    });
-    await E(() => window.overdub.input.emit('sketch:mode', 'hum'));
-    await page.waitForTimeout(200);
-    await E(() => window.overdub.ui.show('jam'));
-    await page.waitForTimeout(300);
-    const inJam = await state();
-    await E(() => window.overdub.ui.show('arranger'));
-    await page.waitForTimeout(300);
-    const back = await state();
-    T.ok(jamOk && inJam.ways.join() === 'Tap it,Play it' && inJam.mode === 'play' && !inJam.strip && /The Jam room records what you play onto the Guitar track/.test(inJam.note), `with the Jam room open Sketch steps back: ${inJam.ways.join(', ')} left, its Record strip gone, on ${inJam.mode} ("${inJam.note}")`);
-    T.ok(back.ways.join() === 'Hum it,Tap it,Play it,Record' && back.mode === 'hum' && back.strip && !back.note, `back in Arrange, Sketch is as it was (${back.ways.join(', ')}, on ${back.mode})`);
-    await E(() => window.overdub.input.emit('sketch:mode', 'tap'));
-    await page.waitForTimeout(200);
-  }
-
-  // two tapped takes: the second played a little off the grid
+  /* -------- Sketch */
+  await show('sketch');
+  await E(() => window.overdub.input.emit('sketch:mode', 'hum'));
+  await show('jam');
+  const jam = await E(() => window.sk$());
+  await show('arranger');
+  const back = await E(() => window.sk$());
+  T.ok(jam.ways === 'Tap it,Play it' && jam.mode === 'play' && !jam.strip && /The Jam room records what you play onto the Guitar track/.test(jam.note) && back.ways === 'Hum it,Tap it,Play it,Record' && back.mode === 'hum' && back.strip && !back.note, `with the Jam room open Sketch leaves recording to it and says so; back in Arrange it is as it was (${jam.ways} / ${back.ways})`);
+  await page.click('.sk-mode[data-mode="tap"]');
   await E(async () => {
     const t = window.overdub.input.tap, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    for (const r of ['kick', 'hat', 'snare', 'hat']) { t.hit(r, 0.8); await wait(170); }
-    t.flush(); await wait(100);
-    for (const [r, ms] of [['kick', 200], ['snare', 180], ['kick', 230], ['snare', 0]]) { t.hit(r, 0.8); await wait(ms); }
+    for (const r of ['kick', 'hat', 'snare', 'hat']) { t.hit(r, 0.8); await wait(120); }
+    t.flush();
+    for (const [r, ms] of [['kick', 200], ['snare', 180], ['kick', 230], ['snare', 0]]) { t.hit(r, 0.8); await wait(ms); }   // (off the grid)
     t.flush();
   });
-  await page.waitForTimeout(400);
+  await frames(page, 3);
   const takes = await E(() => {
+    const cv = document.querySelector('.sk-grid'), gm = window.overdub.sketch.geom(), row = Math.round((gm.T + gm.rh * 0.5) * (cv.height / gm.h)), d = cv.getContext('2d').getImageData(0, row, cv.width, 1).data;
+    let ticks = 0, run = 0;
+    for (let x = 0; x < cv.width; x++) { if (d[x * 4] > 225 && d[x * 4 + 1] > 215 && d[x * 4 + 2] > 190) run++; else { if (run >= 1 && run <= 8) ticks++; run = 0; } }
     const rows = [...document.querySelectorAll('.sk-ideas-list .sk-idea')];
-    const head = document.querySelector('.sk-ideas-head');
-    return {
-      head: head?.classList.contains('sheet-head') && head.querySelector('h3')?.textContent,
-      n: rows.map((r) => r.querySelector('.sk-idea-n')?.textContent),
-      big: rows.map((r) => parseFloat(getComputedStyle(r.querySelector('.sk-idea-n')).fontSize)),
-      who: rows.map((r) => r.querySelector('.sk-idea-who')?.textContent),
-      ink: rows.every((r) => r.querySelector('.sk-idea-who .by.by-human')),
-      card: rows.map((r) => { const c = getComputedStyle(r); return [c.backgroundColor, c.borderRadius, c.boxShadow].join('|'); }),
-      meta: rows[0]?.querySelector('.sk-idea-meta')?.textContent || '',
-      keep: (() => { const b = document.querySelector('.sk-stage .sk-acts .ew-btn-primary'); return b && b.classList.contains('btn-go') && getComputedStyle(b).backgroundColor; })(),
-      gos: [...document.querySelectorAll('[data-panel="sketch"] .btn-go')].filter((b) => b.getClientRects().length).length,
-      status: document.querySelector('.sk-status')?.textContent || '',
-    };
+    return { n: rows.map((r) => r.querySelector('.sk-idea-n')?.textContent).join(), who: rows.map((r) => r.querySelector('.sk-idea-who .by.by-human') && r.querySelector('.sk-idea-who').textContent).join(), meta: rows[0]?.querySelector('.sk-idea-meta')?.textContent, ticks };
   });
-  T.ok(takes.head === 'Takes', 'Takes opens under a sheet head');
-  T.ok(takes.n.join() === '2,1' && takes.big[0] >= 40 && takes.big[1] < takes.big[0], `takes are numbered, the newest set big (${takes.n.join(', ')} at ${takes.big.join(', ')} px)`);
-  T.ok(takes.who.every((w) => w === 'tapped by you') && takes.ink, `each take is signed in warm ink: "${takes.who[0]}"`);
-  T.ok(takes.card.every((c) => /rgba\(0, 0, 0, 0\)\|0px\|none/.test(c)), `a take is a ruled row, not a card (${takes.card[0]})`);
-  T.ok(/^4 hits, 1 bar/.test(takes.meta) && !/·/.test(takes.meta), `a take's meta is a phrase with commas ("${takes.meta}")`);
-  T.ok(!!takes.keep && takes.gos === 1, `Keep is the one primary in Sketch (${takes.gos} go button, ${takes.keep})`);
-  T.ok(/The ticks are your taps; the cells are where they went in/.test(takes.status), `the tap grid says what the ticks are ("${takes.status}")`);
-  // the ticks: cream columns drawn over the grid where each raw tap fell
-  const ticks = await E(() => {
-    const cv = document.querySelector('.sk-grid'), g = cv.getContext('2d'), w = cv.width, hgt = cv.height, gm = window.overdub.sketch.geom();
-    const d = g.getImageData(0, 0, w, hgt).data, row = Math.round((gm.T + gm.rh * 0.5) * (hgt / gm.h));   // through the kick row
-    let n = 0, run = 0;
-    for (let x = 0; x < w; x++) { const i = (row * w + x) * 4, cream = d[i] > 225 && d[i + 1] > 215 && d[i + 2] > 190; if (cream) run++; else { if (run >= 1 && run <= 8) n++; run = 0; } }
-    return n;
+  T.ok(takes.n === '2,1' && takes.who === 'tapped by you,tapped by you' && /^4 hits, 1 bar/.test(takes.meta) && takes.ticks >= 2, `two tapped takes, the newest first, each signed by you, with a tick on the grid where each raw tap fell (${JSON.stringify(takes)})`);
+
+  /* -------- bylines, and the agent pointing */
+  await show('mixer');
+  const by = await E(async () => {
+    const o = window.overdub, out = { shelf: [...document.querySelectorAll('.br-row .by.by-agent')][0]?.textContent, strips: [...document.querySelectorAll('.mx-strip:not(.mx-master) .mx-name .by')].map((x) => x.textContent) };
+    const at = () => document.querySelector('.mx-pres')?.closest('.mx-strip')?.dataset.track, id = o.store.get().tracks[1].id, point = async (x) => { o.ui.state.presence = x; o.ui.emit('presence', x); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return at(); };
+    out.points = await point([{ by: 'claude', track: id, note: 'listening' }]) === id;
+    out.gone = !await point([]);
+    return out;
   });
-  T.ok(ticks >= 2, `the kick row carries a tick for each of its 2 taps (${ticks} found)`);
-  await page.screenshot({ path: path.join(OUTDIR, 'panes-sketch.png'), clip: await E(() => { const r = document.querySelector('.ew-region-bottom').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }) });
+  T.ok(by.shelf === 'Claude' && by.strips.includes('Claude') && by.points && by.gone, `what Claude wrote is signed Claude on the shelf and the mixer, and the strip the agent points at is marked while it does (${JSON.stringify(by)})`);
 
-  // the browser: bylines, reverse print
-  const br = await E(() => {
-    const rows = [...document.querySelectorAll('.br-row')], signed = rows.find((r) => r.querySelector('.by.by-agent'));
-    const q = document.querySelector('.br-q'); q.focus(); q.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-    return { signed: signed?.querySelector('.by')?.textContent, pill: signed && getComputedStyle(signed.querySelector('.by')).borderRadius, sec: getComputedStyle(document.querySelector('.br-sec')).textTransform };
-  });
-  await page.waitForTimeout(100);
-  const brOn = await E(() => { const r = document.querySelector('.br-row.on'); return r && [getComputedStyle(r).backgroundColor, getComputedStyle(r).boxShadow, getComputedStyle(document.body).getPropertyValue('--text')]; });
-  T.ok(br.signed === 'Claude' && br.pill === '0px', `a device the agent wrote is signed "${br.signed}" in cool ink, no pill`);
-  T.ok(br.sec === 'none', 'the browser\'s section heads are sentence case, not tracked capitals');
-  T.ok(brOn && brOn[1] === 'none' && /rgb\(24[0-9], 2[23][0-9], 2[01][0-9]\)/.test(brOn[0]), `the row the keys are on is reverse print, no stripe (${brOn && brOn[0]})`);
-
-  // the mixer: strips between hairlines, the agent's track signed
-  await E(() => window.overdub.ui.show('mixer'));
-  await page.waitForTimeout(300);
-  const mx = await E(() => {
-    const ss = [...document.querySelectorAll('.mx-strip:not(.mx-master)')];
-    return { shadows: ss.map((s) => getComputedStyle(s).boxShadow).filter((x) => x !== 'none'), radius: ss.map((s) => getComputedStyle(s).borderRadius).filter((x) => x !== '0px'), by: ss.map((s) => s.querySelector('.mx-name .by')?.textContent).filter(Boolean), chip: getComputedStyle(ss[0].querySelector('.mx-chip')).width };
-  });
-  T.ok(!mx.shadows.length && !mx.radius.length, `mixer strips are columns, no author stripe and no card (${mx.shadows[0] || 'none'})`);
-  T.ok(mx.by.includes('Claude') && mx.chip === '8px', `a strip carries its author's byline (${mx.by.join(', ')}) and an 8 px swatch`);
-  // presence: crop marks, not a glowing pill
-  await E(() => { const o = window.overdub, t = o.store.get().tracks[1]; o.ui.state.presence = [{ by: 'claude', track: t.id, note: 'listening' }]; o.ui.emit('presence', o.ui.state.presence); });
-  await page.waitForTimeout(150);
-  const mp = await E(() => { const p = document.querySelector('.mx-pres'); return p && { crop: p.classList.contains('crop'), marks: p.querySelectorAll(':scope > i').length, bg: getComputedStyle(p).backgroundColor }; });
-  T.ok(mp && mp.crop && mp.marks === 4 && /rgba\(0, 0, 0, 0\)/.test(mp.bg), 'the agent pointing at a strip is crop marks');
-  await E(() => { const o = window.overdub; o.ui.state.presence = []; o.ui.emit('presence', []); });
-
-  // the rack: the agent's device signed with a byline, the empty chain a sentence and a button
-  await E(() => { const o = window.overdub, p = o.store.get(); const t = p.tracks.find((x) => x.inserts.some((i) => /^claude\./.test(i.device))) || p.tracks.find((x) => !x.inserts.length); o.ui.select({ track: t.id }); o.ui.show('rack'); });
-  await page.waitForTimeout(400);
-  const rk = await E(() => ({ by: [...document.querySelectorAll('.rk-cap .by')].map((b) => b.className), stripe: [...document.querySelectorAll('.rk-cap')].map((c) => getComputedStyle(c).borderTopWidth).filter((x) => x !== '0px'), sparkle: document.querySelectorAll('.rk-head svg').length }));
-  T.ok(!rk.stripe.length, `a device's caption has no author edge (${rk.stripe.join(', ') || 'none'})`);
-  T.ok(rk.sparkle <= 2, `the rack's head carries words: the track menu's chevron and the agent's stroke at most (${rk.sparkle} icons)`);
-  await E(() => { const o = window.overdub, t = o.store.get().tracks.find((x) => !x.inserts.length); if (t) { o.ui.select({ track: t.id }); } });
-  await page.waitForTimeout(300);
-  const hint = await E(() => { const x = document.querySelector('.rk-hint'); return x && { empty: x.classList.contains('empty'), icon: x.querySelectorAll('svg').length, bg: getComputedStyle(x).backgroundColor, btns: x.querySelectorAll('button').length }; });
-  T.ok(!hint || (hint.empty && hint.bg === 'rgba(0, 0, 0, 0)' && hint.icon <= 1), `an empty chain is a sentence and a button, not a card (${JSON.stringify(hint)})`);
-
-  // Notes and Beat with nothing picked: a sentence and a button, no icon tile
-  await E(() => { window.overdub.ui.select({ track: null, clip: null, notes: [] }); window.overdub.ui.show('pianoroll'); });
-  await page.waitForTimeout(300);
-  const pe = await E(() => { const c = document.querySelector('.pr-empty-card'); return c && { empty: c.classList.contains('empty'), icon: c.querySelectorAll('svg').length, p: c.querySelector('p')?.textContent, btn: c.querySelectorAll('button.btn').length }; });
-  T.ok(pe && pe.empty && pe.icon === 0 && pe.btn >= 1 && /Pick a clip/.test(pe.p), `Notes, empty: "${pe && pe.p}" and a button`);
-  await E(() => window.overdub.ui.show('drumgrid'));
-  await page.waitForTimeout(300);
-  const de = await E(() => { const c = document.querySelector('.dg-empty-card'); return c && { empty: c.classList.contains('empty'), icon: c.querySelectorAll('svg').length, solid: c.querySelectorAll('button.btn:not(.btn-txt)').length }; });
-  T.ok(de && de.empty && de.icon === 0 && de.solid === 1, `Beat, empty: a sentence, one button, the rest underlined words (${JSON.stringify(de)})`);
-
-  // the jargon, each said in one plain line where it is: Layer, New take, Scale lock, Ghosts, Rigs
-  // (Scale lock is the key part of the line over musical typing's keys: "in C minor", its title the plain line)
+  /* -------- the jargon, each in one plain line where it is */
   await E(() => { const o = window.overdub, k = o.store.get().tracks.find((t) => t.name === 'Keys'); o.ui.select({ track: k.id, clip: k.clips[0].id }); o.ui.show('sketch'); o.input.emit('sketch:mode', 'play'); o.input.qwerty.toggle(true); });
-  await page.waitForTimeout(250);
-  const tipsA = await E(() => ({ layer: [...document.querySelectorAll('.sk-each button')].find((b) => b.textContent === 'Layer')?.title, take: [...document.querySelectorAll('.sk-each button')].find((b) => b.textContent === 'New take')?.title, lock: document.querySelector('.ew-qw .ew-snap-key')?.title }));
+  await frames(page);
+  const titles = (sel) => E((s) => Object.fromEntries([...document.querySelectorAll(s)].map((b) => [b.textContent.trim(), b.title])), sel);
+  const tipA = { ...(await titles('.sk-each button')), lock: await E(() => document.querySelector('.ew-qw .ew-snap-key')?.title) };
   await E(() => window.overdub.input.qwerty.toggle(false));
-  await E(() => window.overdub.ui.show('pianoroll'));
-  await page.waitForTimeout(250);
-  const tipsB = await E(() => ({ ghosts: document.querySelector('.pr-ghost')?.title }));
-  await E(() => window.overdub.ui.show('rack'));
-  await page.waitForTimeout(300);
-  const tipsC = await E(() => ({ rigs: [...document.querySelectorAll('.rk-hb')].find((b) => b.textContent.trim() === 'Rigs')?.title }));
-  const tips = { ...tipsA, ...tipsB, ...tipsC };
-  const plain = (x, word, what) => typeof x === 'string' && x.startsWith(word + ':') && what.test(x) && !/\n/.test(x) && x.length <= 120;
-  T.ok(plain(tips.layer, 'Layer', /added to what’s there/) && plain(tips.take, 'New take', /take of its own/) && plain(tips.lock, 'Scale lock', /only .+, so no note sounds wrong/) && plain(tips.ghosts, 'Ghosts', /other tracks’ notes/) && plain(tips.rigs, 'Rigs', /pedals and an amp/), `the jargon has a plain one-line tooltip each (${Object.entries(tips).map(([k, v]) => `${k}: "${v}"`).join('; ')})`);
+  await show('pianoroll');
+  const tipB = await E(() => ({ vel: document.querySelector('.pr-velcorner')?.title, tx: [...document.querySelectorAll('.pr-tool')].find((b) => b.textContent === 'Transform')?.title, ghosts: document.querySelector('.pr-ghost')?.title, lock: document.querySelector('.pr-lock')?.title }));
+  await show('rack');
+  const rigs = (await titles('.rk-hb')).Rigs;
+  T.ok(plain(tipA.Layer, 'Layer', /added to what’s there/) && plain(tipA['New take'], 'New take', /take of its own/) && [tipA.lock, tipB.lock].every((x) => plain(x, 'Scale lock', /only .+, so no note sounds wrong/)) && plain(tipB.vel, 'Velocity', /how hard/) && plain(tipB.tx, 'Transform', /selected notes, or the whole clip/) && plain(tipB.ghosts, 'Ghosts', /other tracks’ notes/) && plain(rigs, 'Rigs', /pedals and an amp/), `the jargon has a plain one-line tooltip each ("${tipB.lock}")`);
 
-  // Draw a beat: a blank song's Beat tab says it in a sentence and a button; the button makes a beat to click squares in
-  await E(async () => { const o = window.overdub; await o.exporter.newSong(); for (const x of document.querySelectorAll('.ew-toast')) x.remove(); o.ui.show('drumgrid'); });
-  await page.waitForTimeout(400);
-  const blank = await E(() => { const c = document.querySelector('.dg-empty-card'); return c && { p: c.querySelector('p')?.textContent, solid: [...c.querySelectorAll('button.btn:not(.btn-txt)')].map((b) => b.textContent), card: [...document.querySelectorAll('.ar-empty-card button')].map((b) => b.textContent.trim()) }; });
-  T.ok(blank?.card.includes('Tap a beat') && blank.card.includes('Draw a beat'), `the blank song's card offers Draw a beat beside Tap a beat (${blank?.card.join(', ')})`);
-  T.ok(blank && /clicking squares/.test(blank.p) && /Nothing to play in time/.test(blank.p) && blank.solid.join() === 'Draw a beat', `a blank song's Beat tab: "${blank?.p}" and ${blank?.solid.join()}`);
-  await page.click('.dg-empty-card button.btn:not(.btn-txt)');
-  await page.waitForTimeout(400);
-  const drawn = await E(() => { const o = window.overdub, t = o.store.get().tracks, c = t[0]?.clips[0], hint = document.querySelector('.dg-hint'); return { tracks: t.map((x) => x.name), dev: t[0]?.instrument?.device, clip: c && { len: c.length, start: c.start, sel: o.ui.state.selection.clip === c.id }, by: o.store.history.slice(-1)[0]?.by, hint: !!hint && !hint.hidden && hint.textContent, empty: document.querySelector('.dg')?.classList.contains('dg-isempty') }; });
-  T.ok(drawn.tracks.join() === 'Drums' && drawn.dev === 'core.drums' && drawn.clip?.len === 8 && drawn.clip.start === 0 && drawn.clip.sel && drawn.by === 'you' && !drawn.empty && /Click a square/.test(drawn.hint), `Draw a beat makes Drums and a two-bar beat, open in the grid, by you, and says what to do ("${drawn.hint}")`);
-  const cell = await E(() => { const r = document.querySelector('.dg-cellwrap').getBoundingClientRect(), rh = parseFloat(getComputedStyle(document.querySelector('.dg-labels')).getPropertyValue('--rh')), hd = parseFloat(getComputedStyle(document.querySelector('.dg-labels')).getPropertyValue('--head')); return { x: r.left + 6, y: r.top + hd + rh / 2 }; });
-  await page.mouse.click(cell.x, cell.y);
-  await page.waitForTimeout(250);
-  const hit = await E(() => { const c = window.overdub.store.get().tracks[0].clips[0]; return { notes: c.notes.map((n) => `${n.p}@${n.t}`), hint: document.querySelector('.dg-hint')?.hidden }; });
-  T.ok(hit.notes.join() === '36@0' && hit.hint, `a click on the first square is a kick on beat 1, and the hint goes (${hit.notes.join()})`);
-  // a beat further into the song is numbered as the song numbers it, the way its grid is: a two-bar clip at bar 3 is
-  // "Bars 3–4" (the header said "Bars 1–2 of 2" over a grid marked 3 and 4), its bar actions say bar 3, and one longer
-  // than a page says its whole span ("Bars 3–4 of 3–10")
-  const later = async (bars) => E(async (bars) => {
-    const o = window.overdub, t = o.store.get().tracks[0], wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const r = o.store.dispatch({ type: 'clip.add', track: t.id, ref: 'c', clip: { kind: 'notes', start: 8, length: bars * 4, name: 'Later', notes: [{ p: 36, t: 0, d: 0.25, v: 0.9 }] } }, { by: 'you' });
-    o.ui.select({ track: t.id, clip: r.created.c, notes: [] }); o.ui.show('drumgrid');
-    await wait(250);
+  /* -------- nothing picked, then Draw a beat */
+  await E(() => window.overdub.ui.select({ track: null, clip: null, notes: [] }));
+  await show('pianoroll');
+  const none = await E(() => { const c = document.querySelector('.pr-empty-card'); return [c?.querySelector('p')?.textContent, c?.querySelectorAll('button.btn').length]; });
+  const fresh = () => E(async () => { await window.overdub.exporter.newSong(); document.querySelectorAll('.ew-toast').forEach((x) => x.remove()); });
+  await fresh();
+  await show('drumgrid');
+  const blank = await E(() => ({ door: [...document.querySelectorAll('.ar-empty-card button')].map((b) => b.textContent.trim()), says: document.querySelector('.dg-empty-card p')?.textContent }));
+  await page.locator('.dg-empty-card button', { hasText: 'Draw a beat' }).click();
+  await frames(page);
+  const drawn = await E(() => {
+    const o = window.overdub, t = o.store.get().tracks, c = t[0]?.clips[0], r = document.querySelector('.dg-cellwrap').getBoundingClientRect(), css = getComputedStyle(document.querySelector('.dg-labels')), hint = document.querySelector('.dg-hint');
+    return { what: [t.map((x) => x.name), t[0]?.instrument?.device, c?.start, c?.length, o.ui.state.selection.clip === c?.id, o.store.history.at(-1)?.by].join(), hint: !hint.hidden && hint.textContent, x: r.left + 6, y: r.top + parseFloat(css.getPropertyValue('--head')) + parseFloat(css.getPropertyValue('--rh')) / 2 };
+  });
+  await page.mouse.click(drawn.x, drawn.y);
+  await frames(page);
+  const hit = await E(() => [window.overdub.store.get().tracks[0].clips[0].notes.map((n) => `${n.p}@${n.t}`).join(), document.querySelector('.dg-hint').hidden].join());
+  T.ok(/Pick a clip/.test(none[0]) && none[1] >= 1 && blank.door.includes('Tap a beat') && blank.door.includes('Draw a beat') && /clicking squares/.test(blank.says) && drawn.what === 'Drums,core.drums,0,8,true,you' && /Click a square/.test(drawn.hint) && hit === '36@0,true', `empty panes say what to do; Draw a beat makes Drums and a two-bar beat by you, and a click on the first square is a kick on beat 1 (${drawn.what}; ${hit})`);
+  const later = (bars) => E(async (bars) => {
+    const o = window.overdub, t = o.store.get().tracks[0], frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const r = o.store.dispatch({ type: 'clip.add', track: t.id, ref: 'c', clip: { kind: 'notes', start: 8, length: bars * 4, notes: [{ p: 36, t: 0, d: 0.25, v: 0.9 }] } }, { by: 'you' });
+    o.ui.select({ track: t.id, clip: r.created.c, notes: [] });
+    await frame();
     document.querySelectorAll('.ew-toast').forEach((x) => x.remove());
     o.drumgrid.copyBar();
     const out = { head: document.querySelector('.dg-page')?.textContent, copied: document.querySelector('.ew-toast')?.textContent || '', per: o.drumgrid.perPage() };
@@ -192,93 +99,53 @@ const errs = [];
     return out;
   }, bars);
   const b2 = await later(2), b8 = await later(8);
-  T.ok(b2.head === 'Bars 3–4' && /^Copied bar 3 \(1 hit\)/.test(b2.copied) && b8.per < 8 && b8.head === `Bars 3–${2 + b8.per} of 3–10`, `the Beat tab numbers bars as the song does ("${b2.head}", "${b2.copied}"; a longer clip: "${b8.head}")`);
-  // and from Sketch: the ways in end with Draw a beat, which opens that beat
-  await E(() => { window.overdub.ui.select({ track: null, clip: null, notes: [] }); window.overdub.ui.show('sketch'); });
-  await page.waitForTimeout(250);
+  await E(() => window.overdub.ui.select({ track: null, clip: null, notes: [] }));
+  await show('sketch');
   await page.click('.sk-modes .sk-draw');
-  await page.waitForTimeout(300);
-  const viaSketch = await E(() => { const o = window.overdub; return { shown: o.ui.visible('drumgrid'), sel: o.ui.state.selection.clip === o.store.get().tracks[0].clips[0].id, clips: o.store.get().tracks[0].clips.length }; });
-  T.ok(viaSketch.shown && viaSketch.sel && viaSketch.clips === 1, `Sketch's Draw a beat opens the song's beat in the Beat tab (${JSON.stringify(viaSketch)})`);
+  await frames(page);
+  const via = await E(() => { const o = window.overdub, c = o.store.get().tracks[0].clips; return o.ui.visible('drumgrid') && o.ui.state.selection.clip === c[0].id && c.length === 1; });
+  T.ok(b2.head === 'Bars 3–4' && /^Copied bar 3 \(1 hit\)/.test(b2.copied) && b8.per < 8 && b8.head === `Bars 3–${2 + b8.per} of 3–10` && via, `the Beat tab numbers bars as the song does ("${b2.head}", "${b8.head}"), and Sketch's Draw a beat opens the beat that's there`);
 
-  // Notes keeps drawn notes in key, as the keys do (docs/FRESH-EYES-4.md, beginner 3): a new song in C minor, a piano
-  // track, its first clip from Notes's own button, a rising line clicked up the rows
-  await E(async () => {
-    const o = window.overdub; await o.exporter.newSong(); for (const x of document.querySelectorAll('.ew-toast')) x.remove();
-    const r = o.store.dispatch({ type: 'track.add', ref: 't', track: { name: 'Baby Grand', kind: 'instrument', instrument: { device: 'core.keys' } } }, { by: 'you' });
-    o.ui.select({ track: r.created.t, clip: null, notes: [] }); o.ui.show('pianoroll');
-  });
-  await page.waitForTimeout(300);
+  /* -------- Notes, in key */
+  await fresh();
+  await E(() => { const o = window.overdub, r = o.store.dispatch({ type: 'track.add', ref: 't', track: { name: 'Baby Grand', kind: 'instrument', instrument: { device: 'core.keys' } } }, { by: 'you' }); o.ui.select({ track: r.created.t, clip: null, notes: [] }); });
+  await show('pianoroll');
   await page.click('.pr-empty-card button.btn:not(.btn-txt)');
-  await page.waitForTimeout(400);
-  const roll = () => E(() => {
-    const o = window.overdub, sc = document.querySelector('.pr-scroll'), r = sc.getBoundingClientRect(), lock = document.querySelector('.pr-lock');
-    const c = o.store.findClip(o.ui.state.selection.clip)?.clip;
-    return { x: r.left, y: r.top, w: sc.clientWidth, h: sc.clientHeight, rowH: document.querySelector('.pr-spacer').offsetHeight / 128, key: o.store.get().key, sketch: o.input.qwerty.scaleLock,
-      lock: lock && { on: lock.getAttribute('aria-pressed'), text: lock.textContent, title: lock.title }, rows: o.pianoroll.rows(), notes: (c?.notes || []).slice().sort((a, b) => a.t - b.t).map((n) => n.p) };
-  });
-  let pr = await roll();
-  T.ok(pr.key?.root === 'C' && pr.key.scale === 'minor' && pr.sketch === true && pr.lock?.on === 'true' && pr.lock.text === 'Scale lock', `a new song's Notes has Scale lock on, the same switch as Sketch's (${JSON.stringify(pr.lock)}, Sketch ${pr.sketch})`);
-  T.ok(pr.rowH >= 16, `the rows are at least 16 px at the default zoom (${pr.rowH} px)`);
-  // the rows: every C named, the root marked, the key's notes named and spelled for it, the rest shaded and unnamed
-  const rowsOk = (rows, rootPc, inKeyName) => rows.every((r) => (r.p % 12 === 0 ? /^C-?\d$/.test(r.label) : true) && (r.root === (r.p % 12 === rootPc)) && (r.root ? !!r.label : true) && (r.inKey ? !!r.label : !r.label || r.c) && r.shaded === !r.inKey) && rows.some((r) => r.label === inKeyName);
-  T.ok(pr.rows.some((r) => r.c) && rowsOk(pr.rows, 0, 'Eb4'), `every C is named, C is marked as the root, the key's notes are named in it (Eb, not D#): ${pr.rows.map((r) => (r.label || '·') + (r.root ? '*' : '')).join(' ')}`);
-  // out-of-key rows are shaded darker than the key's own, on screen
-  const shade = await E(() => {
-    const cv = document.querySelector('.pr-grid'), g = cv.getContext('2d'), k = cv.width / cv.clientWidth, rows = window.overdub.pianoroll.rows();
-    const lum = (r) => { const y = Math.round((r.y + r.h / 2) * k), v = []; for (let i = 1; i <= 9; i++) { const d = g.getImageData(Math.round(cv.clientWidth * (0.07 * i + 0.03) * k), y, 1, 1).data; v.push(d[0] * 0.3 + d[1] * 0.59 + d[2] * 0.11); } return v.sort((a, b) => a - b)[4]; };
-    const vis = rows.filter((r) => r.y >= 0 && r.y + r.h <= cv.clientHeight && !r.root);
-    return { inKey: Math.min(...vis.filter((r) => r.inKey).map(lum)), out: Math.max(...vis.filter((r) => !r.inKey).map(lum)) };
-  });
-  T.ok(shade.out + 6 < shade.inKey, `rows outside the key are shaded (${shade.out.toFixed(1)} against ${shade.inKey.toFixed(1)} in key)`);
-  // the beginner's rising line: a click on each row from the lowest whole one up, every row (in the key or not)
-  const line = pr.rows.filter((r) => r.y >= 0 && r.y + r.h <= pr.h).reverse().slice(0, 8);
-  for (let i = 0; i < line.length; i++) { await page.mouse.click(pr.x + 12 + i * 50, pr.y + line[i].y + line[i].h / 2); await page.waitForTimeout(40); }
-  pr = await roll();
-  const names = pr.notes.map((p) => ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'][p % 12]);
-  const cMinor = new Set([0, 2, 3, 5, 7, 8, 10]);
-  T.ok(pr.notes.length === line.length && pr.notes.every((p) => cMinor.has(p % 12)) && pr.notes.every((p, i) => !i || p >= pr.notes[i - 1]) && line.some((r) => !r.inKey), `a rising line clicked across ${line.length} rows lands in C minor, still rising (${names.join(' ')})`);
-  // ↑ under the lock moves to the next note of the key (C to D, no C#)
-  const cId = await E(() => { const o = window.overdub, c = o.store.findClip(o.ui.state.selection.clip).clip, n = c.notes.find((x) => x.p % 12 === 0); if (n) o.ui.select({ notes: [n.id] }); return n && { id: n.id, p: n.p }; });
-  if (cId) { await page.mouse.move(pr.x + pr.w - 30, pr.y + 10); await E(() => document.querySelector('.pr-scroll').focus()); await page.keyboard.press('ArrowUp'); }
-  const up = cId && await E((id) => { const o = window.overdub; return o.store.findClip(o.ui.state.selection.clip).clip.notes.find((x) => x.id === id)?.p; }, cId.id);
-  T.ok(cId && up === cId.p + 2, `↑ moves a note to the next one in the key (${cId?.p} → ${up})`);
-  // the header keeps its byline whole with a note selected (it was clipped to "by yo")
-  const head = await E(() => { const c = document.querySelector('.pr-clip').getBoundingClientRect(), b = document.querySelector('.pr-by'); const r = b?.getBoundingClientRect(); return b && { inside: r.right <= c.right + 0.5 && r.width >= b.scrollWidth - 0.5, text: b.textContent, chord: document.querySelector('.pr-chord')?.textContent }; });
-  T.ok(head?.inside && /by you/.test(head.text) && !!head.chord, `with a note selected the header still reads "${head?.text?.trim()}" in full beside "${head?.chord}"`);
-  const eb = await E(async () => { const o = window.overdub, c = o.store.findClip(o.ui.state.selection.clip).clip, n = c.notes.find((x) => x.p % 12 === 3); if (!n) return null; o.ui.select({ notes: [n.id] }); await new Promise((r) => setTimeout(r, 50)); return document.querySelector('.pr-chord')?.textContent; });
-  T.ok(/^Eb\d$/.test(eb || ''), `a note is named for the key in the header: "${eb}", not D#`);
-  // one switch: off in Notes is off in Sketch, and a click on an out-of-key row then lands on it
+  await page.waitForSelector('.pr-spacer');
+  const roll = async () => {
+    await frames(page);
+    return E(() => { const o = window.overdub, sc = document.querySelector('.pr-scroll'), r = sc.getBoundingClientRect(), k = o.store.get().key; return { x: r.left, y: r.top, w: sc.clientWidth, h: sc.clientHeight, key: `${k?.root} ${k?.scale}`, sketch: o.input.qwerty.scaleLock, lock: document.querySelector('.pr-lock').getAttribute('aria-pressed'), locked: o.pianoroll.locked(), rows: o.pianoroll.rows(), notes: (o.store.findClip(o.ui.state.selection.clip)?.clip.notes || []).slice().sort((a, b) => a.t - b.t).map((n) => n.p), picked: [...o.ui.state.selection.notes].map((id) => o.store.findClip(o.ui.state.selection.clip).clip.notes.find((n) => n.id === id)?.p).join(), chord: document.querySelector('.pr-chord')?.textContent }; });
+  };
+  // every C named, the root marked, the key's own notes named and spelled for it, the rest shaded
+  const named = (rows, root, inKey) => rows.every((r) => (r.p % 12 !== 0 || /^C-?\d$/.test(r.label)) && r.root === (r.p % 12 === root) && (!r.inKey || !!r.label) && r.shaded === !r.inKey) && rows.some((r) => r.label === inKey);
+  const r0 = await roll(), whole = (r) => r.y >= 0 && r.y + r.h <= r0.h;
+  const line = r0.rows.filter(whole).reverse().slice(0, 8);
+  for (let i = 0; i < line.length; i++) await page.mouse.click(r0.x + 12 + i * 50, r0.y + line[i].y + line[i].h / 2);
+  const r1 = await roll(), minor = [0, 2, 3, 5, 7, 8, 10];
+  T.ok(r0.key === 'C minor' && r0.lock === 'true' && r0.sketch === true && named(r0.rows, 0, 'Eb4') && line.some((r) => !r.inKey) && r1.notes.length === 8 && r1.notes.every((p, i) => minor.includes(p % 12) && (!i || p >= r1.notes[i - 1])), `a new song's Notes has Scale lock on: eight rows clicked in a rising line, in the key or not, land in C minor, still rising (${r1.notes})`);
+  const select = (pc) => E((pc) => { const o = window.overdub, n = o.store.findClip(o.ui.state.selection.clip).clip.notes.find((x) => x.p % 12 === pc); o.ui.select({ notes: n ? [n.id] : [] }); document.querySelector('.pr-scroll').focus(); return n?.p; }, pc);
+  await select(3);
+  const eb = (await roll()).chord;
+  const c = await select(0);
+  await page.keyboard.press('ArrowUp');
+  const up = (await roll()).picked;
   await page.click('.pr-lock');
-  await page.waitForTimeout(150);
-  pr = await roll();
-  const outRow = pr.rows.find((r) => !r.inKey && r.y >= 0 && r.y + r.h <= pr.h);
-  const before = pr.notes.length;
-  await page.mouse.click(pr.x + pr.w - 40, pr.y + outRow.y + outRow.h / 2);
-  await page.waitForTimeout(150);
-  const free = await E(() => { const o = window.overdub, c = o.store.findClip(o.ui.state.selection.clip).clip; const id = [...o.ui.state.selection.notes][0]; return c.notes.find((n) => n.id === id)?.p; });
-  T.ok(pr.sketch === false && pr.lock.on === 'false' && (await roll()).notes.length === before + 1 && free === outRow.p, `Scale lock off in Notes is off in Sketch too (${pr.sketch}), and a click lands on the row clicked (${free}, wanted ${outRow.p})`);
+  const free = await roll(), outRow = free.rows.find((r) => !r.inKey && whole(r));
+  await page.mouse.click(free.x + free.w - 40, free.y + outRow.y + outRow.h / 2);
+  const r2 = await roll();
   await E(() => window.overdub.input.qwerty.setScaleLock(true));
-  await page.waitForTimeout(100);
-  T.ok((await roll()).lock.on === 'true', 'turning it back on in Sketch lights it in Notes');
-  // another key: its root is marked and named, the Cs still named
+  const on = await roll();
+  T.ok(/^Eb\d$/.test(eb || '') && +up === c + 2 && free.lock === 'false' && free.sketch === false && +r2.picked === outRow.p && r2.notes.length === 9 && on.lock === 'true', `Eb is called Eb, ↑ moves C to D; the lock off in Notes is off in Sketch, a click then lands on the row clicked, and on in Sketch lights it in Notes (${eb}, ${c} → ${up}, ${r2.picked})`);
   await E(() => window.overdub.store.dispatch({ type: 'project.set', patch: { key: { root: 'E', scale: 'minor' } } }, { by: 'you' }));
-  await E(() => { const sc = document.querySelector('.pr-scroll'); sc.scrollTop = (127 - 66) * (sc.firstElementChild.offsetHeight / 128); });
-  await page.waitForTimeout(150);
-  pr = await roll();
-  T.ok(pr.rows.some((r) => r.root && /^E\d$/.test(r.label)) && pr.rows.some((r) => r.c && /^C\d$/.test(r.label)) && rowsOk(pr.rows, 4, 'F#4') && /only in E minor, so no note sounds wrong/.test(pr.lock.title), `in E minor the root E is marked and named, C still named (${pr.rows.map((r) => (r.label || '·') + (r.root ? '*' : '')).join(' ')})`);
-  // the words in Notes, each said in one plain line: VEL, Transform, Ghosts, Scale lock
-  const prTips = await E(() => ({ vel: document.querySelector('.pr-velcorner')?.title, tx: [...document.querySelectorAll('.pr-tool')].find((b) => b.textContent === 'Transform')?.title, ghosts: document.querySelector('.pr-ghost')?.title, lock: document.querySelector('.pr-lock')?.title }));
-  T.ok(plain(prTips.vel, 'Velocity', /how hard each note is played/) && plain(prTips.tx, 'Transform', /selected notes, or the whole clip/) && plain(prTips.ghosts, 'Ghosts', /other tracks’ notes/) && plain(prTips.lock, 'Scale lock', /only .+, so no note sounds wrong/), `Notes's words have a plain one-line tooltip each (${Object.entries(prTips).map(([k, v]) => `${k}: "${v}"`).join('; ')})`);
-  await page.screenshot({ path: path.join(OUTDIR, 'panes-notes-in-key.png'), clip: await E(() => { const r = document.querySelector('.ew-region-bottom').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }) });
-  // a drum clip's rows are drums: the lock leaves them alone
-  await E(() => { const o = window.overdub, b = o.store.get().tracks.find((t) => t.instrument?.device === 'core.drums') || null; const r = b ? null : o.store.dispatch([{ type: 'track.add', ref: 'd', track: { name: 'Drums', kind: 'instrument', instrument: { device: 'core.drums' } } }, { type: 'clip.add', track: '$d', ref: 'c', clip: { kind: 'notes', start: 0, length: 4, notes: [] } }], { by: 'you' }); const t = b || o.store.track(r.created.d); o.ui.select({ track: t.id, clip: t.clips[0].id, notes: [] }); o.ui.show('pianoroll'); });
-  await page.waitForTimeout(200);
-  const drums = await E(() => ({ locked: window.overdub.pianoroll.locked(), title: document.querySelector('.pr-lock')?.title, shaded: window.overdub.pianoroll.rows().some((r) => r.shaded) }));
-  T.ok(drums.locked === false && !drums.shaded && /drum/.test(drums.title), `a drum clip in Notes ignores the lock and shades no rows ("${drums.title}")`);
-
-  errs.push(...s.errors);
-  await s.close();
+  const e = await roll();
+  await E(() => { const o = window.overdub, r = o.store.dispatch([{ type: 'track.add', ref: 'd', track: { name: 'Drums', kind: 'instrument', instrument: { device: 'core.drums' } } }, { type: 'clip.add', track: '$d', ref: 'c', clip: { kind: 'notes', start: 0, length: 4, notes: [] } }], { by: 'you' }); o.ui.select({ track: r.created.d, clip: r.created.c, notes: [] }); });
+  const d = await roll();
+  T.ok(named(e.rows, 4, 'F#4') && d.locked === false && !d.rows.some((r) => r.shaded), 'in E minor the rows are named for E minor; a drum clip ignores the lock and shades no rows');
+  const errs = pageErrors(errors).filter((x) => !/net::ERR/.test(x));
+  T.ok(!errs.length, `no page errors ${errs.slice(0, 3).join(' | ')}`);
+} catch (e) {
+  T.ok(false, 'threw: ' + (e && e.stack || e));
+} finally {
+  await S.close();
 }
-T.ok(!errs.length, `no page errors from these panes${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
 T.done();

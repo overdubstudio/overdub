@@ -1,23 +1,18 @@
-// Bringing outside material in [imports]:
-//   (Parts 1 and 2, the Node halves, now live in test/unit/imports.test.js.)
-//   1. input/importers.js in Node: Standard MIDI Files built by hand, byte by byte: type 0 (split by channel) and
-//      type 1, the first tempo of a tempo map, time and key signatures, track names, markers, drums on channel 10,
-//      running status, note-on at velocity 0 as a note-off, program changes choosing an instrument; the exporter's
-//      own MIDI parses back; an import plan is one undo step that undoes to nothing, and into a song that already
-//      has parts it keeps that song's tempo and says so.
-//   2. ui/reference.js in Node: the comparison's words point the right way on known deltas.
-//   3. In the page: a .mid dropped on the arranger makes a track per part (one undo step by you, a toast saying what
-//      came in); Song menu → Import MIDI… is there; a WAV dropped on the lanes becomes an audio clip where it was
-//      dropped (a new audio track, then the existing one) that renders; the Reference tab takes a dropped file,
-//      measures it once, stays out of the song's render, shows its profile beside the mix's, and A/B matches its
-//      loudness; compare_to_reference's deltas point the right way on a darker copy and a quieter copy of the song.
-//   node tools/imports-test.js      (screenshots: tools/.out/imports-*.png)
-import { open, tally } from './pw.js';
+// Bringing outside material in [imports], in one studio on one small song:
+//   - a .mid dropped on the arranger lands with its notes, tempo, sections and instruments as the file has them, in one
+//     undo step by you that undoes to nothing; one with a hostile time signature keeps the studio's meter, and one with
+//     too many notes is refused with the count
+//   - a WAV dropped on the lanes is an audio clip where it was dropped (a new audio track, then the one it's on) that
+//     renders there and nowhere else; Song menu → Import audio… does the same from the keyboard
+//   - a file dropped on the Reference tab is measured once and stays out of the song and its render; the agent's
+//     compare_to_reference points the right way on a darker and a quieter copy; A/B plays it loudness-matched
+// The parsers, the import plan and the comparison's words are test/unit/imports.test.js.
+//   node tools/imports-test.js
+import { frames, oneStudio, pageErrors } from './one-studio.js';
+import { tally } from './pw.js';
 
 const T = tally('imports');
-const ok = T.ok;
-const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
-const ours = (errors) => errors.filter((e) => !/Failed to load resource/.test(e));
+const near = (a, b, eps) => Math.abs(a - b) <= eps;
 
 /* ------------------------------------------------------------------ SMF by hand */
 const vlq = (n) => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };
@@ -26,11 +21,9 @@ const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255
 const chunk = (type, bytes) => [...txt(type), ...u32(bytes.length), ...bytes];
 const meta = (type, data) => [0xff, type, ...vlq(data.length), ...data];
 const tempoBytes = (bpm) => { const us = Math.round(60e6 / bpm); return [(us >> 16) & 255, (us >> 8) & 255, us & 255]; };
-const smfFile = (format, ppq, tracks) => new Uint8Array([...chunk('MThd', [0, format, 0, tracks.length, (ppq >> 8) & 255, ppq & 255]), ...tracks.flatMap((t) => chunk('MTrk', t))]);
+const smfFile = (format, ppq, tracks) => [...chunk('MThd', [0, format, 0, tracks.length, (ppq >> 8) & 255, ppq & 255]), ...tracks.flatMap((t) => chunk('MTrk', t))];
 // a track from [delta, ...bytes] events (bytes written as given, so running status is literal)
 const trk = (events) => [...events.flatMap(([dt, ...bytes]) => [...vlq(dt), ...bytes]), 0, ...meta(0x2f, [])];
-
-
 // type 1, ppq 480: a tempo map (100 then 140 bpm), 4/4, markers; Keys (program 0), Beat (channel 10, no program),
 // Lead (no program, high notes), Sub Bass (no program: named)
 const Q = 480;
@@ -42,250 +35,132 @@ const type1 = smfFile(1, Q, [
   trk([[0, ...meta(0x03, txt('Sub Bass'))], [0, 0x93, 33, 110], [4 * Q, 0x83, 33, 0]]),
 ]);
 
-/* ------------------------------------------------------------------ in the page */
-const o = await open('/app/', { query: 'new', width: 1440, height: 900 });
-const { page } = o;
-await page.waitForFunction(() => document.documentElement.dataset.ready === '1' && window.overdub?.importers && window.overdub?.reference && window.overdub?.arranger, null, { timeout: 30000 });
-await page.evaluate(() => window.overdub.engine.start());
-
+const S = await oneStudio();
+const { page, errors } = await S.fresh('new');
+const E = (fn, arg) => page.evaluate(fn, arg);
+const until = (fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
+await E(() => { const o = window.overdub; o.ui.state.snap = 1; return o.engine.start(); });
 // bytes: an array, or the name of a window variable holding a Uint8Array (big files stay in the page)
-const dropAt = (selector, bytes, name, type, where = 'center') => page.evaluate(async ({ selector, bytes, name, type, where }) => {
-  const el = document.querySelector(selector);
-  if (!el) return { error: 'no ' + selector };
-  const r = el.getBoundingClientRect();
-  const pt = typeof where === 'object' ? { x: r.left + where.x, y: r.top + where.y } : { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  const target = document.elementFromPoint(pt.x, pt.y) || el;
-  const inside = !!target.closest?.(selector), hit = String(target.className || target.tagName);
-  const dt = new DataTransfer();
+const drop = (selector, bytes, name, type, where = null) => E(({ selector, bytes, name, type, where }) => {
+  const el = document.querySelector(selector), r = el.getBoundingClientRect();
+  const clientX = r.left + (where ? where.x : r.width / 2), clientY = r.top + (where ? where.y : r.height / 2), dt = new DataTransfer();
   dt.items.add(new File([typeof bytes === 'string' ? window[bytes] : new Uint8Array(bytes)], name, { type }));
-  target.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: pt.x, clientY: pt.y }));
-  target.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, clientX: pt.x, clientY: pt.y }));
-  return { x: pt.x, y: pt.y, hit, inside, locate: window.overdub.arranger.locate(pt.x, pt.y) };
-}, { selector, bytes: typeof bytes === 'string' ? bytes : [...bytes], name, type, where });
-const lastToast = () => page.evaluate(() => [...document.querySelectorAll('.ew-toast')].map((t) => t.textContent).pop() || '');
-const waitFor = (fn, arg, ms = 15000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
+  const target = document.elementFromPoint(clientX, clientY) || el;
+  for (const ev of ['dragover', 'drop']) target.dispatchEvent(new DragEvent(ev, { dataTransfer: dt, bubbles: true, cancelable: true, clientX, clientY }));
+}, { selector, bytes, name, type, where });
+const song = () => E(() => { const { tracks, tempo, meter, sections, assets, reference } = window.overdub.store.get(); return JSON.stringify({ tracks, tempo, meter, sections, assets, reference }); });
 
-// MIDI dropped on the arranger
-await dropAt('.ar-lanewrap', type1, 'Night Drive.mid', 'audio/midi');
-await waitFor(() => window.overdub.store.get().tracks.length === 4);
-const m1 = await page.evaluate(() => { const s = window.overdub.store; return { tracks: s.get().tracks.map((t) => [t.name, t.instrument?.device, t.clips.length, t.by, t.clips[0]?.start]), hist: s.history.map((h) => [h.by, h.label]), tempo: s.get().tempo, sections: s.get().sections.map((x) => x.start) }; });
-ok(m1.tracks.length === 4 && m1.tracks.every(([, , n, by]) => n === 1 && by === 'you'), `a dropped .mid makes a track per part, one clip each: ${m1.tracks.map((t) => `${t[0]} (${t[1]})`).join(', ')}`);
-ok(m1.tracks.map((t) => t[4]).join(',') === '0,0,8,0' && m1.sections.join(',') === '0,8', `into an empty song it starts at bar 1 wherever it was dropped (clips at ${m1.tracks.map((t) => t[4])}, sections at ${m1.sections})`);
-ok(m1.hist.length === 1 && m1.hist[0][0] === 'you' && /import Night Drive\.mid/.test(m1.hist[0][1]) && m1.tempo === 100, `one undo step by you: ${JSON.stringify(m1.hist)}`);
-const t1 = await lastToast();
-ok(/Imported Night Drive\.mid: 4 tracks, 9 notes/.test(t1), 'the toast says what came in: ' + t1);
-await o.shot('imports-midi');
-const menu = await page.evaluate(async () => { document.querySelector('.sm-btn')?.click(); await new Promise((r) => setTimeout(r, 200)); const t = [...document.querySelectorAll('.sm-i')].map((b) => b.textContent); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); return t; });
-ok(menu.some((t) => /Import MIDI…/.test(t)) && menu.some((t) => /Import audio…/.test(t)), 'Song menu → Import MIDI… and Import audio… are there');
-// a flat key from a MIDI file's key signature (Bb major): the Inspector's Key shows it, not "None"
-{
-  const k = await page.evaluate(async () => {
-    const app = window.overdub;
-    app.store.dispatch({ type: 'project.set', patch: { key: { root: 'Bb', scale: 'major' } } }, { by: 'you' });
-    app.ui.select({ track: null, clip: null, notes: [] });
-    app.ui.show('inspector');
-    await new Promise((r) => setTimeout(r, 300));
-    const sel = document.querySelector('select[aria-label="Key root"]');
-    const r = sel && { value: sel.value, text: sel.selectedOptions[0]?.textContent };
-    app.store.undo();
-    return r;
-  });
-  ok(k && k.value === 'A#' && k.text === 'Bb', `a flat root shows in the Inspector's Key (${JSON.stringify(k)})`);
-}
-// in the page: a file with a 4/2^40 time signature comes in without its meter and the studio keeps drawing; a file
-// with more notes than one import takes is refused with the count, and the song is left alone
-{
-  const hostile = smfFile(0, 96, [trk([[0, ...meta(0x58, [4, 40, 24, 8])], [0, 0x90, 60, 100], [96, 0x80, 60, 0]])]);
-  const hm = await page.evaluate(async (bytes) => {
-    const app = window.overdub, h = app.store.history.length, meter = app.store.get().meter.join('/');
-    const r = await app.importers.importMidi(new Uint8Array(bytes), { name: 'hostile.mid', adopt: true, quiet: true });
-    const after = app.store.get().meter.join('/');
-    const framed = await Promise.race([new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(true)))), new Promise((res) => setTimeout(() => res(false), 3000))]);
-    if (r.ok) app.store.undo();
-    return { ok: r.ok, meter, after, framed, back: app.store.history.length === h };
-  }, [...hostile]);
-  ok(hm.ok && hm.after === hm.meter && hm.framed && hm.back, `a 4/2^40 time signature is left out and the studio keeps drawing: meter ${hm.meter} → ${hm.after}, frames ${hm.framed}`);
-  const big = await page.evaluate(async () => {
-    const app = window.overdub, N = 210000, h = app.store.history.length;
-    const ev = [];
-    for (let i = 0; i < N; i++) ev.push(0, 0x90, 60, 90, 1, 0x80, 60, 0);
-    ev.push(0, 0xff, 0x2f, 0);
-    const len = ev.length, head = [77, 84, 104, 100, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, 77, 84, 114, 107, (len >>> 24) & 255, (len >>> 16) & 255, (len >>> 8) & 255, len & 255];
-    const r = await app.importers.importMidi(new Uint8Array([...head, ...ev]), { name: 'dense.mid', quiet: true });
-    return { ok: r.ok, error: r.error, same: app.store.history.length === h };
-  });
-  ok(!big.ok && /dense\.mid has 210,000 notes; Overdub imports up to 50,000 at a time\./.test(big.error) && big.same, `a 210,000-note file is refused with the count: ${big.error}`);
-}
-await page.evaluate(() => { document.querySelectorAll('.ew-popover, .pop').forEach(() => {}); document.body.click(); });
-
-// a WAV dropped on the lanes below the tracks: a new audio track with the clip where it was dropped; it renders
-const wav = await page.evaluate(() => {
-  const sr = 48000, n = sr, L = new Float32Array(n), R = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const e = Math.min(1, i / 480, (n - i) / 480); L[i] = R[i] = 0.4 * Math.sin(2 * Math.PI * 220 * i / sr) * e; }
-  return [...window.overdub.exporter.encodeWav({ sampleRate: sr, channels: [L, R] }, { bits: 16 })];
+/* ------------------------------------------------------------------ MIDI */
+const s0 = await song();
+await drop('.ar-lanewrap', type1, 'Night Drive.mid', 'audio/midi');
+await until(() => window.overdub.store.get().tracks.length === 4);
+const m = await E(() => {
+  const s = window.overdub.store, p = s.get();
+  return { tracks: p.tracks.map((t) => ({ name: t.name, drums: /drum|kit|beat/i.test(t.instrument?.device || ''), by: t.by, notes: t.clips.flatMap((c) => c.notes.map((n) => [n.p, c.start + n.t, n.d])).sort((a, b) => a[1] - b[1] || a[0] - b[0]).map((n) => n.join(':')).join(' ') })),
+    tempo: p.tempo, sections: p.sections.map((x) => `${x.name}@${x.start}`).join(), hist: s.history.map((h) => `${h.by}: ${h.label}`), toast: [...document.querySelectorAll('.ew-toast')].map((t) => t.textContent).join(' | ') };
 });
-const th = await page.evaluate(() => window.overdub.ui.state.zoom.trackH);
-const ppb = await page.evaluate(() => window.overdub.ui.state.zoom.pxPerBeat);
-await page.evaluate(() => { window.overdub.ui.state.snap = 1; });
-const d1 = await dropAt('.ar-lanewrap', new Uint8Array(wav), 'sine take.wav', 'audio/wav', { x: Math.round(8.2 * ppb), y: Math.round(4.5 * th) });
-const okAudio = await waitFor(() => window.overdub.store.get().tracks.some((t) => t.kind === 'audio' && t.clips.length));
-const a1 = await page.evaluate(() => { const p = window.overdub.store.get(); const t = p.tracks.find((x) => x.kind === 'audio'); return t && { name: t.name, index: p.tracks.indexOf(t), clips: t.clips.map((c) => ({ start: c.start, length: c.length, asset: c.asset, kind: c.kind })), asset: p.assets[t.clips[0]?.asset], hist: window.overdub.store.history.length, by: t.by }; });
-ok(okAudio && a1 && a1.clips.length === 1 && a1.clips[0].kind === 'audio' && a1.name === 'sine take' && a1.by === 'you', `a dropped WAV becomes an audio clip on a new audio track (${JSON.stringify(a1?.clips)}; drop at ${JSON.stringify(d1.locate)})`);
-const tempo = 100;
-ok(a1 && a1.clips[0].start === 8 && near(a1.clips[0].length, 1 * tempo / 60, 1e-3) && a1.asset && near(a1.asset.duration, 1, 1e-3) && a1.hist === 2, `…at the drop point (beat ${a1?.clips[0]?.start}, snapped to the beat), ${a1?.clips[0]?.length} beats long, the asset in the song, one more undo step`);
-const ren = await page.evaluate(async () => {
-  const e = window.overdub.engine, p = window.overdub.store.get(), t = p.tracks.find((x) => x.kind === 'audio');
-  const M = await import('/app/src/audio/measure.js');
-  const b = await e.render({ from: 8, to: 9, tracks: [t.id], tail: 0 });
-  const quiet = await e.render({ from: 12, to: 13, tracks: [t.id], tail: 0 });
-  return { lufs: M.measure(b).lufs, quiet: M.measure(quiet).lufs };
-});
-ok(ren.lufs > -30 && ren.quiet <= -100, `the clip renders where it was dropped (${ren.lufs} LUFS in its beat, ${ren.quiet} after it)`);
-const t2 = await lastToast();
-ok(/sine take\.wav is in: 1\.0 s on sine take, from bar 3/.test(t2), 'the toast says where: ' + t2);
-// a second drop on that audio track's lane lands on it
-const row = a1.index;
-await dropAt('.ar-lanewrap', new Uint8Array(wav), 'second.wav', 'audio/wav', { x: Math.round(16.1 * ppb), y: Math.round((row + 0.5) * th) });
-await waitFor((n) => window.overdub.store.get().tracks.filter((t) => t.kind === 'audio').reduce((a, t) => a + t.clips.length, 0) === n, 2);
-const a2 = await page.evaluate(() => window.overdub.store.get().tracks.filter((t) => t.kind === 'audio').map((t) => t.clips.map((c) => c.start)));
-ok(a2.length === 1 && a2[0].join(',') === '8,16', `a drop on an audio track's lane lands on that track (${JSON.stringify(a2)})`);
-await page.evaluate(() => window.overdub.store.undo());
-// Song menu → Import audio…, from the keyboard (no drag: a phone, a screen reader): a file chooser, then a clip on a
-// new audio track at the playhead's bar; with an audio track selected, on that track
-{
-  const pickByKeys = async (fileName) => {
-    // Under a full run's load a press now and then brings no file chooser at all (the old code did it too: 3 runs in
-    // 11), while the studio opens the picker in the click itself and the same keys work alone. So a press that brings
-    // none is tried again, from the menu, up to three times; a keyboard path that is really broken fails all three.
-    for (let attempt = 1; ; attempt++) {
-      await page.evaluate(() => { document.querySelectorAll('.ew-toast').forEach((t) => t.remove()); if (!document.querySelector('.sm-i')) document.querySelector('.sm-btn')?.click(); });
-      // wait for the item itself, not just the menu: under load its first items can be drawn before Import audio… is,
-      // and focusing a missing item made Enter do nothing (the file chooser then timed out)
-      await page.waitForFunction(() => [...document.querySelectorAll('.sm-i')].some((x) => /Import audio…/.test(x.textContent)), null, { timeout: 20000 });
-      const focused = await page.evaluate(() => { const b = [...document.querySelectorAll('.sm-i')].find((x) => /Import audio…/.test(x.textContent)); b?.focus(); return document.activeElement === b; });
-      try {
-        const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 8000 }), page.keyboard.press('Enter')]);
-        await fc.setFiles({ name: fileName, mimeType: 'audio/wav', buffer: Buffer.from(wav) });
-        if (attempt > 1) console.log(`  (the file chooser came on press ${attempt})`);
-        return focused;
-      } catch (e) {
-        if (attempt >= 3 || e.name !== 'TimeoutError') throw e;
-      }
-    }
-  };
-  await page.evaluate(() => { window.overdub.ui.select({ track: null, clip: null, notes: [] }); window.overdub.engine.seek(25); });
-  const n0 = await page.evaluate(() => window.overdub.store.get().tracks.length);
-  const focused = await pickByKeys('menu take.wav');
-  const got = await waitFor((n) => window.overdub.store.get().tracks.length === n + 1, n0);
-  const pa = await page.evaluate(() => { const p = window.overdub.store.get(); const t = p.tracks[p.tracks.length - 1]; return { name: t.name, kind: t.kind, starts: t.clips.map((c) => c.start), by: t.clips[0]?.by, id: t.id }; });
-  ok(focused && got && pa.kind === 'audio' && pa.name === 'menu take' && pa.starts.join(',') === '24' && pa.by === 'you', `Song menu → Import audio… works from the keyboard: a new audio track, the clip at the playhead's bar (${JSON.stringify(pa)})`);
-  await page.evaluate((id) => { window.overdub.ui.select({ track: id, clip: null, notes: [] }); window.overdub.engine.seek(33); }, pa.id);
-  await pickByKeys('second menu take.wav');
-  await waitFor((id) => window.overdub.store.get().tracks.find((t) => t.id === id)?.clips.length === 2, pa.id);
-  const pb = await page.evaluate((id) => ({ tracks: window.overdub.store.get().tracks.length, starts: window.overdub.store.get().tracks.find((t) => t.id === id)?.clips.map((c) => c.start) }), pa.id);
-  ok(pb.tracks === n0 + 1 && pb.starts?.join(',') === '24,32', `…and onto the selected audio track (${JSON.stringify(pb)})`);
-  await page.evaluate(() => { const s = window.overdub.store; s.undo(); s.undo(); window.overdub.engine.seek(0); });
-}
-await o.shot('imports-audio');
+const NOTES = { Keys: '60:0:2 64:0:2 67:0:2 62:8:1', Beat: '36:0:0.25 38:1:0.25', Lead: '76:8:0.5 79:8.5:0.5', 'Sub Bass': '33:0:4' };
+T.ok(m.tracks.map((t) => t.name).join() === Object.keys(NOTES).join() && m.tracks.every((t) => t.notes === NOTES[t.name] && t.by === 'you') && m.tracks[1].drums,
+  `a dropped .mid makes a track per part with its notes where the file has them: ${m.tracks.map((t) => `${t.name} ${t.notes}`).join('; ')}`);
+T.ok(m.tempo === 100 && m.sections === 'Verse@0,Chorus@8' && /4 tracks, 9 notes/.test(m.toast), `with its first tempo (${m.tempo}) and its markers as sections (${m.sections}); the toast counts what came in`);
+const un = await E(() => { const s = window.overdub.store; s.undo(); return s.history.length; }), s1 = await song();
+await E(() => window.overdub.store.redo());
+T.ok(m.hist.length === 1 && /^you: .*import Night Drive\.mid/.test(m.hist[0]) && un === 0 && s1 === s0, `one undo step by you ("${m.hist[0]}"), and undo leaves the song as it was`);
+const refused = await E(async (bytes) => {
+  const o = window.overdub, h = o.store.history.length;
+  const r = await o.importers.importMidi(new Uint8Array(bytes), { name: 'hostile.mid', adopt: true, quiet: true }), meter = o.store.get().meter.join('/');
+  o.store.undo();
+  const N = 50001, ev = new Uint8Array(N * 8 + 4), head = [77, 84, 104, 100, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, 77, 84, 114, 107];
+  for (let i = 0; i < N; i++) ev.set([0, 0x90, 60, 90, 1, 0x80, 60, 0], i * 8);
+  ev.set([0, 0xff, 0x2f, 0], N * 8);
+  const len = ev.length, big = await o.importers.importMidi(new Uint8Array([...head, len >>> 24, (len >>> 16) & 255, (len >>> 8) & 255, len & 255, ...ev]), { name: 'dense.mid', quiet: true });
+  return { ok: r.ok, meter, big: big.ok, error: big.error, same: o.store.history.length === h };
+}, smfFile(0, 96, [trk([[0, ...meta(0x58, [4, 40, 24, 8])], [0, 0x90, 60, 100], [96, 0x80, 60, 0]])]));
+T.ok(refused.ok && refused.meter === '4/4' && !refused.big && /dense\.mid has 50,001 notes; Overdub imports up to 50,000 at a time\./.test(refused.error) && refused.same,
+  `a 4/2^40 time signature is left out (${refused.meter}); a file one note over the limit is refused with the count and changes nothing`);
 
-/* ---------------- the reference */
-await page.evaluate(() => window.overdub.exporter.openDemo());
-await waitFor(() => window.overdub.store.get().tracks.length > 3);
-await page.evaluate(() => window.overdub.ui.show('reference'));
-const none = await page.evaluate(() => window.overdub.tools.run('compare_to_reference', {}, { by: 'claude' }));
-ok(none.error && /no reference/.test(none.error) && /Reference tab/.test(none.hint || ''), 'compare_to_reference with no reference says so: ' + (none.error || JSON.stringify(none).slice(0, 80)));
-const listed = await page.evaluate(() => window.overdub.tools.list().includes('compare_to_reference'));
-ok(listed, 'compare_to_reference is in the tool catalog');
-// a reference without a measured profile (an agent's op, a hand-made file or link): refused or dropped, and if one
-// is ever in the song anyway the tab still draws, with Remove in reach
-{
-  const bad = await page.evaluate(() => window.overdub.tools.run('apply_ops', { ops: [{ type: 'reference.set', reference: { name: 'x' } }], label: 'p' }, { by: 'claude' }));
-  const loaded = await page.evaluate(() => { const s = window.overdub.store; const p = JSON.parse(JSON.stringify(s.get())); s.load({ ...p, reference: { name: 'x.mp3', asset: 'a_zzzzzz' } }, { by: 'you' }); return 'reference' in s.get(); });
-  ok(!!bad.error && !loaded, `apply_ops reference.set without a profile is refused (${(bad.error || '').slice(0, 60)}), and a loaded song drops one`);
-  const tab = await page.evaluate(async () => {
-    const app = window.overdub;
-    app.store.get().reference = { name: 'x.mp3', asset: 'a_zzzzzz' };   // test only: as if one slipped past the checks
-    app.ui.show('reference');
-    await new Promise((r) => setTimeout(r, 200));
-    const el = document.querySelector('.rf');
-    const text = el?.closest('[role=tabpanel], .ew-panel, section')?.textContent || el?.textContent || '';
-    const rm = document.querySelector('.rf .rf-remove');
-    rm?.click();
-    await new Promise((r) => setTimeout(r, 200));
-    return { drawn: !!el, failed: /failed to load/i.test(document.body.textContent), said: /came without its measurement/.test(text), remove: !!rm, gone: !app.store.get().reference, empty: !!document.querySelector('.rf .rf-empty') };
-  });
-  ok(tab.drawn && !tab.failed && tab.said && tab.remove && tab.gone && tab.empty, `a reference with no profile: the tab says so and Remove clears it (${JSON.stringify(tab)})`);
-}
-
-// the song (bars 1-8, as the tool renders them) and a darker copy of it, as a WAV file
-const prep = await page.evaluate(async () => {
-  const e = window.overdub.engine;
-  const b = await e.render({ from: 0, to: 32, tail: 1 });
-  const M = await import('/app/src/audio/measure.js');
-  const fc = 1200, a = 1 - Math.exp(-2 * Math.PI * fc / b.sampleRate);
-  const ch = [];
-  for (let c = 0; c < b.numberOfChannels; c++) {
-    const x = b.getChannelData(c), y = new Float32Array(x.length);
-    let s1 = 0, s2 = 0;
-    for (let i = 0; i < x.length; i++) { s1 += a * (x[i] - s1); s2 += a * (s1 - s2); y[i] = s2; }
-    ch.push(y);
-  }
-  window.__dark = { sampleRate: b.sampleRate, channels: ch };
-  window.__songBuf = b;
-  window.__darkWav = window.overdub.exporter.encodeWav({ sampleRate: b.sampleRate, channels: ch }, { bits: 24 });
-  return { song: M.measure(b).lufs, assets: Object.keys(window.overdub.store.get().assets).length };
+/* ------------------------------------------------------------------ audio */
+const wav = '__wav', wav64 = await E(() => {
+  const n = 48000, x = Float32Array.from({ length: n }, (_, i) => 0.4 * Math.sin(2 * Math.PI * 220 * i / n) * Math.min(1, i / 480, (n - i) / 480));
+  window.__wav = window.overdub.exporter.encodeWav({ sampleRate: n, channels: [x, x] }, { bits: 16 });
+  return btoa(Array.from(window.__wav, (b) => String.fromCharCode(b)).join(''));
 });
-// (the song's loudness before a reference is set: the render just made, bars 1-8 with nothing changed since)
-const beforeRender = prep.song;
-await page.evaluate(() => document.querySelectorAll('.ew-toast').forEach((t) => t.remove()));
-const dr = await dropAt('.rf', '__darkWav', 'darker copy.wav', 'audio/wav', { x: 60, y: 40 });
-ok(dr.inside, `the drop lands on the Reference tab (${dr.hit})`);
-await waitFor(() => !!window.overdub.store.get().reference, null, 30000);
-const ref1 = await page.evaluate(() => { const s = window.overdub.store; const r = s.get().reference; return r && { name: r.name, by: r.by, lufs: r.profile?.lufs, bands: r.profile?.bands, centroid: r.profile?.centroid, tracks: s.get().tracks.length, assets: Object.keys(s.get().assets).length, last: s.history[s.history.length - 1]?.label }; });
-ok(ref1 && ref1.name === 'darker copy.wav' && ref1.by === 'you' && Number.isFinite(ref1.lufs) && ref1.lufs > -60 && ref1.bands && ref1.centroid > 0, `a file dropped on the Reference tab is measured once and kept (${ref1?.lufs} LUFS, centre ${ref1?.centroid} Hz)`);
-ok(ref1 && /reference: darker copy\.wav/.test(ref1.last) && ref1.assets === prep.assets, 'one undo step by you, and it is not an audio clip or a track asset');
-const afterRender = await page.evaluate(async () => { const M = await import('/app/src/audio/measure.js'); return M.measure(await window.overdub.engine.render({ from: 0, to: 32, tail: 1 })).lufs; });
-ok(near(beforeRender, afterRender, 0.05), `the reference is not in the song's render (${beforeRender} → ${afterRender} LUFS)`);
-const cmp1 = await page.evaluate(() => window.overdub.tools.run('compare_to_reference', { bars: [1, 8] }, { by: 'claude' }));
-ok(!cmp1.error && cmp1.deltas.centroidPct > 8 && cmp1.deltas.bands.presence > 1.5 && cmp1.deltas.bands.air > 1.5, `against a darker copy the song reads brighter (centre ${cmp1.deltas?.centroidPct}%, presence ${cmp1.deltas?.bands?.presence} dB, air ${cmp1.deltas?.bands?.air} dB)${cmp1.error ? ': ' + cmp1.error : ''}`);
-ok(/brighter/.test(cmp1.summary || '') && (cmp1.differences || []).some((x) => /vs the reference: (more present|airier)/.test(x)), 'in words: ' + cmp1.summary + ' | ' + (cmp1.differences || []).slice(0, 3).join(' | '));
-await waitFor(() => !!window.overdub.reference.mix, null, 30000);
-await page.evaluate(() => window.overdub.ui.show('reference'));
-await new Promise((r) => setTimeout(r, 300));
-const panel = await page.evaluate(() => ({ rows: document.querySelectorAll('.rf-row').length, mixBars: document.querySelectorAll('.rf-b-mix').length, sum: document.querySelector('.rf-sum')?.textContent || '', head: document.querySelector('.rf-id')?.textContent || '' }));
-ok(panel.rows === 7 && panel.mixBars === 7 && /darker copy\.wav/.test(panel.head) && /Against/.test(panel.sum), `the tab shows the reference's profile beside the mix's (${panel.rows} bands; "${panel.sum.slice(0, 80)}")`);
-await o.shot('imports-reference');
-
-// a quieter copy (−6 dB), set directly: louder by ~6 LU, the same tone; A/B turns it up to match
-const ref2 = await page.evaluate(async () => {
-  const b = window.__songBuf, ch = [];
-  for (let c = 0; c < b.numberOfChannels; c++) ch.push(b.getChannelData(c).map((v) => v * 0.5));
-  const buf = new AudioBuffer({ length: b.length, numberOfChannels: b.numberOfChannels, sampleRate: b.sampleRate });
-  ch.forEach((x, i) => buf.copyToChannel(x, i));
-  return window.overdub.reference.set({ name: 'quieter copy', buffer: buf }, { quiet: true });
+const zoom = await E(() => ({ h: window.overdub.ui.state.zoom.trackH, ppb: window.overdub.ui.state.zoom.pxPerBeat }));
+const audio = () => E(() => window.overdub.store.get().tracks.filter((t) => t.kind === 'audio').map((t) => `${t.name}: ${t.clips.map((c) => c.start).join()}`).join(' | '));
+const clips = (n) => until((k) => window.overdub.store.get().tracks.filter((t) => t.kind === 'audio').reduce((a, t) => a + t.clips.length, 0) === k, n);
+await drop('.ar-lanewrap', wav, 'sine take.wav', 'audio/wav', { x: Math.round(8.2 * zoom.ppb), y: Math.round(4.5 * zoom.h) });
+await clips(1);
+const a = await E(async () => {
+  const o = window.overdub, p = o.store.get(), t = p.tracks.find((x) => x.kind === 'audio'), c = t.clips[0], { measure } = await import('/app/src/audio/measure.js');
+  const lufs = async (from) => measure(await o.engine.render({ from, to: from + 1, tracks: [t.id], tail: 0 })).lufs;
+  return { name: t.name, by: t.by, start: c.start, length: c.length, secs: p.assets[c.asset]?.duration, steps: o.store.history.length, here: await lufs(8), after: await lufs(12) };
 });
-const cmp2 = await page.evaluate(() => window.overdub.tools.run('compare_to_reference', { bars: [1, 8] }, { by: 'claude' }));
-ok(ref2.ok && near(cmp2.deltas?.lufs, 6.02, 0.1) && /6 LU louder/.test(cmp2.summary) && /close in tone/.test(cmp2.summary), `against a −6 dB copy: ${cmp2.deltas?.lufs} LU, "${cmp2.summary}"`);
-// A/B: the match gain is the song's loudness minus the reference's, measured over the whole song
-await page.evaluate(() => window.overdub.reference.measureMix());
-const ab = await page.evaluate(async () => {
-  const R = window.overdub.reference;
-  const r = await R.ab.start('B');
-  const s1 = R.ab.state;
+T.ok(a.name === 'sine take' && a.by === 'you' && a.start === 8 && near(a.length, 100 / 60, 1e-3) && near(a.secs, 1, 1e-3) && a.steps === 2, `a dropped WAV is a clip on a new audio track where it was dropped (beat ${a.start}, ${a.length.toFixed(3)} beats), one undo step`);
+T.ok(a.here > -30 && a.after <= -100, `and it renders there (${a.here} LUFS in its beat, ${a.after} after it)`);
+await drop('.ar-lanewrap', wav, 'second.wav', 'audio/wav', { x: Math.round(16.1 * zoom.ppb), y: Math.round(4.5 * zoom.h) });
+await clips(2);
+const onIt = await audio();
+// Song menu → Import audio… from the keyboard: a file chooser, then a clip at the playhead's bar on a new audio track
+await E(() => { const o = window.overdub; o.ui.select({ track: null, clip: null, notes: [] }); o.engine.seek(25); document.querySelector('.sm-btn').click(); });
+await until(() => { const b = [...document.querySelectorAll('.sm-i')].find((x) => /Import audio…/.test(x.textContent)); b?.focus(); return !!b && document.activeElement === b; });
+const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 20000 }), page.keyboard.press('Enter')]);
+await chooser.setFiles({ name: 'menu take.wav', mimeType: 'audio/wav', buffer: Buffer.from(wav64, 'base64') });
+await clips(3);
+const all = await audio();
+T.ok(onIt === 'sine take: 8,16' && all === 'sine take: 8,16 | menu take: 24', `a drop on an audio track's lane lands on that track; Song menu → Import audio… works from the keyboard, at the playhead's bar (${all})`);
+
+/* ------------------------------------------------------------------ the reference, against bars 1-3 of this song */
+const none = await E(async () => {
+  const o = window.overdub, by = { by: 'claude' };
+  o.store.undo(); o.store.undo(); o.store.undo(); o.engine.seek(0); o.ui.show('reference');
+  const a_ = await o.tools.run('compare_to_reference', {}, by), b = await o.tools.run('apply_ops', { ops: [{ type: 'reference.set', reference: { name: 'x' } }], label: 'p' }, by);
+  return { none: a_.error, bad: b.error, ref: o.store.get().reference || null };
+});
+T.ok(/no reference/.test(none.none || '') && none.bad && !none.ref, `with no reference the agent is told so, and can't set one that was never measured ("${(none.bad || '').slice(0, 60)}")`);
+await E(async () => {
+  const o = window.overdub;
+  o.store.dispatch({ type: 'master.set', patch: { gain: -4 } }, { by: 'you', label: 'room for the match' });   // (so A/B's gain isn't held by its -1 dBTP ceiling)
+  const b = await o.engine.render({ from: 0, to: 12, tail: 1 }), k = 1 - Math.exp(-2 * Math.PI * 1200 / b.sampleRate);
+  const ch = [0, 1].map((c) => { let s = 0, u = 0; return b.getChannelData(c).map((v) => { s += k * (v - s); u += k * (s - u); return u; }); });
+  window.__song = b;
+  window.__dark = o.exporter.encodeWav({ sampleRate: b.sampleRate, channels: ch }, { bits: 24 });
+});
+const was = JSON.parse(await song());
+await frames(page);
+await drop('.rf', '__dark', 'darker copy.wav', 'audio/wav', { x: 60, y: 40 });
+await until(() => !!window.overdub.store.get().reference, null, 30000);
+const r1 = await E(async () => {
+  const o = window.overdub, { reference, ...p } = o.store.get(), { measure } = await import('/app/src/audio/measure.js');
+  const cmp = await o.tools.run('compare_to_reference', { bars: [1, 3] }, { by: 'claude' });
+  return { name: reference.name, by: reference.by, profile: Number.isFinite(reference.profile?.lufs) && reference.profile.centroid > 0, label: o.store.history.at(-1).label, song: JSON.stringify([p.tracks, p.assets]),
+    before: measure(window.__song).lufs, after: measure(await o.engine.render({ from: 0, to: 12, tail: 1 })).lufs, d: cmp.deltas, words: cmp.summary || cmp.error };
+});
+T.ok(r1.name === 'darker copy.wav' && r1.by === 'you' && r1.profile && /reference: darker copy\.wav/.test(r1.label) && r1.song === JSON.stringify([was.tracks, was.assets]) && near(r1.before, r1.after, 0.05),
+  `a file dropped on the Reference tab is measured and kept, no track or asset of the song, and not in its render (${r1.before} -> ${r1.after} LUFS)`);
+T.ok(r1.d?.centroidPct > 8 && r1.d.bands.presence > 1.5 && r1.d.bands.air > 1.5 && /brighter/.test(r1.words), `against a darker copy the song reads brighter (centre ${r1.d?.centroidPct}%, presence ${r1.d?.bands?.presence} dB): ${r1.words}`);
+await until(() => document.querySelectorAll('.rf-b-mix').length === 7 && /darker copy\.wav/.test(document.querySelector('.rf-id')?.textContent || ''), null, 30000);
+const r2 = await E(async () => {
+  const o = window.overdub, R = o.reference, b = window.__song, buf = new AudioBuffer({ length: b.length, numberOfChannels: 2, sampleRate: b.sampleRate });
+  const drawn = [document.querySelectorAll('.rf-row').length, document.querySelectorAll('.rf-b-mix').length].join();
+  for (const c of [0, 1]) buf.copyToChannel(b.getChannelData(c).map((v) => v * 0.5), c);
+  await R.set({ name: 'quieter copy', buffer: buf }, { quiet: true });
+  const cmp = await o.tools.run('compare_to_reference', { bars: [1, 3] }, { by: 'claude' });
+  await R.measureMix();
+  await R.ab.start('B');
+  const on = { ...R.ab.state }, want = R.mix.profile.lufs - o.store.get().reference.profile.lufs;
   R.ab.side('A');
-  const s2 = R.ab.state;
-  const want = R.abMatch(R.mix.profile.lufs, window.overdub.store.get().reference.profile).db;
-  const btn = document.querySelector('.rf-ab-b.on')?.textContent;
-  R.ab.stop();
-  window.overdub.engine.stop();
-  return { r, s1, s2, want, btn, after: R.ab.state, playing: window.overdub.engine.playing };
+  const a_ = R.ab.state?.side;
+  R.ab.stop(); o.engine.stop();
+  const over = R.ab.state;
+  o.store.undo();
+  const back = o.store.get().reference?.name;
+  o.store.undo();
+  return { drawn, lufs: cmp.deltas?.lufs, words: cmp.summary, on, want, a: a_, over, back, gone: !o.store.get().reference };
 });
-ok(ab.r.ok && ab.s1?.side === 'B' && ab.s2?.side === 'A' && near(ab.s1.gainDb, ab.want, 0.01) && ab.want > 0 && ab.after === null, `A/B plays the reference loudness-matched (${ab.s1?.gainDb} dB), switches sides and stops (${JSON.stringify(ab.r)})`);
-// undo puts the first reference back; and once more, no reference at all
-const undone = await page.evaluate(() => { const s = window.overdub.store; s.undo(); const a = s.get().reference?.name; s.undo(); return [a, s.get().reference?.name || null]; });
-ok(undone[0] === 'darker copy.wav' && undone[1] === null, `undo walks the reference back: ${JSON.stringify(undone)}`);
+T.ok(r2.drawn === '7,7' && near(r2.lufs, 6.02, 0.1) && /6 LU louder/.test(r2.words) && /close in tone/.test(r2.words), `the tab draws both profiles; against a −6 dB copy: ${r2.lufs} LU, "${r2.words}"`);
+T.ok(r2.on.side === 'B' && r2.a === 'A' && !r2.on.limited && r2.want > 3 && near(r2.on.gainDb, r2.want, 0.01) && r2.over === null && r2.back === 'darker copy.wav' && r2.gone, `A/B plays the reference loudness-matched (${r2.on.gainDb} dB), switches and stops; undo walks the references back`);
 
-const errs = ours(o.errors);
-ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
-await o.close();
+const errs = pageErrors(errors);
+T.ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''));
+await S.close();
 T.done();

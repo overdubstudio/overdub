@@ -1,18 +1,14 @@
-// First-impression checks for the studio's look and feel [ui]: the demo song at three sizes, nothing overlapping,
-// no sideways scroll on a phone, the rack fitting its pane, Space playing, the "?" keys overlay and the one-time welcome.
-//   node tools/studio-test.js      (screenshots: tools/.out/studio-*.png)
-import { open, tally } from './pw.js';
+// The studio's first impression [ui], in one desktop studio and one phone: the welcome card on a first visit (the song's
+// credits, the agent, the tour) and never again; Space plays and the playhead moves; every panel opens and draws without
+// a page error, sideways scroll or text over text; a kept take and a built band land in view, flash in their author's
+// colour and play from the take's first bar; a pill says "waiting for you" while a card waits. (Keys, focus and the "?"
+// sheet: a11y-test.js.)
+//   node tools/studio-test.js
+import { tally } from './pw.js';
+import { oneStudio, frames, pageErrors, ready } from './one-studio.js';
 
 const T = tally('studio');
-const ignorable = (e) => /Failed to load resource|favicon|net::ERR|fonts\.g|AudioContext/.test(e);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function boot(width, height) {
-  const s = await open('/app/', { query: 'demo', width, height });
-  await s.page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
-  await s.page.waitForTimeout(500);
-  return s;
-}
+const ours = (errors) => pageErrors(errors).filter((e) => !/net::ERR|AudioContext/.test(e));
 
 // Text that draws on top of other text: leaf text elements inside `root` whose visible boxes intersect.
 function overlaps(rootSel) {
@@ -49,242 +45,119 @@ function overlaps(rootSel) {
   return out;
 }
 
-async function size(T, W, H) {
-  const { page, errors, close, shot } = await boot(W, H);
-  const E = (fn, arg) => page.evaluate(fn, arg);
-  const tag = `${W}`;
-
-  /* -------- the welcome (a fresh browser is a first visit) */
-  T.ok(await page.isVisible('.ar-welcome'), `${tag}: the welcome card shows on a first visit`);
-  const wt = (await page.textContent('.ar-welcome')) || '';
-  // the paper insert (design/LINER-NOTES-KIT.md): the song, then the credits, signed: the house's parts unsigned,
-  // Claude's in cool ink, your takes in warm; then the tour, the agent and the key
-  const wc = await E(() => { const el = document.querySelector('.ar-welcome'), rows = [...el.querySelectorAll('.ar-credits li')];
-    return { paper: el.classList.contains('paper'), rows: rows.map((li) => ({ text: li.textContent, by: li.querySelector('.by')?.className || '' })) }; });
-  const house = wc.rows.find((r) => /came with the song/.test(r.text)), claude = wc.rows.find((r) => /Fireflies/.test(r.text)), you = wc.rows.find((r) => /Your takes, in Sketch/.test(r.text));
-  T.ok(/This is Night Shift\./.test(wt) && /Space\s*plays it/.test(wt) && wc.paper && house && !house.by && claude && /by-agent/.test(claude.by) && /Claude$/.test(claude.text) && you && /by-human/.test(you.by) && /you$/.test(you.text),
-    `${tag}: it is the paper insert: the song, then the credits (the house's parts unsigned, Fireflies by Claude in cool ink, your takes in warm) and Space (${wc.rows.map((r) => r.text).join(' | ')})`);
-  T.ok(!/✦|cool edge|house wrote|the house\b/.test(wt), `${tag}: no sparkle, no "cool edge", and the house never signs`);
-  const wl = await E(() => ({ agent: [...document.querySelectorAll('.ar-welcome button')].some((b) => /ask the agent/.test(b.textContent)), tour: !!document.querySelector('.ar-welcome .ar-welcome-tour') }));
-  T.ok(wl.agent && wl.tour, `${tag}: "ask the agent" is a link and the card offers the two-minute tour (${JSON.stringify(wl)})`);
-  await shot(`studio-${tag}-welcome`);
-  if (W === 1280) {
-    // "ask the agent" opens the Agent tab (and the card stays: nothing was played or changed)
-    await E(() => { overdub.ui.setOpen('right', false); overdub.ui.show('history'); });
-    await page.click('.ar-welcome button.ar-link-agent');
-    await sleep(200);
-    const ag = await E(() => ({ open: overdub.ui.isOpen('right'), tab: overdub.ui.active('right'), card: !!document.querySelector('.ar-welcome:not(.out)') }));
-    T.ok(ag.open && ag.tab === 'agent' && ag.card, `${tag}: "ask the agent" opens the Agent tab (${JSON.stringify(ag)})`);
-    // the tour button starts Take one and the welcome makes way for it
-    await page.click('.ar-welcome-tour');
-    await sleep(400);
-    const tr = await E(() => ({ on: overdub.onboard.active, step: overdub.onboard.step, card: !!document.querySelector('.ar-welcome:not(.out)'), ob: !!document.querySelector('.ob') }));
-    T.ok(tr.on && tr.ob && !tr.card, `${tag}: "Take the two-minute tour" starts the Take one coach and the card goes (${JSON.stringify(tr)})`);
-    await E(() => overdub.onboard.stop());
+// every panel shown in turn: what is empty, too wide, or drawn over
+async function everyPanel(page) {
+  const out = [], ids = await page.evaluate(() => { const o = window.overdub, t = o.store.get().tracks.find((x) => /guitar/i.test(x.name)); o.ui.select({ track: t.id }); return [...o.ui.panels.values()].filter((p) => p.tab).map((p) => p.id || p.def.id); });
+  for (const id of ids) {
+    await page.evaluate((i) => window.overdub.ui.show(i), id);
+    await frames(page);
+    const r = await page.evaluate((i) => { const e = document.querySelector(`[data-panel="${i}"]`); return { drawn: !!e && e.getClientRects().length > 0 && e.childElementCount > 0, over: document.documentElement.scrollWidth - innerWidth }; }, id);
+    if (!r.drawn) out.push(`${id} is empty`);
+    if (r.over > 0) out.push(`${id} scrolls ${r.over} px sideways`);
+    if (['sketch', 'inspector'].includes(id)) out.push(...(await page.evaluate(overlaps, `[data-panel="${id}"]`)).slice(0, 2).map((x) => `${id}: ${x}`));
   }
-  if (W === 390) {
-    // the first edit puts it away (here, a loop toggled by you); the house setting itself up doesn't count
-    await E(() => overdub.store.dispatch({ type: 'project.set', patch: { tempo: overdub.store.get().tempo } }, { by: 'overdub', label: 'house' }));
-    await sleep(100);
-    T.ok(await page.isVisible('.ar-welcome:not(.out)'), `${tag}: an edit by the house leaves the welcome up`);
-    await E(() => overdub.store.dispatch({ type: 'project.set', patch: { loop: { on: !overdub.store.get().loop.on } } }, { by: 'you', label: 'loop' }));
-    await sleep(400);
-    T.ok(!(await page.$('.ar-welcome')), `${tag}: your first edit puts the welcome card away`);
-    await E(() => overdub.store.undo());
-  }
+  return { n: ids.length, out };
+}
 
-  /* -------- no sideways scroll */
-  const over = await E(() => document.documentElement.scrollWidth - innerWidth);
-  T.ok(over <= 0, `${tag}: no sideways page scroll (${over > 0 ? over + ' px over' : 'fits'})`);
+const S = await oneStudio();
+try {
+  const { page, errors } = await S.fresh('demo');
+  page.setDefaultTimeout(10000);
+  const E = (fn, a) => page.evaluate(fn, a);
+  const until = (fn, a, timeout = 5000) => page.waitForFunction(fn, a, { timeout }).then(() => true, () => false);
+  const CARD = '.ar-welcome:not(.out)';
 
-  /* -------- the master meter is a meter: its two bars, and its dB readout beside them while the top bar has room (a
-     top bar of 1080 px or less keeps Loop, Undo and Redo instead: fresh eyes 5, the 1280 px laptop) */
-  if (W >= 1000) {
-    const m = await E(() => { const b = document.querySelector('.tp-meterbox'), r = b?.getBoundingClientRect(), cv = b?.querySelector('canvas')?.getBoundingClientRect(), db = b?.querySelector('.tp-db'); return b ? { w: Math.round(r.width), h: Math.round(r.height), bars: Math.round(cv?.width || 0), db: !!db && getComputedStyle(db).display !== 'none', bar: Math.round(document.querySelector('[data-panel="transport"]').getBoundingClientRect().width) } : null; });
-    T.ok(m && m.h >= 20 && m.bars >= 30 && (m.bar <= 1080 || (m.db && m.w > 80)), `${tag}: the master meter is a meter, with its dB readout when the top bar has room (${m ? `${m.w}×${m.h}, bars ${m.bars} px, readout ${m.db ? 'shown' : 'not shown'}, top bar ${m.bar} px` : 'missing'})`);
-  }
-
-  /* -------- Sketch tab: nothing drawn over anything */
-  await E(() => overdub.ui.show('sketch'));
-  await sleep(350);
-  const sk = await E(overlaps, '[data-panel="sketch"]');
-  T.ok(!sk.length, `${tag}: Sketch has no overlapping text${sk.length ? ': ' + sk.slice(0, 3).join('; ') : ''}`);
-  await shot(`studio-${tag}-sketch`);
-
-  /* -------- Devices tab: the Guitar chain fits the pane's height; what doesn't fit sideways says so */
-  await E(() => { const t = overdub.store.get().tracks.find((x) => /guitar/i.test(x.name)); overdub.ui.select({ track: t.id }); overdub.ui.show('rack'); });
-  await sleep(500);
-  const rk = await E(() => {
-    const b = document.querySelector('[data-panel="rack"] .rk-board').getBoundingClientRect();
-    const faces = [...document.querySelectorAll('[data-panel="rack"] .rk-face')].map((f) => f.getBoundingClientRect());
-    const board = document.querySelector('[data-panel="rack"] .rk-board');
-    return { n: faces.length, cut: faces.filter((r) => r.bottom > b.bottom + 1 || r.top < b.top - 1).length, scrolls: board.scrollWidth > board.clientWidth + 4,
-      more: getComputedStyle(document.querySelector('.rk-more-rb')).display !== 'none' };
-  });
-  // (640 px and under the board is a pager that sizes each face to the width and scrolls down: phone-test holds it)
-  T.ok(rk.n >= 4 && (rk.cut === 0 || W <= 640), `${tag}: every face in the Guitar chain fits the pane's height (${rk.n} faces, ${rk.cut} cut${W <= 640 ? ', paged on a phone' : ''})`);
-  T.ok(!rk.scrolls || rk.more, `${tag}: a chain wider than the pane shows a "more" edge (${rk.scrolls ? 'scrolls' : 'fits'})`);
-  await shot(`studio-${tag}-rack`);
-  if (rk.scrolls) {
-    await page.click('.rk-more-rb svg');
-    await sleep(600);
-    T.ok(await E(() => document.querySelector('[data-panel="rack"] .rk-board').scrollLeft > 0), `${tag}: the "more" edge scrolls the board`);
-    await shot(`studio-${tag}-rack-scrolled`);
-  }
-
-  /* -------- Space plays (the first click starts audio), and things move */
-  if (W === 1440) {
-    // Space plays even after a mouse click on a toolbar button (that button keeps focus, but not Space): Fit, then Space
-    await page.click('.ar-tool[title="Fit the whole song in view"]');
-    await E(() => { overdub.engine.playing && overdub.engine.stop?.(); overdub.engine.seek(0); });
-    const onFit = await E(() => document.activeElement?.title || document.activeElement?.tagName);
-    await page.keyboard.press('Space');
-    await sleep(500);
-    const fitPlay = await E(() => ({ playing: !!overdub.engine.playing, beat: overdub.engine.beat }));
-    T.ok(fitPlay.playing, `Space plays after a click on Fit (focus on "${onFit}")`);
-    T.ok(await page.isVisible('.ar-welcome:not(.out) .ar-welcome-own'), 'the first Play leaves the welcome up: Make your own is still one click away after a listen');
-    await page.keyboard.press('Space');
-    await sleep(200);
-    T.ok(!(await E(() => overdub.engine.playing)), 'and Space stops it again (the clicked button never takes it)');
-    // a button with keyboard focus doesn't keep Space either (Space is the transport's outside a text field); Enter presses it
-    await E(() => { window.__fit = 0; const b = document.querySelector('.ar-tool[title="Fit the whole song in view"]'); b.addEventListener('click', () => { window.__fit++; }); b.blur(); b.focus(); });
-    await page.keyboard.press('Space');
-    await sleep(300);
-    const kb = await E(() => ({ fit: window.__fit, playing: !!overdub.engine.playing }));
-    await page.keyboard.press('Space');
-    await sleep(200);
-    await page.keyboard.press('Enter');
-    await sleep(100);
-    const kb2 = await E(() => ({ fit: window.__fit, playing: !!overdub.engine.playing }));
-    T.ok(kb.fit === 0 && kb.playing && kb2.fit === 1 && !kb2.playing, `Space on a keyboard-focused button plays and stops the song without pressing it; Enter presses it (${JSON.stringify({ space: kb, enter: kb2 })})`);
-    await page.mouse.click(W / 2, 400); // the lanes: a first gesture
-    await E(() => { overdub.engine.playing && overdub.engine.stop?.(); overdub.engine.seek(0); document.activeElement?.blur?.(); });
-    await sleep(150);
-    await page.keyboard.press('Space');
-    await sleep(1200);
-    const st = await E(() => ({ playing: !!overdub.engine.playing, beat: overdub.engine.beat, pos: document.querySelector('.tp-pos-bar')?.textContent, ph: document.querySelector('.ar-playhead')?.getBoundingClientRect().left, m: overdub.engine.meters?.master }));
-    T.ok(st.playing, 'Space starts the demo (engine.playing)');
-    T.ok(st.beat > 0.5 && st.pos !== '1.1.1', `the position moves (${st.pos}, beat ${st.beat?.toFixed?.(2)})`);
-    await sleep(500);
-    const ph2 = await E(() => document.querySelector('.ar-playhead')?.getBoundingClientRect().left);
-    T.ok(ph2 > st.ph, `the playhead moves (${Math.round(st.ph)} → ${Math.round(ph2)})`);
-    const m = await E(() => overdub.engine.meters?.master);
-    T.note(`master meter while playing: peak ${m?.peak?.toFixed?.(1)} dB, rms ${m?.rms?.toFixed?.(1)} dB`);
-    await shot(`studio-${tag}-playing`);
-    await page.keyboard.press('Space');
-    await sleep(200);
-    T.ok(!(await E(() => overdub.engine.playing)), 'Space stops');
-  }
-
-  /* -------- the "?" overlay */
-  await page.mouse.click(W - 30, H - 4).catch(() => {});
-  await E(() => document.activeElement?.blur?.());
-  await page.keyboard.press('Shift+Slash');
-  await sleep(250);
-  const ko = await E(() => ({ open: !!document.querySelector('.tpk'), groups: [...document.querySelectorAll('.tpk-g h3')].map((x) => x.textContent), rows: document.querySelectorAll('.tpk dd').length, n: overdub.ui.keys.list().length }));
-  T.ok(ko.open && ko.groups.length >= 4 && ko.rows >= 10, `${tag}: ? opens every key, grouped (${ko.groups.join(', ')}; ${ko.rows} rows of ${ko.n} keys)`);
-  const kover = await E(() => document.documentElement.scrollWidth - innerWidth);
-  T.ok(kover <= 0, `${tag}: the keys overlay fits the width`);
-  await shot(`studio-${tag}-keys`);
-  await page.keyboard.press('Escape');
-  await sleep(300);
-  T.ok(!(await page.$('.tpk')), `${tag}: Esc closes it`);
-
-  /* -------- the welcome shows once (put away above by Play, the tour or an edit; else by its close) */
-  if (await page.$('.ar-welcome:not(.out)')) await page.click('.ar-welcome-x');
-  await sleep(300);
-  T.ok(!(await page.$('.ar-welcome')), `${tag}: the welcome closes`);
+  /* -------- the welcome */
+  const card = await E(() => { const el = document.querySelector('.ar-welcome'); return el && { text: el.textContent, rows: [...el.querySelectorAll('.ar-credits li')].map((li) => `${li.textContent}|${li.querySelector('.by')?.className || ''}`) }; });
+  const row = (re) => card?.rows.find((r) => re.test(r)) || '';
+  T.ok(/This is Night Shift\./.test(card?.text) && /Space\s*plays it/.test(card.text) && /\|$/.test(row(/came with the song/)) && /Claude\|.*by-agent/.test(row(/Fireflies/)) && /you\|.*by-human/.test(row(/Your takes, in Sketch/)), `a first visit gets the welcome: the song, then its credits, Claude's parts by Claude and your takes by you (${card?.rows.length} rows)`);
+  await E(() => { window.overdub.ui.setOpen('right', false); window.overdub.ui.show('history'); });
+  await page.click('.ar-welcome button.ar-link-agent');
+  const agent = await E((c) => window.overdub.ui.isOpen('right') && window.overdub.ui.active('right') === 'agent' && !!document.querySelector(c), CARD);
+  await page.keyboard.press('Space');
+  const plays = await until(() => window.overdub.engine.playing && window.overdub.engine.beat > 0.5);
+  const x0 = await E(() => document.querySelector('.ar-playhead').getBoundingClientRect().left);
+  const moves = await until((x) => document.querySelector('.ar-playhead').getBoundingClientRect().left > x + 2 && document.querySelector('.tp-pos-bar').textContent !== '1.1.1', x0);
+  const stays = await E((c) => !!document.querySelector(c + ' .ar-welcome-own'), CARD);
+  await page.keyboard.press('Space');
+  T.ok(agent && plays && moves && stays && await until(() => !window.overdub.engine.playing), `"ask the agent" opens the Agent tab; Space plays, the playhead and the position move, Space stops; the card is still there after a listen (${[agent, plays, moves, stays]})`);
+  await page.click('.ar-welcome-tour');
+  const tour = await until((c) => window.overdub.onboard.active && document.querySelector('.ob') && !document.querySelector(c), CARD);
+  await E(() => window.overdub.onboard.stop());
   await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
-  await sleep(400);
-  T.ok(!(await page.$('.ar-welcome')), `${tag}: and does not come back on the next visit`);
-  await shot(`studio-${tag}-main`);
+  await ready(page);
+  await frames(page);
+  T.ok(tour && !(await page.$('.ar-welcome')), 'the tour starts Take one and the card makes way; it does not come back on the next visit');
 
-  const errs = errors.filter((e) => !ignorable(e));
-  T.ok(!errs.length, `${tag}: no page errors${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
-  await close();
-}
+  /* -------- every panel */
+  const wide = await everyPanel(page);
+  T.ok(wide.n >= 10 && !wide.out.length, `1440 px: all ${wide.n} panels open and draw, nothing over anything (${wide.out.slice(0, 4).join('; ') || 'clean'})`);
+  await E(() => window.overdub.ui.show('rack'));
+  await frames(page);
+  const rk = await E(() => { const b = document.querySelector('[data-panel="rack"] .rk-board'), r = b.getBoundingClientRect(), f = [...b.querySelectorAll('.rk-face')].map((x) => x.getBoundingClientRect()); return { n: f.length, cut: f.filter((x) => x.bottom > r.bottom + 1 || x.top < r.top - 1).length, scrolls: b.scrollWidth > b.clientWidth + 4, more: getComputedStyle(document.querySelector('.rk-more-rb')).display !== 'none' }; });
+  T.ok(rk.n >= 4 && !rk.cut && (!rk.scrolls || rk.more), `every face of the Guitar chain fits the pane's height, and a chain wider than it shows a "more" edge (${JSON.stringify(rk)})`);
 
-/* -------- a kept take and a built band land in view, flash once in their author's colour, and the band plays your take
-   back from its first bar (not over a song that's already playing); a pill says "waiting for you" while a card waits */
-async function keepBand(T) {
-  const { page, errors, close, shot } = await boot(1440, 900);
-  const E = (fn, arg) => page.evaluate(fn, arg);
-  const view = (ids) => E((ids) => {
-    const o = window.overdub, sc = document.querySelector('.ar-scroll'), pal = getComputedStyle(document.documentElement);
-    return ids.map((id) => {
-      const f = o.store.findClip(id), ppb = o.ui.state.zoom.pxPerBeat, x = f.clip.start * ppb;
-      const row = o.store.get().tracks.findIndex((t) => t.id === f.track.id), y = row * o.ui.state.zoom.trackH;
-      return { id, inX: x >= sc.scrollLeft - 1 && x <= sc.scrollLeft + sc.clientWidth - 20, inY: y >= sc.scrollTop - 1 && y < sc.scrollTop + sc.clientHeight, flash: o.arranger.flashing(id), by: f.clip.by || f.track.by };
-    }).map((r) => ({ ...r, human: pal.getPropertyValue('--human').trim() }));
-  }, ids);
-  await E(() => { const o = window.overdub; document.querySelector('.ar-welcome-x')?.click(); o.engine.playing && o.engine.stop(); o.engine.seek(0); o.arranger.zoomTo(0, 8); });
-  await sleep(200);
-  await E(() => { const sc = document.querySelector('.ar-scroll'); sc.scrollLeft = sc.scrollWidth; sc.scrollTop = 0; });
-  await sleep(200);
-  const kept = await E(() => { const o = window.overdub, p = o.input.capture.add({ src: 'hum', kind: 'notes', notes: [60, 63, 67, 65].map((n, i) => ({ p: n, t: i, d: 0.9, v: 0.8 })), tempo: o.store.get().tempo }); return o.input.capture.keep(p.id, { newTrack: { name: 'Hum' } }); });
-  await sleep(150);
-  const [k] = await view([kept.clip]);
-  T.ok(kept.ok && k.inX && k.inY, `after Keep the arranger scrolls the new clip into view (${JSON.stringify({ inX: k.inX, inY: k.inY })})`);
-  T.ok(!!k.flash && k.flash === k.human, `and flashes it once in the author's colour (you: ${k.flash} vs --human ${k.human})`);
-  await shot('studio-keep-flash');
-  // Build the band from the UI: the picker's Build
+  /* -------- a kept take, then a band around it */
+  const view = (ids) => E((ids) => ids.map((id) => {
+    const o = window.overdub, sc = document.querySelector('.ar-scroll'), f = o.store.findClip(id), z = o.ui.state.zoom, x = f.clip.start * z.pxPerBeat, y = o.store.get().tracks.findIndex((t) => t.id === f.track.id) * z.trackH;
+    return { x: x >= sc.scrollLeft - 1 && x <= sc.scrollLeft + sc.clientWidth - 20, y: y >= sc.scrollTop - 1 && y < sc.scrollTop + sc.clientHeight, flash: o.arranger.flashing(id) || '' };
+  }), ids);
+  // the scroll glides: look until the first of them is in view, or it never will be
+  const seen = async (ids) => { let v; for (let i = 0; i < 40; i++) { v = await view(ids); if (v.every((b) => b.x) && v.some((b) => b.y)) break; await frames(page); } return v; };
+  await E(() => { const o = window.overdub, sc = document.querySelector('.ar-scroll'); o.ui.show('arranger'); o.engine.seek(0); o.arranger.zoomTo(0, 8); sc.scrollLeft = sc.scrollWidth; sc.scrollTop = 0; });
+  await frames(page);
+  const kept = await E(() => { const o = window.overdub, p = o.input.capture.add({ src: 'hum', kind: 'notes', notes: [60, 63, 67, 65].map((n, i) => ({ p: n, t: i, d: 0.9, v: 0.8 })), tempo: o.store.get().tempo }), before = o.store.get().tracks.flatMap((t) => t.clips.map((c) => c.id)), r = o.input.capture.keep(p.id, { newTrack: { name: 'Hum' } }); return { ...r, before }; });
+  const [k] = await seen([kept.clip]), human = await E(() => getComputedStyle(document.documentElement).getPropertyValue('--human').trim());
+  T.ok(kept.ok && k.x && k.y && k.flash === human, `a kept take scrolls into view and flashes in your colour (${JSON.stringify(k)})`);
+  const build = async () => {
+    const n = await E((t) => { const o = window.overdub; o.band.open(t); return o.store.history.length; }, { track: kept.track, clip: kept.clip });
+    await page.click('.band-go');
+    await until((n) => window.overdub.store.history.length > n && [...document.querySelectorAll('.ew-toast')].some((t) => /Band in/.test(t.textContent)), n, 30000);
+    await frames(page, 3);
+  };
   await E(() => { const sc = document.querySelector('.ar-scroll'); sc.scrollLeft = sc.scrollWidth; });
-  const before = await E(() => window.overdub.store.get().tracks.flatMap((t) => t.clips.map((c) => c.id)));
-  await E((t) => window.overdub.band.open(t), { track: kept.track, clip: kept.clip });
-  await page.click('.band-go');
-  await page.waitForFunction(() => [...document.querySelectorAll('.ew-toast')].some((t) => /Band in/.test(t.textContent)), null, { timeout: 30000 }).catch(() => {});
-  await sleep(250);
-  const band = await E(([seed, before]) => { const o = window.overdub, s = o.store.findClip(seed).clip, last = o.store.history.at(-1); const ids = o.store.get().tracks.flatMap((t) => t.clips.map((c) => c.id)).filter((id) => !before.includes(id)); return { ids, playing: o.engine.playing, beat: o.engine.beat, start: s.start, label: last.label }; }, [kept.clip, before]);
-  T.ok(band.playing && band.beat >= band.start - 0.01 && band.beat < band.start + 8, `Build the band plays the take back from its first bar (playing ${band.playing}, beat ${band.beat?.toFixed?.(2)}, take at ${band.start})`);
-  const bv = band.ids.length ? await view(band.ids) : [];
-  T.ok(bv.length >= 2 && bv.some((b) => b.inX && b.inY) && bv.every((b) => b.inX) && bv.every((b) => !!b.flash), `the band's new clips scroll into view and flash (${bv.map((b) => `${b.inX ? 'x' : '-'}${b.inY ? 'y' : '-'}${b.flash ? '*' : ''}`).join(' ') || 'none found: ' + band.label})`);
-  await shot('studio-band-flash');
-  // already playing from bar 9: a second band doesn't jump the playhead back to the take
-  await E(() => { const o = window.overdub; o.store.undo(); o.engine.play(32); });
-  await sleep(300);
-  await E((t) => window.overdub.band.open(t), { track: kept.track, clip: kept.clip });
-  await page.click('.band-go');
-  await page.waitForFunction(() => [...document.querySelectorAll('.ew-toast')].filter((t) => /Band in/.test(t.textContent)).length && window.overdub.store.history.at(-1).by === 'overdub', null, { timeout: 30000 }).catch(() => {});
-  await sleep(200);
-  const b2 = await E(() => ({ playing: window.overdub.engine.playing, beat: window.overdub.engine.beat }));
-  T.ok(b2.playing && b2.beat > 32, `a band built while the song plays leaves the transport where it is (beat ${b2.beat?.toFixed?.(2)})`);
-  await E(() => window.overdub.engine.stop());
-  // a card waiting on the human: the pills say "waiting for you", not "working"
-  await E(() => { const o = window.overdub; o.ui.setOpen('right', false); o.presence.join('mcp:probe', { name: 'Probe' }); o.presence.status('Waiting for your pick…', 'mcp:probe'); });
-  await sleep(150);
-  const pill = await E(() => document.querySelector('.ew-presence-pill:not([hidden])')?.textContent || '');
-  await E(() => { const o = window.overdub; o.presence.status('reading the song', 'mcp:probe'); });
-  const busy = await E(() => ({ pill: document.querySelector('.ew-presence-pill:not([hidden])')?.textContent || '', waiting: window.overdub.presence.waiting('mcp:probe') }));
-  await E(async () => {
-    const o = window.overdub, t = o.store.get().tracks.find((x) => x.kind === 'instrument');
-    await o.tools.run('propose_variations', { variations: [
-      { label: 'up', ops: [{ type: 'clip.add', track: t.id, clip: { kind: 'notes', start: 64, length: 4, notes: [{ p: 67, t: 0, d: 1, v: 0.8 }] } }] },
-      { label: 'down', ops: [{ type: 'clip.add', track: t.id, clip: { kind: 'notes', start: 64, length: 4, notes: [{ p: 55, t: 0, d: 1, v: 0.8 }] } }] },
-    ], wait_seconds: 0 }, { by: 'mcp:probe' });
-    o.presence.status('working on it', 'mcp:probe');
-    o.ui.setOpen('right', true); o.ui.show('agent');
-  });
-  await sleep(300);
-  const card = await E(() => ({ pill: [...document.querySelectorAll('.ag-pill.mcp')].map((p) => p.textContent).join(' | '), waiting: window.overdub.presence.waiting('mcp:probe') }));
-  T.ok(/Probe\s*waiting for you/.test(pill) && !/waiting/.test(busy.pill) && !busy.waiting, `the presence pill says "waiting for you" while a pick waits, not "working" ("${pill}" then "${busy.pill}")`);
-  T.ok(card.waiting && /waiting for you/.test(card.pill), `with an A/B card on screen the agent's pill says "waiting for you" ("${card.pill}")`);
-  const errs = errors.filter((e) => !ignorable(e));
-  T.ok(!errs.length, `keep/band/pill: no page errors${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
-  await close();
-}
+  await build();
+  const band = await E(([seed, before]) => { const o = window.overdub; return { ids: o.store.get().tracks.flatMap((t) => t.clips.map((c) => c.id)).filter((id) => id !== seed && !before.includes(id)), at: o.engine.beat - o.store.findClip(seed).clip.start, playing: o.engine.playing }; }, [kept.clip, kept.before]);
+  const bv = await seen(band.ids);
+  T.ok(band.playing && band.at >= -0.01 && band.at < 8 && bv.length >= 2 && bv.every((b) => b.x && b.flash) && bv.some((b) => b.y), `Build the band plays the take back from its first bar, its ${bv.length} clips in view and flashing (beat ${band.at.toFixed(2)} of it)`);
+  await E(async () => { const o = window.overdub; o.store.undo(); o.engine.stop(); await o.engine.play(32); });
+  await build();
+  const on = await E(() => { const e = window.overdub.engine, r = { playing: e.playing, beat: e.beat }; e.stop(); return r; });
+  T.ok(on.playing && on.beat > 32, `a band built while the song plays leaves the playhead alone (beat ${on.beat.toFixed(2)})`);
 
-// Each block boots a studio of its own (its own server and browser: a first visit each), so they share nothing: three
-// lanes side by side, the longest alone, and their lines print in the old order.
-const BLOCKS = [(t) => size(t, 1440, 900), (t) => size(t, 1280, 800), (t) => size(t, 390, 844), keepBand];
-const LANES = [[0], [1, 3], [2]];
-const kept = [];
-await Promise.all(LANES.map(async (lane) => {
-  for (const i of lane) {
-    const lines = [];
-    await BLOCKS[i]({ ok: (c, m) => (lines.push([!!c, m]), !!c), note: (m) => lines.push([null, m]) });
-    kept[i] = lines;
-  }
-}));
-for (const lines of kept) for (const [c, m] of lines) if (c === null) T.note(m); else T.ok(c, m);
+  /* -------- "waiting for you" */
+  const pills = await E(async () => {
+    const o = window.overdub, by = 'mcp:probe', frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), text = (s) => [...document.querySelectorAll(s)].map((p) => p.textContent).join(' | ');
+    o.ui.setOpen('right', false); o.presence.join(by, { name: 'Probe' }); o.presence.status('Waiting for your pick…', by);
+    await frame();
+    const a = text('.ew-presence-pill:not([hidden])');
+    o.presence.status('reading the song', by);
+    await frame();
+    const b = text('.ew-presence-pill:not([hidden])'), t = o.store.get().tracks.find((x) => x.kind === 'instrument'), v = (label, p) => ({ label, ops: [{ type: 'clip.add', track: t.id, clip: { kind: 'notes', start: 64, length: 4, notes: [{ p, t: 0, d: 1, v: 0.8 }] } }] });
+    await o.tools.run('propose_variations', { variations: [v('up', 67), v('down', 55)], wait_seconds: 0 }, { by });
+    o.presence.status('working on it', by); o.ui.setOpen('right', true); o.ui.show('agent');
+    await frame();
+    return [a, b, text('.ag-pill.mcp')];
+  });
+  T.ok(/Probe\s*waiting for you/.test(pills[0]) && !/waiting/.test(pills[1]) && /waiting for you/.test(pills[2]), `an agent waiting on your pick says "waiting for you", a working one doesn't, and one with an A/B card up does (${pills.join(' / ')})`);
+  T.ok(!ours(errors).length, `1440 px: no page errors ${ours(errors).slice(0, 3).join(' | ')}`);
+  await page.context().close();
+
+  /* -------- a phone */
+  const ph = await S.fresh('demo', { width: 390, height: 844, hasTouch: true, isMobile: true });
+  const edits = await ph.page.evaluate(async (c) => {
+    const o = window.overdub, up = () => !!document.querySelector(c), frame = () => new Promise((r) => setTimeout(r, 50)), a = up();
+    o.store.dispatch({ type: 'project.set', patch: { tempo: o.store.get().tempo + 1 } }, { by: 'overdub' }); await frame();
+    const b = up();
+    o.store.dispatch({ type: 'project.set', patch: { loop: { on: !o.store.get().loop.on } } }, { by: 'you' }); await frame();
+    return [a, b, up()];
+  }, CARD);
+  T.ok(edits.join() === 'true,true,false', `390 px: the welcome shows, an edit by the house leaves it up, your first one puts it away (${edits})`);
+  const small = await everyPanel(ph.page);
+  T.ok(small.n >= 10 && !small.out.length && !ours(ph.errors).length, `390 px: all ${small.n} panels open with no sideways scroll, nothing over anything, no page errors (${[...small.out, ...ours(ph.errors)].slice(0, 4).join('; ') || 'clean'})`);
+} catch (e) {
+  T.ok(false, 'threw: ' + (e && e.stack || e));
+} finally {
+  await S.close();
+}
 T.done();

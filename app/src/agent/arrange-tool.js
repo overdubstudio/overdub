@@ -60,7 +60,7 @@ export function resolveSeed(app, target) {
 async function measureParts(app, plan, { timeoutMs = 9000 } = {}) {
   if (typeof OfflineAudioContext === 'undefined' || app.engine?.silent) return null;
   const work = (async () => {
-    const { renderProject } = await import('../engine/render.js');
+    const renderProject = app.engine?.renderProject || (await import('../engine/render.js')).renderProject;
     const scratch = createStore(structuredClone(app.store.get()), { getDevice: app.devices?.getDevice });
     const res = scratch.dispatch(plan.ops, { by: 'overdub', label: 'measure' });
     if (!res.ok) return null;

@@ -10,8 +10,8 @@
 //                     rendered. The engine's scheduler, the kernels and the taps can't tell.
 //   the page's clock  performance.now, Date, event timeStamps, setTimeout / setInterval, requestAnimationFrame (one
 //                     every 32 ms) and requestIdleCallback, all on the audio's time: they move together, a step at a time.
-//   the fake mic      getUserMedia still opens Chromium's fake device (its labels, settings and constraints), and the
-//                     sound comes from `fakeAudio`'s file, on the audio's time from when it opened; a stream made with
+//   the fake mic      getUserMedia still opens Chromium's fake device (its labels, settings and constraints), time
+//                     standing still while it does, and the sound comes from `fakeAudio`'s file, on the audio's time from when it opened; a stream made with
 //                     createMediaStreamDestination carries its node's sound, as it does live. A second input a check
 //                     makes (__vt.stream(buffer)) plays its buffer the same way.
 //   a film            a MediaRecorder is the real one (its sound here is silence), and slow to start on a busy machine:
@@ -171,14 +171,20 @@ function install({ rate, fakeUrl }) {
   if (fakeUrl && navigator.mediaDevices) {
     const md = navigator.mediaDevices, gum = md.getUserMedia.bind(md);
     const file = window.fetch(fakeUrl).then((r) => r.arrayBuffer());
+    // (time stands still while the device opens, up to 10 s of it: it opens as fast as the machine does, and a file that
+    // plays from then would come in late against a count-in on a busy one)
     md.getUserMedia = async (c) => {
-      const stream = await gum(c), track = stream.getAudioTracks()[0];
-      // (a check's own second input has its sound already: vt.stream, liveroom/fake.js twoDevices)
-      if (!track || nodeOf.has(track)) return stream;
-      plays(track, await new RealOAC(1, 1, rate).decodeAudioData((await file).slice(0)));
-      return stream;
+      let held = true;
+      const on = () => { if (held) { held = false; still--; } };
+      still++; rSet(on, 10000);
+      try {
+        const stream = await gum(c), track = stream.getAudioTracks()[0];
+        // (a check's own second input has its sound already: vt.stream, liveroom/fake.js twoDevices)
+        if (!track || nodeOf.has(track)) return stream;
+        plays(track, await new RealOAC(1, 1, rate).decodeAudioData((await file).slice(0)));
+        return stream;
+      } finally { on(); }
     };
-    loads(md, 'getUserMedia');
   }
   /* ---- the pump */
   let holds = 1, pumping = false, nextFrame = 0;   // (running from the start: the studio boots)

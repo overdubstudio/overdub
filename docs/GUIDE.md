@@ -63,8 +63,9 @@ takes stay in this browser.
 
 **Where are we playing?** The door offers the metal club (VOID: an electric at 132 BPM, one stack and a big kit),
 the basement (SUMP PUMP: punk at 172, one loud British head), the blues bar (LAST CALL: a shuffle at 96, a small tweed
-amp with a little spring reverb), the front room (HUSH: an acoustic at 92 BPM, no amp, a drummer on brushes), and the
-control room for anyone without a guitar. `1` to `4` walk into them in that order. Each room comes with its own amp, kit
+amp with a little spring reverb), the front room (HUSH: an acoustic at 92 BPM, no amp, a drummer on brushes), the
+kitchen (LEFT OVERS: after midnight at 78, a small clean amp turned low, tea towels on the drums), and the control room
+for anyone without a guitar. `1` to `5` walk into them in that order. Each room comes with its own amp, kit
 and beat cards, and everything below works the same in all of them; the shop's rack has every room's amp, this room's
 first.
 

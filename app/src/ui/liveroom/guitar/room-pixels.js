@@ -19,7 +19,7 @@
 //   drawStage(g, { doorHover, place })                  the room, once (and again when the door's hovered); place
 //                                                       'acoustic' is the front room: panelled walls and wallpaper,
 //                                                       three bulbs on flex, a rug, a sampler for a banner;
-//                                                       'basement' and 'bluesbar' are ./room-places.js's
+//                                                       'basement', 'bluesbar' and 'latekitchen' are ./room-places.js's
 //   SPOT = { x, y, w, h }                               the front room's spot, room pixels: where the stack stands
 //                                                       in the club (the room stream draws it when there's no amp)
 //   drawSpot(g)                                         the spot on its own canvas: a guitar on its stand, a stool,
@@ -72,7 +72,7 @@ export function sign(g, str, x, y, c, k = 1, sp = k) {
 
 export function drawStage(g, view = {}) {
   if (view.place === 'acoustic') return drawFrontRoom(g, view);
-  if (view.place === 'basement' || view.place === 'bluesbar') return places()[view.place](g, view);
+  if (Object.hasOwn(places(), view.place || '')) return places()[view.place](g, view);
   const R = rnd(7);
   // the back wall: painted black brick, a little violet in the black
   rect(g, X0, Y0, W - 2 * X0, H - 2 * Y0, '#120f16');

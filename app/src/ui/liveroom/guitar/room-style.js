@@ -59,6 +59,8 @@ export const CSS = `
 .gr[data-cam="cab"] .gr-r-cloth { opacity: .08; }
 .gr-r-cab-logo { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); font: 800 11px/1 var(--font-ui); letter-spacing: .22em; color: #d8d2c0; padding: 3px 8px 2px; background: linear-gradient(#2c2c32, #18181c); border-radius: 2px; box-shadow: 0 0 0 1px #000; white-space: nowrap; }
 .gr-r-cab-name { position: absolute; left: 30px; top: 6px; font: 600 11px/1 var(--font-ui); color: #8a8a96; letter-spacing: .06em; white-space: nowrap; }
+/* (a one-speaker cab is narrow: its name goes under the grille, clear of the badge) */
+.gr-r-cab-name.low { top: auto; bottom: 8px; }
 .gr-r-corner { position: absolute; width: 22px; height: 22px; background: linear-gradient(135deg, #d0d0d8, #6a6a74); border-radius: 3px; box-shadow: inset 0 0 0 1px #00000060; }
 .gr-r-tl { left: -2px; top: -2px; } .gr-r-tr { right: -2px; top: -2px; } .gr-r-bl { left: -2px; bottom: -2px; } .gr-r-br { right: -2px; bottom: -2px; }
 .gr-r-caster { position: absolute; bottom: -10px; width: 18px; height: 12px; border-radius: 0 0 9px 9px; background: #222; }

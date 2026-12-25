@@ -206,6 +206,7 @@ const LEAN = {
   metal: { first: ['Void', 'Iron', 'Black', 'Steel', 'Ash', 'Cinder', 'Bone', 'Heavy', 'Tar'], second: ['Furnace', 'Engine', 'Ritual', 'Machine', 'Coil', 'Siren', 'Gauge'] },
   basement: { first: ['Basement', 'Concrete', 'Static', 'Broken', 'Rust', 'Gravel', 'Burnt'], second: ['Pipe', 'Fever', 'Wire', 'Motor', 'Spark', 'Ladder'] },
   bluesbar: { first: ['Last', 'Midnight', 'Slow', 'Amber', 'Neon', 'Faded', 'Late'], second: ['Hour', 'River', 'Road', 'Bell', 'Ferry', 'Station', 'Mile'] },
+  latekitchen: { first: ['Midnight', 'Late', 'Velvet', 'Quiet', 'Amber', 'Second', 'Long'], second: ['Kettle', 'Light', 'Hour', 'Window', 'Mirror', 'Current', 'Garden'] },
   kitchen: { first: ['Paper', 'Early', 'Quiet', 'Winter', 'Thin', 'Pale', 'Velvet'], second: ['Kettle', 'Window', 'Porch', 'Garden', 'Orchard', 'Lantern', 'Thread'] },
 };
 function rng(seed) {

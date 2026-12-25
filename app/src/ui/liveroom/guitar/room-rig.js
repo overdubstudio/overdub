@@ -93,7 +93,7 @@ export function buildCab(cab, w, hh) {
     list.push({ x: 20 + ccx, y: 22 + ccy, r });
   }
   grille.append(cones, h('i.gr-r-cloth'));
-  el.append(grille, h('span.gr-r-cab-logo', cab.odd === 'fridge' ? 'Coldspot' : cab.odd === 'box' ? 'THIS SIDE UP' : 'CLAWD-O-TONE'), h('span.gr-r-cab-name', cab.name));
+  el.append(grille, h('span.gr-r-cab-logo', cab.odd === 'fridge' ? 'Coldspot' : cab.odd === 'box' ? 'THIS SIDE UP' : 'CLAWD-O-TONE'), h(`span.gr-r-cab-name${cab.n === 1 ? '.low' : ''}`, cab.name));
   if (!cab.odd) {
     for (const k of ['tl', 'tr', 'bl', 'br']) el.append(h('i.gr-r-corner.gr-r-' + k));
     el.append(h('i.gr-r-caster', { style: 'left:26px' }), h('i.gr-r-caster', { style: 'right:26px' }));

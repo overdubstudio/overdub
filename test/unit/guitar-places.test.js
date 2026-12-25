@@ -36,6 +36,7 @@ describe('the rooms', () => {
   for (const [place, tempo, finish, pan] of [
     ['basement', 172, 'raw', 1],
     ['bluesbar', 96, 'bar', 0.4],
+    ['latekitchen', 78, 'warm', 0.6],
   ]) {
     test(`${place}: one step, both guitars on its amp, a drummer and nothing else`, () => {
       const { store, p, before } = into(place),
@@ -91,7 +92,7 @@ describe('the rooms', () => {
   }
 
   test('the guitar room opens its own songs; one from the old stage keeps the old stage', () => {
-    assert.deepEqual([...GUITAR_PLACES], ['metal', 'basement', 'bluesbar', 'acoustic']);
+    assert.deepEqual([...GUITAR_PLACES], ['metal', 'basement', 'bluesbar', 'acoustic', 'latekitchen']);
     for (const place of ['basement', 'bluesbar']) {
       assert.ok(isGuitarPlace(into(place).p.room));
       const old = createStore(createProject());
@@ -99,6 +100,8 @@ describe('the rooms', () => {
       assert.equal(isGuitarPlace(old.get().room), false);
     }
     assert.ok(isGuitarPlace({ place: 'metal' }) && isGuitarPlace({ place: 'acoustic' }));
+    assert.ok(isGuitarPlace(into('latekitchen').p.room));
+    // (the kitchen table is another room, on its own screen)
     assert.ok(!isGuitarPlace({ place: 'kitchen' }) && !isGuitarPlace(null));
   });
 
@@ -106,11 +109,12 @@ describe('the rooms', () => {
     assert.equal(houseRack('metal')[0], 'house.metal.club');
     assert.equal(houseRack('basement')[0], 'house.basement.room');
     assert.equal(houseRack('bluesbar')[0], 'house.bluesbar.bar');
-    assert.equal(new Set(houseRack('bluesbar')).size, 6);
+    assert.equal(new Set(houseRack('bluesbar')).size, 7);
     assert.equal(houseStackById('house.bluesbar.bar').place, 'bluesbar');
     assert.equal(houseStackById('nope'), null);
     assert.equal(shelves('bluesbar')[0].id, 'shuffle');
     assert.equal(shelves('basement')[0].id, 'punk');
+    assert.equal(shelves('latekitchen')[0].id, 'neosoul');
     assert.equal(shelves()[0].id, 'modernmetal');
   });
 });

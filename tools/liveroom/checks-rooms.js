@@ -28,8 +28,11 @@ export const name = 'rooms';
 export const pages = true;
 
 const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : String(x));
-const PLACES = ['basement', 'bluesbar'];
-const KEY = { basement: 'Digit2', bluesbar: 'Digit3' };
+const PLACES = ['basement', 'bluesbar', 'latekitchen'];
+// (the kitchen after hours was never on the old stage: the front room's take level, -17, and its drums the 5.4 LU under
+// it the front room's backbeat sits)
+const LEVEL = { latekitchen: { guitar: -17, drums: -22.4 } };
+const KEY = { basement: 'Digit2', bluesbar: 'Digit3', latekitchen: 'Digit5' };
 
 // the drums alone, the master out, eight bars of a beat; old: on the kit the old stage had
 function drums(place, beat, old = false) {
@@ -59,9 +62,9 @@ export async function run(T, ctx) {
 
   if (ctx.levels) {
     for (const place of PLACES) {
-      const D = ROOMS[place], was = drums(place, D.pins[1].groove, true);
+      const D = ROOMS[place], was = LEVEL[place]?.drums ?? drums(place, D.pins[1].groove, true);
       const lv = D.pins.map((x) => ({ n: x.name, l: drums(place, x.groove) }));
-      T.ok(Math.abs(lv[1].l - was) <= 1, `${place}: the drums' fader is measured: ${lv[1].n} at ${D.gain.drums} dB reads ${f1(lv[1].l)} LUFS, the old kit ${f1(was)}`);
+      T.ok(Math.abs(lv[1].l - was) <= 1, `${place}: the drums' fader is measured: ${lv[1].n} at ${D.gain.drums} dB reads ${f1(lv[1].l)} LUFS, ${LEVEL[place] ? 'aimed at' : 'the old kit'} ${f1(was)}`);
       T.ok(lv.every((x) => Math.abs(x.l - lv[0].l) <= 6), `${place}: every card within 6 LU of the guide (${lv.map((x) => `${x.n} ${f1(x.l)}`).join(', ')})`);
     }
   } else T.note('LEVELS=0: the rooms’ level renders skipped');
@@ -72,7 +75,7 @@ export async function run(T, ctx) {
   const { page, E } = s;
   try {
     if (ctx.levels) for (const place of PLACES) {
-      const lv = await E(async ({ x, place }) => {
+      const lv = await E(async ({ x, place, aim }) => {
         const R = await import('/app/src/devices/registry.js');
         const M = await import('/app/src/audio/measure.js');
         const { setupOf } = await import('/app/src/core/liveroom/places.js');
@@ -92,10 +95,10 @@ export async function run(T, ctx) {
           for (const i of made) i.dispose();
           return M.lufs(r) + t.gain;
         }
-        const old = setupOf(place).tracks[0], now = roomSetup(place).tracks[0];
-        return { old: await level(old), now: await level(now), gain: now.gain };
-      }, { x: Array.from(perform(place, 1, { peak: -12 }).subarray(0, 48000 * 11)), place });
-      T.ok(Math.abs(lv.now - lv.old) <= 0.5, `${place}: the guitars' fader is measured: its amp at ${lv.gain} dB reads ${f1(lv.now)} LUFS on the room's DI, the old Half Stack at its fader ${f1(lv.old)}`);
+        const now = roomSetup(place).tracks[0];
+        return { old: aim ?? await level(setupOf(place).tracks[0]), now: await level(now), gain: now.gain };
+      }, { x: Array.from(perform(place, 1, { peak: -12 }).subarray(0, 48000 * 11)), place, aim: LEVEL[place]?.guitar ?? null });
+      T.ok(Math.abs(lv.now - lv.old) <= 0.5, `${place}: the guitars' fader is measured: its amp at ${lv.gain} dB reads ${f1(lv.now)} LUFS on the room's DI, ${LEVEL[place] ? 'aimed at' : 'the old Half Stack at its fader'} ${f1(lv.old)}`);
     }
 
     for (const place of PLACES) {
@@ -137,12 +140,12 @@ export async function run(T, ctx) {
       T.ok(first === D.stack.id, `${place}: the shop's house shelf starts with this room's amp (${first})`);
     }
 
-    // the song saved in the blues bar opens there again
+    // the song saved in the last room opens there again
     await page.waitForTimeout(900);
     await page.goto(page.url().replace(/\/app\/.*/, '/app/'));
     await page.waitForSelector('html[data-ready="1"]', { timeout: 30000 });
     const back = await page.waitForFunction(() => window.overdub?.ui.state.liveRoom?.screen === 'guitar' && window.overdub.store.get().room?.place, null, { timeout: 10000 }).then((x) => x.jsonValue(), () => null);
-    T.ok(back === 'bluesbar', `a blues bar song comes back to the guitar room (${back})`);
+    T.ok(back === PLACES.at(-1), `a kitchen song comes back to the guitar room (${back})`);
     T.ok(!s.errors.length, `the rooms: no page errors${s.errors.length ? ': ' + s.errors.slice(0, 2).join(' | ') : ''}`);
   } finally { await s.close(); }
 }

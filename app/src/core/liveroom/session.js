@@ -59,6 +59,7 @@ const PART_NAMES = {
   basement: ['Verse', 'Chorus', 'Bridge', 'Pre-chorus'],
   bluesbar: ['Head', 'Solo'],
   kitchen: ['Verse', 'Chorus', 'Bridge'],
+  latekitchen: ['Verse', 'Chorus', 'Bridge'],
 };
 // (the stem of a part's name: "Verse 2" is a verse; "Chorus ×2" too)
 const stem = (n) => String(n || '').toLowerCase().replace(/\s*(×\s*\d+|\d+)\s*$/u, '').trim();
@@ -232,7 +233,7 @@ export function stopBeat(view, beat, { from = null } = {}) {
 // A session in miniature, on the same offered(): each press is what a button or a key does, 'space' the offered move.
 // The song is cards with takes per side; a take is 8 bars (a chorus of 12 at the blues bar), the other side ends by
 // itself, Lay it out writes the place's form with its empty parts, and hearing it all marks the shape heard.
-const START = { metal: 132, basement: 172, bluesbar: 96, kitchen: 84 };
+const START = { metal: 132, basement: 172, bluesbar: 96, kitchen: 84, latekitchen: 78 };
 const FORM = {
   metal: [['Intro', 0, 4, true], [0], [1], [0], [1], ['Breakdown', null, 8], [1, 2]],
   basement: [['Intro', 0, 2], [0, 2], [1], [0], [1], ['Bridge', null, 8], [1, 2]],

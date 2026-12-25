@@ -61,11 +61,24 @@ function boogie() {
   }
   return diSong('boogie', 96, 48, out);
 }
+// the kitchen's: soul chords (Em9, A13, Dmaj9, B7#9) rolled on the 1 and stabbed late on the 2-and, a slid sixth
+// between them, soft
+function soul() {
+  const out = [], chords = [[40, 50, 55, 59, 66], [45, 55, 61, 66], [50, 57, 61, 64], [47, 51, 57, 62]], sixths = [[64, 55], [66, 57], [66, 57], [63, 54]];
+  for (let bar = 0; bar < 8; bar++) {
+    const c = chords[bar % 4], t = bar * 4;
+    c.forEach((p, i) => out.push({ p, t: t + i * 0.03, d: 1.3, v: 0.62 }));
+    c.slice(1).forEach((p, i) => out.push({ p, t: t + 1.56 + i * 0.015, d: 0.3, v: 0.7 }));
+    for (const [k, d] of [[2.5, -2], [2.75, 0], [3.25, 3]]) for (const p of sixths[bar % 4]) out.push({ p: p + d, t: t + k, d: k > 3 ? 0.7 : 0.24, v: 0.6 });
+  }
+  return diSong('soul', 78, 32, out);
+}
 const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`../fixtures/metal-di/${name}.json`, import.meta.url), 'utf8'));
 export const REFS = {
   metal: { tempo: 132, tuning: 'drop-c', parts: [{ name: 'Verse', bars: 8, song: () => fixture('chug') }, { name: 'Chorus', bars: 8, song: () => fixture('chords') }] },
   basement: { tempo: 172, tuning: 'standard', parts: [{ name: 'Verse', bars: 8, song: punk }] },
   bluesbar: { tempo: 96, tuning: 'standard', parts: [{ name: 'Head', bars: 12, song: boogie }] },
+  latekitchen: { tempo: 78, tuning: 'standard', parts: [{ name: 'Verse', bars: 8, song: soul }] },
 };
 
 const DI = new Map();

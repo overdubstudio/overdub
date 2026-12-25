@@ -303,6 +303,18 @@ export async function run(T, ctx) {
         return { w: innerWidth, n: bs.length, way: bs.some((b) => b.matches('.lr-glass')) && bs.some((b) => b.matches('.lr-shelf')), off: off.map((b) => b.textContent.trim()), h: Math.round(document.querySelector('.lr-top').getBoundingClientRect().height) };
       }));
     }
+    // (the bar along the bottom: its buttons clear of each other, and what's said has room to be read)
+    const strips = [];
+    for (const width of [320, 360, 390, 768]) {
+      await page.setViewportSize({ width, height: 780 });
+      await page.waitForTimeout(250);
+      strips.push(await E(() => {
+        const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }; };
+        const talk = box('.gr-tk-btn'), riffs = box('.gr-r-chip'), said = box('.gr-strip .lr-talkback');
+        return { w: innerWidth, apart: talk.r <= riffs.l || talk.b <= riffs.t, inside: [talk, riffs].every((x) => x.l >= 0 && x.r <= innerWidth && x.b <= innerHeight), said: Math.round(said.w) };
+      }));
+    }
+    T.ok(strips.every((x) => x.apart && x.inside && x.said >= 60), `the bar along the bottom: Talk to Claude and Riffs clear of each other, with room for what's said (${strips.map((x) => `${x.w} px wide: ${x.apart ? 'apart' : 'overlapping'}, ${x.said} px for the line`).join('; ')})`);
     T.ok(heads.every((x) => x.way && !x.off.length), `the header's buttons are all on screen, Control room and Shelf too: ${heads.map((x) => `${x.w} px wide, ${x.n} buttons${x.off.length ? `, off: ${x.off.join(', ')}` : ''}, ${x.h} px tall`).join('; ')}`);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(250);

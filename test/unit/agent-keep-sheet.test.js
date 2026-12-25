@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createProject } from '../../app/src/core/project.js';
 import { createStore } from '../../app/src/core/store.js';
-import { takenBy, itemsText } from '../../app/src/agent/keep.js';
+import { takenBy, itemsText, installKeep } from '../../app/src/agent/keep.js';
 
 const SAM = 'guest:sam-test';
 function song() {
@@ -75,4 +75,33 @@ test('what takes no words away goes straight through', () => {
     ],
   ];
   for (const ops of fine) assert.equal(said(p, ops), '', JSON.stringify(ops));
+});
+
+// A line played from the sheet is a preview over the Voice: it cuts the clips there, so for as long as it holds, a clip
+// of the song's can be gone or go by another id. The guard has to read the song itself, or a delete it can't place
+// passes as one that can't apply, and then applies.
+test('an agent’s delete waits for Keep while a yielding preview has the clip out', () => {
+  const st = createStore(createProject());
+  const made = st.dispatch({ type: 'track.add', track: { name: 'Voice', kind: 'audio' } }, { by: SAM });
+  const track = made.created.track;
+  const clip = { id: 'c_vox001', kind: 'audio', start: 0, length: 8, asset: 'a_vox001', name: 'voice 1' };
+  assert.ok(
+    st.dispatch(
+      [
+        { type: 'asset.add', asset: { id: 'a_vox001', name: 'v', sr: 48000, duration: 4, channels: 1 } },
+        { type: 'clip.add', track, clip },
+      ],
+      { by: SAM },
+    ).ok,
+  );
+  const id = st.track(track).clips[0].id;
+  installKeep({ store: st, share: { listening: true } });
+  let told = 0;
+  const pv = st.preview({ type: 'clip.remove', track, clip: id }, { by: 'overdub', yields: () => told++ });
+  assert.ok(pv.ok);
+  assert.equal(st.track(track).clips.length, 0);
+  const r = st.dispatch({ type: 'clip.remove', track, clip: id }, { by: 'claude' });
+  assert.equal(r.held, true, r.error || 'the delete went through');
+  assert.equal(told, 1);
+  assert.equal(st.track(track).clips.length, 1, 'the clip is still in the song');
 });

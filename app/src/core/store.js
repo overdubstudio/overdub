@@ -179,12 +179,12 @@ export function createStore(project, { getDevice = null } = {}) {
     dispatch(opOrOps, { by = 'you', label = '', reason = '', coalesce = null, silent = false, audition = false, kept = false, as = null, join = null } = {}) {
       const ops = (Array.isArray(opOrOps) ? opOrOps : [opOrOps]).map(clone);
       if (!ops.length) return { ok: true, txn: null, created: {} };
+      letGo();   // (before the guard: it reads the song the change will land on, not a preview over it)
       if (!kept && typeof store.guard === 'function') {
         let g = null;
         try { g = store.guard(ops, { by, label, reason, as: Array.isArray(as) ? as.map(clone) : null }); } catch (e) { console.error('store guard', e); }
         if (g) return { ok: false, held: true, error: g.error || 'held: this change waits for the person to keep it', hold: g.hold || null };
       }
-      letGo();
       let r;
       try { r = run(ops, by); } catch (e) { return { ok: false, error: e.message, index: e.index }; }
       touch(by);

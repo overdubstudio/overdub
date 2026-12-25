@@ -170,6 +170,16 @@ test('a wrong answer loses on the note checks: every note a semitone up, a line 
   });
   T.ok(rub.value >= 4 && rub.score < 0.5, `the hook a semitone up rubs on the strong beats: ${JSON.stringify(rub)}`);
 });
+test('width and loudness, measured on one bar: the smeared bass is wide in the lows, the oracle makes it mono', () => {
+  const task = loadTask('mix-mono-low-end');
+  const bar = { ...task, checks: task.checks.map((c) => ({ ...c, scope: { tracks: ['Bass'], from: 0, to: 4 } })) };
+  const at = (ops) => Object.fromEntries(run(bar, ops).checks.map((c) => [c.id, c]));
+  const before = at([]),
+    after = at(oracleOf(task.id));
+  T.ok(before.lows.value > -30 && before.lows.score < 1, `before: ${before.lows.value} dB of side in the lows`);
+  T.ok(after.lows.value <= -30 && after.lows.score === 1, `after: ${after.lows.value} dB`);
+  T.ok(before.level.value === 0 && Math.abs(after.level.value) <= 1, `level against before: ${after.level.value} LU`);
+});
 test('determinism', () => {
   // (fresh renders and fresh random ids; the mixes and the longer songs under BENCH_ALL)
   const twice = process.env.BENCH_ALL ? ids : [...QUICK.slice(0, 4), 'write-bassline'];

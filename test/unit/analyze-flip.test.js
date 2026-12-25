@@ -71,6 +71,24 @@ test('when nothing says where the 1 is, it says so and offers every place first'
   ok(!r.sure && r.why.includes('the 1 is unclear'), `unsure: ${r.why.join(', ')}`);
   ok(new Set(places).size === n, `the first ${n} readings put the 1 on ${n} different beats (${places.join(', ')})`);
 });
+test('the tempo is the one whose bars repeat: not the dotted figure, not half', () => {
+  // (the tempogram alone hears the first at 150, a dotted eighth being the beat, and the second at 66)
+  const dotted = [0, 0.75, 1.5, 2.25, 3, 3.5].map((b, i) => [b, i % 2 ? 's' : 'k', b ? 0.6 - (i % 2) * 0.1 : 0.9]);
+  const sparse = [
+    [0, 'k', 0.9],
+    [1, 'h', 0.15],
+    [2, 's', 0.8],
+    [3, 'h', 0.15],
+  ];
+  for (const [bpm, bar] of [
+    [120, dotted],
+    [132, sparse],
+  ]) {
+    const r = analyze(machine({ bpm, bars: 24, hits: () => bar }));
+    ok(near(r.tempo, bpm, 0.5) && r.bpb === 4, `${bpm} BPM in four (${r.tempo}, ${r.bpb} beats a bar)`);
+    ok(near(r.readings[0].firstDownbeat, 0.5, 0.05), `its first 1 at 0.5 s (${r.readings[0].firstDownbeat})`);
+  }
+});
 test('loud offbeats do not pull a song made to a click off its beat', () => {
   const kicks = [0, 1, 2, 3].map((b) => [b, 'k', b % 2 ? 0.6 : 0.8]);
   const hits = (bar) => [...kicks, ...[0.5, 1.5, 2.5, 3.5].map((b) => [b, 's', bar >= 8 && bar < 16 ? 0.9 : 0.1])];

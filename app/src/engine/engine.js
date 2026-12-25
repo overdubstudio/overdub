@@ -1482,6 +1482,7 @@ export function createEngine(store, { assets = sharedAssets } = {}) {
     get ctx() { return ctx; },
     start,
     play, stop: (o) => stop(o && o.live === false ? { live: false } : null), seek, toggle, silence, voices,
+    get restarting() { return !!restarting; },
     get silencing() { return !!renewing; },
     get playing() { return T.playing; },
     get starting() { return !T.playing && waitReq === playReq; },

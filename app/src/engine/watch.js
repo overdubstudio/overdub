@@ -91,6 +91,13 @@ export function createAudioWatch(app, { load } = {}) {
       return c.state !== 'running' && !navigator.userActivation?.isActive ? 'waits' : 'no';
     } catch { return 'no'; } finally { try { c?.close().catch(() => {}); } catch { /* never opened */ } }
   }
+  // the devices held for the hang there is now: a try after one that failed finds them held already, and still names them
+  /** @type {string[]} */
+  let blamed = [];
+  const blame = () => {
+    blamed = [...new Set([...blamed, ...(app.trust?.hold?.() || [])])];
+    return blamed;
+  };
   async function recover() {
     const c = engine.ctx, t = c.currentTime;
     const hung = await threadStuck();
@@ -101,14 +108,15 @@ export function createAudioWatch(app, { load } = {}) {
     const tired = restarts.length >= MAX, waits = runs === 'waits' && !tired;
     if (tired || runs === 'no' || (waits && !hung)) { 
       // (held all the same: the song is saved with the device in it, and a reload would only hang again)
-      last = { ok: false, hung, held: hung ? app.trust?.hold?.() || [] : [], waits };
+      last = { ok: false, hung, held: hung ? blame() : [], waits };
       say(last);
       return;
     }
     restarts.push(now);
     /** @type {string[]} */
     let held = [];
-    await engine.restart({ before: () => { if (hung) held = app.trust?.hold?.() || []; } });
+    await engine.restart({ before: () => { if (hung) held = blame(); } });
+    blamed = [];
     last = { ok: true, hung, held, waits: engine.ctx?.state !== 'running' };
     said = '';
     say(last);
@@ -119,7 +127,7 @@ export function createAudioWatch(app, { load } = {}) {
     if (c && c.state === 'running') wire(c);
     // (it came back by itself: another stop is news again)
     const t = c ? c.currentTime : 0;
-    if (t - heard > EVERY / 2000) said = '';
+    if (t - heard > EVERY / 2000) { said = ''; blamed = []; }
     heard = t;
     const stuck = clock.push(now, c && c.state === 'running' ? c.currentTime : null);
     if (!stuck) return;

@@ -84,3 +84,47 @@ test('the audio stopped is said again when it stops again, and once each time', 
     G.AudioContext = was.AudioContext;
   }
 });
+
+test('a hang that nothing can follow names its device again at the next try', async () => {
+  const G = /** @type {any} */ (globalThis);
+  const keep = ['window', 'AudioContext', 'AudioWorkletNode', 'setTimeout'];
+  const was = keep.map((k) => G[k]);
+  const realNow = performance.now;
+  let now = 0;
+  performance.now = () => now;
+  G.window = { addEventListener() {}, removeEventListener() {} };
+  G.AudioContext = function () {
+    throw new Error('no more');
+  };
+  G.AudioWorkletNode = function () {
+    return { port: { postMessage() {} } }; // (the thread is stuck: it never answers)
+  };
+  G.setTimeout = (/** @type {() => void} */ fn, ms = 0) => {
+    now += ms;
+    queueMicrotask(fn);
+  };
+  const holds = [['Tar Pit'], []]; // (held once: the second try finds nothing left to hold)
+  const said = [];
+  const app = {
+    engine: { ctx: { state: 'running', currentTime: 1 }, restart: async () => {} },
+    trust: { hold: () => holds.shift() || [] },
+    ui: { toast: (/** @type {string} */ x) => said.push(x) },
+  };
+  const watch = createAudioWatch(app);
+  try {
+    for (let i = 0; i < 40; i++) {
+      now += 500;
+      await watch.check();
+    }
+    assert.equal(holds.length, 0);
+    assert.equal(said.length, 1);
+    assert.match(said[0], /^Tar Pit stopped/);
+    assert.deepEqual(watch.last?.held, ['Tar Pit']);
+  } finally {
+    watch.stop();
+    performance.now = realNow;
+    keep.forEach((k, i) => {
+      G[k] = was[i];
+    });
+  }
+});

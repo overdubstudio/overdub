@@ -945,7 +945,7 @@ export function createAudioIn(app, input) {
     engine.on('restart', async () => {
       if (!state.open) return;
       const was = { device: state.realId || state.deviceId, channel: String(state.channel), forTrack: state.forTrack, role: state.role, capture: !!cap || listeners.size > 0,
-        split: rig?.picks ? Object.fromEntries(rig.picks.map((x) => [x.ch, { track: x.track, monitor: x.monitor, mic: x.mic, lead: x.lead }])) : null };
+        split: rig?.picks ? Object.fromEntries(rig.picks.map((x) => [x.ch, { track: x.track, monitor: x.monitor, mic: x.mic, lead: x.pick === rig.pick }])) : null };
       const t0 = performance.now();
       while (recorder() && recorder().state !== 'idle' && performance.now() - t0 < 4000) await new Promise((r) => setTimeout(r, 50));
       if (input.hum?.active) { try { await input.hum.stop(); } catch { /* nothing heard */ } }

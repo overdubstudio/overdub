@@ -294,7 +294,7 @@ async function modes(t) {
   await reset();
 
   /* ---- Shift+R: Put it in the song (a phrase played along, not recording) */
-  await page.evaluate((b) => { const app = window.overdub; app.ui.select({ track: b }); app.engine.play(8); }, ids.Bass);
+  await page.evaluate((b) => { const app = window.overdub; app.ui.select({ track: b }); return app.engine.play(8); }, ids.Bass);
   await page.keyboard.press('Backquote');
   await until(9); await tapKey('KeyA', 150);
   await until(10); await tapKey('KeyD', 150);
@@ -359,7 +359,7 @@ async function hums(t) {
   t.ok(h2pre.hum && !h2pre.rec && h2mid.rec && h2n.map((n) => n.p).join(',') === '57,60,64' && near(h2n[0].t, 8, 0.125) && !h2.hum, `H, then R: the hum joins the take and lands on Space, not just in Sketch (${JSON.stringify({ pre: h2pre, mid: h2mid })}; ${h2n.map((n) => `${n.p}@${n.t}`).join(' ')}; "${h2.toast}")`);
   await reset();
   // 3. H while the song plays (not recording), then keep: at the beats it was sung, not at the marker
-  await page.evaluate(() => { const app = window.overdub; app.engine.seek(0); app.engine.play(4); });
+  await page.evaluate(() => { const app = window.overdub; app.engine.seek(0); return app.engine.play(4); });
   await page.waitForTimeout(150);
   await page.keyboard.press('KeyH');
   await singAt(10);
@@ -690,10 +690,10 @@ async function seam(t) {
     await ev(async () => { const a = window.overdub; await a.engine.start(); a.ui.setOpen?.('bottom', true); a.ui.show('sketch'); const q = a.input.qwerty; q.setScaleLock(false); q.setQuantize(false); a.input.recorder.setCountIn(1); });
     // a 4-bar loop already playing, a new track to play a tune on (a loop of 2 bars or less, the first minute's, starts
     // a take at its top, so a phrase only meets the seam in a longer one)
-    const setup = () => ev(() => {
+    const setup = () => ev(async () => {
       const a = window.overdub; a.engine.stop();
       const r = a.store.dispatch([{ type: 'project.set', patch: { loop: { on: true, start: 0, end: 16 } } }, { type: 'track.add', ref: 't', track: { name: 'Tune', instrument: { device: 'core.keys' } } }], { by: 'you', label: 'setup' });
-      a.ui.select({ track: r.created.t }); a.engine.play(0);
+      a.ui.select({ track: r.created.t }); await a.engine.play(0);
       return r.created.t;
     });
     const takeOf = (k) => ev((k) => { const a = window.overdub, tr = a.store.track(k); return { take: a.input.recorder.last?.take, clips: tr.clips.map((c) => ({ name: c.name, mute: !!c.mute, start: c.start, length: c.length, notes: c.notes.map((n) => ({ p: n.p, t: Math.round((c.start + n.t) * 100) / 100 })) })) }; }, k);

@@ -120,7 +120,7 @@ function settings(def) {
   return out;
 }
 
-function make(def, params, sr = SR) {
+export function make(def, params, sr = SR) {
   if (!cores.has(sr)) cores.set(sr, kernelCore(sr, makeDsp(sr), kernelCompiler));
   const K = cores.get(sr);
   const errs = [];

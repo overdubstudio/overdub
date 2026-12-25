@@ -8,7 +8,8 @@
 //       the audio clock). fake: a WAV file, or fake.js session()'s { wav } (written to tools/.out/liveroom/<name>.wav);
 //       webdriver: false reads navigator.webdriver as false, as a visitor's browser does (the first-run coach and the
 //       first screens behave as they do for one); init: pw.js open's, run after that; ready: false returns before the
-//       studio is ready; clock: 'fast' puts the page on tools/fast-clock.js, the fake with it. Under PAGES=0 it throws: no check opens a browser then.
+//       studio is ready; clock: 'fast' puts the page on tools/fast-clock.js, the fake with
+//       it. Under PAGES=0 it throws: no check opens a browser then.
 //   withMark(fake, { at, peak }) -> fake   the fake with its mark: one sample at `peak` dBFS (-12), `at` s (1) into a
 //       file silent for a second either side of it (it throws if it isn't), on the first channel; fake.mark is `at`
 //   hearMark(page, { at, level }) -> before the input opens, the page listens for the mark: window.__lrFile.t0 becomes

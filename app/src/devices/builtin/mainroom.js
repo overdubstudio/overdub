@@ -59,6 +59,7 @@ export default defineDevice({
   kernel: mixKitKernel({
     note: Object.fromEntries(NOTE_MAP.map(([n, piece]) => [n, piece])),
     pieces: PIECES,
+    hats: [[0.05, 'tight', 0.12, -20.6], [0.15, 'hat', 0.18, -21.3], [0.5, 'half', 0.87, -24.8], [1, 'open', 1.75, -24.9]],
     second: { kick: 0.7, snare: 0.267 },
     cal: {kick: 0.3, snare: 6, toms: 1.3, hat: -9, ride: -22, over: 5, room: 5.7},
     eq: {

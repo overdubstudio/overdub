@@ -506,8 +506,11 @@ export function drumName(p, notes = null) {
 export const NOTES_HINT = 'MIDI note -> what this kit plays there ("other": every note it doesn\'t name). Write these numbers in notes, or as drum grid rows (a row may be a MIDI number or a grid name: kick 36, rimshot 40, half 24, flam 31 ...).';
 const HIT = { X: 1, x: 0.8, o: 0.45, O: 0.6 };
 // { steps: 16, step: 0.25, rows: { kick: 'x...x...' } } -> notes. Row names map through DRUM_MAP or may be MIDI numbers.
+// feel: 'played' has a drummer play it instead of a machine (playedGrid); without it every hit is on the grid, at its
+// mark's velocity.
 export function parseGrid(grid) {
   const step = Number(grid.step || 0.25);
+  if (grid.feel != null && grid.feel !== 'played' && grid.feel !== 'straight') throw new Error(`unknown grid feel "${grid.feel}" (use "played", or leave it out for hits exactly on the grid)`);
   const out = [];
   for (const [name, row] of Object.entries(grid.rows || {})) {
     const p = DRUM_MAP[String(name).toLowerCase()] ?? parsePitch(name);
@@ -518,7 +521,34 @@ export function parseGrid(grid) {
       if (v) out.push(normNote({ p, t: i * step, d: step, v }));
     }
   }
-  return out;
+  return grid.feel === 'played' ? playedGrid(out) : out;
+}
+// A grid played by hand: the hats and other time-keepers lean on the beat, repeated strokes differ, a run on the snare
+// and toms goes from hand to hand, and nothing lands quite on the grid (a few thousandths of a beat, drifting). Seeded
+// from the notes, so the same grid is the same performance on every computer. What was marked stays in order: a ghost
+// stays under a hit, and an accented hat (X) isn't leaned on.
+const TIMEKEEPERS = new Set([42, 44, 46, 51, 53, 54, 59, 69, 70, 82]);
+const RUN = new Set([37, 38, 40, 41, 43, 45, 47, 48, 50]);
+function playedGrid(notes) {
+  let s = 2166136261;
+  for (const n of notes) s = Math.imul(s ^ (n.p * 4096 + Math.round(n.t * 64) + Math.round(n.v * 16)), 16777619) >>> 0;
+  const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const z = () => (r() + r() + r() + r() - 2) * 1.7320508;   // ~N(0, 1), the same bits in every engine
+  let drift = 0, from = -1, run = -9, left = false;
+  const r4 = (x) => Math.round(x * 10000) / 10000;
+  return [...notes].sort((a, b) => a.t - b.t || a.p - b.p).map((n) => {
+    if (n.t !== from) { drift = 0.8 * drift + 0.6 * z(); from = n.t; }
+    const f = n.t - Math.floor(n.t + 1e-6);
+    let k = 1 + 0.05 * z();
+    if (TIMEKEEPERS.has(n.p)) { if (n.v < 1) k = (f < 1e-6 ? 1 : Math.abs(f - 0.5) < 1e-6 ? 0.86 : 0.7) * (1 + 0.12 * z()); }
+    else if (RUN.has(n.p)) {
+      if (n.t > run) { left = n.t - run < 0.34 && !left; run = n.t; }
+      if (left && n.v < 1) k *= 0.84;
+    }
+    const v = n.v * k;
+    const t = r4(Math.max(0, n.t + 0.006 * drift + 0.004 * z()));   // (a late hit ends where the grid's did: the bar stays a bar)
+    return { ...n, t, d: t > n.t ? Math.max(1 / 64, r4(n.t + n.d - t)) : n.d, v: r4(Math.max(0.05, Math.min(1, v > 0.94 ? 0.94 + (v - 0.94) * 0.4 : v))) };
+  }).sort((a, b) => a.t - b.t || a.p - b.p);
 }
 export function formatGrid(notes, { steps = 16, step = 0.25 } = {}) {
   const rows = {};

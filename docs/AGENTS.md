@@ -438,6 +438,9 @@ anything else.
 **Drum grids:** `{ steps: 16, step: 0.25, rows: { kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' } }`
 (`X` accent, `x` hit, `o` ghost, `.` rest; rows kick snare clap rim hat pedal open tom1 tom2 tom3 crash ride cowbell
 shaker), in `clip.add` (`clip.grid`) or `notes.replace` (`grid`). A row may also be a MIDI number.
+`feel: 'played'` has a drummer play the grid: the hats lean on the beat, repeated strokes differ, a run goes from hand to
+hand and nothing lands quite on the grid. Without it every hit is on the grid at its mark's velocity, as a machine
+plays it. The same grid is the same performance every time.
 
 **Drum kits.** Gobo Kit (`core.drums`), Studio A (`core.drumroom`), Virtuosity Kit (`core.drumkit`, a real kit
 from samples: kick, snare, hats closed, half open, open and pedal, ride and bell, crash, two toms; `get_device` gives

@@ -249,13 +249,13 @@ export default function (app) {
       const c = clipOf(id);
       if (c) ui.toast(['Nobody here has the audio for ', ...(c.by && c.by !== 'you' ? [byline(c.by, { app }), '’s recording'] : ['a recording']), c.name ? ` “${c.name}”` : '', ', so its clip is silent.'], { ms: 7000 });
     } else say();
-    if (S?.then && !S.then.until()) S.then.go();
+    if (S?.leaving && !S.leaving.until()) S.leaving.go();
   }
   // Leaving while a recording is still crossing would leave its clip silent on one side: it waits for that, unless it's
   // asked for again. -> whether it waits
   function after(until, words, label, go) {
-    if (S.then?.label === label || !until()) return false;
-    S.then = { until, label, go };
+    if (S.leaving?.label === label || !until()) return false;
+    S.leaving = { until, label, go };
     ui.toast(words, { ms: 9000, action: { label, run: go } });
     return true;
   }
